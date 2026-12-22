@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/BoardLighting.hpp"
+#include "engine/BoardResize.hpp"
 #include "engine/BoardWater.hpp"
 #include "engine/BoardZoom.hpp"
 #include "engine/CameraAngles.hpp"
@@ -610,11 +611,8 @@ public:
     void beginResizeBoardDialog(uint32_t width, uint32_t height);
     void beginPuzzleTileFilter();
     [[nodiscard]] bool closePuzzleTileFilter();
-    [[nodiscard]] GridPosition resizePreviewSize() const
-    {
-        return { static_cast<int>(draftWidth_),
-                 static_cast<int>(draftHeight_) };
-    }
+    // The bounds chosen in the Resize Board panel.
+    [[nodiscard]] BoardResize boardResize() const;
     void resumeBoardSizeDialog();
     [[nodiscard]] MakerDraftDialogAction drawDraftDialog(
         UiContext& ui,
@@ -745,6 +743,8 @@ private:
     uint32_t draftHeight_ = 0;
     uint32_t resizeOriginalWidth_ = 0;
     uint32_t resizeOriginalHeight_ = 0;
+    BoardResizeSide resizeColumns_ = BoardResizeSide::End;
+    BoardResizeSide resizeRows_ = BoardResizeSide::End;
 };
 
 } // namespace sokoban

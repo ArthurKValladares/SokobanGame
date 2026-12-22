@@ -14,16 +14,6 @@
 namespace sokoban {
 namespace {
 
-Puzzle::GroundSplat defaultSplat()
-{
-    return {
-        .name = "Ground",
-        .base = std::string(groundSplatBaseTextureName),
-        .detail = std::string(groundSplatDetailTextureName),
-        .mask = std::string(groundSplatMapTextureName),
-    };
-}
-
 GroundBlendMask blankMask(const PuzzleEditor& editor)
 {
     return GroundBlendMask::fromImage(
@@ -46,7 +36,7 @@ bool MakerSession::addGroundSplat()
         status_ = tr(MakerText::ThisBoardExceedsTheBlendMask);
         return false;
     }
-    auto splat = editor_.selectedGroundSplat() ? *editor_.selectedGroundSplat() : defaultSplat();
+    auto splat = editor_.selectedGroundSplat() ? *editor_.selectedGroundSplat() : PuzzleEditor::defaultGroundSplat();
     const auto& maps = editor_.groundSplats();
     splat.name = "Ground";
     for (unsigned suffix = 2; std::ranges::find(maps, splat.name, &Puzzle::GroundSplat::name) != maps.end(); ++suffix)
@@ -153,7 +143,7 @@ bool MakerSession::beginGroundMaskStroke(Vec2 position, const SplatCanvas::Brush
         !std::isfinite(brush.radiusTiles) || brush.radiusTiles <= 0 || brush.radiusTiles > 64 ||
         !std::isfinite(brush.opacity) || !std::isfinite(brush.hardness)) return false;
     status_.clear();
-    const auto implicit = defaultSplat();
+    const auto implicit = PuzzleEditor::defaultGroundSplat();
     const auto* selected = editor_.selectedGroundSplat();
     const auto selectedIndex = selected
         ? static_cast<std::size_t>(selected - editor_.groundSplats().data()) : 0;
@@ -278,12 +268,12 @@ bool MakerSession::finishGroundMaskStroke()
     auto before = overworld_;
     for (auto& target : previews) {
         if (!overworld_) {
-            auto splat = editor_.groundSplats().empty() ? defaultSplat() : editor_.groundSplats().at(target.mapIndex);
+            auto splat = editor_.groundSplats().empty() ? PuzzleEditor::defaultGroundSplat() : editor_.groundSplats().at(target.mapIndex);
             splat.paintedMask = std::move(target.mask);
             return editor_.groundSplats().empty() ? addGroundSplat(std::move(splat)) : updateGroundSplat(target.mapIndex, splat);
         }
         auto definition = *overworldDefinition(target.screen);
-        if (definition.groundSplats.empty()) definition.groundSplats.push_back(defaultSplat());
+        if (definition.groundSplats.empty()) definition.groundSplats.push_back(PuzzleEditor::defaultGroundSplat());
         definition.groundSplats.at(target.mapIndex).paintedMask = std::move(target.mask);
         (void)updateOverworldDefinition(target.screen, std::move(definition));
     }

@@ -567,6 +567,78 @@
       "colorSpace": "linear"
     },
     {
+      "name": "GroundSplatMapPuzzle0Bed",
+      "path": "custom/textures/GroundSplatMapPuzzle0Bed.png",
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundSplatMapPuzzle11Bed",
+      "path": "custom/textures/GroundSplatMapPuzzle11Bed.png",
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundSplatMapPuzzle12Bed",
+      "path": "custom/textures/GroundSplatMapPuzzle12Bed.png",
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundSplatMapPuzzle17Bed",
+      "path": "custom/textures/GroundSplatMapPuzzle17Bed.png",
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundSplatMapPuzzle21Bed",
+      "path": "custom/textures/GroundSplatMapPuzzle21Bed.png",
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundSplatMapPuzzle38",
+      "path": "custom/textures/GroundSplatMapPuzzle38.png",
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundSplatMapPuzzle38Bed",
+      "path": "custom/textures/GroundSplatMapPuzzle38Bed.png",
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundSplatMapPuzzle3Bed",
+      "path": "custom/textures/GroundSplatMapPuzzle3Bed.png",
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundSplatMapPuzzle40",
+      "path": "custom/textures/GroundSplatMapPuzzle40.png",
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundSplatMapPuzzle40Bed",
+      "path": "custom/textures/GroundSplatMapPuzzle40Bed.png",
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundSplatMapPuzzle60Bed",
+      "path": "custom/textures/GroundSplatMapPuzzle60Bed.png",
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundSplatMapPuzzle7Bed",
+      "path": "custom/textures/GroundSplatMapPuzzle7Bed.png",
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
       "name": "GroundSplatMapPuzzle8",
       "path": "custom/textures/GroundSplatMapPuzzle8.png",
       "filter": "linear",

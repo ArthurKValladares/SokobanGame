@@ -414,10 +414,13 @@ void appendUnboundedWaterExterior(
     uint32_t height,
     uint32_t waterLayer,
     bool editorPreview,
-    const auto& isShorelineAt)
+    const auto& isShorelineAt,
+    GridPosition origin = {})
 {
-    const int right = static_cast<int>(width);
-    const int bottom = static_cast<int>(height);
+    const int left = origin.x;
+    const int top = origin.y;
+    const int right = left + static_cast<int>(width);
+    const int bottom = top + static_cast<int>(height);
     const int z = static_cast<int>(waterLayer);
     auto appendExteriorCell = [&](int x, int y) {
         const GridPosition3 cell { x, y, z };
@@ -429,12 +432,12 @@ void appendUnboundedWaterExterior(
             false);
     };
 
-    for (int x = -1; x <= right; ++x) {
-        appendExteriorCell(x, -1);
+    for (int x = left - 1; x <= right; ++x) {
+        appendExteriorCell(x, top - 1);
         appendExteriorCell(x, bottom);
     }
-    for (int y = 0; y < bottom; ++y) {
-        appendExteriorCell(-1, y);
+    for (int y = top; y < bottom; ++y) {
+        appendExteriorCell(left - 1, y);
         appendExteriorCell(right, y);
     }
 
@@ -448,6 +451,7 @@ void appendUnboundedWaterExterior(
     static_assert(config::waterExteriorMinimumMarginTiles > 1.0f);
 
     auto appendContinuation = [&](Vec2 position, Vec2 size) {
+        position += Vec2 { static_cast<float>(left), static_cast<float>(top) };
         appendWaterSurface(
             frame,
             { static_cast<int>(position.x),

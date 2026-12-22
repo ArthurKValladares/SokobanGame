@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/AssetManifest.hpp"
+#include "engine/BoardResize.hpp"
 #include "engine/GameplayPresentation.hpp"
 #include "engine/Puzzle.hpp"
 #include "engine/PuzzleEditor.hpp"
@@ -186,9 +187,9 @@ public:
         std::span<const OverworldNeighbor> overworldNeighbors;
         std::function<PuzzleSelectorViewState(PuzzleId)> selectorState;
         GroundGeometryCache* groundGeometryCache = nullptr;
-        // Drafts resize from the origin. Preview both footprints while the
-        // current editor document remains available for undo and cancellation.
-        std::optional<GridPosition> resizePreviewSize;
+        // Shows the board's present bounds and these new ones together, while
+        // the document stays as it is for undo and cancellation.
+        std::optional<BoardResize> resizePreview;
         bool isolateActiveLayer = false;
         std::optional<LinkColorPreview> linkColorPreview;
         // Native overworld targets may have no tile faces at all.

@@ -9056,7 +9056,7 @@ void testResizePreviewShowsOnlyTheCellsChangedByResize()
     const auto frame = RenderFrameBuilder::buildEditor({
         .manifest = manifest, .editor = editor, .settings = {},
         .hoverCell = rockCell, .deleting = true,
-        .resizePreviewSize = GridPosition { 3, 7 },
+        .resizePreview = BoardResize { .size = { 3, 7 } },
     });
     CHECK(editor.documentDefinition() == original);
     CHECK(frame.boardWidth == 5 && frame.boardHeight == 3);
@@ -9123,12 +9123,62 @@ void testResizePreviewShowsOnlyTheCellsChangedByResize()
     editor.setWaterLayer(1);
     const auto flooded = RenderFrameBuilder::buildEditor({
         .manifest = manifest, .editor = editor, .settings = {},
-        .resizePreviewSize = GridPosition { 3, 7 },
+        .resizePreview = BoardResize { .size = { 3, 7 } },
     });
     CHECK(std::ranges::count_if(flooded.waterSurfaces, [](const auto& surface) {
         return surface.isResizePreview && surface.cell.y >= 3 && surface.cell.y < 7 &&
             surface.color.z > surface.color.x;
     }) == 12);
+}
+
+void testResizePreviewShowsCellsOnEverySide()
+{
+    TEST("resizePreviewShowsCellsOnEverySide");
+    const auto& manifest = testManifest();
+    PuzzleEditor editor;
+    editor.newDocument(5, 4, false);
+    const auto preview = [&](BoardResize board) {
+        return RenderFrameBuilder::buildEditor({
+            .manifest = manifest, .editor = editor, .settings = {}, .resizePreview = board });
+    };
+    // One column more on both sides, and a row less at the top.
+    const BoardResize board { { -1, 1 }, { 7, 3 } };
+    const auto frame = preview(board);
+    CHECK(frame.cameraExtent.has_value());
+    if (frame.cameraExtent) {
+        CHECK(frame.cameraExtent->originX == -2 && frame.cameraExtent->originY == -1);
+        CHECK(frame.cameraExtent->width == 9 && frame.cameraExtent->height == 6);
+    }
+    std::vector<GridPosition> added;
+    std::vector<GridPosition> removed;
+    for (const auto& tile : frame.tiles) {
+        if (!tile.isResizePreview || tile.cell.z != 0) continue;
+        (tile.color.z > tile.color.x ? added : removed).push_back({ tile.cell.x, tile.cell.y });
+    }
+    const auto sorted = [](std::vector<GridPosition> cells) {
+        std::ranges::sort(cells, {}, [](GridPosition cell) { return std::pair { cell.y, cell.x }; });
+        return cells;
+    };
+    CHECK((sorted(added) == std::vector<GridPosition>({ { -1, 1 }, { 5, 1 }, { -1, 2 }, { 5, 2 }, { -1, 3 }, { 5, 3 } })));
+    CHECK((sorted(removed) == std::vector<GridPosition>({ { 0, 0 }, { 1, 0 }, { 2, 0 }, { 3, 0 }, { 4, 0 } })));
+
+    // The water around the board leaves both boards free, on every side.
+    editor.setWaterLayer(1);
+    const auto flooded = preview({ { -3, -2 }, { 9, 7 } });
+    std::size_t addedWater = 0;
+    for (const auto& surface : flooded.waterSurfaces) {
+        const bool inside = surface.cell.x >= -3 && surface.cell.x < 6 && surface.cell.y >= -2 && surface.cell.y < 5;
+        const bool onBoard = surface.cell.x >= 0 && surface.cell.x < 5 && surface.cell.y >= 0 && surface.cell.y < 4;
+        if (inside) CHECK(surface.isResizePreview == !onBoard);
+        if (inside && !onBoard) {
+            CHECK(surface.color.z > surface.color.x);
+            ++addedWater;
+        }
+        const bool overlaps = surface.position.x < 6.0f && surface.position.x + surface.size.x > -3.0f &&
+            surface.position.y < 5.0f && surface.position.y + surface.size.y > -2.0f;
+        CHECK(overlaps == inside);
+    }
+    CHECK(addedWater == 9 * 7 - 5 * 4);
 }
 
 void testAuthoredTileRotationsMatchEditorPreviewsAndGameplay()
@@ -9441,6 +9491,7 @@ int main()
     testReflectedPinkBlockedFeedbackMarksTheFinalEndpoint();
     testPinkPortalEndpointTeleportsVerticallyAtTheSameXY();
     testResizePreviewShowsOnlyTheCellsChangedByResize();
+    testResizePreviewShowsCellsOnEverySide();
     testAuthoredTileRotationsMatchEditorPreviewsAndGameplay();
     testAuthoredMinecartGateRotationTurnsPostsBoomAndPickBounds();
     testInteractionOutlinesFollowGameplayRoles();

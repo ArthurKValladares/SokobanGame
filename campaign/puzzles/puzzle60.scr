@@ -1,95 +1,723 @@
 @groundsplat {"base":"GroundDrySteppeGrass","body":"boulders","color":[0.25,0.75,0.3499999940395355],"detail":"GroundFieldStones","mask":"GroundSplatMapPuzzle60","name":"Ground","rock":[0.6200000047683716,0.550000011920929,0.4399999976158142],"texture2":"GroundPackedDirt"}
+@groundsplat {"base":"GroundBedOasisClay","body":"boulders","color":[0.20000000298023224,0.550000011920929,0.8500000238418579],"detail":"GroundBedRiverStones","mask":"GroundSplatMapPuzzle60Bed","name":"Bed","rock":[0.6200000047683716,0.550000011920929,0.4399999976158142],"texture2":"GroundBedPondweed"}
+@groundpaint {"cell":[0,0,0],"splat":"Bed"}
+@groundpaint {"cell":[1,0,0],"splat":"Bed"}
+@groundpaint {"cell":[2,0,0],"splat":"Bed"}
+@groundpaint {"cell":[3,0,0],"splat":"Bed"}
+@groundpaint {"cell":[4,0,0],"splat":"Bed"}
+@groundpaint {"cell":[5,0,0],"splat":"Bed"}
+@groundpaint {"cell":[6,0,0],"splat":"Bed"}
+@groundpaint {"cell":[7,0,0],"splat":"Bed"}
+@groundpaint {"cell":[8,0,0],"splat":"Bed"}
+@groundpaint {"cell":[9,0,0],"splat":"Bed"}
+@groundpaint {"cell":[10,0,0],"splat":"Bed"}
+@groundpaint {"cell":[11,0,0],"splat":"Bed"}
+@groundpaint {"cell":[12,0,0],"splat":"Bed"}
+@groundpaint {"cell":[13,0,0],"splat":"Bed"}
+@groundpaint {"cell":[14,0,0],"splat":"Bed"}
+@groundpaint {"cell":[15,0,0],"splat":"Bed"}
+@groundpaint {"cell":[16,0,0],"splat":"Bed"}
+@groundpaint {"cell":[17,0,0],"splat":"Bed"}
+@groundpaint {"cell":[18,0,0],"splat":"Bed"}
+@groundpaint {"cell":[19,0,0],"splat":"Bed"}
+@groundpaint {"cell":[20,0,0],"splat":"Bed"}
+@groundpaint {"cell":[21,0,0],"splat":"Bed"}
+@groundpaint {"cell":[22,0,0],"splat":"Bed"}
+@groundpaint {"cell":[23,0,0],"splat":"Bed"}
+@groundpaint {"cell":[24,0,0],"splat":"Bed"}
+@groundpaint {"cell":[25,0,0],"splat":"Bed"}
+@groundpaint {"cell":[26,0,0],"splat":"Bed"}
+@groundpaint {"cell":[0,1,0],"splat":"Bed"}
+@groundpaint {"cell":[1,1,0],"splat":"Bed"}
+@groundpaint {"cell":[2,1,0],"splat":"Bed"}
+@groundpaint {"cell":[3,1,0],"splat":"Bed"}
+@groundpaint {"cell":[4,1,0],"splat":"Bed"}
+@groundpaint {"cell":[5,1,0],"splat":"Bed"}
+@groundpaint {"cell":[6,1,0],"splat":"Bed"}
+@groundpaint {"cell":[7,1,0],"splat":"Bed"}
+@groundpaint {"cell":[8,1,0],"splat":"Bed"}
+@groundpaint {"cell":[9,1,0],"splat":"Bed"}
+@groundpaint {"cell":[10,1,0],"splat":"Bed"}
+@groundpaint {"cell":[11,1,0],"splat":"Bed"}
+@groundpaint {"cell":[12,1,0],"splat":"Bed"}
+@groundpaint {"cell":[13,1,0],"splat":"Bed"}
+@groundpaint {"cell":[14,1,0],"splat":"Bed"}
+@groundpaint {"cell":[15,1,0],"splat":"Bed"}
+@groundpaint {"cell":[16,1,0],"splat":"Bed"}
+@groundpaint {"cell":[17,1,0],"splat":"Bed"}
+@groundpaint {"cell":[18,1,0],"splat":"Bed"}
+@groundpaint {"cell":[19,1,0],"splat":"Bed"}
+@groundpaint {"cell":[20,1,0],"splat":"Bed"}
+@groundpaint {"cell":[21,1,0],"splat":"Bed"}
+@groundpaint {"cell":[22,1,0],"splat":"Bed"}
+@groundpaint {"cell":[23,1,0],"splat":"Bed"}
+@groundpaint {"cell":[24,1,0],"splat":"Bed"}
+@groundpaint {"cell":[25,1,0],"splat":"Bed"}
+@groundpaint {"cell":[26,1,0],"splat":"Bed"}
+@groundpaint {"cell":[0,2,0],"splat":"Bed"}
+@groundpaint {"cell":[1,2,0],"splat":"Bed"}
+@groundpaint {"cell":[2,2,0],"splat":"Bed"}
+@groundpaint {"cell":[3,2,0],"splat":"Bed"}
+@groundpaint {"cell":[4,2,0],"splat":"Bed"}
+@groundpaint {"cell":[5,2,0],"splat":"Bed"}
+@groundpaint {"cell":[6,2,0],"splat":"Bed"}
+@groundpaint {"cell":[7,2,0],"splat":"Bed"}
+@groundpaint {"cell":[8,2,0],"splat":"Bed"}
+@groundpaint {"cell":[9,2,0],"splat":"Bed"}
+@groundpaint {"cell":[10,2,0],"splat":"Bed"}
+@groundpaint {"cell":[11,2,0],"splat":"Bed"}
+@groundpaint {"cell":[12,2,0],"splat":"Bed"}
+@groundpaint {"cell":[13,2,0],"splat":"Bed"}
+@groundpaint {"cell":[14,2,0],"splat":"Bed"}
+@groundpaint {"cell":[15,2,0],"splat":"Bed"}
+@groundpaint {"cell":[16,2,0],"splat":"Bed"}
+@groundpaint {"cell":[17,2,0],"splat":"Bed"}
+@groundpaint {"cell":[18,2,0],"splat":"Bed"}
+@groundpaint {"cell":[19,2,0],"splat":"Bed"}
+@groundpaint {"cell":[20,2,0],"splat":"Bed"}
+@groundpaint {"cell":[21,2,0],"splat":"Bed"}
+@groundpaint {"cell":[22,2,0],"splat":"Bed"}
+@groundpaint {"cell":[23,2,0],"splat":"Bed"}
+@groundpaint {"cell":[24,2,0],"splat":"Bed"}
+@groundpaint {"cell":[25,2,0],"splat":"Bed"}
+@groundpaint {"cell":[26,2,0],"splat":"Bed"}
+@groundpaint {"cell":[0,3,0],"splat":"Bed"}
+@groundpaint {"cell":[1,3,0],"splat":"Bed"}
+@groundpaint {"cell":[2,3,0],"splat":"Bed"}
+@groundpaint {"cell":[3,3,0],"splat":"Bed"}
+@groundpaint {"cell":[4,3,0],"splat":"Bed"}
+@groundpaint {"cell":[5,3,0],"splat":"Bed"}
+@groundpaint {"cell":[6,3,0],"splat":"Bed"}
+@groundpaint {"cell":[7,3,0],"splat":"Bed"}
+@groundpaint {"cell":[8,3,0],"splat":"Bed"}
+@groundpaint {"cell":[9,3,0],"splat":"Bed"}
+@groundpaint {"cell":[10,3,0],"splat":"Bed"}
+@groundpaint {"cell":[11,3,0],"splat":"Bed"}
+@groundpaint {"cell":[12,3,0],"splat":"Bed"}
+@groundpaint {"cell":[13,3,0],"splat":"Bed"}
+@groundpaint {"cell":[14,3,0],"splat":"Bed"}
+@groundpaint {"cell":[15,3,0],"splat":"Bed"}
+@groundpaint {"cell":[16,3,0],"splat":"Bed"}
+@groundpaint {"cell":[17,3,0],"splat":"Bed"}
+@groundpaint {"cell":[18,3,0],"splat":"Bed"}
+@groundpaint {"cell":[19,3,0],"splat":"Bed"}
+@groundpaint {"cell":[20,3,0],"splat":"Bed"}
+@groundpaint {"cell":[21,3,0],"splat":"Bed"}
+@groundpaint {"cell":[22,3,0],"splat":"Bed"}
+@groundpaint {"cell":[23,3,0],"splat":"Bed"}
+@groundpaint {"cell":[24,3,0],"splat":"Bed"}
+@groundpaint {"cell":[25,3,0],"splat":"Bed"}
+@groundpaint {"cell":[26,3,0],"splat":"Bed"}
+@groundpaint {"cell":[0,4,0],"splat":"Bed"}
+@groundpaint {"cell":[1,4,0],"splat":"Bed"}
+@groundpaint {"cell":[2,4,0],"splat":"Bed"}
+@groundpaint {"cell":[3,4,0],"splat":"Bed"}
+@groundpaint {"cell":[4,4,0],"splat":"Bed"}
+@groundpaint {"cell":[5,4,0],"splat":"Bed"}
+@groundpaint {"cell":[6,4,0],"splat":"Bed"}
+@groundpaint {"cell":[7,4,0],"splat":"Bed"}
+@groundpaint {"cell":[8,4,0],"splat":"Bed"}
+@groundpaint {"cell":[9,4,0],"splat":"Bed"}
+@groundpaint {"cell":[10,4,0],"splat":"Bed"}
+@groundpaint {"cell":[11,4,0],"splat":"Bed"}
+@groundpaint {"cell":[12,4,0],"splat":"Bed"}
+@groundpaint {"cell":[13,4,0],"splat":"Bed"}
+@groundpaint {"cell":[14,4,0],"splat":"Bed"}
+@groundpaint {"cell":[15,4,0],"splat":"Bed"}
+@groundpaint {"cell":[16,4,0],"splat":"Bed"}
+@groundpaint {"cell":[17,4,0],"splat":"Bed"}
+@groundpaint {"cell":[18,4,0],"splat":"Bed"}
+@groundpaint {"cell":[19,4,0],"splat":"Bed"}
+@groundpaint {"cell":[20,4,0],"splat":"Bed"}
+@groundpaint {"cell":[21,4,0],"splat":"Bed"}
+@groundpaint {"cell":[22,4,0],"splat":"Bed"}
+@groundpaint {"cell":[23,4,0],"splat":"Bed"}
+@groundpaint {"cell":[24,4,0],"splat":"Bed"}
+@groundpaint {"cell":[25,4,0],"splat":"Bed"}
+@groundpaint {"cell":[26,4,0],"splat":"Bed"}
+@groundpaint {"cell":[0,5,0],"splat":"Bed"}
+@groundpaint {"cell":[1,5,0],"splat":"Bed"}
+@groundpaint {"cell":[2,5,0],"splat":"Bed"}
+@groundpaint {"cell":[3,5,0],"splat":"Bed"}
+@groundpaint {"cell":[4,5,0],"splat":"Bed"}
+@groundpaint {"cell":[5,5,0],"splat":"Bed"}
+@groundpaint {"cell":[6,5,0],"splat":"Bed"}
+@groundpaint {"cell":[7,5,0],"splat":"Bed"}
+@groundpaint {"cell":[8,5,0],"splat":"Bed"}
+@groundpaint {"cell":[9,5,0],"splat":"Bed"}
+@groundpaint {"cell":[10,5,0],"splat":"Bed"}
+@groundpaint {"cell":[11,5,0],"splat":"Bed"}
+@groundpaint {"cell":[12,5,0],"splat":"Bed"}
+@groundpaint {"cell":[13,5,0],"splat":"Bed"}
+@groundpaint {"cell":[14,5,0],"splat":"Bed"}
+@groundpaint {"cell":[15,5,0],"splat":"Bed"}
+@groundpaint {"cell":[16,5,0],"splat":"Bed"}
+@groundpaint {"cell":[17,5,0],"splat":"Bed"}
+@groundpaint {"cell":[18,5,0],"splat":"Bed"}
+@groundpaint {"cell":[19,5,0],"splat":"Bed"}
+@groundpaint {"cell":[20,5,0],"splat":"Bed"}
+@groundpaint {"cell":[21,5,0],"splat":"Bed"}
+@groundpaint {"cell":[22,5,0],"splat":"Bed"}
+@groundpaint {"cell":[23,5,0],"splat":"Bed"}
+@groundpaint {"cell":[24,5,0],"splat":"Bed"}
+@groundpaint {"cell":[25,5,0],"splat":"Bed"}
+@groundpaint {"cell":[26,5,0],"splat":"Bed"}
+@groundpaint {"cell":[0,6,0],"splat":"Bed"}
+@groundpaint {"cell":[1,6,0],"splat":"Bed"}
+@groundpaint {"cell":[2,6,0],"splat":"Bed"}
+@groundpaint {"cell":[3,6,0],"splat":"Bed"}
+@groundpaint {"cell":[4,6,0],"splat":"Bed"}
+@groundpaint {"cell":[5,6,0],"splat":"Bed"}
+@groundpaint {"cell":[6,6,0],"splat":"Bed"}
+@groundpaint {"cell":[7,6,0],"splat":"Bed"}
+@groundpaint {"cell":[8,6,0],"splat":"Bed"}
+@groundpaint {"cell":[9,6,0],"splat":"Bed"}
+@groundpaint {"cell":[10,6,0],"splat":"Bed"}
+@groundpaint {"cell":[11,6,0],"splat":"Bed"}
+@groundpaint {"cell":[12,6,0],"splat":"Bed"}
+@groundpaint {"cell":[13,6,0],"splat":"Bed"}
+@groundpaint {"cell":[14,6,0],"splat":"Bed"}
+@groundpaint {"cell":[15,6,0],"splat":"Bed"}
+@groundpaint {"cell":[16,6,0],"splat":"Bed"}
+@groundpaint {"cell":[17,6,0],"splat":"Bed"}
+@groundpaint {"cell":[18,6,0],"splat":"Bed"}
+@groundpaint {"cell":[19,6,0],"splat":"Bed"}
+@groundpaint {"cell":[20,6,0],"splat":"Bed"}
+@groundpaint {"cell":[21,6,0],"splat":"Bed"}
+@groundpaint {"cell":[22,6,0],"splat":"Bed"}
+@groundpaint {"cell":[23,6,0],"splat":"Bed"}
+@groundpaint {"cell":[24,6,0],"splat":"Bed"}
+@groundpaint {"cell":[25,6,0],"splat":"Bed"}
+@groundpaint {"cell":[26,6,0],"splat":"Bed"}
+@groundpaint {"cell":[0,7,0],"splat":"Bed"}
+@groundpaint {"cell":[1,7,0],"splat":"Bed"}
+@groundpaint {"cell":[2,7,0],"splat":"Bed"}
+@groundpaint {"cell":[3,7,0],"splat":"Bed"}
+@groundpaint {"cell":[4,7,0],"splat":"Bed"}
+@groundpaint {"cell":[5,7,0],"splat":"Bed"}
+@groundpaint {"cell":[6,7,0],"splat":"Bed"}
+@groundpaint {"cell":[7,7,0],"splat":"Bed"}
+@groundpaint {"cell":[8,7,0],"splat":"Bed"}
+@groundpaint {"cell":[9,7,0],"splat":"Bed"}
+@groundpaint {"cell":[10,7,0],"splat":"Bed"}
+@groundpaint {"cell":[11,7,0],"splat":"Bed"}
+@groundpaint {"cell":[12,7,0],"splat":"Bed"}
+@groundpaint {"cell":[13,7,0],"splat":"Bed"}
+@groundpaint {"cell":[14,7,0],"splat":"Bed"}
+@groundpaint {"cell":[15,7,0],"splat":"Bed"}
+@groundpaint {"cell":[16,7,0],"splat":"Bed"}
+@groundpaint {"cell":[17,7,0],"splat":"Bed"}
+@groundpaint {"cell":[18,7,0],"splat":"Bed"}
+@groundpaint {"cell":[19,7,0],"splat":"Bed"}
+@groundpaint {"cell":[20,7,0],"splat":"Bed"}
+@groundpaint {"cell":[21,7,0],"splat":"Bed"}
+@groundpaint {"cell":[22,7,0],"splat":"Bed"}
+@groundpaint {"cell":[23,7,0],"splat":"Bed"}
+@groundpaint {"cell":[24,7,0],"splat":"Bed"}
+@groundpaint {"cell":[25,7,0],"splat":"Bed"}
+@groundpaint {"cell":[26,7,0],"splat":"Bed"}
+@groundpaint {"cell":[0,8,0],"splat":"Bed"}
+@groundpaint {"cell":[1,8,0],"splat":"Bed"}
+@groundpaint {"cell":[2,8,0],"splat":"Bed"}
+@groundpaint {"cell":[3,8,0],"splat":"Bed"}
+@groundpaint {"cell":[4,8,0],"splat":"Bed"}
+@groundpaint {"cell":[8,8,0],"splat":"Bed"}
+@groundpaint {"cell":[9,8,0],"splat":"Bed"}
+@groundpaint {"cell":[10,8,0],"splat":"Bed"}
+@groundpaint {"cell":[16,8,0],"splat":"Bed"}
+@groundpaint {"cell":[17,8,0],"splat":"Bed"}
+@groundpaint {"cell":[18,8,0],"splat":"Bed"}
+@groundpaint {"cell":[22,8,0],"splat":"Bed"}
+@groundpaint {"cell":[23,8,0],"splat":"Bed"}
+@groundpaint {"cell":[24,8,0],"splat":"Bed"}
+@groundpaint {"cell":[25,8,0],"splat":"Bed"}
+@groundpaint {"cell":[26,8,0],"splat":"Bed"}
+@groundpaint {"cell":[0,9,0],"splat":"Bed"}
+@groundpaint {"cell":[1,9,0],"splat":"Bed"}
+@groundpaint {"cell":[2,9,0],"splat":"Bed"}
+@groundpaint {"cell":[3,9,0],"splat":"Bed"}
+@groundpaint {"cell":[4,9,0],"splat":"Bed"}
+@groundpaint {"cell":[8,9,0],"splat":"Bed"}
+@groundpaint {"cell":[9,9,0],"splat":"Bed"}
+@groundpaint {"cell":[10,9,0],"splat":"Bed"}
+@groundpaint {"cell":[16,9,0],"splat":"Bed"}
+@groundpaint {"cell":[17,9,0],"splat":"Bed"}
+@groundpaint {"cell":[18,9,0],"splat":"Bed"}
+@groundpaint {"cell":[22,9,0],"splat":"Bed"}
+@groundpaint {"cell":[23,9,0],"splat":"Bed"}
+@groundpaint {"cell":[24,9,0],"splat":"Bed"}
+@groundpaint {"cell":[25,9,0],"splat":"Bed"}
+@groundpaint {"cell":[26,9,0],"splat":"Bed"}
+@groundpaint {"cell":[0,10,0],"splat":"Bed"}
+@groundpaint {"cell":[1,10,0],"splat":"Bed"}
+@groundpaint {"cell":[2,10,0],"splat":"Bed"}
+@groundpaint {"cell":[3,10,0],"splat":"Bed"}
+@groundpaint {"cell":[4,10,0],"splat":"Bed"}
+@groundpaint {"cell":[8,10,0],"splat":"Bed"}
+@groundpaint {"cell":[9,10,0],"splat":"Bed"}
+@groundpaint {"cell":[10,10,0],"splat":"Bed"}
+@groundpaint {"cell":[16,10,0],"splat":"Bed"}
+@groundpaint {"cell":[17,10,0],"splat":"Bed"}
+@groundpaint {"cell":[18,10,0],"splat":"Bed"}
+@groundpaint {"cell":[22,10,0],"splat":"Bed"}
+@groundpaint {"cell":[23,10,0],"splat":"Bed"}
+@groundpaint {"cell":[24,10,0],"splat":"Bed"}
+@groundpaint {"cell":[25,10,0],"splat":"Bed"}
+@groundpaint {"cell":[26,10,0],"splat":"Bed"}
+@groundpaint {"cell":[0,11,0],"splat":"Bed"}
+@groundpaint {"cell":[1,11,0],"splat":"Bed"}
+@groundpaint {"cell":[2,11,0],"splat":"Bed"}
+@groundpaint {"cell":[3,11,0],"splat":"Bed"}
+@groundpaint {"cell":[4,11,0],"splat":"Bed"}
+@groundpaint {"cell":[22,11,0],"splat":"Bed"}
+@groundpaint {"cell":[23,11,0],"splat":"Bed"}
+@groundpaint {"cell":[24,11,0],"splat":"Bed"}
+@groundpaint {"cell":[25,11,0],"splat":"Bed"}
+@groundpaint {"cell":[26,11,0],"splat":"Bed"}
+@groundpaint {"cell":[0,12,0],"splat":"Bed"}
+@groundpaint {"cell":[1,12,0],"splat":"Bed"}
+@groundpaint {"cell":[2,12,0],"splat":"Bed"}
+@groundpaint {"cell":[3,12,0],"splat":"Bed"}
+@groundpaint {"cell":[4,12,0],"splat":"Bed"}
+@groundpaint {"cell":[8,12,0],"splat":"Bed"}
+@groundpaint {"cell":[9,12,0],"splat":"Bed"}
+@groundpaint {"cell":[10,12,0],"splat":"Bed"}
+@groundpaint {"cell":[16,12,0],"splat":"Bed"}
+@groundpaint {"cell":[17,12,0],"splat":"Bed"}
+@groundpaint {"cell":[18,12,0],"splat":"Bed"}
+@groundpaint {"cell":[22,12,0],"splat":"Bed"}
+@groundpaint {"cell":[23,12,0],"splat":"Bed"}
+@groundpaint {"cell":[24,12,0],"splat":"Bed"}
+@groundpaint {"cell":[25,12,0],"splat":"Bed"}
+@groundpaint {"cell":[26,12,0],"splat":"Bed"}
+@groundpaint {"cell":[0,13,0],"splat":"Bed"}
+@groundpaint {"cell":[1,13,0],"splat":"Bed"}
+@groundpaint {"cell":[2,13,0],"splat":"Bed"}
+@groundpaint {"cell":[3,13,0],"splat":"Bed"}
+@groundpaint {"cell":[4,13,0],"splat":"Bed"}
+@groundpaint {"cell":[8,13,0],"splat":"Bed"}
+@groundpaint {"cell":[9,13,0],"splat":"Bed"}
+@groundpaint {"cell":[10,13,0],"splat":"Bed"}
+@groundpaint {"cell":[16,13,0],"splat":"Bed"}
+@groundpaint {"cell":[17,13,0],"splat":"Bed"}
+@groundpaint {"cell":[18,13,0],"splat":"Bed"}
+@groundpaint {"cell":[22,13,0],"splat":"Bed"}
+@groundpaint {"cell":[23,13,0],"splat":"Bed"}
+@groundpaint {"cell":[24,13,0],"splat":"Bed"}
+@groundpaint {"cell":[25,13,0],"splat":"Bed"}
+@groundpaint {"cell":[26,13,0],"splat":"Bed"}
+@groundpaint {"cell":[0,14,0],"splat":"Bed"}
+@groundpaint {"cell":[1,14,0],"splat":"Bed"}
+@groundpaint {"cell":[2,14,0],"splat":"Bed"}
+@groundpaint {"cell":[3,14,0],"splat":"Bed"}
+@groundpaint {"cell":[4,14,0],"splat":"Bed"}
+@groundpaint {"cell":[8,14,0],"splat":"Bed"}
+@groundpaint {"cell":[9,14,0],"splat":"Bed"}
+@groundpaint {"cell":[10,14,0],"splat":"Bed"}
+@groundpaint {"cell":[16,14,0],"splat":"Bed"}
+@groundpaint {"cell":[17,14,0],"splat":"Bed"}
+@groundpaint {"cell":[18,14,0],"splat":"Bed"}
+@groundpaint {"cell":[22,14,0],"splat":"Bed"}
+@groundpaint {"cell":[23,14,0],"splat":"Bed"}
+@groundpaint {"cell":[24,14,0],"splat":"Bed"}
+@groundpaint {"cell":[25,14,0],"splat":"Bed"}
+@groundpaint {"cell":[26,14,0],"splat":"Bed"}
+@groundpaint {"cell":[0,15,0],"splat":"Bed"}
+@groundpaint {"cell":[1,15,0],"splat":"Bed"}
+@groundpaint {"cell":[2,15,0],"splat":"Bed"}
+@groundpaint {"cell":[3,15,0],"splat":"Bed"}
+@groundpaint {"cell":[4,15,0],"splat":"Bed"}
+@groundpaint {"cell":[5,15,0],"splat":"Bed"}
+@groundpaint {"cell":[6,15,0],"splat":"Bed"}
+@groundpaint {"cell":[7,15,0],"splat":"Bed"}
+@groundpaint {"cell":[8,15,0],"splat":"Bed"}
+@groundpaint {"cell":[9,15,0],"splat":"Bed"}
+@groundpaint {"cell":[10,15,0],"splat":"Bed"}
+@groundpaint {"cell":[11,15,0],"splat":"Bed"}
+@groundpaint {"cell":[12,15,0],"splat":"Bed"}
+@groundpaint {"cell":[13,15,0],"splat":"Bed"}
+@groundpaint {"cell":[14,15,0],"splat":"Bed"}
+@groundpaint {"cell":[15,15,0],"splat":"Bed"}
+@groundpaint {"cell":[16,15,0],"splat":"Bed"}
+@groundpaint {"cell":[17,15,0],"splat":"Bed"}
+@groundpaint {"cell":[18,15,0],"splat":"Bed"}
+@groundpaint {"cell":[19,15,0],"splat":"Bed"}
+@groundpaint {"cell":[20,15,0],"splat":"Bed"}
+@groundpaint {"cell":[21,15,0],"splat":"Bed"}
+@groundpaint {"cell":[22,15,0],"splat":"Bed"}
+@groundpaint {"cell":[23,15,0],"splat":"Bed"}
+@groundpaint {"cell":[24,15,0],"splat":"Bed"}
+@groundpaint {"cell":[25,15,0],"splat":"Bed"}
+@groundpaint {"cell":[26,15,0],"splat":"Bed"}
+@groundpaint {"cell":[0,16,0],"splat":"Bed"}
+@groundpaint {"cell":[1,16,0],"splat":"Bed"}
+@groundpaint {"cell":[2,16,0],"splat":"Bed"}
+@groundpaint {"cell":[3,16,0],"splat":"Bed"}
+@groundpaint {"cell":[4,16,0],"splat":"Bed"}
+@groundpaint {"cell":[5,16,0],"splat":"Bed"}
+@groundpaint {"cell":[6,16,0],"splat":"Bed"}
+@groundpaint {"cell":[7,16,0],"splat":"Bed"}
+@groundpaint {"cell":[8,16,0],"splat":"Bed"}
+@groundpaint {"cell":[9,16,0],"splat":"Bed"}
+@groundpaint {"cell":[10,16,0],"splat":"Bed"}
+@groundpaint {"cell":[11,16,0],"splat":"Bed"}
+@groundpaint {"cell":[12,16,0],"splat":"Bed"}
+@groundpaint {"cell":[13,16,0],"splat":"Bed"}
+@groundpaint {"cell":[14,16,0],"splat":"Bed"}
+@groundpaint {"cell":[15,16,0],"splat":"Bed"}
+@groundpaint {"cell":[16,16,0],"splat":"Bed"}
+@groundpaint {"cell":[17,16,0],"splat":"Bed"}
+@groundpaint {"cell":[18,16,0],"splat":"Bed"}
+@groundpaint {"cell":[19,16,0],"splat":"Bed"}
+@groundpaint {"cell":[20,16,0],"splat":"Bed"}
+@groundpaint {"cell":[21,16,0],"splat":"Bed"}
+@groundpaint {"cell":[22,16,0],"splat":"Bed"}
+@groundpaint {"cell":[23,16,0],"splat":"Bed"}
+@groundpaint {"cell":[24,16,0],"splat":"Bed"}
+@groundpaint {"cell":[25,16,0],"splat":"Bed"}
+@groundpaint {"cell":[26,16,0],"splat":"Bed"}
+@groundpaint {"cell":[0,17,0],"splat":"Bed"}
+@groundpaint {"cell":[1,17,0],"splat":"Bed"}
+@groundpaint {"cell":[2,17,0],"splat":"Bed"}
+@groundpaint {"cell":[3,17,0],"splat":"Bed"}
+@groundpaint {"cell":[4,17,0],"splat":"Bed"}
+@groundpaint {"cell":[5,17,0],"splat":"Bed"}
+@groundpaint {"cell":[6,17,0],"splat":"Bed"}
+@groundpaint {"cell":[7,17,0],"splat":"Bed"}
+@groundpaint {"cell":[8,17,0],"splat":"Bed"}
+@groundpaint {"cell":[9,17,0],"splat":"Bed"}
+@groundpaint {"cell":[10,17,0],"splat":"Bed"}
+@groundpaint {"cell":[11,17,0],"splat":"Bed"}
+@groundpaint {"cell":[12,17,0],"splat":"Bed"}
+@groundpaint {"cell":[13,17,0],"splat":"Bed"}
+@groundpaint {"cell":[14,17,0],"splat":"Bed"}
+@groundpaint {"cell":[15,17,0],"splat":"Bed"}
+@groundpaint {"cell":[16,17,0],"splat":"Bed"}
+@groundpaint {"cell":[17,17,0],"splat":"Bed"}
+@groundpaint {"cell":[18,17,0],"splat":"Bed"}
+@groundpaint {"cell":[19,17,0],"splat":"Bed"}
+@groundpaint {"cell":[20,17,0],"splat":"Bed"}
+@groundpaint {"cell":[21,17,0],"splat":"Bed"}
+@groundpaint {"cell":[22,17,0],"splat":"Bed"}
+@groundpaint {"cell":[23,17,0],"splat":"Bed"}
+@groundpaint {"cell":[24,17,0],"splat":"Bed"}
+@groundpaint {"cell":[25,17,0],"splat":"Bed"}
+@groundpaint {"cell":[26,17,0],"splat":"Bed"}
+@groundpaint {"cell":[0,18,0],"splat":"Bed"}
+@groundpaint {"cell":[1,18,0],"splat":"Bed"}
+@groundpaint {"cell":[2,18,0],"splat":"Bed"}
+@groundpaint {"cell":[3,18,0],"splat":"Bed"}
+@groundpaint {"cell":[4,18,0],"splat":"Bed"}
+@groundpaint {"cell":[5,18,0],"splat":"Bed"}
+@groundpaint {"cell":[6,18,0],"splat":"Bed"}
+@groundpaint {"cell":[7,18,0],"splat":"Bed"}
+@groundpaint {"cell":[8,18,0],"splat":"Bed"}
+@groundpaint {"cell":[9,18,0],"splat":"Bed"}
+@groundpaint {"cell":[10,18,0],"splat":"Bed"}
+@groundpaint {"cell":[11,18,0],"splat":"Bed"}
+@groundpaint {"cell":[12,18,0],"splat":"Bed"}
+@groundpaint {"cell":[13,18,0],"splat":"Bed"}
+@groundpaint {"cell":[14,18,0],"splat":"Bed"}
+@groundpaint {"cell":[15,18,0],"splat":"Bed"}
+@groundpaint {"cell":[16,18,0],"splat":"Bed"}
+@groundpaint {"cell":[17,18,0],"splat":"Bed"}
+@groundpaint {"cell":[18,18,0],"splat":"Bed"}
+@groundpaint {"cell":[19,18,0],"splat":"Bed"}
+@groundpaint {"cell":[20,18,0],"splat":"Bed"}
+@groundpaint {"cell":[21,18,0],"splat":"Bed"}
+@groundpaint {"cell":[22,18,0],"splat":"Bed"}
+@groundpaint {"cell":[23,18,0],"splat":"Bed"}
+@groundpaint {"cell":[24,18,0],"splat":"Bed"}
+@groundpaint {"cell":[25,18,0],"splat":"Bed"}
+@groundpaint {"cell":[26,18,0],"splat":"Bed"}
+@groundpaint {"cell":[0,19,0],"splat":"Bed"}
+@groundpaint {"cell":[1,19,0],"splat":"Bed"}
+@groundpaint {"cell":[2,19,0],"splat":"Bed"}
+@groundpaint {"cell":[3,19,0],"splat":"Bed"}
+@groundpaint {"cell":[4,19,0],"splat":"Bed"}
+@groundpaint {"cell":[5,19,0],"splat":"Bed"}
+@groundpaint {"cell":[6,19,0],"splat":"Bed"}
+@groundpaint {"cell":[7,19,0],"splat":"Bed"}
+@groundpaint {"cell":[8,19,0],"splat":"Bed"}
+@groundpaint {"cell":[9,19,0],"splat":"Bed"}
+@groundpaint {"cell":[10,19,0],"splat":"Bed"}
+@groundpaint {"cell":[11,19,0],"splat":"Bed"}
+@groundpaint {"cell":[12,19,0],"splat":"Bed"}
+@groundpaint {"cell":[13,19,0],"splat":"Bed"}
+@groundpaint {"cell":[14,19,0],"splat":"Bed"}
+@groundpaint {"cell":[15,19,0],"splat":"Bed"}
+@groundpaint {"cell":[16,19,0],"splat":"Bed"}
+@groundpaint {"cell":[17,19,0],"splat":"Bed"}
+@groundpaint {"cell":[18,19,0],"splat":"Bed"}
+@groundpaint {"cell":[19,19,0],"splat":"Bed"}
+@groundpaint {"cell":[20,19,0],"splat":"Bed"}
+@groundpaint {"cell":[21,19,0],"splat":"Bed"}
+@groundpaint {"cell":[22,19,0],"splat":"Bed"}
+@groundpaint {"cell":[23,19,0],"splat":"Bed"}
+@groundpaint {"cell":[24,19,0],"splat":"Bed"}
+@groundpaint {"cell":[25,19,0],"splat":"Bed"}
+@groundpaint {"cell":[26,19,0],"splat":"Bed"}
+@groundpaint {"cell":[0,20,0],"splat":"Bed"}
+@groundpaint {"cell":[1,20,0],"splat":"Bed"}
+@groundpaint {"cell":[2,20,0],"splat":"Bed"}
+@groundpaint {"cell":[3,20,0],"splat":"Bed"}
+@groundpaint {"cell":[4,20,0],"splat":"Bed"}
+@groundpaint {"cell":[5,20,0],"splat":"Bed"}
+@groundpaint {"cell":[6,20,0],"splat":"Bed"}
+@groundpaint {"cell":[7,20,0],"splat":"Bed"}
+@groundpaint {"cell":[8,20,0],"splat":"Bed"}
+@groundpaint {"cell":[9,20,0],"splat":"Bed"}
+@groundpaint {"cell":[10,20,0],"splat":"Bed"}
+@groundpaint {"cell":[11,20,0],"splat":"Bed"}
+@groundpaint {"cell":[12,20,0],"splat":"Bed"}
+@groundpaint {"cell":[13,20,0],"splat":"Bed"}
+@groundpaint {"cell":[14,20,0],"splat":"Bed"}
+@groundpaint {"cell":[15,20,0],"splat":"Bed"}
+@groundpaint {"cell":[16,20,0],"splat":"Bed"}
+@groundpaint {"cell":[17,20,0],"splat":"Bed"}
+@groundpaint {"cell":[18,20,0],"splat":"Bed"}
+@groundpaint {"cell":[19,20,0],"splat":"Bed"}
+@groundpaint {"cell":[20,20,0],"splat":"Bed"}
+@groundpaint {"cell":[21,20,0],"splat":"Bed"}
+@groundpaint {"cell":[22,20,0],"splat":"Bed"}
+@groundpaint {"cell":[23,20,0],"splat":"Bed"}
+@groundpaint {"cell":[24,20,0],"splat":"Bed"}
+@groundpaint {"cell":[25,20,0],"splat":"Bed"}
+@groundpaint {"cell":[26,20,0],"splat":"Bed"}
+@groundpaint {"cell":[0,21,0],"splat":"Bed"}
+@groundpaint {"cell":[1,21,0],"splat":"Bed"}
+@groundpaint {"cell":[2,21,0],"splat":"Bed"}
+@groundpaint {"cell":[3,21,0],"splat":"Bed"}
+@groundpaint {"cell":[4,21,0],"splat":"Bed"}
+@groundpaint {"cell":[5,21,0],"splat":"Bed"}
+@groundpaint {"cell":[6,21,0],"splat":"Bed"}
+@groundpaint {"cell":[7,21,0],"splat":"Bed"}
+@groundpaint {"cell":[8,21,0],"splat":"Bed"}
+@groundpaint {"cell":[9,21,0],"splat":"Bed"}
+@groundpaint {"cell":[10,21,0],"splat":"Bed"}
+@groundpaint {"cell":[11,21,0],"splat":"Bed"}
+@groundpaint {"cell":[12,21,0],"splat":"Bed"}
+@groundpaint {"cell":[13,21,0],"splat":"Bed"}
+@groundpaint {"cell":[14,21,0],"splat":"Bed"}
+@groundpaint {"cell":[15,21,0],"splat":"Bed"}
+@groundpaint {"cell":[16,21,0],"splat":"Bed"}
+@groundpaint {"cell":[17,21,0],"splat":"Bed"}
+@groundpaint {"cell":[18,21,0],"splat":"Bed"}
+@groundpaint {"cell":[19,21,0],"splat":"Bed"}
+@groundpaint {"cell":[20,21,0],"splat":"Bed"}
+@groundpaint {"cell":[21,21,0],"splat":"Bed"}
+@groundpaint {"cell":[22,21,0],"splat":"Bed"}
+@groundpaint {"cell":[23,21,0],"splat":"Bed"}
+@groundpaint {"cell":[24,21,0],"splat":"Bed"}
+@groundpaint {"cell":[25,21,0],"splat":"Bed"}
+@groundpaint {"cell":[26,21,0],"splat":"Bed"}
+@zoom {"cell":[1,1,0],"scale":0.6000000238418579,"size":[25,21,3]}
 @lighting {"azimuth":-110.0,"customMood":{"name":"Prairie Haze","palette":{"ambientColor":[0.550000011920929,0.46000000834465027,0.550000011920929],"ambientIntensity":0.6000000238418579,"atmosphereColor":[0.8500000238418579,0.699999988079071,0.5],"groundFog":0.30000001192092896,"groundFogColor":[0.8999999761581421,0.7799999713897705,0.6000000238418579],"skyTint":[1.100000023841858,0.949999988079071,0.75],"sunColor":[1.0,0.7599999904632568,0.46000000834465027],"sunIntensity":1.7000000476837158}},"mood":"golden-hour","tilt":60.0}
+@waterlook {"clarity":0.4399999976158142,"color":[0.03999999910593033,0.30000001192092896,0.4000000059604645]}
 @islands {"placed":[],"seed":173478447}
 @water 1
-@gate {"cell":[3,3,1],"color":[0.0,1.0,1.0],"plates":[[15,3,2]],"startOpen":true}
-@gate {"cell":[4,3,1],"color":[0.0,1.0,1.0],"plates":[[15,3,2]],"startOpen":true}
-@gate {"cell":[5,3,1],"color":[0.0,1.0,1.0],"plates":[[15,3,2]],"startOpen":true}
-@gate {"cell":[11,3,1],"color":[1.0,0.7200000286102295,0.11999999731779099],"plates":[[8,1,2]],"startOpen":true}
-@gate {"cell":[12,3,1],"color":[1.0,0.7200000286102295,0.11999999731779099],"plates":[[8,1,2]],"startOpen":true}
-@gate {"cell":[13,3,1],"color":[1.0,0.7200000286102295,0.11999999731779099],"plates":[[8,1,2]],"startOpen":true}
-@gate {"cell":[15,1,2],"color":[0.4850497245788574,0.0,1.0],"plates":[[8,5,2]]}
-@gate {"cell":[15,5,2],"color":[0.0,1.0,0.0],"plates":[[15,0,2]]}
-@decoration {"model":"TileDecorationReedsEdge01","position":[0.5,0.5,2.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationReedsEdge04","position":[6.5,0.5,2.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationReedsEdge02","position":[10.5,0.5,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationDryStoneEdge01","position":[14.5,0.5,2.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationTuftsEdge01","position":[16.5,0.5,2.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationReedsEdge02","position":[0.5,1.5,2.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationReedsEdge03","position":[2.5,1.5,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationTuftsEdge03","position":[0.5,2.5,2.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationTuftsEdge04","position":[2.5,2.5,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationReedsEdge01","position":[6.5,2.5,2.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationTuftsEdge04","position":[7.5,2.5,2.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationTuftsEdge01","position":[9.5,2.5,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationTuftsEdge03","position":[10.5,2.5,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationTuftsEdge03","position":[16.5,2.5,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationTuftsEdge01","position":[0.5,3.5,2.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationTuftsEdge01","position":[6.5,3.5,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationTuftsEdge02","position":[16.5,3.5,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationReedsEdge03","position":[0.5,4.5,2.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationReedsEdge02","position":[2.5,4.5,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationTuftsEdge02","position":[7.5,4.5,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationTuftsEdge03","position":[8.5,4.5,2.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationTuftsEdge02","position":[10.5,4.5,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationDryStoneEdge04","position":[16.5,4.5,2.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationReedsEdge01","position":[0.5,5.5,2.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationReedsEdge01","position":[2.5,5.5,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationReedsEdge02","position":[6.5,5.5,2.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationTuftsEdge04","position":[9.5,5.5,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationReedsEdge01","position":[10.5,5.5,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationTuftsCorner04","position":[0.5,6.5,2.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationTuftsEdge04","position":[1.5,6.5,2.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationTuftsEdge01","position":[2.5,6.5,2.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationTuftsEdge03","position":[7.5,6.5,2.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationWattleSection01","position":[0.5,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[0.8199999928474426,1.0,1.0]}
-@decoration {"model":"TileDecorationWattlePost04","position":[0.09000000357627869,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationWattlePost02","position":[0.9100000262260437,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationWattleSection04","position":[1.409999966621399,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationWattlePost03","position":[1.909999966621399,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationWattleSection04","position":[2.4100000858306885,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationWattlePost01","position":[2.9100000858306885,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationWattleSection02","position":[6.5,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[0.8199999928474426,1.0,1.0]}
-@decoration {"model":"TileDecorationWattlePost02","position":[6.090000152587891,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationWattlePost04","position":[6.909999847412109,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationWattleSection03","position":[7.409999847412109,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationWattlePost04","position":[7.909999847412109,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationWattleSection02","position":[8.40999984741211,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationWattlePost03","position":[8.90999984741211,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationWattleSection01","position":[9.40999984741211,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationWattlePost02","position":[9.90999984741211,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationWattleSection01","position":[10.40999984741211,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationWattlePost01","position":[10.90999984741211,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationWattleSection03","position":[14.5,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[0.8199999928474426,1.0,1.0]}
-@decoration {"model":"TileDecorationWattlePost01","position":[14.09000015258789,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationWattlePost02","position":[14.90999984741211,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationWattleSection01","position":[16.5,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[0.8199999928474426,1.0,1.0]}
-@decoration {"model":"TileDecorationWattlePost02","position":[16.09000015258789,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
-@decoration {"model":"TileDecorationWattlePost04","position":[16.90999984741211,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@gate {"cell":[8,11,1],"color":[0.0,1.0,1.0],"plates":[[20,11,2]],"startOpen":true}
+@gate {"cell":[9,11,1],"color":[0.0,1.0,1.0],"plates":[[20,11,2]],"startOpen":true}
+@gate {"cell":[10,11,1],"color":[0.0,1.0,1.0],"plates":[[20,11,2]],"startOpen":true}
+@gate {"cell":[16,11,1],"color":[1.0,0.7200000286102295,0.11999999731779099],"plates":[[13,9,2]],"startOpen":true}
+@gate {"cell":[17,11,1],"color":[1.0,0.7200000286102295,0.11999999731779099],"plates":[[13,9,2]],"startOpen":true}
+@gate {"cell":[18,11,1],"color":[1.0,0.7200000286102295,0.11999999731779099],"plates":[[13,9,2]],"startOpen":true}
+@gate {"cell":[20,9,2],"color":[0.4850497245788574,0.0,1.0],"plates":[[13,13,2]]}
+@gate {"cell":[20,13,2],"color":[0.0,1.0,0.0],"plates":[[20,8,2]]}
+@linkcolor {"cell":[20,8,2],"color":[0.0,1.0,0.0]}
+@linkcolor {"cell":[13,9,2],"color":[1.0,0.7200000286102295,0.11999999731779099]}
+@linkcolor {"cell":[20,11,2],"color":[0.0,1.0,1.0]}
+@linkcolor {"cell":[13,13,2],"color":[0.4850497245788574,0.0,1.0]}
+@decoration {"model":"TileDecorationReedsEdge01","position":[5.5,8.5,2.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationReedsEdge04","position":[11.5,8.5,2.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationReedsEdge02","position":[15.5,8.5,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationDryStoneEdge01","position":[19.5,8.5,2.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge01","position":[21.5,8.5,2.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationReedsEdge02","position":[5.5,9.5,2.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationReedsEdge03","position":[7.5,9.5,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge03","position":[5.5,10.5,2.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge04","position":[7.5,10.5,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationReedsEdge01","position":[11.5,10.5,2.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge04","position":[12.5,10.5,2.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge01","position":[14.5,10.5,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge03","position":[15.5,10.5,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge03","position":[21.5,10.5,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge01","position":[5.5,11.5,2.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge01","position":[11.5,11.5,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge02","position":[21.5,11.5,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationReedsEdge03","position":[5.5,12.5,2.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationReedsEdge02","position":[7.5,12.5,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge02","position":[12.5,12.5,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge03","position":[13.5,12.5,2.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge02","position":[15.5,12.5,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationDryStoneEdge04","position":[21.5,12.5,2.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationReedsEdge01","position":[5.5,13.5,2.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationReedsEdge01","position":[7.5,13.5,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationReedsEdge02","position":[11.5,13.5,2.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge04","position":[14.5,13.5,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationReedsEdge01","position":[15.5,13.5,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsCorner04","position":[5.5,14.5,2.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge04","position":[6.5,14.5,2.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge01","position":[7.5,14.5,2.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge03","position":[12.5,14.5,2.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattleSection01","position":[5.5,8.09000015258789,2.0],"rotation":[0.0,0.0,0.0],"scale":[0.8199999928474426,1.0,1.0]}
+@decoration {"model":"TileDecorationWattlePost04","position":[5.090000152587891,8.09000015258789,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattlePost02","position":[5.909999847412109,8.09000015258789,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattleSection04","position":[6.409999847412109,8.09000015258789,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattlePost03","position":[6.909999847412109,8.09000015258789,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattleSection04","position":[7.409999847412109,8.09000015258789,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattlePost01","position":[7.909999847412109,8.09000015258789,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattleSection02","position":[11.5,8.09000015258789,2.0],"rotation":[0.0,0.0,0.0],"scale":[0.8199999928474426,1.0,1.0]}
+@decoration {"model":"TileDecorationWattlePost02","position":[11.09000015258789,8.09000015258789,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattlePost04","position":[11.90999984741211,8.09000015258789,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattleSection03","position":[12.40999984741211,8.09000015258789,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattlePost04","position":[12.90999984741211,8.09000015258789,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattleSection02","position":[13.40999984741211,8.09000015258789,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattlePost03","position":[13.90999984741211,8.09000015258789,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattleSection01","position":[14.40999984741211,8.09000015258789,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattlePost02","position":[14.90999984741211,8.09000015258789,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattleSection01","position":[15.40999984741211,8.09000015258789,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattlePost01","position":[15.90999984741211,8.09000015258789,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattleSection03","position":[19.5,8.09000015258789,2.0],"rotation":[0.0,0.0,0.0],"scale":[0.8199999928474426,1.0,1.0]}
+@decoration {"model":"TileDecorationWattlePost01","position":[19.09000015258789,8.09000015258789,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattlePost02","position":[19.90999984741211,8.09000015258789,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattleSection01","position":[21.5,8.09000015258789,2.0],"rotation":[0.0,0.0,0.0],"scale":[0.8199999928474426,1.0,1.0]}
+@decoration {"model":"TileDecorationWattlePost02","position":[21.09000015258789,8.09000015258789,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattlePost04","position":[21.90999984741211,8.09000015258789,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRibbonWeed03","position":[7.5,3.5,1.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRibbonWeed04","position":[15.5,3.5,1.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRibbonWeed02","position":[5.5,4.5,1.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRibbonWeed03","position":[6.5,4.5,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRibbonWeed03","position":[7.5,4.5,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationSunkenLog04","position":[8.5,4.5,1.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRibbonWeed02","position":[15.5,4.5,1.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationMossyBoulders03","position":[22.5,4.5,1.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationSunkenLog02","position":[23.5,4.5,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRibbonWeed02","position":[6.5,5.5,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRibbonWeed03","position":[15.5,5.5,1.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRibbonWeed02","position":[16.5,5.5,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRibbonWeed03","position":[18.5,5.5,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationSunkenLog03","position":[20.5,5.5,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationMossyBoulders02","position":[22.5,5.5,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRibbonWeed03","position":[12.5,6.5,1.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationMossyBoulders03","position":[16.5,6.5,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRibbonWeed02","position":[18.5,6.5,1.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationMossyBoulders03","position":[22.5,6.5,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRibbonWeed01","position":[11.5,7.5,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationMossyBoulders01","position":[16.5,7.5,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRibbonWeed03","position":[10.5,8.5,1.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRibbonWeed01","position":[3.5,9.5,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRibbonWeed04","position":[9.5,9.5,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRibbonWeed04","position":[10.5,9.5,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRibbonWeed03","position":[2.5,10.5,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRibbonWeed03","position":[3.5,10.5,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRibbonWeed03","position":[9.5,10.5,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRibbonWeed01","position":[10.5,10.5,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRibbonWeed03","position":[16.5,12.5,1.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRibbonWeed03","position":[18.5,12.5,1.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRibbonWeed02","position":[16.5,13.5,1.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRibbonWeed01","position":[17.5,13.5,1.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationMossyBoulders03","position":[10.5,14.5,1.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRibbonWeed03","position":[17.5,14.5,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationMossyBoulders02","position":[9.5,15.5,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationMossyBoulders03","position":[10.5,15.5,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationMossyBoulders02","position":[11.5,15.5,1.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationSunkenJars03","position":[23.5,15.5,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationSunkenJars02","position":[24.5,15.5,1.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRibbonWeed01","position":[2.5,16.5,1.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationMossyBoulders01","position":[8.5,16.5,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationMossyBoulders02","position":[9.5,16.5,1.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRibbonWeed03","position":[14.5,16.5,1.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRibbonWeed03","position":[17.5,16.5,1.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRibbonWeed03","position":[18.5,16.5,1.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRibbonWeed04","position":[19.5,16.5,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRibbonWeed01","position":[20.5,16.5,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRibbonWeed03","position":[2.5,17.5,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRibbonWeed02","position":[3.5,17.5,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRibbonWeed03","position":[4.5,17.5,1.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationMossyBoulders04","position":[6.5,17.5,1.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationMossyBoulders02","position":[10.5,17.5,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRibbonWeed02","position":[14.5,17.5,1.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRibbonWeed01","position":[15.5,17.5,1.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationMossyBoulders01","position":[17.5,17.5,1.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRibbonWeed03","position":[19.5,17.5,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationSunkenLog03","position":[24.5,17.5,1.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationMossyBoulders02","position":[10.5,18.5,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationMossyBoulders03","position":[11.5,18.5,1.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationMossyBoulders01","position":[16.5,18.5,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationMossyBoulders03","position":[17.5,18.5,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationSunkenJars02","position":[19.5,18.5,1.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationSunkenLog01","position":[15.5,19.5,1.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationSunkenJars03","position":[19.5,19.5,1.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
 
 @layer 0
-   ZSF     ZX.   
-   FXF     cYS   
-   Y.X     cZa   
-   cXS     cAZ   
-   YVA     ZV.   
-   FAS     AZV   
-   aAS     aXa   
+...........................
+...........................
+...........................
+...........................
+...........................
+...........................
+...........................
+...........................
+.....   ZSF     ZX.   .....
+.....   FXF     cYS   .....
+.....   Y.X     cZa   .....
+.....   cXS     cAZ   .....
+.....   YVA     ZV.   .....
+.....   FAS     AZV   .....
+.....   aAS     aXa   .....
+...........................
+...........................
+...........................
+...........................
+...........................
+...........................
+...........................
 
 @layer 1
-.cX   .VY.F   ..Y
-AaZ   VYYSZ   XV.
-ZX.   ZVSAZ   YYF
-YZYGGGVFAXaGGGZZX
-Y.F   AXVS.   Y.S
-A.a   acacY   FVc
-ScS   .aaAX   YSZ
+                           
+                           
+                           
+                           
+                           
+                           
+                           
+                           
+     .cX   .VY.F   ..Y     
+     AaZ   VYYSZ   XV.     
+     ZX.   ZVSAZ   YYF     
+     YZYGGGVFAXaGGGZZX     
+     Y.F   AXVS.   Y.S     
+     A.a   acacY   FVc     
+     ScS   .aaAX   YSZ     
+                           
+                           
+                           
+                           
+                           
+                           
+                           
 
 @layer 2
-               P 
-        P     ´G²
-               R 
- R      QU     P 
-                 
-        P     ²G³
-              E E
+                           
+                           
+                           
+                           
+                           
+                           
+                           
+                           
+                    P      
+             P     ´G²     
+                    R      
+      R      QU     P      
+                           
+             P     ²G³     
+                   E E     
+                           
+                           
+                           
+                           
+                           
+                           
+                           

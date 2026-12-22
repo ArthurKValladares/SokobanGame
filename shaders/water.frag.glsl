@@ -1245,8 +1245,10 @@ void main()
     // Treat the shared ripple field as a thin refractive lens. Its
     // screen-space gradient points toward the neighboring scene sample that
     // a bent ray would reach. Dividing by fwidth keeps the displacement
-    // stable across render scales and perspective foreshortening while flat
-    // parts of the field still produce no displacement.
+    // stable across render scales and perspective foreshortening. A slope
+    // under `gentlestLens` a tile bends less and less: a field that is all but
+    // flat has no direction to speak of, and a full step along it tears the
+    // bed of clear water into streaks.
     float diffractionField =
         caustics.x * 0.70 + caustics.y * 0.30 +
         secondaryCaustics.x * 0.20 +
@@ -1256,8 +1258,11 @@ void main()
     vec2 diffractionGradient = vec2(
         dFdx(diffractionField),
         dFdy(diffractionField));
-    vec2 diffractionFlow = diffractionGradient /
-        max(fwidth(diffractionField), 0.0001);
+    const float gentlestLens = 24.0;
+    vec2 pixelTiles = fwidth(worldPosition);
+    vec2 diffractionFlow = diffractionGradient / max(
+        fwidth(diffractionField),
+        max(gentlestLens * max(pixelTiles.x, pixelTiles.y), 0.0001));
     // Evaluate derivatives before any depth-dependent branch. Neighboring
     // fragments can disagree about opaque coverage at a shoreline, while a
     // derivative operation must remain in uniform control flow.

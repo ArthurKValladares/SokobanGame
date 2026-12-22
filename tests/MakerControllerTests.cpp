@@ -2782,6 +2782,87 @@ void testEditFrameShowsTheBoardBeingEdited(const FontAtlas& font)
     }
 }
 
+// Where the toolbar has the button for `command`.
+Vec2 toolbarButton(const FontAtlas& font, MakerCommand command)
+{
+    const auto layout = MakerView::layout(viewportSize);
+    UiContext ui(font);
+    MakerView view;
+    for (float y = 8.0f; y < layout.toolbar.size.y; y += 12.0f) {
+        for (float x = 8.0f; x < layout.toolbar.size.x; x += 12.0f) {
+            const Vec2 position = layout.toolbar.position + Vec2 { x, y };
+            ui.beginFrame(viewportSize, { .position = position, .pressedAt = position, .releasedAt = position });
+            const bool found = view.draw(ui, layout, {}).command == command;
+            ui.endFrame();
+            if (found) return position;
+        }
+    }
+    CHECK(false);
+    return {};
+}
+
+void testResizePanelChangesTheChosenSides(const FontAtlas& font)
+{
+    TEST("resizePanelChangesTheChosenSides");
+    Fixture fixture(font);
+    auto& maker = fixture.maker;
+    auto& session = maker.session();
+    const auto& editor = session.editor();
+    const auto width = editor.documentWidth();
+    const auto height = editor.documentHeight();
+    session.selectTile(TileType::Rock);
+    CHECK(session.beginStroke({ 0, 1 }) && session.endStroke());
+    const auto original = editor.documentDefinition();
+    const auto rockAt = [&](int x, int y) {
+        return editor.documentLayers()[1][static_cast<std::size_t>(y)][static_cast<std::size_t>(x)] ==
+            tileTypeToChar(TileType::Rock);
+    };
+    CHECK(rockAt(0, 1));
+
+    const auto layout = MakerView::layout(viewportSize);
+    const Vec2 resizeButton = toolbarButton(font, MakerCommand::ResizeBoard);
+    // Spots in the panel, from the left or (when negative) the right of it.
+    const auto panel = [&](float x, float y, float panelHeight = 400.0f) {
+        const float scale =
+            std::min({ layout.scale, layout.palette.size.x / 190.0f, layout.palette.size.y / panelHeight });
+        fixture.clickUi(layout.palette.position +
+            Vec2 { x < 0.0f ? layout.palette.size.x + x * scale : x * scale, y * scale });
+    };
+    const auto left = [&] { panel(30.0f, 138.0f); };
+    const auto widthLess = [&] { panel(-104.0f, 78.0f); };
+    const auto widthMore = [&] { panel(-28.0f, 78.0f); };
+    const auto resize = [&] { panel(-40.0f, 363.0f); };
+    FrameArena arena("maker controller resize frame", 32U * 1024U * 1024U);
+    const auto previewsFrom = [&] {
+        arena.reset();
+        const auto frame = maker.buildEditFrame({}, arena, {});
+        return frame.cameraExtent ? frame.cameraExtent->originX : 0;
+    };
+
+    fixture.clickUi(resizeButton);
+    CHECK(maker.dialogOpen() && previewsFrom() == -1);
+    left();
+    widthMore();
+    CHECK(previewsFrom() == -2 && editor.documentWidth() == width);
+    resize();
+    CHECK(!maker.dialogOpen());
+    CHECK(editor.documentWidth() == width + 1 && editor.documentHeight() == height);
+    CHECK(rockAt(1, 1) && !rockAt(0, 1));
+
+    // Taking two columns from the left takes the rock too, so it asks first.
+    fixture.clickUi(resizeButton);
+    left();
+    widthLess();
+    widthLess();
+    resize();
+    CHECK(maker.dialogOpen() && editor.documentWidth() == width + 1);
+    panel(-40.0f, 263.0f, 300.0f);
+    CHECK(!maker.dialogOpen() && editor.documentWidth() == width - 1);
+    CHECK(!rockAt(0, 1));
+    CHECK(session.undo() && session.undo());
+    CHECK(editor.documentDefinition() == original);
+}
+
 void testZoomFramesTheBoard(const FontAtlas& font)
 {
     TEST("zoomFramesTheBoard");
@@ -2803,21 +2884,7 @@ void testZoomFramesTheBoard(const FontAtlas& font)
             std::abs(extent.scale - zoom.scale) < 0.0001f;
     };
     const auto layout = MakerView::layout(viewportSize);
-    const auto cameraButton = [&] {
-        UiContext ui(font);
-        MakerView view;
-        for (float y = 8.0f; y < layout.toolbar.size.y; y += 12.0f) {
-            for (float x = 8.0f; x < layout.toolbar.size.x; x += 12.0f) {
-                const Vec2 position = layout.toolbar.position + Vec2 { x, y };
-                ui.beginFrame(viewportSize, { .position = position, .pressedAt = position, .releasedAt = position });
-                const bool found = view.draw(ui, layout, {}).command == MakerCommand::Camera;
-                ui.endFrame();
-                if (found) return position;
-            }
-        }
-        return Vec2 {};
-    }();
-    CHECK(cameraButton.x > 0.0f);
+    const Vec2 cameraButton = toolbarButton(font, MakerCommand::Camera);
     const auto openCamera = [&] {
         fixture.clickUi(cameraButton);
         CHECK(maker.dialogOpen());
@@ -3094,6 +3161,7 @@ int main()
     testPuzzlePlaytestRecordsTheEditedDefinition(font);
     testSelectorPlaytestRecordsOnlyTheAttachedPuzzle(font);
     testEditFrameShowsTheBoardBeingEdited(font);
+    testResizePanelChangesTheChosenSides(font);
     testZoomFramesTheBoard(font);
     testDecorationPalettePaintAndErase(font);
     testUnderwaterDecorationPopupHasNoLayout(font);

@@ -327,36 +327,34 @@ bool SplatCanvas::stampLine(Vec2 fromTiles, Vec2 toTiles, const Brush& brush)
 }
 
 bool SplatCanvas::resizeToBoard(
-    uint32_t boardTilesWide, uint32_t boardTilesHigh, uint8_t fill)
+    uint32_t boardTilesWide, uint32_t boardTilesHigh, std::optional<uint8_t> fill, GridPosition origin)
 {
     const uint32_t width = boardTilesWide * texelsPerTile;
     const uint32_t height = boardTilesHigh * texelsPerTile;
-    if (width == 0 || height == 0) {
+    if (width == 0 || height == 0 || weights_.empty()) {
         return false;
     }
-    if (width == width_ && height == height_) {
+    if (width == width_ && height == height_ && origin == GridPosition {}) {
         return false;
     }
 
-    std::vector<uint8_t> resized(
-        static_cast<std::size_t>(width) * height * layerCount, 0);
-    for (std::size_t i = 0; i < resized.size(); i += layerCount) {
-        resized[i] = static_cast<uint8_t>(255 - fill);
-        resized[i + 1] = fill;
-    }
-    // Anchored at the origin, which is where the board's origin is: tile
-    // (0,0) keeps its paint whichever way the board grew or shrank.
-    const uint32_t copyWidth = std::min(width, width_);
-    const uint32_t copyHeight = std::min(height, height_);
-    for (uint32_t y = 0; y < copyHeight; ++y) {
-        const auto source = weights_.begin() +
-            static_cast<std::ptrdiff_t>(static_cast<std::size_t>(y) * width_ * layerCount);
-        std::copy(
-            source,
-            source + static_cast<std::ptrdiff_t>(static_cast<std::size_t>(copyWidth) * layerCount),
-            resized.begin() +
-                static_cast<std::ptrdiff_t>(
-                    static_cast<std::size_t>(y) * width * layerCount));
+    // Every tile the two boards share keeps its paint, whichever way the
+    // board grew or shrank.
+    std::vector<uint8_t> resized;
+    resized.reserve(static_cast<std::size_t>(width) * height * layerCount);
+    const int64_t firstX = int64_t { origin.x } * texelsPerTile;
+    const int64_t firstY = int64_t { origin.y } * texelsPerTile;
+    for (uint32_t y = 0; y < height; ++y) {
+        const int64_t row = std::clamp<int64_t>(firstY + y, 0, height_ - 1);
+        for (uint32_t x = 0; x < width; ++x) {
+            const int64_t column = std::clamp<int64_t>(firstX + x, 0, width_ - 1);
+            if (fill && (row != firstY + y || column != firstX + x)) {
+                resized.insert(resized.end(), { static_cast<uint8_t>(255 - *fill), *fill, 0, 0 });
+                continue;
+            }
+            const auto texel = weights_.begin() + static_cast<std::ptrdiff_t>((row * width_ + column) * layerCount);
+            resized.insert(resized.end(), texel, texel + layerCount);
+        }
     }
 
     width_ = width;

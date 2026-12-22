@@ -185,14 +185,14 @@ void translateLinkedRecords(
 }
 
 template <typename Record>
-void cropLinkedRecords(std::vector<Record>& records, int width, int height)
+void cropLinkedRecords(std::vector<Record>& records, const BoardResize& board)
 {
     std::erase_if(records, [&](Record& record) {
-        if (record.cell.x >= width || record.cell.y >= height) {
+        if (!board.contains(record.cell)) {
             return true;
         }
         std::erase_if(record.pressurePlates, [&](GridPosition3 plate) {
-            return plate.x >= width || plate.y >= height;
+            return !board.contains(plate);
         });
         return false;
     });
@@ -314,15 +314,6 @@ bool removePlayerTiles(
         }
     }
     return changed;
-}
-
-void translatePlateRecords(
-    std::vector<Puzzle::Plate>& plates, int columns, int rows)
-{
-    for (Puzzle::Plate& plate : plates) {
-        plate.cell.x += columns;
-        plate.cell.y += rows;
-    }
 }
 
 // Restore the metadata that setCell recreated with defaults at the destination.
@@ -671,6 +662,36 @@ void translateLinkColors(
         record.cell.x += columns;
         record.cell.y += rows;
     }
+}
+
+// Moves everything that names a cell along with the cells, when columns or
+// rows are added or removed at the left or top. The layers are up to the
+// caller.
+void translateRecords(Puzzle::Definition& definition, int columns, int rows)
+{
+    for (Puzzle::Decoration& decoration : definition.decorations) {
+        decoration.position.x += static_cast<float>(columns);
+        decoration.position.y += static_cast<float>(rows);
+    }
+    if (definition.zoom) {
+        definition.zoom->cell.x += columns;
+        definition.zoom->cell.y += rows;
+    }
+    translateLinkColors(definition.selectors, columns, rows);
+    translateLinkColors(definition.lecterns, columns, rows);
+    translateLinkColors(definition.groundPaint, columns, rows);
+    translateLinkColors(definition.tileRotations, columns, rows);
+    translateLinkColors(definition.fences, columns, rows);
+    translateLinkColors(definition.elevators, columns, rows);
+    translateLinkColors(definition.plates, columns, rows);
+    translateLinkColors(definition.linkColors, columns, rows);
+    translateLinkColors(definition.objectLinks, columns, rows);
+    translateLinkColors(definition.portals, columns, rows);
+    translateLinkedRecords(definition.gates, columns, rows);
+    translateLinkedRecords(definition.rotators, columns, rows);
+    translateLinkedRecords(definition.pistons, columns, rows);
+    translateLinkedRecords(definition.lockPlates, columns, rows);
+    translateLinkedRecords(definition.minecarts, columns, rows);
 }
 
 } // namespace
@@ -3181,43 +3202,7 @@ bool PuzzleEditor::setCellWithRotation(GridPosition3 position, TileType tile, ui
         }
         document_.requestedWidth = width;
         document_.requestedHeight = height;
-        for (Puzzle::Decoration& decoration : document_.decorations) {
-            decoration.position.x += static_cast<float>(prependColumns);
-            decoration.position.y += static_cast<float>(prependRows);
-        }
-        for (Puzzle::PuzzleSelector& selector : document_.selectors) {
-            selector.cell.x += prependColumns;
-            selector.cell.y += prependRows;
-        }
-        for (Puzzle::Lectern& lectern : document_.lecterns) {
-            lectern.cell.x += prependColumns;
-            lectern.cell.y += prependRows;
-        }
-        for (Puzzle::GroundPaint& paint : document_.groundPaint) {
-            paint.cell.x += prependColumns;
-            paint.cell.y += prependRows;
-        }
-        if (document_.zoom) {
-            document_.zoom->cell.x += prependColumns;
-            document_.zoom->cell.y += prependRows;
-        }
-        translateLinkColors(document_.tileRotations, prependColumns, prependRows);
-        translateLinkColors(document_.fences, prependColumns, prependRows);
-        translateLinkedRecords(document_.gates, prependColumns, prependRows);
-        translateLinkedRecords(
-            document_.rotators, prependColumns, prependRows);
-        translateLinkedRecords(document_.pistons, prependColumns, prependRows);
-        translateLinkedRecords(
-            document_.lockPlates, prependColumns, prependRows);
-        translateLinkColors(document_.elevators, prependColumns, prependRows);
-        translateLinkedRecords(
-            document_.minecarts, prependColumns, prependRows);
-        translatePlateRecords(document_.plates, prependColumns, prependRows);
-        translateLinkColors(
-            document_.linkColors, prependColumns, prependRows);
-        translateLinkColors(
-            document_.objectLinks, prependColumns, prependRows);
-        translateLinkColors(document_.portals, prependColumns, prependRows);
+        translateRecords(document_, prependColumns, prependRows);
     }
 
     while (translatedPosition.z >= static_cast<int>(document_.layers.size())) {
@@ -5115,29 +5100,49 @@ void PuzzleEditor::newDocument(int width, int height, bool recordHistory)
 
 void PuzzleEditor::resizeDocument(int width, int height, bool recordHistory)
 {
+    (void)resizeDocument(BoardResize { .size = { width, height } }, recordHistory);
+}
+
+bool PuzzleEditor::resizeDocument(
+    BoardResize board, bool recordHistory, const GroundMaskLoader& loadMask)
+{
+    const int width = board.size.x = std::max(board.size.x, 1);
+    const int height = board.size.y = std::max(board.size.y, 1);
     if (editingOverworld() &&
-        (width != static_cast<int>(documentWidth()) ||
+        (board.origin != GridPosition {} ||
+         width != static_cast<int>(documentWidth()) ||
          height != static_cast<int>(documentHeight()))) {
         document_.status =
             "Overworld screen dimensions are fixed by layout.json.";
-        return;
+        return false;
     }
     auto before = recordHistory ? captureBeforeDocumentChange() : std::nullopt;
-    width = std::max(width, 1);
-    height = std::max(height, 1);
 
+    const bool shifts = board.origin != GridPosition {};
     auto resizedMaps = document_.groundSplats;
+    if (resizedMaps.empty() && shifts && loadMask) resizedMaps.push_back(defaultGroundSplat());
     for (auto& map : resizedMaps) {
-        if (!map.paintedMask) continue;
+        // A map that is still the shared texture covers the board from its
+        // first cell. It only needs a copy of its own when that cell moves.
+        if (!map.paintedMask && (!shifts || !loadMask)) continue;
         if (!GroundBlendMask::supportsBoardDimensions(width, height)) {
             document_.status = "The resized board exceeds the blend mask size limit.";
-            return;
+            return false;
         }
-        const auto& image = map.paintedMask.image();
-        if (image.width == static_cast<uint32_t>(width) * SplatCanvas::texelsPerTile &&
-            image.height == static_cast<uint32_t>(height) * SplatCanvas::texelsPerTile) continue;
-        auto canvas = SplatCanvas::fromImage(image);
-        if (canvas->resizeToBoard(width, height))
+        std::optional<SplatCanvas> canvas;
+        if (map.paintedMask) {
+            canvas = SplatCanvas::fromImage(map.paintedMask.image());
+        } else if (const auto image = loadMask(map.mask)) {
+            canvas = SplatCanvas::fromImage(*image);
+        }
+        if (!canvas) {
+            document_.status = "Could not load blend mask " + map.mask + ".";
+            return false;
+        }
+        // New cells are blank in a painted map. A shared texture is drawn
+        // with its edge there, and goes on looking like that.
+        const std::optional<uint8_t> fill = map.paintedMask ? std::optional<uint8_t>(0) : std::nullopt;
+        if (canvas->resizeToBoard(width, height, fill, board.origin))
             map.paintedMask = GroundBlendMask::fromImage(canvas->toImage());
     }
     document_.groundSplats = std::move(resizedMaps);
@@ -5145,58 +5150,49 @@ void PuzzleEditor::resizeDocument(int width, int height, bool recordHistory)
         const char fill = layerIndex == 0
             ? tileTypeToChar(TileType::Ground)
             : tileTypeToChar(TileType::Air);
+        const auto& rows = document_.layers[layerIndex];
         std::vector<std::string> resized(
             static_cast<size_t>(height),
             std::string(static_cast<size_t>(width), fill));
-        const size_t copyHeight = std::min(resized.size(), document_.layers[layerIndex].size());
-        for (size_t y = 0; y < copyHeight; ++y) {
-            const size_t copyWidth = std::min(resized[y].size(), document_.layers[layerIndex][y].size());
-            std::copy_n(document_.layers[layerIndex][y].begin(), copyWidth, resized[y].begin());
+        for (int y = 0; y < height; ++y) {
+            const int sourceY = y + board.origin.y;
+            if (sourceY < 0 || sourceY >= static_cast<int>(rows.size())) continue;
+            const std::string& source = rows[static_cast<size_t>(sourceY)];
+            const int first = std::max(board.origin.x, 0);
+            const int last = std::min(board.origin.x + width, static_cast<int>(source.size()));
+            if (first >= last) continue;
+            std::copy(source.begin() + first, source.begin() + last,
+                resized[static_cast<size_t>(y)].begin() + (first - board.origin.x));
         }
         document_.layers[layerIndex] = std::move(resized);
     }
 
-    std::erase_if(
-        document_.selectors,
-        [&](const Puzzle::PuzzleSelector& selector) {
-            return selector.cell.x >= width || selector.cell.y >= height;
-        });
-    if (document_.selectedSelector &&
-        *document_.selectedSelector >= document_.selectors.size()) {
-        document_.selectedSelector.reset();
+    const auto crop = [&](auto& records) {
+        std::erase_if(records, [&](const auto& record) { return !board.contains(record.cell); });
+    };
+    const auto selectedSelector = document_.selectedSelector
+        ? std::optional(document_.selectors[*document_.selectedSelector].cell) : std::nullopt;
+    crop(document_.selectors);
+    if (selectedSelector) {
+        const auto kept = std::ranges::find(document_.selectors, *selectedSelector, &Puzzle::PuzzleSelector::cell);
+        if (kept == document_.selectors.end()) document_.selectedSelector.reset();
+        else document_.selectedSelector = static_cast<std::size_t>(kept - document_.selectors.begin());
     }
-    std::erase_if(document_.lecterns, [&](const Puzzle::Lectern& lectern) {
-        return lectern.cell.x >= width || lectern.cell.y >= height;
-    });
-    std::erase_if(document_.groundPaint, [&](const Puzzle::GroundPaint& paint) {
-        return paint.cell.x >= width || paint.cell.y >= height;
-    });
-    std::erase_if(document_.tileRotations, [&](const Puzzle::TileRotation& rotation) {
-        return rotation.cell.x >= width || rotation.cell.y >= height;
-    });
-    std::erase_if(document_.fences, [&](const Puzzle::Fence& fence) {
-        return fence.cell.x >= width || fence.cell.y >= height;
-    });
-    cropLinkedRecords(document_.gates, width, height);
-    cropLinkedRecords(document_.rotators, width, height);
-    cropLinkedRecords(document_.pistons, width, height);
-    cropLinkedRecords(document_.lockPlates, width, height);
-    std::erase_if(document_.elevators, [&](const Puzzle::Elevator& elevator) {
-        return elevator.cell.x >= width || elevator.cell.y >= height;
-    });
-    cropLinkedRecords(document_.minecarts, width, height);
-    std::erase_if(document_.portals, [&](const Puzzle::Portal& portal) {
-        return portal.cell.x >= width || portal.cell.y >= height;
-    });
-    std::erase_if(document_.plates, [&](const Puzzle::Plate& plate) {
-        return plate.cell.x >= width || plate.cell.y >= height;
-    });
-    std::erase_if(document_.linkColors, [&](const Puzzle::LinkColor& plate) {
-        return plate.cell.x >= width || plate.cell.y >= height;
-    });
-    std::erase_if(document_.objectLinks, [&](const Puzzle::ObjectLink& link) {
-        return link.cell.x >= width || link.cell.y >= height;
-    });
+    crop(document_.lecterns);
+    crop(document_.groundPaint);
+    crop(document_.tileRotations);
+    crop(document_.fences);
+    cropLinkedRecords(document_.gates, board);
+    cropLinkedRecords(document_.rotators, board);
+    cropLinkedRecords(document_.pistons, board);
+    cropLinkedRecords(document_.lockPlates, board);
+    crop(document_.elevators);
+    cropLinkedRecords(document_.minecarts, board);
+    crop(document_.portals);
+    crop(document_.plates);
+    crop(document_.linkColors);
+    crop(document_.objectLinks);
+    if (shifts) translateRecords(document_, -board.origin.x, -board.origin.y);
 
     document_.requestedWidth = width;
     document_.requestedHeight = height;
@@ -5204,6 +5200,7 @@ void PuzzleEditor::resizeDocument(int width, int height, bool recordHistory)
     if (recordHistory) {
         recordDocumentChange(std::move(before));
     }
+    return true;
 }
 
 void PuzzleEditor::addLayerAbove()
@@ -6255,6 +6252,16 @@ void PuzzleEditor::setGroundAssignmentPainting(bool enabled)
         document_.editingDocument = true;
         showGroundAssignmentColors_ = true;
     }
+}
+
+Puzzle::GroundSplat PuzzleEditor::defaultGroundSplat()
+{
+    return {
+        .name = "Ground",
+        .base = std::string(groundSplatBaseTextureName),
+        .detail = std::string(groundSplatDetailTextureName),
+        .mask = std::string(groundSplatMapTextureName),
+    };
 }
 
 bool PuzzleEditor::addGroundSplat(Puzzle::GroundSplat splat)

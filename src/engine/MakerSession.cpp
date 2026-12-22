@@ -1112,7 +1112,21 @@ bool MakerSession::undo()
         ++editRevision_;
         return true;
     }
-    if (!editor_.tryUndoEdit()) return false;
+    return stepHistory(&PuzzleEditor::tryUndoEdit);
+}
+
+bool MakerSession::stepHistory(bool (PuzzleEditor::*step)())
+{
+    const auto width = editor_.documentWidth();
+    const auto height = editor_.documentHeight();
+    if (!(editor_.*step)()) return false;
+    if (editor_.documentWidth() != width || editor_.documentHeight() != height) {
+        // A resize may have been from the left or top, which renumbers the
+        // cells that were selected.
+        clearSelection();
+        clearTileInspection();
+        clearLinkSelection();
+    }
     clearMismatchedDecorationSelection();
     updateUnsavedChanges();
     return true;
@@ -1133,10 +1147,7 @@ bool MakerSession::redo()
         ++editRevision_;
         return true;
     }
-    if (!editor_.tryRedoEdit()) return false;
-    clearMismatchedDecorationSelection();
-    updateUnsavedChanges();
-    return true;
+    return stepHistory(&PuzzleEditor::tryRedoEdit);
 }
 
 bool MakerSession::canUndo() const
@@ -2644,35 +2655,26 @@ bool MakerSession::editLectern(GridPosition3 cell, std::string text)
     return true;
 }
 
-std::size_t MakerSession::resizeTileLossCount(uint32_t width, uint32_t height)
-    const
+std::size_t MakerSession::resizeTileLossCount(const BoardResize& board) const
 {
-    if (width >= editor_.documentWidth() &&
-        height >= editor_.documentHeight()) {
-        return 0;
-    }
-
     const char air = tileTypeToChar(TileType::Air);
     std::size_t count = 0;
     for (const auto& layer : editor_.documentLayers()) {
-        for (std::size_t y = 0; y < layer.size(); ++y) {
-            const std::string_view row = layer[y];
-            const auto kept =
-                y < height ? std::min<std::size_t>(width, row.size()) : 0;
-            count += static_cast<std::size_t>(std::ranges::count_if(
-                row.substr(kept), [air](char tile) { return tile != air; }));
+        for (int y = 0; y < static_cast<int>(layer.size()); ++y) {
+            const std::string& row = layer[static_cast<std::size_t>(y)];
+            for (int x = 0; x < static_cast<int>(row.size()); ++x) {
+                if (row[static_cast<std::size_t>(x)] != air && !board.contains({ x, y, 0 })) ++count;
+            }
         }
     }
-    const auto cropped = [width, height](const auto& record) {
-        return std::cmp_greater_equal(record.cell.x, width) ||
-            std::cmp_greater_equal(record.cell.y, height);
-    };
+    const auto cropped = [&](const auto& record) { return !board.contains(record.cell); };
     count += static_cast<std::size_t>(std::ranges::count_if(editor_.coveredPlates(), cropped));
     count += static_cast<std::size_t>(std::ranges::count_if(editor_.fences(), cropped));
     return count;
 }
 
-bool MakerSession::resizeDraft(uint32_t width, uint32_t height, bool allowCrop)
+bool MakerSession::resizeDraft(
+    const BoardResize& board, bool allowCrop, const GroundMaskLoader& loadMask)
 {
     if (overworld()) {
         status_ = tr(MakerText::OverworldScreensShareOneSizePaint);
@@ -2682,8 +2684,8 @@ bool MakerSession::resizeDraft(uint32_t width, uint32_t height, bool allowCrop)
     const auto currentHeight = editor_.documentHeight();
     const auto maxWidth = std::max(maxDraftDimension, currentWidth);
     const auto maxHeight = std::max(maxDraftDimension, currentHeight);
-    if (width < minDraftDimension || width > maxWidth ||
-        height < minDraftDimension || height > maxHeight) {
+    if (std::cmp_less(board.size.x, minDraftDimension) || std::cmp_greater(board.size.x, maxWidth) ||
+        std::cmp_less(board.size.y, minDraftDimension) || std::cmp_greater(board.size.y, maxHeight)) {
         status_ =
             trf(MakerText::BoardWidthHeightLimits,
                 { { "minWidth", minDraftDimension },
@@ -2692,20 +2694,31 @@ bool MakerSession::resizeDraft(uint32_t width, uint32_t height, bool allowCrop)
                   { "maxHeight", maxHeight } });
         return false;
     }
-    if (width == currentWidth && height == currentHeight) {
+    if (board == BoardResize { .size = { static_cast<int>(currentWidth), static_cast<int>(currentHeight) } }) {
         return true;
     }
-    if (!allowCrop && resizeTileLossCount(width, height) != 0) {
+    if (!allowCrop && resizeTileLossCount(board) != 0) {
         status_ = tr(MakerText::ShrinkingToThisSizeWouldRemove);
         return false;
     }
 
     endStroke();
-    editor_.resizeDocument(static_cast<int>(width), static_cast<int>(height));
-    if (editor_.documentWidth() != width || editor_.documentHeight() != height) {
+    cancelMove();
+    if (!editor_.resizeDocument(board, true, loadMask)) {
         status_ = editor_.status();
         return false;
     }
+    // What is selected stays on its cells.
+    const auto follow = [&](GridPosition3& cell) {
+        cell.x -= board.origin.x;
+        cell.y -= board.origin.y;
+    };
+    if (selection_) {
+        follow(selection_->min);
+        follow(selection_->max);
+    }
+    if (inspectedCell_) follow(*inspectedCell_);
+    if (selectedLinkEndpoint_) follow(selectedLinkEndpoint_->cell);
     if (!selection()) clearSelection();
     updateUnsavedChanges();
     status_ = tr(MakerText::ResizedBoard);

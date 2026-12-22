@@ -2272,6 +2272,61 @@ void testResizeDraftReportsAndRestoresCroppedTiles()
     CHECK(store.load("Cropped").gates.at(0).pressurePlates == std::vector<GridPosition3> { keptPlate });
 }
 
+void testResizeDraftFromEachSide()
+{
+    TEST("makerResizeDraftFromEachSide");
+    MakerSession maker;
+    CHECK(maker.newDraft(4, 3));
+    maker.selectTile(TileType::Rock);
+    CHECK((maker.beginStroke({ 0, 1 }) && maker.endStroke()));
+    maker.selectTile(TileType::Wall);
+    CHECK((maker.beginStroke({ 3, 2 }) && maker.endStroke()));
+    const auto original = maker.editor().documentDefinition();
+    const auto history = maker.editor().historyStats().undoRecords;
+
+    // Only what the chosen side takes away counts as lost.
+    CHECK((maker.resizeTileLossCount({ { 1, 0 }, { 3, 3 } }) == 4)); // Ground and the rock.
+    CHECK((maker.resizeTileLossCount({ { 0, 1 }, { 4, 2 } }) == 4 + (tileAt(maker, { 0, 0, 1 }) != TileType::Air)));
+    CHECK((maker.resizeTileLossCount({ {}, { 3, 3 } }) == 4)); // Ground and the wall.
+    CHECK((maker.resizeTileLossCount({ { 1, 0 }, { 2, 3 } }) == 8));
+    CHECK((maker.resizeTileLossCount({ { -1, -1 }, { 6, 5 } }) == 0));
+    CHECK((!maker.resizeDraft({ { 1, 0 }, { 3, 3 } })));
+    CHECK(maker.editor().documentDefinition() == original);
+    // The same size elsewhere is still a change, and loses a column.
+    CHECK((!maker.resizeDraft({ { 1, 0 }, { 4, 3 } })));
+
+    // An inspected tile and a selected area stay on their cells.
+    CHECK((maker.inspectTile({ 0, 1, 1 })));
+    maker.setTool(MakerSession::Tool::SelectArea);
+    CHECK((maker.selectArea({ 0, 1, 1 }, { 2, 2, 1 })));
+    CHECK((maker.resizeDraft({ { -1, -2 }, { 6, 5 } })));
+    CHECK(maker.editor().documentWidth() == 6 && maker.editor().documentHeight() == 5);
+    CHECK((tileAt(maker, { 1, 3, 1 }) == TileType::Rock && tileAt(maker, { 4, 4, 1 }) == TileType::Wall));
+    CHECK((tileAt(maker, { 0, 3, 1 }) == TileType::Air && tileAt(maker, { 0, 0, 0 }) == TileType::Ground));
+    CHECK((maker.selection() && maker.selection()->min == GridPosition3 { 1, 3, 1 } &&
+        maker.selection()->max == GridPosition3 { 3, 4, 1 }));
+    CHECK(maker.editor().historyStats().undoRecords == history + 1);
+    CHECK(maker.hasUnsavedChanges());
+
+    // Cutting through the selected area drops it.
+    CHECK((maker.resizeDraft({ { 2, 0 }, { 4, 5 } }, true)));
+    CHECK(!maker.selection());
+    CHECK(maker.undo());
+    CHECK((maker.selectArea({ 0, 0, 1 }, { 1, 1, 1 })));
+    CHECK((maker.inspectTile({ 1, 3, 1 })));
+    // Going back renumbers the cells, so neither can be kept.
+    CHECK(maker.undo());
+    CHECK(maker.editor().documentDefinition() == original);
+    CHECK(!maker.selection() && !maker.tileProperties());
+    CHECK((maker.redo() && tileAt(maker, { 1, 3, 1 }) == TileType::Rock));
+    // An undo that keeps the size keeps the selection too.
+    maker.setTool(MakerSession::Tool::Paint);
+    CHECK((maker.beginStroke({ 5, 0 }) && maker.endStroke()));
+    maker.setTool(MakerSession::Tool::SelectArea);
+    CHECK((maker.selectArea({ 0, 0, 1 }, { 1, 1, 1 })));
+    CHECK(maker.undo() && maker.selection());
+}
+
 void paintLinkTile(MakerSession& maker, GridPosition3 cell, TileType tile)
 {
     maker.selectTile(tile);
@@ -4024,6 +4079,7 @@ int main()
     testNewDraftValidatesDimensionsBeforeReplacingBoard();
     testResizeDraftPreservesTilesAndHistory();
     testResizeDraftReportsAndRestoresCroppedTiles();
+    testResizeDraftFromEachSide();
     testResizeDraftAcceptsEmptyEdgesAndExistingLargeBoards();
     testNativeLayerEditingAndDeletion();
     testNativeDeviceProperties();

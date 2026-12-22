@@ -149,7 +149,7 @@ SOKOBAN_TEXT(InAStandaloneOverworldChooseCampaigns, "In a standalone overworld, 
 SOKOBAN_TEXT(DeleteACampaign, "Delete a campaign")
 SOKOBAN_TEXT(OpenTheCampaignInMakerThen, "Open the campaign in Maker, then choose Campaigns and Delete Campaign. This removes its overworld drafts and play saves. Shared puzzle drafts stay in the library. For the Official Campaign, Restore Shipped Campaign restores its original name and puzzles, discards local edits, and keeps your play saves.")
 SOKOBAN_TEXT(ResizeBoard, "Resize Board")
-SOKOBAN_TEXT(BlueShowsAddedCellsRedShows, "Blue shows added cells. Red shows cells that will be removed. Confirm a resize that cuts off tiles.")
+SOKOBAN_TEXT(BlueShowsAddedCellsRedShows, "Choose the side to resize from. Both adds or removes a cell on each side. Blue shows added cells. Red shows cells that will be removed. Confirm a resize that cuts off tiles.")
 SOKOBAN_TEXT(BoardCamera, "Board Camera")
 SOKOBAN_TEXT(UseCameraToPreviewTiltAnd, "Use Camera to preview tilt and rotation, then apply the view to this draft.")
 SOKOBAN_TEXT(ZoomSize, "Zoom Size")

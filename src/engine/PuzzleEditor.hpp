@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/BoardResize.hpp"
 #include "engine/Puzzle.hpp"
 #include "engine/PuzzleProjectStore.hpp"
 #include "engine/PuzzleCatalog.hpp"
@@ -168,7 +169,16 @@ public:
     [[nodiscard]] bool setBrowserRoot(const std::filesystem::path& path);
 
     void newDocument(int width, int height, bool recordHistory = true);
+    // Resizes from the right and bottom edges.
     void resizeDocument(int width, int height, bool recordHistory = true);
+    using GroundMaskLoader = std::function<std::optional<ImageData>(std::string_view)>;
+    // Resizes from any edges. Everything on the cells that stay moves with
+    // them. When the board's first cell changes, ground that is still blended
+    // by a texture from the manifest gets a copy of it that moved too, which
+    // takes `loadMask`; without one such ground keeps the texture in place.
+    // That includes the ground of a board with no blend of its own.
+    // False, with the reason in status(), when the board stays as it was.
+    bool resizeDocument(BoardResize board, bool recordHistory = true, const GroundMaskLoader& loadMask = {});
     void addLayerAbove();
     void addLayerBelow();
     void deleteActiveLayer();
@@ -211,6 +221,8 @@ public:
         const Puzzle::GroundSplat& after);
     [[nodiscard]] const std::vector<Puzzle::GroundSplat>& groundSplats() const { return document_.groundSplats; }
     [[nodiscard]] const std::vector<Puzzle::GroundPaint>& groundPaint() const { return document_.groundPaint; }
+    // What a board without a ground blend of its own is drawn with.
+    [[nodiscard]] static Puzzle::GroundSplat defaultGroundSplat();
     bool addGroundSplat(Puzzle::GroundSplat splat);
     bool updateGroundSplat(std::size_t index, const Puzzle::GroundSplat& splat);
     bool removeGroundSplat(std::size_t index);

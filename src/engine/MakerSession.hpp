@@ -173,13 +173,21 @@ public:
         bool visibleOnly = true) const;
     [[nodiscard]] const Puzzle::Lectern* lecternAt(GridPosition3 cell) const;
     bool editLectern(GridPosition3 cell, std::string text);
-    [[nodiscard]] std::size_t resizeTileLossCount(
-        uint32_t width,
-        uint32_t height) const;
+    using GroundMaskLoader = PuzzleEditor::GroundMaskLoader;
+    [[nodiscard]] std::size_t resizeTileLossCount(const BoardResize& board) const;
     [[nodiscard]] bool resizeDraft(
-        uint32_t width,
-        uint32_t height,
-        bool allowCrop = false);
+        const BoardResize& board,
+        bool allowCrop = false,
+        const GroundMaskLoader& loadMask = {});
+    // The same from the right and bottom edges.
+    [[nodiscard]] std::size_t resizeTileLossCount(uint32_t width, uint32_t height) const
+    {
+        return resizeTileLossCount({ .size = { static_cast<int>(width), static_cast<int>(height) } });
+    }
+    [[nodiscard]] bool resizeDraft(uint32_t width, uint32_t height, bool allowCrop = false)
+    {
+        return resizeDraft({ .size = { static_cast<int>(width), static_cast<int>(height) } }, allowCrop);
+    }
     [[nodiscard]] SaveDraftResult saveDraft(
         const MakerDraftStore& store,
         std::string_view name,
@@ -228,7 +236,6 @@ public:
     void setShowGroundAssignmentColors(bool enabled);
     bool resetGroundMask();
     [[nodiscard]] std::optional<GridPosition3> groundPaintCell(GridPosition3 cell) const;
-    using GroundMaskLoader = std::function<std::optional<ImageData>(std::string_view)>;
     using GroundMaskTarget = GroundMaskPreview;
     // Coordinates are in tiles relative to the current screen's top-left corner.
     bool beginGroundMaskStroke(Vec2 position, const SplatCanvas::Brush& brush,
@@ -488,6 +495,8 @@ private:
     void enterDecorationTool(PuzzleEditor::Tool tool);
     void clearMismatchedDecorationSelection();
     bool finishEditorEdit(bool changed);
+    // Undoes or redoes an edit of the draft with `step`.
+    bool stepHistory(bool (PuzzleEditor::*step)());
     static std::size_t changedMaskBytes(const OverworldState& before, const OverworldState& after);
     std::optional<GroundMaskStroke> maskStroke_;
 

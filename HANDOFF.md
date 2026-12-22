@@ -45,6 +45,39 @@ remains release-signoff work in
 
 ## Current validation and limitations
 
+- The ten puzzles with water dressed, 2026-12-22, at the owner's asking. The
+  owner put ground under the water in the Maker's copies; the campaign boards
+  now have it, and each has a second ground splat, `Bed`, painted on the
+  cells that water is seen through, with its own mask
+  (`GroundSplatMapPuzzle<N>Bed`), underwater pieces and a `@waterlook`.
+  - 7, 11, 12, 21 and 60 keep the land they had. 0 (flower meadow), 3
+    (highland lake), 17 (sunken shrine), 38 (autumn riverbank) and 40
+    (volcanic hot springs) got their whole look: ground textures and masks,
+    ground body and tint, edge decorations, fences or walls, and a mood.
+  - The layouts are the same puzzles. 17, 21, 38, 40 and 60 grew on the left
+    and the top, so the cells in the winning states of their recordings moved
+    along; the inputs are untouched and all 30 recordings still win.
+  - No piece stands in a channel one cell wide, where a rock is pushed in to
+    make a way across.
+  - `water.frag.glsl`: the ripples' lens bends less where the ripple field is
+    all but flat (`gentlestLens`). It used to take a full step along any
+    slope, however small, which tore the bed of clear water into streaks. It
+    changes the look of all water a little.
+  - Drawing them costs more. The two largest, 60 and 21, take 6.5 and 6.7 ms
+    of GPU time a frame where they took 5.0 (1280 by 720, 4x MSAA, RTX 4060
+    laptop, each measured alone), with 0.8 and 0.9 million triangles.
+  Looked at in 1280 by 720 captures only.
+- Resize Board from any side, 2026-12-22, at the owner's asking. The width
+  has Left, Both and Right under it and the height Top, Both and Bottom; Both
+  changes the two sides together, so the size steps by two. The panel opens
+  on Right and Bottom, which is what it always did.
+  - The choice applies to the whole difference from the board's present
+    size: picking another side moves the blue or red cells there.
+  - The ImGui editor's Resize button still works from the right and bottom.
+    Painting past any edge there grows the board already.
+  - All suites pass except `background_island_bake`, which fails on Windows
+    line endings as before. `--maker-wiring` writes `resize-*.png` with the
+    panel in both languages and the preview on every side.
 - A zoom per level in place of the decorative block, 2026-12-22, at the
   owner's asking. The decorative block existed to put scenery around a level
   without zooming it out; now the level says what it is framed at (`@zoom`,
@@ -137,7 +170,7 @@ remains release-signoff work in
     shader are the same to the pixel.
   - Azimuth and tilt have sliders between their - and + in Level
     Properties. A drag is one undo step (`LevelDrag` in `MakerController`).
-  No shipped level uses any of it yet. Every bed and piece was looked at in
+  The puzzles with water use it (see above). Every bed and piece was looked at in
   1280 by 720 captures of boards made for it, dry and under tinted water,
   not on the owner's display. In the default water a bed keeps about a
   quarter of its colour, so a level that wants to show one needs a
@@ -1685,6 +1718,15 @@ and the required real-device checks are recorded.
   and the scale does not touch those. `PuzzleEditor` moves the box with the
   cells when a board grows to the left or top or gains or loses a layer.
   Overworld screens are framed by the world camera and ignore it.
+- A resize is a `BoardResize`: the new bounds in the cells of the board as it
+  is, so its origin is negative when cells are added on the left or at the
+  top. The Maker panel, its preview and `PuzzleEditor::resizeDocument` share
+  it. Everything that names a cell goes through `translateRecords` in
+  `PuzzleEditor.cpp`, which painting past an edge uses too; a new kind of
+  record belongs there and in the crop above it. Painted ground masks move
+  with their cells. Ground still blended by a manifest texture (a shipped
+  level, or a new board's default) gets a painted copy when the first cell
+  changes, since those textures are anchored there.
 - `D` in a board's rows is the placeholder of a piston or an uncovered
   powerup. It was once a tile, the decorative block, so
   `Puzzle::parseDefinition` turns any left without a record into ground, and

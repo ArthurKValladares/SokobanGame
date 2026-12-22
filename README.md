@@ -1531,6 +1531,18 @@ first, then open **Camera** and choose **Fit to Selection**. **Frame Board**
 returns to the zoom that is set; with an automatic zoom it fits the full board
 and a cell of space around it.
 
+## Board size in Maker
+
+Select **Resize Board** in the toolbar to change how many tiles wide and high
+the board is. Under each size, choose the side that changes: **Left** or
+**Right** for the width, **Top** or **Bottom** for the height. **Both** adds or
+removes a tile on each side at once, so the size goes up and down by two.
+
+The board shows added cells in blue and cells that will be removed in red
+before you choose **Resize**, and Maker asks first when tiles would be cut off.
+Pieces, links, scenery, painted ground and a fixed zoom all stay on the tiles
+they were on. One **Undo** puts the board back.
+
 ## Level and tile properties in Maker
 
 Select **Level** at the bottom of the sidebar to open **Level Properties**.

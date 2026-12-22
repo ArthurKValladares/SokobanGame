@@ -74,6 +74,9 @@ constexpr UiControlId widthIncreaseId = 4;
 constexpr UiControlId heightDecreaseId = 5;
 constexpr UiControlId heightIncreaseId = 6;
 constexpr UiControlId campaignNameId = 8;
+// Three each, in the order of BoardResizeSide.
+constexpr UiControlId firstColumnSideId = 9;
+constexpr UiControlId firstRowSideId = 12;
 
 constexpr std::array basics {
     TileType::Ground,
@@ -5532,7 +5535,17 @@ void MakerView::beginResizeBoardDialog(uint32_t width, uint32_t height)
     beginDraftDialog(MakerDraftDialogMode::ResizeBoard);
     resizeOriginalWidth_ = draftWidth_ = width;
     resizeOriginalHeight_ = draftHeight_ = height;
+    resizeColumns_ = resizeRows_ = BoardResizeSide::End;
     resumeBoardSizeDialog();
+}
+
+BoardResize MakerView::boardResize() const
+{
+    const GridPosition before { static_cast<int>(resizeOriginalWidth_), static_cast<int>(resizeOriginalHeight_) };
+    const GridPosition after { static_cast<int>(draftWidth_), static_cast<int>(draftHeight_) };
+    return { { BoardResize::originFor(before.x, after.x, resizeColumns_),
+               BoardResize::originFor(before.y, after.y, resizeRows_) },
+             after };
 }
 
 void MakerView::resumeBoardSizeDialog()
@@ -5878,7 +5891,7 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
     const UiRect previewPanel = previewingResize
         ? state.resizePreviewPanel.value_or(layout(viewport, scale).palette)
         : UiRect {};
-    const float previewPanelHeight = crop ? 300.0f : 324.0f;
+    const float previewPanelHeight = crop ? 300.0f : 400.0f;
     const auto dialog = UiDialogLayout::centered(
         viewport,
         scale,
@@ -6109,7 +6122,7 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
         !submitEnabled && draftDialogFocus_ == draftSubmitId &&
         !navigation.previous && !navigation.next;
     if (waitingForName) navigation.activate = false;
-    FrameArray<UiControlRegion> regions(ui.frameArena(), 7);
+    FrameArray<UiControlRegion> regions(ui.frameArena(), 13);
     if (newCampaign) regions.push_back({ campaignNameId, draftNameBounds_ });
     const auto dimensionButton = [&](float y, bool increase) -> UiRect {
         if (resize) {
@@ -6124,7 +6137,20 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
                  { 36.0f * scale, 34.0f * scale } };
     };
     const float widthRow = newCampaign ? 165.0f : resize ? 63.0f : 65.0f;
-    const float heightRow = newCampaign ? 211.0f : resize ? 125.0f : 111.0f;
+    const float heightRow = newCampaign ? 211.0f : resize ? 165.0f : 111.0f;
+    // One axis of the board: its length, and the side a resize works from.
+    struct Dimension {
+        std::string_view label;
+        std::string_view sliderId;
+        float row;
+        uint32_t& length;
+        uint32_t original;
+        BoardResizeSide& side;
+        UiControlId firstSideId;
+        std::array<std::string_view, 3> sideLabels;
+        uint32_t most;
+        uint32_t step;
+    };
     const std::array dimensionButtons {
         UiControlRegion { widthDecreaseId, dimensionButton(widthRow, false) },
         UiControlRegion { widthIncreaseId, dimensionButton(widthRow, true) },
@@ -6133,17 +6159,36 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
     };
     constexpr auto minimumDimension = MakerSession::minDraftDimension;
     constexpr auto maximumDimension = MakerSession::maxDraftDimension;
-    const uint32_t maxWidth = resize
-        ? std::max(maximumDimension, resizeOriginalWidth_)
-        : maximumDimension;
-    const uint32_t maxHeight = resize
-        ? std::max(maximumDimension, resizeOriginalHeight_)
-        : maximumDimension;
+    const auto most = [&](uint32_t original) {
+        return resize ? std::max(maximumDimension, original) : maximumDimension;
+    };
+    const auto step = [&](BoardResizeSide side) {
+        return resize && side == BoardResizeSide::Both ? 2U : 1U;
+    };
+    const std::array dimensions {
+        Dimension { tr(MakerText::Width), "maker.draft.width", widthRow, draftWidth_, resizeOriginalWidth_,
+            resizeColumns_, firstColumnSideId,
+            { tr(MakerText::ResizeLeft), tr(MakerText::ResizeBothSides), tr(MakerText::ResizeRight) },
+            most(resizeOriginalWidth_), step(resizeColumns_) },
+        Dimension { tr(MakerText::Height), "maker.draft.height", heightRow, draftHeight_, resizeOriginalHeight_,
+            resizeRows_, firstRowSideId,
+            { tr(MakerText::ResizeTop), tr(MakerText::ResizeBothSides), tr(MakerText::ResizeBottom) },
+            most(resizeOriginalHeight_), step(resizeRows_) },
+    };
+    const auto setLength = [&](const Dimension& dimension, uint32_t length) {
+        dimension.length = !resize ? length : BoardResize::reachableLength(dimension.original, length,
+            dimension.side, minimumDimension, dimension.most);
+    };
+    const auto sideButton = [&](const Dimension& dimension, std::size_t index) -> UiRect {
+        const float gap = 6.0f * scale;
+        const float width = (contentWidth - 2.0f * gap) / 3.0f;
+        return { { contentX + static_cast<float>(index) * (width + gap),
+                   panel.position.y + (dimension.row + 61.0f) * scale },
+                 { width, 28.0f * scale } };
+    };
     if (chooseDimensions) {
-        const auto slider = [&](std::string_view id,
-                                float y,
-                                uint32_t& dimension,
-                                uint32_t maximum) {
+        const auto slider = [&](const Dimension& dimension) {
+            const float y = dimension.row;
             const UiRect bounds = resize
                 ? UiRect { { contentX + 7.0f * scale,
                              panel.position.y + (y + 33.0f) * scale },
@@ -6151,31 +6196,32 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
                 : UiRect { { contentX + 78.0f * scale,
                              panel.position.y + (y + 1.0f) * scale },
                            { contentWidth - 218.0f * scale, 32.0f * scale } };
-            float value = static_cast<float>(dimension);
+            float value = static_cast<float>(dimension.length);
             if (uiControls::slider(
                     ui,
-                    id,
+                    dimension.sliderId,
                     bounds,
                     value,
                     static_cast<float>(minimumDimension),
-                    static_cast<float>(maximum),
+                    static_cast<float>(dimension.most),
                     false,
                     true,
                     scale)) {
-                dimension = static_cast<uint32_t>(std::lround(value));
+                setLength(dimension, static_cast<uint32_t>(std::lround(value)));
             }
         };
-        slider("maker.draft.width", widthRow, draftWidth_, maxWidth);
-        slider("maker.draft.height", heightRow, draftHeight_, maxHeight);
-        const std::array dimensionEnabled {
-            draftWidth_ > minimumDimension,
-            draftWidth_<maxWidth, draftHeight_> minimumDimension,
-            draftHeight_ < maxHeight
-        };
-        for (std::size_t index = 0; index < dimensionButtons.size(); ++index) {
-            auto region = dimensionButtons[index];
-            region.enabled = dimensionEnabled[index];
-            regions.push_back(region);
+        for (std::size_t index = 0; index < dimensions.size(); ++index) {
+            const auto& dimension = dimensions[index];
+            slider(dimension);
+            auto decrease = dimensionButtons[2 * index];
+            auto increase = dimensionButtons[2 * index + 1];
+            decrease.enabled = dimension.length >= minimumDimension + dimension.step;
+            increase.enabled = dimension.length + dimension.step <= dimension.most;
+            regions.push_back(decrease);
+            regions.push_back(increase);
+            if (!resize) continue;
+            for (std::size_t side = 0; side < dimension.sideLabels.size(); ++side)
+                regions.push_back({ dimension.firstSideId + side, sideButton(dimension, side) });
         }
     }
     constexpr UiControlId discardAutosaveId = 7;
@@ -6208,15 +6254,15 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
                     15.0f * scale);
             };
         drawSwatch(
-            crop ? 136.0f : 197.0f,
+            crop ? 136.0f : 272.0f,
             removedTileInk,
             tr(MakerText::RemovedTiles));
         drawSwatch(
-            crop ? 157.0f : 218.0f, addedTileInk, tr(MakerText::AddedGround));
+            crop ? 157.0f : 293.0f, addedTileInk, tr(MakerText::AddedGround));
     }
     const float errorY = panel.position.y +
         (newCampaign            ? 255.0f
-             : resize           ? 241.0f
+             : resize           ? 315.0f
              : tallConfirmation ? 190.0f
              : crop             ? 178.0f
              : chooseDimensions ? 155.0f
@@ -6238,28 +6284,41 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
         return uiControls::button(ui, interaction, id, bounds, label, tone, 0.76f * scale, enabled);
     };
     if (chooseDimensions) {
-        const auto dimension = [&](std::string_view label,
-                                   uint32_t& value,
-                                   uint32_t maximum,
-                                   const UiControlRegion& decrease,
-                                   const UiControlRegion& increase) {
+        for (std::size_t index = 0; index < dimensions.size(); ++index) {
+            const auto& dimension = dimensions[index];
+            const auto& decrease = dimensionButtons[2 * index];
+            const auto& increase = dimensionButtons[2 * index + 1];
             if (drawButton(
                     decrease.id,
                     decrease.bounds,
                     "\xe2\x88\x92",
                     uiControls::ButtonTone::Normal,
-                    value > minimumDimension))
-                --value;
+                    dimension.length >= minimumDimension + dimension.step))
+                dimension.length -= dimension.step;
             if (drawButton(
                     increase.id,
                     increase.bounds,
                     "+",
                     uiControls::ButtonTone::Normal,
-                    value < maximum))
-                ++value;
+                    dimension.length + dimension.step <= dimension.most))
+                dimension.length += dimension.step;
+            for (std::size_t side = 0; resize && side < dimension.sideLabels.size(); ++side) {
+                if (interaction.activated != dimension.firstSideId + side) continue;
+                dimension.side = static_cast<BoardResizeSide>(side);
+                setLength(dimension, dimension.length);
+            }
+            for (std::size_t side = 0; resize && side < dimension.sideLabels.size(); ++side) {
+                const auto id = dimension.firstSideId + side;
+                const UiRect bounds = sideButton(dimension, side);
+                const auto face = uiControls::drawButtonSurface(ui, interaction, id, bounds,
+                    { .selected = dimension.side == static_cast<BoardResizeSide>(side), .choice = true }, scale);
+                const auto labelBounds = uiControls::buttonLabelBounds(bounds, scale);
+                ui.centeredText(labelBounds, dimension.sideLabels[side], face.ink,
+                    fitLabel(ui, dimension.sideLabels[side], 15.0f * scale, labelBounds.size.x));
+            }
             ui.text(
                 { contentX, decrease.bounds.position.y + 6.0f * scale },
-                label,
+                dimension.label,
                 ink,
                 18.0f * scale);
             const Vec2 numberPosition = decrease.bounds.position +
@@ -6268,22 +6327,10 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
                 { numberPosition,
                   { increase.bounds.position.x - numberPosition.x,
                     decrease.bounds.size.y } },
-                std::to_string(value),
+                std::to_string(dimension.length),
                 ink,
                 20.0f * scale);
-        };
-        dimension(
-            tr(MakerText::Width),
-            draftWidth_,
-            maxWidth,
-            dimensionButtons[0],
-            dimensionButtons[1]);
-        dimension(
-            tr(MakerText::Height),
-            draftHeight_,
-            maxHeight,
-            dimensionButtons[2],
-            dimensionButtons[3]);
+        }
     }
     const bool cancel = drawButton(
         draftCancelId,

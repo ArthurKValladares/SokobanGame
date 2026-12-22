@@ -84,10 +84,10 @@ public:
         , layerCount_(static_cast<uint32_t>(layers_.size()))
         , waterLayer_(input.editor.waterLayer())
         , layerLocked_((input.editor.layerLocked() || input.isolateActiveLayer) &&
-              !input.resizePreviewSize && !input.elevatorRoutePreview)
+              !input.resizePreview && !input.elevatorRoutePreview)
     {
         beamsPowered_ = authoredGemReceiversFilled(layers_, input.editor.coveredPlates());
-        if (input.deleting && input.hoverCell && !input.resizePreviewSize) {
+        if (input.deleting && input.hoverCell && !input.resizePreview) {
             erasedFence_ = input.editor.fenceToErase(*input.hoverCell);
         }
     }
@@ -98,7 +98,7 @@ public:
         appendOverworldNeighbors(frame);
         appendEditorLayers(frame);
         appendDebugView(frame);
-        if (input_.resizePreviewSize) {
+        if (input_.resizePreview) {
             appendResizeFill(frame);
         } else {
             appendEditorPreviews(frame);
@@ -154,7 +154,7 @@ public:
                 }
             }
         }
-        if (input_.resizePreviewSize) {
+        if (input_.resizePreview) {
             tintResizeTiles(frame);
         }
         return frame;
@@ -198,17 +198,31 @@ private:
 
     [[nodiscard]] bool removedByResize(GridPosition3 cell) const
     {
-        return input_.resizePreviewSize &&
-            (cell.x >= input_.resizePreviewSize->x || cell.y >= input_.resizePreviewSize->y);
+        return input_.resizePreview && !input_.resizePreview->contains(cell);
+    }
+
+    // The present board and the resized one together.
+    [[nodiscard]] BoardResize resizeFootprint(const RenderFrameData& frame) const
+    {
+        const BoardResize& board = *input_.resizePreview;
+        const GridPosition origin { std::min(board.origin.x, 0), std::min(board.origin.y, 0) };
+        return { origin,
+            { std::max(static_cast<int>(frame.boardWidth), board.origin.x + board.size.x) - origin.x,
+              std::max(static_cast<int>(frame.boardHeight), board.origin.y + board.size.y) - origin.y } };
+    }
+
+    [[nodiscard]] static bool onPresentBoard(const RenderFrameData& frame, GridPosition3 cell)
+    {
+        return cell.x >= 0 && cell.y >= 0 && std::cmp_less(cell.x, frame.boardWidth) &&
+            std::cmp_less(cell.y, frame.boardHeight);
     }
 
     void appendResizeFill(RenderFrameData& frame) const
     {
-        const GridPosition size = *input_.resizePreviewSize;
-        const int width = static_cast<int>(frame.boardWidth);
-        const int height = static_cast<int>(frame.boardHeight);
-        for (int y = 0; y < size.y; ++y) {
-            for (int x = y < height ? width : 0; x < size.x; ++x) {
+        const BoardResize& board = *input_.resizePreview;
+        for (int y = board.origin.y; y < board.origin.y + board.size.y; ++y) {
+            for (int x = board.origin.x; x < board.origin.x + board.size.x; ++x) {
+                if (onPresentBoard(frame, { x, y, 0 })) continue;
                 frame.tiles.push_back(tileVisual(TileType::Ground, { x, y, 0 },
                     input_.manifest, input_.settings));
                 // Resize fills upper layers with air, which an authored
@@ -229,12 +243,10 @@ private:
 
     void tintResizeTiles(RenderFrameData& frame) const
     {
-        const int width = static_cast<int>(frame.boardWidth);
-        const int height = static_cast<int>(frame.boardHeight);
         for (auto& tile : frame.tiles) {
             if (tile.pickOnly || tile.editorDecorationIndex) continue;
             const bool removed = removedByResize(tile.cell);
-            const bool added = !removed && (tile.cell.x >= width || tile.cell.y >= height);
+            const bool added = !removed && !onPresentBoard(frame, tile.cell);
             if (!removed && !added) continue;
             tile.isResizePreview = true;
             if (tile.effect == RenderSurfaceEffect::GateEnergy ||
@@ -696,7 +708,7 @@ private:
         // border would make a displayed neighbor look editable.
         frame.gridPickBorder =
             input_.allowBoardExpansion && !input_.editor.editingOverworld() &&
-                !input_.resizePreviewSize ? 1U : 0U;
+                !input_.resizePreview ? 1U : 0U;
         frame.groundRockSideTexture = input_.manifest.findTextureIdByName(groundRockSideTextureName);
         // Previews the edited screen's own map, so what the brush paints is
         // what is on screen. A scratch document belongs to no screen and falls
@@ -746,13 +758,14 @@ private:
         frame.cameraExtent =
             gameplayExtent.value_or(RenderFrameData::CameraExtent {});
         frame.waterGridBounds = waterGridBoundsFor(gameplayExtent);
-        if (const auto size = input_.resizePreviewSize) {
+        if (input_.resizePreview) {
+            const BoardResize both = resizeFootprint(frame);
             frame.cameraExtent = RenderFrameData::CameraExtent {
-                .originX = -1,
-                .originY = -1,
+                .originX = both.origin.x - 1,
+                .originY = both.origin.y - 1,
                 .originZ = -1,
-                .width = std::max(frame.boardWidth, static_cast<uint32_t>(size->x)) + 2,
-                .height = std::max(frame.boardHeight, static_cast<uint32_t>(size->y)) + 2,
+                .width = static_cast<uint32_t>(both.size.x) + 2,
+                .height = static_cast<uint32_t>(both.size.y) + 2,
                 .depth = frame.boardDepth + 2,
             };
         }
@@ -1534,7 +1547,7 @@ private:
                         });
                         continue;
                     }
-                    const bool deletePreviewTarget = !input_.resizePreviewSize &&
+                    const bool deletePreviewTarget = !input_.resizePreview &&
                         !erasedFence_ && !tileTypeIsFence(input_.editor.selectedTile()) &&
                         input_.deleting && input_.hoverCell &&
                         *input_.hoverCell == GridPosition3 {
@@ -1659,24 +1672,22 @@ private:
             appendWaterCellEdges(frame, water,
                 [this](GridPosition3 cell) { return waterNeighborAt(cell); });
         }
-        const auto size = input_.resizePreviewSize;
         if (waterLayer_ &&
             (!layerLocked_ || *waterLayer_ == activeLayer_)) {
             // Leave both board footprints available to the preview. An
             // exterior strip drawn across new ground can obscure the tint.
-            const uint32_t exteriorWidth = size
-                ? std::max(frame.boardWidth, static_cast<uint32_t>(size->x)) : frame.boardWidth;
-            const uint32_t exteriorHeight = size
-                ? std::max(frame.boardHeight, static_cast<uint32_t>(size->y)) : frame.boardHeight;
+            const BoardResize inside = input_.resizePreview ? resizeFootprint(frame)
+                : BoardResize { .size = { static_cast<int>(frame.boardWidth), static_cast<int>(frame.boardHeight) } };
             appendUnboundedWaterExterior(
                 frame,
-                exteriorWidth,
-                exteriorHeight,
+                static_cast<uint32_t>(inside.size.x),
+                static_cast<uint32_t>(inside.size.y),
                 *waterLayer_,
                 false,
                 [this](GridPosition3 position) {
                     return tileTypeIsSolidBlock(documentTileAt(position));
-                });
+                },
+                inside.origin);
         }
     }
 

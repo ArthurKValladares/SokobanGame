@@ -1596,8 +1596,59 @@ void verifyMakerWiringProjection(SDL_Window* window, const std::filesystem::path
         const MakerCameraDialogState zoomed { .canDetach = true, .canZoom = true, .zoom = zoom,
             .automaticZoom = editor.automaticZoom(), .selectionZoom = board };
         captureCamera(zoomed, "camera-panel-zoom.png");
+        // The Resize Board panel with the board as it previews the choice.
+        const auto captureResize = [&](std::initializer_list<Vec2> clicks, const char* file) {
+            const auto draw = [&](UiPointerInput pointer) {
+                placementUi.beginFrame(viewport.size, pointer);
+                placementUi.textureImage(shaftViewport, boardCapture);
+                (void)view.draw(placementUi, layout, { .layerCount = editor.documentDepth() }, { .interactive = false });
+                (void)view.drawDraftDialog(placementUi, viewport.size, layout.scale,
+                    { .mode = MakerDraftDialogMode::ResizeBoard, .resizePreviewPanel = layout.palette });
+                placementUi.endFrame();
+            };
+            view.beginResizeBoardDialog(editor.documentWidth(), editor.documentHeight());
+            const float scale = std::min({ layout.scale, layout.palette.size.x / 190.0f, layout.palette.size.y / 400.0f });
+            for (const Vec2 spot : clicks) {
+                const Vec2 position = layout.palette.position + Vec2 { 14.0f * scale +
+                    spot.x * (layout.palette.size.x - 28.0f * scale), spot.y * scale };
+                draw({ .position = position, .pressedAt = position, .releasedAt = position });
+            }
+            auto frame = RenderFrameBuilder::buildEditor({ .manifest = manifest, .editor = editor,
+                .settings = settings, .allowBoardExpansion = false, .resizePreview = view.boardResize() });
+            renderer.waitForAssets(renderAssetRequirementsForFrame(frame));
+            verify(renderer.updateTexture(boardCapture, captureWorld(renderer.prepareFrame(std::move(frame)))),
+                "Could not upload the resized board");
+            draw({});
+            renderer.beginDebugUiFrame();
+            renderer.drawFrame(renderer.prepareFrame(RenderFrameData {}), placementUi.drawData(), true);
+            verify(!renderer.hasFatalFailure(), "The Resize Board panel failed to render");
+            saveRippleEvidence(*evidence / file, renderer.captureRenderedFrame());
+        };
+        constexpr Vec2 widthMore { 0.92f, 78.0f };
+        constexpr Vec2 heightLess { 0.63f, 180.0f };
+        constexpr Vec2 heightMore { 0.92f, 180.0f };
+        constexpr Vec2 left { 0.15f, 138.0f };
+        constexpr Vec2 bothColumns { 0.5f, 138.0f };
+        constexpr Vec2 top { 0.15f, 240.0f };
+        const auto captureResizes = [&](const std::string& suffix) {
+            captureResize({}, ("resize-panel" + suffix + ".png").c_str());
+            captureResize({ left, widthMore, widthMore, top, heightLess }, ("resize-left-top" + suffix + ".png").c_str());
+            captureResize({ bothColumns, widthMore, heightMore }, ("resize-both" + suffix + ".png").c_str());
+        };
+        editor.newDocument(8, 5, false);
+        verify(editor.setCell({ 3, 1, 1 }, TileType::Rock) && editor.setCell({ 6, 3, 1 }, TileType::PressurePlate) &&
+                editor.setCell({ 1, 0, 1 }, TileType::Wall),
+            "Could not dress the resized board");
+        captureResizes("");
+        // The ground keeps its pattern when its first cell changes.
+        verify(editor.resizeDocument({ { -2, 0 }, { 10, 5 } }, true, [&](std::string_view name) {
+            return std::optional(
+                loadRgbaImage(root / manifest.textures().at(manifest.findTextureIdByName(name).index()).path));
+        }), "Could not resize the board from the left");
+        captureResize({}, "resize-left-applied.png");
         localization::installLanguages(loadShippedLanguages(root));
         verify(localization::setActiveLanguage("pt-BR"), "The Portuguese strings are missing");
+        captureResizes("-pt");
         captureCamera(zoomed, "camera-panel-zoom-pt.png");
         verify(localization::setActiveLanguage(localization::sourceLanguageTag), "Could not return to English");
     }

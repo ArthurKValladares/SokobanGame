@@ -114,9 +114,12 @@ public:
     bool stampLine(Vec2 fromTiles, Vec2 toTiles, const Brush& brush);
 
     // Rescales the canvas to cover a different board, keeping what is already
-    // painted anchored at the origin: growing fills the new strip with
-    // `fill`, shrinking crops. Returns false when the size is unchanged or
-    // degenerate.
+    // painted on the cells it was painted on: growing fills the new strip with
+    // `fill`, or without one with the nearest paint, which is how a map that
+    // is smaller than its board is drawn. Shrinking crops. `origin` is the
+    // cell of the old board that the new one starts at, which is negative
+    // when it grows to the left or up.
+    // Returns false when nothing changes or the size is degenerate.
     //
     // A resized board otherwise leaves the map covering the old extent, and
     // because the shader derives coverage from the texture's dimensions, the
@@ -124,7 +127,8 @@ public:
     bool resizeToBoard(
         uint32_t boardTilesWide,
         uint32_t boardTilesHigh,
-        uint8_t fill = 0);
+        std::optional<uint8_t> fill = 0,
+        GridPosition origin = {});
 
     // Whole-canvas snapshot/restore, used for stroke-level undo.
     [[nodiscard]] std::vector<uint8_t> snapshot() const { return weights_; }

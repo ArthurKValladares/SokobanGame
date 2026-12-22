@@ -4,6 +4,7 @@
 #include "TestHarness.hpp"
 
 #include "engine/PuzzleEditor.hpp"
+#include "engine/SplatCanvas.hpp"
 #include "engine/MoodLibrary.hpp"
 #include "engine/EditorTilePalette.hpp"
 #include "engine/AssetManifest.hpp"
@@ -1998,6 +1999,183 @@ void testResizePreservesOverlapAndUsesLayerFill()
     CHECK(editor.documentWidth() == 1);
     CHECK(editor.documentHeight() == 1);
     CHECK(editor.documentLayers()[1][0][0] == tileTypeToChar(TileType::Rogue));
+}
+
+// A board of the given size that has one of everything that names a cell,
+// arranged in a 4x3 block that starts at `at`.
+Puzzle::Definition boardWithOneOfEverything(int width, int height, GridPosition at)
+{
+    const auto cell = [&](int x, int y, int z = 1) { return GridPosition3 { at.x + x, at.y + y, z }; };
+    const Vec3 color { 0.25f, 0.5f, 0.75f };
+    Puzzle::Definition board {
+        .layers = {
+            std::vector<std::string>(static_cast<std::size_t>(height),
+                std::string(static_cast<std::size_t>(width), tileTypeToChar(TileType::Ground))),
+            std::vector<std::string>(static_cast<std::size_t>(height),
+                std::string(static_cast<std::size_t>(width), tileTypeToChar(TileType::Air))),
+        },
+        .zoom = BoardZoom { .cell = cell(0, 0, 0), .width = 4, .height = 3, .depth = 2 },
+    };
+    const auto put = [&](GridPosition3 where, TileType tile) {
+        board.layers[static_cast<std::size_t>(where.z)][static_cast<std::size_t>(where.y)]
+            [static_cast<std::size_t>(where.x)] = tileTypeToChar(tile);
+    };
+    const std::vector<GridPosition3> sources { cell(0, 0), cell(3, 0) };
+    put(cell(0, 0), TileType::PressurePlate);
+    put(cell(3, 0), TileType::Rock);
+    board.plates = { { .cell = cell(3, 0), .tile = TileType::PressurePlate } };
+    board.linkColors = { { .cell = cell(0, 0), .color = color }, { .cell = cell(3, 0), .color = color } };
+    board.objectLinks = { { .cell = cell(3, 0), .color = color } };
+    put(cell(1, 0), TileType::Gate);
+    board.gates = { { .cell = cell(1, 0), .pressurePlates = sources } };
+    put(cell(2, 0), TileType::PistonEast);
+    board.pistons = { { .cell = cell(2, 0), .pressurePlates = sources } };
+    put(cell(0, 1), TileType::RotatorClockwise);
+    board.rotators = { { .cell = cell(0, 1), .pressurePlates = sources } };
+    put(cell(1, 1), TileType::LockPlate);
+    board.lockPlates = { { .cell = cell(1, 1), .pressurePlates = sources } };
+    put(cell(2, 1), TileType::Minecart);
+    board.minecarts = { { .cell = cell(2, 1), .pressurePlates = sources } };
+    put(cell(3, 1), TileType::Elevator);
+    board.elevators = { { .cell = cell(3, 1), .levels = { 0, 1 } } };
+    put(cell(0, 2), TileType::PortalEast);
+    board.portals = { { .cell = cell(0, 2), .color = color } };
+    put(cell(1, 2), TileType::Lectern);
+    board.lecterns = { { .cell = cell(1, 2), .text = "Here" } };
+    board.selectors = { { .id = 1, .cell = cell(2, 2) }, { .id = 2, .cell = cell(3, 2) } };
+    board.fences = { { .cell = cell(2, 2), .tile = TileType::FenceNorth } };
+    board.tileRotations = { { .cell = cell(1, 2, 0), .quarterTurns = 3 } };
+    board.groundPaint = { { .cell = cell(2, 1, 0), .splat = "Moss" } };
+    board.decorations = { { .model = "Fern",
+        .position = { static_cast<float>(at.x) + 1.25f, static_cast<float>(at.y) + 0.5f, 1.0f } } };
+    return board;
+}
+
+void testResizeFromAnySideMovesEverythingWithItsCell()
+{
+    TEST("resizeFromAnySideMovesEverythingWithItsCell");
+    const auto opened = [](Puzzle::Definition definition) {
+        PuzzleEditor editor;
+        editor.loadDraft(std::move(definition));
+        return editor;
+    };
+    const auto small = opened(boardWithOneOfEverything(4, 3, {})).documentDefinition();
+    struct Case { BoardResize board; GridPosition movedTo; };
+    // From the left and top, from both sides, and from the right and bottom.
+    for (const auto& [board, movedTo] : {
+             Case { { { -2, -1 }, { 6, 4 } }, { 2, 1 } },
+             Case { { { -1, -2 }, { 6, 7 } }, { 1, 2 } },
+             Case { { {}, { 6, 7 } }, {} } }) {
+        PuzzleEditor editor = opened(boardWithOneOfEverything(4, 3, {}));
+        const auto large = opened(boardWithOneOfEverything(board.size.x, board.size.y, movedTo)).documentDefinition();
+        CHECK(editor.resizeDocument(board));
+        CHECK(editor.documentDefinition() == large);
+        CHECK(std::cmp_equal(editor.requestedWidth(), board.size.x) &&
+            std::cmp_equal(editor.requestedHeight(), board.size.y));
+        // One step back, and cutting the added cells off again is the same.
+        CHECK(editor.historyStats().undoRecords == 1);
+        CHECK(editor.tryUndoEdit() && editor.documentDefinition() == small);
+        CHECK(editor.tryRedoEdit() && editor.documentDefinition() == large);
+        CHECK((editor.resizeDocument({ movedTo, { 4, 3 } })));
+        CHECK(editor.documentDefinition() == small);
+    }
+
+    // The left column and top row go, with what stood there and the links
+    // from it. The rest is one cell nearer the corner.
+    PuzzleEditor editor = opened(boardWithOneOfEverything(4, 3, {}));
+    CHECK(editor.selectSelector(1));
+    CHECK((editor.resizeDocument({ { 1, 1 }, { 3, 2 } })));
+    const auto cropped = editor.documentDefinition();
+    CHECK(cropped.gates.empty() && cropped.pistons.empty() && cropped.rotators.empty() && cropped.plates.empty());
+    CHECK(cropped.portals.empty() && cropped.linkColors.empty() && cropped.objectLinks.empty());
+    CHECK((cropped.lockPlates.size() == 1 && cropped.lockPlates[0].cell == GridPosition3 { 0, 0, 1 } &&
+        cropped.lockPlates[0].pressurePlates.empty()));
+    CHECK((cropped.minecarts.size() == 1 && cropped.minecarts[0].cell == GridPosition3 { 1, 0, 1 }));
+    CHECK((cropped.lecterns.size() == 1 && cropped.lecterns[0].cell == GridPosition3 { 0, 1, 1 }));
+    CHECK((cropped.layers[1] == std::vector<std::string>({
+        { tileTypeToChar(TileType::LockPlate), tileTypeToChar(TileType::Minecart), tileTypeToChar(TileType::Elevator) },
+        { tileTypeToChar(TileType::Lectern), tileTypeToChar(TileType::Air), tileTypeToChar(TileType::Air) } })));
+    CHECK((cropped.zoom && cropped.zoom->cell == GridPosition3 { -1, -1, 0 } && cropped.zoom->width == 4));
+    // The selected flag stays selected, wherever it is in the list.
+    PuzzleEditor flags = opened(boardWithOneOfEverything(4, 3, {}));
+    CHECK(flags.selectSelector(1));
+    CHECK((flags.resizeDocument({ { 3, 0 }, { 1, 3 } })));
+    CHECK((flags.selectors().size() == 1 && flags.selectedSelectorIndex() == std::size_t { 0 }));
+    CHECK((flags.resizeDocument({ {}, { 1, 2 } })));
+    CHECK(flags.selectors().empty() && !flags.selectedSelectorIndex());
+}
+
+void testResizeFromTheLeftKeepsGroundBlendsInPlace()
+{
+    TEST("resizeFromTheLeftKeepsGroundBlendsInPlace");
+    // Red up to the third column, so where it ends shows where it moved.
+    auto canvas = SplatCanvas::createForBoard(4, 3, 0);
+    canvas.stampLine({ 0.5f, 1.5f }, { 1.5f, 1.5f }, { .radiusTiles = 0.4f, .hardness = 1.0f, .opacity = 1.0f,
+        .color = SplatCanvas::BrushColor::White });
+    const auto texel = [](const GroundBlendMask& mask, float x, float y) {
+        const auto painted = SplatCanvas::fromImage(mask.image());
+        return painted ? painted->weightAt(static_cast<uint32_t>(x * SplatCanvas::texelsPerTile),
+            static_cast<uint32_t>(y * SplatCanvas::texelsPerTile)) : uint8_t { 1 };
+    };
+    std::vector<std::string> loaded;
+    const PuzzleEditor::GroundMaskLoader load = [&](std::string_view name) -> std::optional<ImageData> {
+        loaded.emplace_back(name);
+        if (name != "Shared") return std::nullopt;
+        return canvas.toImage();
+    };
+    PuzzleEditor editor;
+    editor.newDocument(4, 3, false);
+    CHECK((editor.addGroundSplat({ .name = "Path", .base = "GroundGrass", .detail = "GroundRock", .mask = "Shared" })));
+    CHECK((editor.addGroundSplat({ .name = "Painted", .base = "GroundGrass", .detail = "GroundRock", .mask = "Other",
+        .color = { 0.9f, 0.1f, 0.1f }, .paintedMask = GroundBlendMask::fromImage(canvas.toImage()) })));
+    // A shared texture starts at the first cell, which has not moved.
+    CHECK((editor.resizeDocument({ {}, { 5, 3 } }, true, load)));
+    CHECK(loaded.empty() && !editor.groundSplats()[0].paintedMask);
+    CHECK(editor.tryUndoEdit());
+
+    CHECK((editor.resizeDocument({ { -2, -1 }, { 6, 4 } }, true, load)));
+    CHECK((loaded == std::vector<std::string> { "Shared" }));
+    for (const auto& map : editor.groundSplats()) {
+        CHECK(map.paintedMask && map.paintedMask.image().width == 6 * SplatCanvas::texelsPerTile);
+        CHECK(texel(map.paintedMask, 0.5f, 1.5f) == 0 && texel(map.paintedMask, 2.5f, 1.5f) == 0);
+        CHECK(texel(map.paintedMask, 2.5f, 2.5f) == 255 && texel(map.paintedMask, 3.5f, 2.5f) == 255);
+        CHECK(texel(map.paintedMask, 4.5f, 2.5f) == 0);
+    }
+    CHECK(editor.tryUndoEdit() && !editor.groundSplats()[0].paintedMask);
+
+    // A board that has no blend of its own shows the default one, which
+    // stays under the same tiles too.
+    PuzzleEditor plain;
+    plain.newDocument(4, 3, false);
+    const PuzzleEditor::GroundMaskLoader loadDefault = [&](std::string_view name) {
+        return name == PuzzleEditor::defaultGroundSplat().mask ? std::optional(canvas.toImage()) : std::nullopt;
+    };
+    CHECK(plain.resizeDocument({ {}, { 5, 3 } }, true, loadDefault) && plain.groundSplats().empty());
+    CHECK(plain.resizeDocument({ { -1, 0 }, { 6, 3 } }, true, loadDefault));
+    CHECK(plain.groundSplats().size() == 1);
+    if (!plain.groundSplats().empty()) {
+        CHECK(texel(plain.groundSplats()[0].paintedMask, 0.5f, 1.5f) == 0);
+        CHECK(texel(plain.groundSplats()[0].paintedMask, 1.5f, 1.5f) == 255);
+        CHECK(plain.groundSplats()[0].base == PuzzleEditor::defaultGroundSplat().base);
+    }
+    CHECK(plain.tryUndoEdit() && plain.groundSplats().empty());
+    // Ground past the edge of a shared texture is drawn with that edge, on
+    // the cells it had and on the new ones.
+    CHECK(plain.resizeDocument({ {}, { 5, 3 } }, true, loadDefault));
+    auto wide = SplatCanvas::createForBoard(4, 3, 255);
+    const PuzzleEditor::GroundMaskLoader loadWide = [&](std::string_view) { return std::optional(wide.toImage()); };
+    CHECK(plain.resizeDocument({ { -1, 0 }, { 7, 3 } }, true, loadWide));
+    if (!plain.groundSplats().empty()) {
+        const auto& mask = plain.groundSplats()[0].paintedMask;
+        CHECK(texel(mask, 0.5f, 1.5f) == 255 && texel(mask, 3.5f, 1.5f) == 255 && texel(mask, 6.5f, 1.5f) == 255);
+    }
+
+    // A texture that cannot be read leaves the board alone.
+    CHECK((editor.addGroundSplat({ .name = "Lost", .base = "GroundGrass", .detail = "GroundRock", .mask = "Missing",
+        .color = { 0.1f, 0.1f, 0.9f } })));
+    const auto before = editor.documentDefinition();
+    CHECK((!editor.resizeDocument({ { -1, 0 }, { 5, 3 } }, true, load)));
+    CHECK(editor.documentDefinition() == before && editor.status().find("Missing") != std::string::npos);
 }
 
 void testPaintingOutsideExpandsAndShiftsDocumentAtomically()
@@ -6418,6 +6596,8 @@ int main()
     testBrowserSnapshotsBoundExternalRefresh();
     testUndoAfterNewEditDoesNotReplayAbandonedBranch();
     testResizePreservesOverlapAndUsesLayerFill();
+    testResizeFromAnySideMovesEverythingWithItsCell();
+    testResizeFromTheLeftKeepsGroundBlendsInPlace();
     testPaintingOutsideExpandsAndShiftsDocumentAtomically();
     testZoomStaysOnTheCellsItWasSetFor();
     testInvalidLoadLeavesDocumentUntouched();

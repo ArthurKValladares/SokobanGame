@@ -1,7 +1,7 @@
 # Sokoban 3D recorded solution. Replayed by the solution_replay test;
 # see README.md > Solutions. Simulation time and controls per frame, then the winning state.
 format 6
-puzzle-digest e11fbd9d37af4e80
+puzzle-digest d454478488aac658
 recorded-for puzzle17
 mode draft
 frame 0.016666668 R
@@ -1183,4 +1183,4 @@ frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 win 79
-state {"activeButtons":[],"activeHeroController":1,"activeLevers":[],"automaticMotionPaused":false,"elevators":[],"enemies":[],"minecarts":[],"movables":[{"cell":[6,7,2],"dead":false,"fallen":false,"id":2,"quarterTurns":0,"sliding":null,"type":"Crystal"},{"cell":[6,8,2],"dead":false,"fallen":false,"id":3,"quarterTurns":0,"sliding":null,"type":"Crystal"},{"cell":[10,7,2],"dead":false,"fallen":false,"id":4,"quarterTurns":0,"sliding":null,"type":"Mirror North-West"},{"cell":[11,7,2],"dead":false,"fallen":false,"id":5,"quarterTurns":0,"sliding":null,"type":"Mirror North-East"},{"cell":[10,8,2],"dead":false,"fallen":false,"id":6,"quarterTurns":0,"sliding":null,"type":"Mirror South-West"},{"cell":[11,8,2],"dead":false,"fallen":false,"id":7,"quarterTurns":0,"sliding":null,"type":"Mirror South-East"},{"cell":[15,8,2],"dead":false,"fallen":false,"id":8,"quarterTurns":0,"sliding":null,"type":"Crystal"}],"players":[{"cell":[15,7,2],"character":"paladin","controller":1,"dead":false,"drowned":false,"facing":2,"id":1,"quarterTurns":0,"sliding":null}],"wardrobes":[]}
+state {"activeButtons":[],"activeHeroController":1,"activeLevers":[],"automaticMotionPaused":false,"elevators":[],"enemies":[],"minecarts":[],"movables":[{"cell":[8,9,2],"dead":false,"fallen":false,"id":2,"quarterTurns":0,"sliding":null,"type":"Crystal"},{"cell":[8,10,2],"dead":false,"fallen":false,"id":3,"quarterTurns":0,"sliding":null,"type":"Crystal"},{"cell":[12,9,2],"dead":false,"fallen":false,"id":4,"quarterTurns":0,"sliding":null,"type":"Mirror North-West"},{"cell":[13,9,2],"dead":false,"fallen":false,"id":5,"quarterTurns":0,"sliding":null,"type":"Mirror North-East"},{"cell":[12,10,2],"dead":false,"fallen":false,"id":6,"quarterTurns":0,"sliding":null,"type":"Mirror South-West"},{"cell":[13,10,2],"dead":false,"fallen":false,"id":7,"quarterTurns":0,"sliding":null,"type":"Mirror South-East"},{"cell":[17,10,2],"dead":false,"fallen":false,"id":8,"quarterTurns":0,"sliding":null,"type":"Crystal"}],"players":[{"cell":[17,9,2],"character":"paladin","controller":1,"dead":false,"drowned":false,"facing":2,"id":1,"quarterTurns":0,"sliding":null}],"wardrobes":[]}

@@ -1,7 +1,7 @@
 # Sokoban 3D recorded solution. Replayed by the solution_replay test;
 # see README.md > Solutions. Simulation time and controls per frame, then the winning state.
 format 6
-puzzle-digest 67bfe5ce3e739ee2
+puzzle-digest ffb4c6ec753bd878
 recorded-for puzzle38
 mode draft
 frame 0.016666668 R
@@ -745,4 +745,4 @@ frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 win 58
-state {"activeButtons":[],"activeHeroController":2,"activeLevers":[],"automaticMotionPaused":false,"elevators":[],"enemies":[],"minecarts":[],"movables":[],"players":[{"cell":[12,0,2],"character":"druid","controller":1,"dead":false,"drowned":false,"facing":3,"id":1,"quarterTurns":0,"sliding":null},{"cell":[12,10,2],"character":"paladin","controller":2,"dead":false,"drowned":false,"facing":3,"id":2,"quarterTurns":0,"sliding":null},{"cell":[12,8,2],"character":"druid","controller":4,"dead":false,"drowned":false,"facing":3,"id":4,"quarterTurns":0,"sliding":null},{"cell":[12,2,2],"character":"ranger","controller":3,"dead":false,"drowned":false,"facing":3,"id":3,"quarterTurns":0,"sliding":null}],"wardrobes":[]}
+state {"activeButtons":[],"activeHeroController":2,"activeLevers":[],"automaticMotionPaused":false,"elevators":[],"enemies":[],"minecarts":[],"movables":[],"players":[{"cell":[19,5,2],"character":"druid","controller":1,"dead":false,"drowned":false,"facing":3,"id":1,"quarterTurns":0,"sliding":null},{"cell":[19,15,2],"character":"paladin","controller":2,"dead":false,"drowned":false,"facing":3,"id":2,"quarterTurns":0,"sliding":null},{"cell":[19,13,2],"character":"druid","controller":4,"dead":false,"drowned":false,"facing":3,"id":4,"quarterTurns":0,"sliding":null},{"cell":[19,7,2],"character":"ranger","controller":3,"dead":false,"drowned":false,"facing":3,"id":3,"quarterTurns":0,"sliding":null}],"wardrobes":[]}

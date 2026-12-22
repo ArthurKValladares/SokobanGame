@@ -2161,22 +2161,34 @@ void testResizeBoardDialog(const FontAtlas& font)
     };
     view.beginResizeBoardDialog(70, 12);
     CHECK(!view.draftNameFocused());
-    CHECK(view.resizePreviewSize() == (GridPosition { 70, 12 }));
+    CHECK((view.boardResize().size == (GridPosition { 70, 12 })));
     const auto initial = draw(resize, {}, { .activate = true });
     CHECK(initial.command == Command::Submit);
     CHECK(initial.width == 70 && initial.height == 12);
-    CHECK(draw(resize, click({ 186.0f, 186.0f })).command == Command::None);
-    CHECK(view.resizePreviewSize() == (GridPosition { 70, 12 }));
-    CHECK(draw(resize, click({ 110.0f, 186.0f })).command == Command::None);
-    CHECK(view.resizePreviewSize() == (GridPosition { 69, 12 }));
-    CHECK(draw(resize, click({ 186.0f, 248.0f })).command == Command::None);
-    CHECK(view.resizePreviewSize() == (GridPosition { 69, 13 }));
-    const auto requested = draw(resize, click({ 154.0f, 393.0f }));
+    // Spots in the panel: across its content, and down from its top.
+    const float scale = std::min({ layout.scale, layout.palette.size.x / 190.0f, layout.palette.size.y / 400.0f });
+    const auto at = [&](float across, float down) {
+        const float inset = 14.0f * scale;
+        return layout.palette.position +
+            Vec2 { inset + across * (layout.palette.size.x - 2.0f * inset), down * scale };
+    };
+    const auto press = [&](Vec2 position) { CHECK(draw(resize, click(position)).command == Command::None); };
+    const Vec2 widthLess = at(1.0f, 78.0f) - Vec2 { 90.0f * scale, 0.0f };
+    const Vec2 widthMore = at(0.92f, 78.0f);
+    const Vec2 heightLess = at(1.0f, 180.0f) - Vec2 { 90.0f * scale, 0.0f };
+    const Vec2 heightMore = at(0.92f, 180.0f);
+    press(widthMore);
+    CHECK((view.boardResize().size == (GridPosition { 70, 12 })));
+    press(widthLess);
+    CHECK((view.boardResize() == (BoardResize { {}, { 69, 12 } })));
+    press(heightMore);
+    CHECK((view.boardResize() == (BoardResize { {}, { 69, 13 } })));
+    const auto requested = draw(resize, click(at(0.75f, 363.0f)));
     CHECK(requested.command == Command::Submit);
     CHECK(requested.width == 69 && requested.height == 13);
 
     view.beginDraftDialog(crop);
-    CHECK(view.resizePreviewSize() == (GridPosition { 69, 13 }));
+    CHECK((view.boardResize().size == (GridPosition { 69, 13 })));
     CHECK(draw(crop, {}, { .activate = true }).command == Command::Cancel);
     view.resumeBoardSizeDialog();
     const auto resumed = draw(resize, {}, { .activate = true });
@@ -2190,12 +2202,79 @@ void testResizeBoardDialog(const FontAtlas& font)
     CHECK(confirmed.width == requested.width && confirmed.height == requested.height);
 
     view.beginResizeBoardDialog(10, 8);
-    const Vec2 widthSlider { 113.0f, 215.0f };
+    const Vec2 widthSlider = at(0.5f, 107.0f);
     CHECK(draw(resize, { .position = widthSlider, .down = true, .pressedAt = widthSlider }).command == Command::None);
-    CHECK(view.resizePreviewSize().x > 10);
-    const Vec2 sliderEnd { 250.0f, 215.0f };
+    CHECK(view.boardResize().size.x > 10);
+    const Vec2 sliderEnd = at(1.6f, 107.0f);
     CHECK(draw(resize, { .position = sliderEnd, .releasedAt = sliderEnd }).command == Command::None);
-    CHECK(view.resizePreviewSize() == (GridPosition { static_cast<int>(MakerSession::maxDraftDimension), 8 }));
+    CHECK((view.boardResize().size == (GridPosition { static_cast<int>(MakerSession::maxDraftDimension), 8 })));
+
+    // Choosing a side moves the whole change to it, and lasts through the
+    // crop question. The next resize starts from the right and bottom again.
+    const auto left = at(0.15f, 138.0f), bothColumns = at(0.5f, 138.0f), right = at(0.85f, 138.0f);
+    const auto top = at(0.15f, 240.0f), bothRows = at(0.5f, 240.0f), bottom = at(0.85f, 240.0f);
+    view.beginResizeBoardDialog(10, 8);
+    press(left);
+    CHECK((view.boardResize() == (BoardResize { {}, { 10, 8 } })));
+    press(widthMore);
+    CHECK((view.boardResize() == (BoardResize { { -1, 0 }, { 11, 8 } })));
+    press(top);
+    press(heightLess);
+    press(heightLess);
+    CHECK((view.boardResize() == (BoardResize { { -1, 2 }, { 11, 6 } })));
+    press(right);
+    CHECK((view.boardResize() == (BoardResize { { 0, 2 }, { 11, 6 } })));
+    press(bottom);
+    CHECK((view.boardResize() == (BoardResize { {}, { 11, 6 } })));
+
+    // Both sides change together, so the size goes by two and an odd change
+    // is made even.
+    press(bothRows);
+    CHECK((view.boardResize() == (BoardResize { { 0, 1 }, { 11, 6 } })));
+    press(bothColumns);
+    CHECK((view.boardResize() == (BoardResize { { -1, 1 }, { 12, 6 } })));
+    press(widthMore);
+    CHECK((view.boardResize() == (BoardResize { { -2, 1 }, { 14, 6 } })));
+    press(heightLess);
+    CHECK((view.boardResize() == (BoardResize { { -2, 2 }, { 14, 4 } })));
+    press(heightLess);
+    press(heightLess);
+    CHECK(view.boardResize().size.y == 2); // One row cannot be reached from eight.
+    view.beginDraftDialog(crop);
+    view.resumeBoardSizeDialog();
+    CHECK((view.boardResize() == (BoardResize { { -2, 3 }, { 14, 2 } })));
+    for (float across = 0.05f; across < 1.0f; across += 0.043f) {
+        const Vec2 thumb = at(across, 107.0f);
+        CHECK((draw(resize, { .position = thumb, .down = true, .pressedAt = thumb }).command == Command::None));
+        const auto board = view.boardResize();
+        CHECK(board.size.x % 2 == 0 && board.size.x >= 2 && board.size.x <= 64);
+        CHECK(board.origin.x == (10 - board.size.x) / 2);
+        (void)draw(resize, { .position = thumb, .releasedAt = thumb });
+    }
+    view.beginResizeBoardDialog(10, 8);
+    press(widthMore);
+    CHECK((view.boardResize() == (BoardResize { {}, { 11, 8 } })));
+
+    // The size stays inside the limits when an odd change is made even.
+    view.beginResizeBoardDialog(63, 1);
+    press(widthMore);
+    press(bothColumns);
+    CHECK((view.boardResize() == (BoardResize { {}, { 63, 1 } })));
+    press(widthMore);
+    CHECK(view.boardResize().size.x == 63);
+    press(bothRows);
+    press(heightLess);
+    CHECK(view.boardResize().size.y == 1);
+    press(heightMore);
+    CHECK((view.boardResize() == (BoardResize { { 0, -1 }, { 63, 3 } })));
+
+    // The choices work without a pointer too.
+    view.beginResizeBoardDialog(10, 8);
+    (void)draw(resize, {}, { .next = true }); // Resize -> Width -
+    (void)draw(resize, {}, { .next = true }); // Width +
+    (void)draw(resize, {}, { .next = true, .activate = true }); // Left
+    (void)draw(resize, {}, { .previous = true, .activate = true }); // Width +
+    CHECK((view.boardResize() == (BoardResize { { -1, 0 }, { 11, 8 } })));
 }
 
 void testLinkInspectorNativeControls(const FontAtlas& font)

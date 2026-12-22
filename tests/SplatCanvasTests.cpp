@@ -397,6 +397,46 @@ void testSnapshotRestoreRoundTrips()
     CHECK(canvas.width() == 4 * texelsPerTile);
 }
 
+void testResizeToBoardFromTheLeftAndTop()
+{
+    TEST("resizeToBoardFromTheLeftAndTop");
+    const auto original = [] {
+        SplatCanvas canvas = SplatCanvas::createForBoard(4, 3, 0);
+        const SplatCanvas::Brush brush { .radiusTiles = 0.4f, .hardness = 1.0f, .opacity = 1.0f,
+            .color = SplatCanvas::BrushColor::White };
+        canvas.stamp({ 1.5f, 1.5f }, brush);
+        canvas.stamp({ 3.9f, 2.5f }, brush);
+        canvas.stamp({ 0.1f, 0.1f }, brush);
+        return canvas;
+    }();
+    // Every texel of the cells in both boards, wherever they moved to.
+    const auto kept = [&](const SplatCanvas& canvas, GridPosition origin, std::optional<uint8_t> fill) {
+        for (uint32_t y = 0; y < canvas.height(); ++y) {
+            for (uint32_t x = 0; x < canvas.width(); ++x) {
+                const int sourceX = static_cast<int>(x) + origin.x * static_cast<int>(texelsPerTile);
+                const int sourceY = static_cast<int>(y) + origin.y * static_cast<int>(texelsPerTile);
+                const int nearestX = std::clamp(sourceX, 0, static_cast<int>(original.width()) - 1);
+                const int nearestY = std::clamp(sourceY, 0, static_cast<int>(original.height()) - 1);
+                const uint8_t expected = fill && (nearestX != sourceX || nearestY != sourceY) ? *fill
+                    : original.weightAt(static_cast<uint32_t>(nearestX), static_cast<uint32_t>(nearestY));
+                if (canvas.weightAt(x, y) != expected) return false;
+            }
+        }
+        return true;
+    };
+    struct Case { uint32_t width; uint32_t height; GridPosition origin; };
+    for (const auto& resize : { Case { 6, 4, { -2, -1 } }, Case { 6, 5, { -1, -1 } }, Case { 3, 2, { 1, 1 } },
+             Case { 2, 5, { 1, -2 } }, Case { 4, 3, { 1, 0 } }, Case { 2, 2, { 9, 0 } } }) {
+        // New cells take the given paint, or without one the nearest.
+        for (const auto fill : { std::optional<uint8_t>(7), std::optional<uint8_t>() }) {
+            SplatCanvas canvas = original;
+            CHECK(canvas.resizeToBoard(resize.width, resize.height, fill, resize.origin));
+            CHECK(canvas.width() == resize.width * texelsPerTile && canvas.height() == resize.height * texelsPerTile);
+            CHECK(kept(canvas, resize.origin, fill));
+        }
+    }
+}
+
 void testResizeToBoardKeepsPaintAnchoredAtTheOrigin()
 {
     TEST("resizeToBoardKeepsPaintAnchoredAtTheOrigin");
@@ -604,6 +644,7 @@ int main()
     testDegenerateBrushesAreRejected();
     testSnapshotRestoreRoundTrips();
     testResizeToBoardKeepsPaintAnchoredAtTheOrigin();
+    testResizeToBoardFromTheLeftAndTop();
     testImageRoundTrip();
     testFromImageRejectsUnusableInput();
     testFourLayerPaintingPreservesNormalizedWeightsAndUndo();

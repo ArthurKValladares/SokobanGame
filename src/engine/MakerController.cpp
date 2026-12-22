@@ -1248,9 +1248,9 @@ RenderFrameData MakerController::buildEditFrame(
     auto draggedLighting = levelDrag_ ? levelDrag_->lighting : std::nullopt;
     if (draggedLighting && draggedLighting->customMood)
         draggedLighting->customMood = moodLibrary_.resolve(*draggedLighting->customMood);
-    const auto resizePreviewSize =
+    const auto resizePreview =
         draftDialog_ && showsMakerResizePreview(draftDialog_->mode)
-        ? std::optional { view_.resizePreviewSize() }
+        ? std::optional { view_.boardResize() }
         : std::nullopt;
     using LinkColorPreview = RenderFrameBuilder::EditorInput::LinkColorPreview;
     using ColorKind = LinkColorPreview::Kind;
@@ -1297,7 +1297,7 @@ RenderFrameData MakerController::buildEditFrame(
         ? maker.decorationPlacementPreviews(*hoverCell)
         : std::vector<Puzzle::Decoration> {};
     auto decorationPickFilter = DecorationPickFilter::All;
-    if (!resizePreviewSize) {
+    if (!resizePreview) {
         if (panel_ == MakerPanel::MeshDecorations)
             decorationPickFilter = DecorationPickFilter::Mesh;
         else if (panel_ == MakerPanel::TileDecorations ||
@@ -1331,7 +1331,7 @@ RenderFrameData MakerController::buildEditFrame(
             .overworldNeighbors = neighbors,
             .selectorState = environment.selectorState,
             .groundGeometryCache = environment.groundGeometryCache,
-            .resizePreviewSize = resizePreviewSize,
+            .resizePreview = resizePreview,
             .isolateActiveLayer = !elevatorPlacement_ && !inspecting &&
                 maker.tool() == MakerSession::Tool::Connect &&
                 maker.linkLayerIsolated(),
@@ -1386,7 +1386,7 @@ RenderFrameData MakerController::buildEditFrame(
     }
     if (maker.overworld())
         frame.cameraExtent = overworldCameraExtent_;
-    else if (!resizePreviewSize) {
+    else if (!resizePreview) {
         // The camera panel previews what players will see. Otherwise a board
         // without a set zoom keeps a cell of space around it to work in.
         const auto zoom = !cameraDialog_ ? editor.zoom()
@@ -1403,7 +1403,7 @@ RenderFrameData MakerController::buildEditFrame(
         };
     }
     boardFootprint_ = BoardFootprint { left, top, right, bottom };
-    if (!cameraDialog_ && !resizePreviewSize) viewportCamera_.apply(frame);
+    if (!cameraDialog_ && !resizePreview) viewportCamera_.apply(frame);
     detachedCamera_.apply(frame);
     return frame;
 }
@@ -2599,14 +2599,19 @@ void MakerController::applyDraftDialogAction(
         dialog.mode == MakerDraftDialogMode::ConfirmCrop) {
         const bool cropConfirmed =
             dialog.mode == MakerDraftDialogMode::ConfirmCrop;
+        const BoardResize board = view_.boardResize();
         const std::size_t removedTiles = cropConfirmed
             ? 0
-            : maker.resizeTileLossCount(action.width, action.height);
+            : maker.resizeTileLossCount(board);
         if (removedTiles != 0) {
             openDraftDialog(MakerDraftDialogMode::ConfirmCrop);
             draftDialog_->removedTileCount = removedTiles;
-        } else if (maker.resizeDraft(
-                       action.width, action.height, cropConfirmed)) {
+        } else if (maker.resizeDraft(board, cropConfirmed,
+                       [this](std::string_view texture) { return host_.loadGroundMask(texture); })) {
+            if (boardCursor_) {
+                boardCursor_->x -= board.origin.x;
+                boardCursor_->y -= board.origin.y;
+            }
             resetViewportFraming();
             closeDraftDialog();
         } else {
