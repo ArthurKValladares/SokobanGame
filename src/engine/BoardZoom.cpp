@@ -25,8 +25,26 @@ float BoardZoom::framedTiles() const
 void BoardZoom::setFramedTiles(float tiles)
 {
     const float side = static_cast<float>(std::max(width, height));
-    tiles = std::round(tiles * 2.0f) * 0.5f;
+    tiles = std::round(tiles * 10.0f) / 10.0f;
     scale = tiles == side ? 1.0f : std::clamp(tiles / side, minimumScale, maximumScale);
+}
+
+namespace {
+
+// Less than the smallest step, and more than a size loses on its way through
+// the scale: a whole size must count as itself.
+constexpr float wholeTileTolerance = 0.01f;
+
+} // namespace
+
+float BoardZoom::nextWholeTile() const
+{
+    return std::floor(framedTiles() + wholeTileTolerance) + 1.0f;
+}
+
+float BoardZoom::previousWholeTile() const
+{
+    return std::ceil(framedTiles() - wholeTileTolerance) - 1.0f;
 }
 
 BoardZoom::TileRange BoardZoom::tileRange(const BoardZoom& automatic) const

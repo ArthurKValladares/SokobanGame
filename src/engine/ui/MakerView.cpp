@@ -5295,8 +5295,8 @@ MakerCameraDialogAction MakerView::drawCameraDialog(
     stepAngle(angles.yawDegrees, -180.0f, 180.0f, rotationMinus, rotationPlus);
     if (changed) action.angles = angles;
     if (activated == resetAngles) action.angles.reset();
-    if (activated == zoomMinus) setZoomTiles(zoomTiles - 1.0f);
-    if (activated == zoomPlus) setZoomTiles(zoomTiles + 1.0f);
+    if (activated == zoomMinus) setZoomTiles(zoom.previousWholeTile());
+    if (activated == zoomPlus) setZoomTiles(zoom.nextWholeTile());
     if (activated == automaticZoom) action.zoom.reset();
     if (activated == fixedZoom) action.zoom = zoom;
     if (activated == fitSelection) action.zoom = state.selectionZoom;

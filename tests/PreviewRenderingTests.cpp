@@ -1590,7 +1590,7 @@ void verifyMakerWiringProjection(SDL_Window* window, const std::filesystem::path
             }
         }
         auto zoom = editor.zoom().value();
-        zoom.setFramedTiles(zoom.framedTiles() + 1.5f);
+        zoom.setFramedTiles(zoom.framedTiles() + 1.3f);
         editor.setZoom(zoom);
         showBoard();
         const MakerCameraDialogState zoomed { .canDetach = true, .canZoom = true, .zoom = zoom,

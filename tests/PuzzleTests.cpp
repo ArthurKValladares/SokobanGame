@@ -2437,9 +2437,21 @@ void testBoardZoomRecord()
     // The editors' sliders count tiles along the longer side.
     BoardZoom zoom { .cell = { 3, 3, 1 }, .width = 9, .height = 5, .depth = 2 };
     CHECK(zoom.framedTiles() == 9.0f);
-    zoom.setFramedTiles(13.6f);
+    zoom.setFramedTiles(13.52f);
     CHECK(std::abs(zoom.framedTiles() - 13.5f) < 0.0001f && std::abs(zoom.framedHeight() - 7.5f) < 0.0001f);
-    zoom.setFramedTiles(9.1f);
+    CHECK(zoom.nextWholeTile() == 14.0f && zoom.previousWholeTile() == 13.0f);
+    // A size stays a whole one after its trip through the scale, which ends at
+    // ten times the box: 90 tiles here.
+    for (int tiles = 3; tiles < 90; ++tiles) {
+        const auto whole = static_cast<float>(tiles);
+        zoom.setFramedTiles(whole);
+        CHECK(zoom.nextWholeTile() == whole + 1.0f && zoom.previousWholeTile() == whole - 1.0f);
+        zoom.setFramedTiles(whole + 0.1f);
+        CHECK(zoom.nextWholeTile() == whole + 1.0f && zoom.previousWholeTile() == whole);
+        zoom.setFramedTiles(whole - 0.1f);
+        CHECK(zoom.nextWholeTile() == whole && zoom.previousWholeTile() == whole - 1.0f);
+    }
+    zoom.setFramedTiles(9.04f);
     CHECK(zoom.scale == 1.0f);
     const auto range = zoom.tileRange({ .width = 40, .height = 12 });
     CHECK(range.least == 9.0f && range.most == 80.0f);

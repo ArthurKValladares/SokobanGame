@@ -556,6 +556,24 @@ void testCameraDialog(const FontAtlas& font)
     CHECK(wider && std::abs(wider->framedTiles() - 10.0f) < 0.001f && wider->cell == board.cell);
     const auto slid = draw(at(0.8f, 231.0f)).zoom;
     CHECK(slid && slid->framedTiles() > 20.0f && slid->valid());
+    // The slider stops between whole tiles; - and + go to the ones around it.
+    int between = 0;
+    for (float x = 0.3f; x < 0.6f; x += 0.01f) {
+        const auto zoom = draw(at(x, 231.0f)).zoom;
+        CHECK(zoom.has_value());
+        if (!zoom) continue;
+        const float tenths = zoom->framedTiles() * 10.0f;
+        CHECK(std::abs(tenths - std::round(tenths)) < 0.01f);
+        if (std::abs(std::fmod(std::round(tenths), 5.0f)) > 0.5f) ++between;
+    }
+    CHECK(between > 10);
+    BoardZoom fractional = board;
+    fractional.setFramedTiles(9.3f);
+    state.zoom = fractional;
+    const auto up = draw(at(0.96f, 231.0f)).zoom;
+    CHECK(up && std::abs(up->framedTiles() - 10.0f) < 0.001f);
+    CHECK(draw(at(0.04f, 231.0f)).zoom == board);
+    state.zoom.reset();
     CHECK(!draw(at(0.5f, 300.0f)).zoom); // Nothing is selected.
     state.selectionZoom = BoardZoom { .width = 3, .height = 3, .depth = 2 };
     CHECK(draw(at(0.5f, 300.0f)).zoom == state.selectionZoom);

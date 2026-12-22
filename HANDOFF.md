@@ -45,6 +45,12 @@ remains release-signoff work in
 
 ## Current validation and limitations
 
+- Zoom between whole tiles, 2026-12-22, at the owner's asking. Zoom Size in
+  the Maker's Camera panel stops at tenths of a tile (`setFramedTiles`; it was
+  halves), and - and + go to the whole tile below or above
+  (`previousWholeTile`, `nextWholeTile`) where they used to keep the fraction.
+  Looked at in `--maker-wiring`'s `camera-panel-zoom.png`, not in the running
+  Maker.
 - Water gets darker with depth, 2026-12-22, at the owner's asking, for the way
   light fades in the sea and for a sense of depth. The bed fades first and
   the water's own colour after it; the colours the water does not have go

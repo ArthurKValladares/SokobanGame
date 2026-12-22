@@ -29,9 +29,13 @@ struct BoardZoom {
 
     // The framed size along the longer side, which is what the editors'
     // sliders set. Setting it keeps the shape and the middle of the box, and
-    // stops at half tiles so that it can return to the size it started at.
+    // stops at tenths of a tile so that it can return to the size it started
+    // at.
     [[nodiscard]] float framedTiles() const;
     void setFramedTiles(float tiles);
+    // The next whole size up and down, from between two of them as well.
+    [[nodiscard]] float nextWholeTile() const;
+    [[nodiscard]] float previousWholeTile() const;
     // The sizes to offer for this zoom on a board that would be framed at
     // `automatic`. The camera stands back in proportion to the size, so a
     // much smaller one would put it in among the board's outer tiles.

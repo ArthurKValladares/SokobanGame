@@ -1522,9 +1522,10 @@ work offline today.
 
 Players see the whole board unless you fix its zoom. Select **Camera** in the
 toolbar to open the camera panel, which shows the board as players will see it.
-Drag **Zoom Size**, or use **-** and **+** for one tile at a time, and choose
-**Apply**. **Fixed** keeps the size the board has now, and **Automatic** goes
-back to fitting everything on it.
+Drag **Zoom Size**, which also stops between whole tiles, or use **-** and
+**+** to go to the whole tile below or above, and choose **Apply**. **Fixed**
+keeps the size the board has now, and **Automatic** goes back to fitting
+everything on it.
 
 A fixed zoom keeps its size and place while you add ground, walls and scenery
 around the puzzle. To frame one part of a board, choose it with **Select Area**
