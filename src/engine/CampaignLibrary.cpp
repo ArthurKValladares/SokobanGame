@@ -1337,6 +1337,16 @@ void CampaignLibrary::preparePuzzleLibrary() const
     const auto sharedRoot = campaigns_.parent_path() / "maker-drafts";
     const MakerDraftStore shared(sharedRoot);
     (void)importCatalog(shipped(), true, sharedRoot);
+    if (fs::is_directory(bundled_)) {
+        for (const auto& puzzle : loadPuzzleCatalog(bundled_).puzzles) {
+            try {
+                (void)shared.refreshImportedPuzzle(puzzleSource("default", puzzle.id),
+                    Puzzle::loadDefinitionFromFile(puzzle.path));
+            } catch (const std::exception& error) {
+                log::warning(log::Category::Persistence) << "Could not update the Maker copy of a shipped puzzle: " << error.what();
+            }
+        }
+    }
     const auto workspaces = campaigns_.parent_path() / "campaign-workspaces";
     const auto official = get(defaultId);
     if (!usesShippedPuzzles(official) && !fs::is_regular_file(puzzleManifestPath(workspaces / defaultId))) {

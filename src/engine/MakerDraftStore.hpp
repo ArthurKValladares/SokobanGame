@@ -41,6 +41,9 @@ public:
         bool defaultPuzzle = false;
         std::string importKey {};
         std::optional<PuzzleId> soundtrack {};
+        // Fingerprint of the shipped board this copy was made from. While the
+        // saved board still matches it, nobody has edited the copy.
+        std::string importBoard {};
 
         bool operator==(const SavedPuzzle&) const = default;
     };
@@ -67,6 +70,9 @@ public:
     SavedPuzzle importPuzzle(std::string_view sourceKey, std::string_view preferredId,
         std::string_view name, const Puzzle::Definition& definition, bool defaultPuzzle = false,
         std::optional<PuzzleId> soundtrack = {}, const BindPuzzle& bind = {}) const;
+    // Bring the copy of a shipped puzzle up to date with a new shipped board,
+    // unless it was edited. Returns true when the board was replaced.
+    bool refreshImportedPuzzle(std::string_view sourceKey, const Puzzle::Definition& definition) const;
     // Legacy links resolve against the old name's original identity before
     // looking for a current display name. An explicit ID never falls back.
     [[nodiscard]] std::optional<SavedPuzzle> resolvePuzzle(

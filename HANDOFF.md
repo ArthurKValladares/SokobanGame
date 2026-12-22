@@ -1719,6 +1719,12 @@ local edits to the bundled campaign under the save directory.
   drafts never parses a board. The rest is ordinary puzzle text
   (`Puzzle::serializeDefinition`). The display name lives only in the header:
   `renamePuzzle` replaces that line and copies the board bytes unchanged.
+- The Maker edits a copy of each shipped puzzle, made the first time the
+  library opens. Its header keeps `importBoard`, the fingerprint of the
+  shipped board it came from. `preparePuzzleLibrary` replaces the copy when
+  the shipped board has changed and the copy still matches that fingerprint
+  (`refreshImportedPuzzle`). An edited copy is never replaced, nor is an
+  older one without a fingerprint unless it already equals the shipped board.
 - Deleting a puzzle draft rewrites its file as a header with
   `"deleted": true` and no board. The tombstone keeps the ID, the name and
   the legacy name retired, so that an old selector cannot attach itself to a

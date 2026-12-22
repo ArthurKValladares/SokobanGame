@@ -2,6 +2,7 @@
 
 #include "engine/AtomicFile.hpp"
 #include "engine/FileLock.hpp"
+#include "engine/GameplayRoute.hpp"
 #include "engine/MakerDraftCodec.hpp"
 #include "engine/PathText.hpp"
 #include "engine/PuzzleImportKey.hpp"
@@ -256,7 +257,7 @@ std::optional<StablePuzzleHeader> readStablePuzzle(
 {
     // Metadata occupies a fixed-size first line. Catalog operations do not
     // need to read or parse the board, even for large drafts.
-    std::array<char, MakerDraftStore::maxNameBytes * 4 + maxImportKeyBytes * 2 + 128> line {};
+    std::array<char, MakerDraftStore::maxNameBytes * 4 + maxImportKeyBytes * 2 + 192> line {};
     if (!stream.getline(line.data(), static_cast<std::streamsize>(line.size())))
         return std::nullopt;
     const auto header = nlohmann::json::parse(line.data(), nullptr, false);
@@ -281,6 +282,8 @@ std::optional<StablePuzzleHeader> readStablePuzzle(
         return std::nullopt;
     if (header.contains("importKey") && !header.at("importKey").is_string())
         return std::nullopt;
+    if (header.contains("importBoard") && !header.at("importBoard").is_string())
+        return std::nullopt;
     const auto key = header.value("importKey", std::string {});
     std::optional<PuzzleId> soundtrack;
     if (const auto track = header.find("soundtrack"); track != header.end()) {
@@ -293,7 +296,8 @@ std::optional<StablePuzzleHeader> readStablePuzzle(
     }
     return StablePuzzleHeader {
         { std::string(id), std::move(name), std::move(alias),
-          header.value("defaultPuzzle", false), key, soundtrack },
+          header.value("defaultPuzzle", false), key, soundtrack,
+          header.value("importBoard", std::string {}) },
         header.value("deleted", false),
         header.value("archived", false),
     };
@@ -367,7 +371,18 @@ nlohmann::json puzzleHeader(const MakerDraftStore::SavedPuzzle& puzzle)
     if (puzzle.soundtrack) header["soundtrack"] = puzzle.soundtrack->value;
     else if (puzzle.importKey.starts_with("default/")) header["soundtrack"] = nullptr;
     if (!puzzle.importKey.empty()) header["importKey"] = puzzle.importKey;
+    if (!puzzle.importBoard.empty()) header["importBoard"] = puzzle.importBoard;
     return header;
+}
+
+std::string importedBoardFingerprint(const Puzzle::Definition& definition)
+{
+    std::string text;
+    for (const auto& line : Puzzle::serializeDefinition(definition)) {
+        text += line;
+        text += '\n';
+    }
+    return gameplayRouteTextFingerprint(text);
 }
 
 void writeSavedPuzzle(
@@ -612,10 +627,34 @@ MakerDraftStore::SavedPuzzle MakerDraftStore::importPuzzle(
     }
     if (!soundtrack && sourceKey.starts_with("default/") && !sourceKey.starts_with("default/puzzle/"))
         soundtrack = legacyDefaultSoundtrack(sourceKey);
-    SavedPuzzle result { id, std::move(displayName), legacyName(id), defaultPuzzle, std::string(sourceKey), soundtrack };
+    SavedPuzzle result { id, std::move(displayName), legacyName(id), defaultPuzzle, std::string(sourceKey), soundtrack,
+        defaultPuzzle ? importedBoardFingerprint(definition) : std::string {} };
     if (bind) bind(result);
     writeSavedPuzzle(root_, result, definition);
     return result;
+}
+
+bool MakerDraftStore::refreshImportedPuzzle(std::string_view sourceKey, const Puzzle::Definition& definition) const
+{
+    const FileLock lock(root_ / ".writer.lock", "Maker draft writer");
+    auto record = importedRecord(root_, sourceKey);
+    if (!record || record->deleted || !record->puzzle.defaultPuzzle) return false;
+    auto& puzzle = record->puzzle;
+    const auto shipped = importedBoardFingerprint(definition);
+    if (puzzle.importBoard == shipped) return false;
+    const auto saved = importedBoardFingerprint(loadById(puzzle.id));
+    if (saved == shipped) {
+        // A copy from before fingerprints, or one published since.
+        puzzle.importBoard = shipped;
+        const auto path = puzzlePathForId(root_, puzzle.id);
+        if (path) writePuzzleHeader(stablePuzzlePath(root_, puzzle.id), *path, puzzleHeader(puzzle));
+        return false;
+    }
+    // An unmarked copy that differs may hold edits, so it is kept as well.
+    if (saved != puzzle.importBoard) return false;
+    puzzle.importBoard = shipped;
+    writeSavedPuzzle(root_, puzzle, definition);
+    return true;
 }
 
 MakerDraftStore::SavedPuzzle MakerDraftStore::saveById(

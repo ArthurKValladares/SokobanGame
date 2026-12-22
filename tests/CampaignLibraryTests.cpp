@@ -849,6 +849,73 @@ void checkSharedSelectorLinks()
     CHECK(shared.findPuzzleById(unused.id).has_value());
 }
 
+void checkShippedPuzzleUpdates()
+{
+    TEST("copies of shipped puzzles follow new boards until they are edited");
+    const ScopedTestDirectory temp("campaign-shipped-updates");
+    const auto bundled = temp.path() / "bundled";
+    std::filesystem::copy(SOKOBAN_TEST_CAMPAIGN, bundled, std::filesystem::copy_options::recursive);
+    const auto saves = temp.path() / "saves";
+    const MakerDraftStore shared(saves / "maker-drafts");
+    CampaignLibrary(saves, bundled).preparePuzzleLibrary();
+    const auto catalog = loadPuzzleCatalog(bundled);
+    CHECK(catalog.puzzles.size() >= 3);
+    if (catalog.puzzles.size() < 3) return;
+    const auto copyOf = [&](std::size_t index) {
+        return shared.findImportedPuzzle("default/puzzle/" + std::to_string(catalog.puzzles[index].id.value)).value();
+    };
+    const auto ship = [&](float azimuth) {
+        for (std::size_t index = 0; index < 3; ++index) {
+            auto board = Puzzle::loadDefinitionFromFile(catalog.puzzles[index].path);
+            if (!board.lighting) board.lighting.emplace();
+            board.lighting->sunAzimuthDegrees = azimuth;
+            std::ofstream output(catalog.puzzles[index].path, std::ios::binary);
+            for (const auto& line : Puzzle::serializeDefinition(board)) output << line << '\n';
+        }
+    };
+    const auto shipped = [&](std::size_t index) { return Puzzle::loadDefinitionFromFile(catalog.puzzles[index].path); };
+
+    // The second copy is edited, and the third is from before fingerprints.
+    auto edited = shared.loadById(copyOf(1).id);
+    if (!edited.lighting) edited.lighting.emplace();
+    edited.lighting->sunAzimuthDegrees = 11.0f;
+    (void)shared.saveById(copyOf(1).id, edited);
+    const auto unmarked = shared.loadById(copyOf(2).id);
+    const auto unmarkedPath = [&] {
+        for (const auto& entry : std::filesystem::directory_iterator(saves / "maker-drafts"))
+            if (entry.path().filename().string().find(copyOf(2).id) != std::string::npos) return entry.path();
+        return std::filesystem::path {};
+    }();
+    std::string text;
+    {
+        std::ifstream input(unmarkedPath, std::ios::binary);
+        text.assign(std::istreambuf_iterator<char>(input), {});
+    }
+    const auto key = text.find("\"importBoard\":\"");
+    CHECK(key != std::string::npos);
+    if (key == std::string::npos) return;
+    text.erase(key, text.find(',', key) + 1 - key);
+    std::ofstream(unmarkedPath, std::ios::binary) << text;
+    CHECK(copyOf(2).importBoard.empty());
+
+    const auto first = copyOf(0);
+    ship(22.0f);
+    CampaignLibrary(saves, bundled).preparePuzzleLibrary();
+    CHECK(shared.loadById(first.id) == shipped(0));
+    CHECK(copyOf(0).id == first.id && copyOf(0).name == first.name && copyOf(0).soundtrack == first.soundtrack);
+    CHECK(shared.loadById(copyOf(1).id) == edited);
+    CHECK(shared.loadById(copyOf(2).id) == unmarked);
+    // Once an unmarked copy equals the shipped board it follows it again.
+    (void)shared.saveById(copyOf(2).id, shipped(2));
+    CampaignLibrary(saves, bundled).preparePuzzleLibrary();
+    CHECK(!copyOf(2).importBoard.empty());
+    ship(33.0f);
+    CampaignLibrary(saves, bundled).preparePuzzleLibrary();
+    CHECK(shared.loadById(copyOf(0).id) == shipped(0));
+    CHECK(shared.loadById(copyOf(1).id) == edited);
+    CHECK(shared.loadById(copyOf(2).id) == shipped(2));
+}
+
 void checkLegacySharedMigration()
 {
     TEST("migrate private puzzle drafts, flags and journals once");
@@ -1063,6 +1130,7 @@ int main()
         checkAlternatingOfficialPublications();
         checkAuthoring();
         checkSharedSelectorLinks();
+        checkShippedPuzzleUpdates();
         checkLegacySharedMigration();
         checkPortableMembership();
         checkDetachedPuzzleIdentity();
