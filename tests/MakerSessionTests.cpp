@@ -1864,9 +1864,10 @@ void testMakerWaterLookFollowsTheDraft()
     TemporaryDraftDirectory directory;
     MakerDraftStore store(directory.root);
     MakerSession maker;
-    const BoardWater lagoon { { 0.02f, 0.42f, 0.5f }, 0.6f };
+    const BoardWater lagoon { { 0.02f, 0.42f, 0.5f }, 0.6f, 0.25f };
     CHECK(!maker.setWaterLook(BoardWater { .clarity = 1.5f }));
     CHECK(!maker.setWaterLook(BoardWater { { 2.0f, 0.0f, 0.0f }, 0.5f }));
+    CHECK(!maker.setWaterLook(BoardWater { { 0.1f, 0.1f, 0.1f }, 0.5f, -0.1f }));
     CHECK(!maker.hasUnsavedChanges());
     CHECK(maker.setWaterLook(lagoon));
     CHECK(!maker.setWaterLook(lagoon));

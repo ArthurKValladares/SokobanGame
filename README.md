@@ -882,10 +882,11 @@ into an explicit Ranger start. Add `"wardrobe":true` to target a wardrobe
 placeholder (`0`) at that cell. Use `@druid` with the same fields for Druid.
 An optional `@water N` directive makes Air on that layer resolve to Water and
 extends the water beyond the authored board without expanding camera bounds.
-An optional `@waterlook {"clarity":0.6,"color":[0.1,0.42,0.4]}` directive
-gives the board's water its own look. Clarity ranges from 0.05 to 0.95 and is
-how much of the bed shows through; color is the surface's red, green and blue,
-each from 0 to 1. Boards without it use the game's own water. Change it under
+An optional `@waterlook {"clarity":0.6,"color":[0.1,0.42,0.4],"depth":0.8}`
+directive gives the board's water its own look. Clarity ranges from 0.05 to
+0.95 and is how much of the bed shows through; color is the surface's red,
+green and blue, each from 0 to 1. Depth is how soon the light is gone on its
+way down, from 0 to 1, and may be left out for the usual 0.6. Boards without it use the game's own water. Change it under
 **Level → Water** in Maker, which appears once the board has water.
 An optional `@camera {"pitch":45,"yaw":90}` directive sets the board's camera
 angles in degrees. Pitch ranges from 0 (straight down) to 89, and yaw from

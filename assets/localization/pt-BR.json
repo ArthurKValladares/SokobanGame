@@ -1140,6 +1140,7 @@
       "LevelTypeGroundedNote": "Nenhum céu é desenhado. Cubra o magenta com blocos e decorações.",
       "Water": "Água",
       "WaterClarity": "Transparência",
+      "WaterDepth": "Profundidade",
       "UseDefaultWater": "Usar água padrão"
     },
     "MakerHelp": {
@@ -1340,7 +1341,7 @@
       "ArrowKeys": "Setas",
       "DPadOrLeftStick": "Direcional ou analógico esquerdo",
       "WaterColorAndClarity": "Cor e transparência da água",
-      "OnABoardWithWaterLevel": "Em um tabuleiro com água, as Propriedades do nível terminam com a transparência e a cor da água. Quanto mais transparente, mais se vê o que está sob a superfície. Escolha Usar água padrão para restaurar a água do jogo neste tabuleiro."
+      "OnABoardWithWaterLevel": "Em um tabuleiro com água, as Propriedades do nível terminam com a transparência, a profundidade e a cor da água. Quanto mais transparente, mais se vê o que está sob a superfície. Quanto maior a profundidade, mais escura fica a água longe da margem e no fundo. Escolha Usar água padrão para restaurar a água do jogo neste tabuleiro."
     },
     "MakerGuide": {
       "PuzzleSelector": "Seletor de puzzle",

@@ -220,6 +220,7 @@ void PresentationSettings::normalize()
     water.surfaceColor.y = std::clamp(water.surfaceColor.y, 0.0f, 1.0f);
     water.surfaceColor.z = std::clamp(water.surfaceColor.z, 0.0f, 1.0f);
     water.surfaceColor.w = std::clamp(water.surfaceColor.w, 0.0f, 0.95f);
+    water.depthFade = std::clamp(water.depthFade, 0.0f, 1.0f);
     water.primaryRippleOpacity =
         std::clamp(water.primaryRippleOpacity, 0.0f, 1.0f);
     water.secondaryRippleOpacity =
@@ -441,7 +442,10 @@ RenderFrameData::WaterRendering PresentationSettings::renderWater(
     const std::optional<BoardWater>& board) const
 {
     RenderFrameData::WaterRendering rendering = water;
-    if (board) rendering.surfaceColor = board->surfaceColor();
+    if (board) {
+        rendering.surfaceColor = board->surfaceColor();
+        rendering.depthFade = board->depth;
+    }
     return rendering;
 }
 

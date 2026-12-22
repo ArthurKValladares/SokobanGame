@@ -285,7 +285,7 @@ void validateWaterLook(const BoardWater& water, std::string_view sourceName)
     if (!water.valid()) {
         throw std::runtime_error(
             "Board water requires a color of three numbers in [0, 1] and a "
-            "clarity in [0.05, 0.95]: " + std::string(sourceName));
+            "clarity in [0.05, 0.95], and a depth in [0, 1] if it has one: " + std::string(sourceName));
     }
 }
 
@@ -295,14 +295,17 @@ BoardWater parseWaterLook(std::string_view payload, std::string_view sourceName)
         const Json object = Json::parse(payload);
         const Json& color = object.at("color");
         const Json& clarity = object.at("clarity");
+        const auto depth = object.find("depth");
         if (!color.is_array() || color.size() != 3 || !clarity.is_number() ||
+            (depth != object.end() && !depth->is_number()) ||
             !std::ranges::all_of(color, [](const Json& part) { return part.is_number(); })) {
             throw std::runtime_error(
-                "Board water color and clarity must be numbers: " + std::string(sourceName));
+                "Board water color, clarity and depth must be numbers: " + std::string(sourceName));
         }
         const BoardWater water {
             .color = { color[0].get<float>(), color[1].get<float>(), color[2].get<float>() },
             .clarity = clarity.get<float>(),
+            .depth = depth == object.end() ? BoardWater::defaultDepth : depth->get<float>(),
         };
         validateWaterLook(water, sourceName);
         return water;
@@ -2869,10 +2872,13 @@ std::vector<std::string> Puzzle::serializeDefinition(
     if (definition.waterLook) {
         validateWaterLook(*definition.waterLook, "serialized puzzle");
         const Vec3 color = definition.waterLook->color;
-        const Json object {
+        Json object {
             { "color", { color.x, color.y, color.z } },
             { "clarity", definition.waterLook->clarity },
         };
+        if (definition.waterLook->depth != BoardWater::defaultDepth) {
+            object["depth"] = definition.waterLook->depth;
+        }
         lines.push_back(std::string(waterLookPrefix) + object.dump());
     }
     if (definition.levelType != LevelType::Floating) {

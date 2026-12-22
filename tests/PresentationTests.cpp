@@ -47,6 +47,7 @@
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <map>
 #include <ranges>
 #include <span>
 
@@ -711,6 +712,68 @@ void testAuthoredCameraAnglesReachGameplayAndEditorFrames()
     CHECK(reset.cameraYawDegrees == config::cameraYawDegrees);
 }
 
+void testWaterKnowsHowFarTheShoreIs()
+{
+    TEST("waterKnowsHowFarTheShoreIs");
+    // Land in one corner of a board of open water and again near its other
+    // end, on a board wider than the squares it is measured in.
+    constexpr int columns = 41;
+    constexpr int farLand = 34;
+    std::string start(columns, '.'), bed(columns, '.'), shore(columns, ' '), sea(columns, ' ');
+    start.front() = 'C';
+    shore.front() = '#';
+    shore[farLand] = '#';
+    const Puzzle::Definition definition {
+        .layers = { { start, bed, bed, bed }, { shore, sea, sea, sea } },
+        .waterLayer = 1,
+    };
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition(definition, "offshore");
+    GameplaySession session;
+    session.reset(puzzleBoard);
+    GameplayPresentation presentation;
+    presentation.resetEntities(session.state());
+    PresentationSettings settings;
+    const auto frame = RenderFrameBuilder::buildGameplay({
+        .manifest = testManifest(), .puzzle = puzzleBoard, .state = session.state(),
+        .projectedState = session.state(), .presentation = presentation, .settings = settings,
+    });
+    const float limit = static_cast<float>(config::waterOffshoreLimitTiles);
+    const auto fromLand = [](float x, float y) {
+        const float down = std::max({ -y, y - 1.0f, 0.0f });
+        return std::min(std::hypot(std::max({ -x, x - 1.0f, 0.0f }), down),
+            std::hypot(std::max({ farLand - x, x - farLand - 1.0f, 0.0f }), down));
+    };
+    std::map<std::pair<int, int>, float> corners;
+    std::size_t strips = 0;
+    for (const auto& water : frame.waterSurfaces) {
+        if (water.size.x != 1.0f || water.size.y != 1.0f) {
+            ++strips;
+            for (const float offshore : water.offshore) CHECK(offshore == limit);
+            // No land is nearer than the limit to a strip.
+            for (const float landX : { 0.5f, farLand + 0.5f }) {
+                CHECK(fromLand(std::clamp(landX, water.position.x, water.position.x + water.size.x),
+                          std::clamp(0.5f, water.position.y, water.position.y + water.size.y)) >= limit);
+            }
+            continue;
+        }
+        const std::array<std::pair<int, int>, 4> at {{
+            { water.cell.x, water.cell.y }, { water.cell.x + 1, water.cell.y },
+            { water.cell.x + 1, water.cell.y + 1 }, { water.cell.x, water.cell.y + 1 },
+        }};
+        for (std::size_t corner = 0; corner < at.size(); ++corner) {
+            const auto [x, y] = at[corner];
+            const float expected = std::min(limit,
+                fromLand(static_cast<float>(x), static_cast<float>(y)));
+            CHECK(near(water.offshore[corner], expected));
+            // Neighbours agree on the corner they share.
+            const auto [known, added] = corners.emplace(at[corner], water.offshore[corner]);
+            CHECK(added || known->second == water.offshore[corner]);
+        }
+    }
+    CHECK(strips == 4);
+    CHECK(corners.contains({ -5, -5 }) && corners.contains({ columns + 5, 9 }));
+}
+
 void testBoardWaterReachesGameplayAndEditorFrames()
 {
     TEST("boardWaterReachesGameplayAndEditorFrames");
@@ -733,11 +796,13 @@ void testBoardWaterReachesGameplayAndEditorFrames()
     const auto played = RenderFrameBuilder::buildGameplay(input);
     CHECK(played.waterRendering.surfaceColor == bog.surfaceColor());
     CHECK(near(played.waterRendering.surfaceColor.w, 0.44f));
-    // Only the color and clarity are the board's; the rest stays the game's.
+    CHECK(played.waterRendering.depthFade == bog.depth);
+    // Only its look is the board's; the rest stays the game's.
     CHECK(played.waterRendering.rippleSpeed == 0.25f);
 
-    const BoardWater lagoon { { 0.02f, 0.42f, 0.5f }, 0.6f };
+    const BoardWater lagoon { { 0.02f, 0.42f, 0.5f }, 0.6f, 0.9f };
     input.overworldWaterLook = lagoon;
+    CHECK(RenderFrameBuilder::buildGameplay(input).waterRendering.depthFade == 0.9f);
     CHECK(RenderFrameBuilder::buildGameplay(input).waterRendering.surfaceColor ==
         lagoon.surfaceColor());
 
@@ -6561,7 +6626,10 @@ void testWaterLayerBuildsUnboundedNonPickableExterior()
     CHECK(frame.boardWidth == 3);
     CHECK(frame.boardHeight == 1);
     CHECK(frame.boardDepth == 2);
-    CHECK(frame.waterSurfaces.size() == 18);
+    // The bank is at the board's edge, so cells go on for as far as the water
+    // still gets deeper; the four strips past them are open sea.
+    const std::size_t rings = config::waterOffshoreLimitTiles;
+    CHECK(frame.waterSurfaces.size() == (3 + 2 * rings) * (1 + 2 * rings) - 1 + 4);
     CHECK(std::ranges::count_if(
               frame.waterSurfaces,
               [](const RenderFrameData::WaterSurface& water) {
@@ -6608,6 +6676,8 @@ void testWaterLayerBuildsUnboundedNonPickableExterior()
             .presentation = allWaterPresentation,
             .settings = {},
         });
+    // With no bank in reach one ring is enough.
+    CHECK(allWaterFrame.waterSurfaces.size() == 4 * 3 + 4);
     CHECK(allWaterFrame.isoFaces.empty());
     CHECK(std::ranges::none_of(allWaterFrame.waterSurfaces,
         [](const auto& water) { return water.exposedSides != 0; }));
@@ -9505,6 +9575,7 @@ int main()
     testCameraYawTransitionTakesShortestTurn();
     testAuthoredCameraAnglesReachGameplayAndEditorFrames();
     testBoardLightingReachesGameplayAndEditorFrames();
+    testWaterKnowsHowFarTheShoreIs();
     testBoardWaterReachesGameplayAndEditorFrames();
     testUpdatingNamedMoodRelightsLoadedScreens();
     testAnimationPreviewBuildsIsolatedStage();

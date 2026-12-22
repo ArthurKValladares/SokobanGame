@@ -370,6 +370,39 @@ void appendWaterCellSurface(
         streamBoundaryMask);
 }
 
+void OffshoreWindow::measure()
+{
+    // Along each row first, then the nearest over the rows around a corner:
+    // the straight distance without searching a square for every corner.
+    std::array<int, landCells * (cells + 1)> alongRow {};
+    for (int row = 0; row < landCells; ++row) {
+        int* const along = alongRow.data() + static_cast<std::ptrdiff_t>(row) * (cells + 1);
+        int distance = limit;
+        for (int x = -limit; x < cells; ++x) {
+            distance = landAt(x, row - limit) ? 0 : std::min(distance + 1, limit);
+            if (x + 1 >= 0) along[x + 1] = distance;
+        }
+        distance = limit;
+        for (int x = cells + limit - 1; x >= 0; --x) {
+            distance = landAt(x, row - limit) ? 0 : std::min(distance + 1, limit);
+            if (x <= cells) along[x] = std::min(along[x], distance);
+        }
+    }
+    for (int y = 0; y <= cells; ++y) {
+        for (int x = 0; x <= cells; ++x) {
+            int nearest = limit * limit;
+            for (int away = 0; away < limit; ++away) {
+                // The rows before and after the corner, that many rows off.
+                const int before = alongRow[index(x, y + limit - 1 - away)];
+                const int after = alongRow[index(x, y + limit + away)];
+                const int along = std::min(before, after);
+                nearest = std::min(nearest, along * along + away * away);
+            }
+            distances_[index(x, y)] = std::sqrt(static_cast<float>(nearest));
+        }
+    }
+}
+
 uint32_t waterStreamDirectionForTile(TileType tile)
 {
     switch (tile) {

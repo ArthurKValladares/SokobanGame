@@ -237,6 +237,7 @@ if (ImGui::CollapsingHeader("Water")) {
                 surfaceColor[3],
             };
         }
+        ImGui::SliderFloat("Depth Fade", &water.depthFade, 0.0f, 1.0f, "%.2f");
         ImGui::DragFloat(
             "Refraction Strength",
             &water.refractionStrength,

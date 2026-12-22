@@ -3915,6 +3915,7 @@ private:
                         frameData.waterGridBounds.height),
                 },
                 frameData.waterAnimationTimeSeconds,
+                face.waterOffshore,
                 face.shorelineMask,
                 face.streamDirection,
                 face.streamBoundaryMask,
@@ -5057,6 +5058,7 @@ private:
         Vec2 boardOrigin,
         Vec2 boardSize,
         float animationTimeSeconds,
+        const std::array<float, 4>& offshore,
         uint32_t shorelineMask,
         uint32_t streamDirection,
         uint32_t streamBoundaryMask,
@@ -5069,8 +5071,16 @@ private:
         const float waterRenderingMode =
             rendering.visualizeCausticsOnly ? 2.0f : 1.0f;
 
+        // The vertex shader only asks whether w is above the clip-space
+        // mark, so what a corner adds to it is free to carry its distance
+        // from the shore.
+        std::array<Vec4, 4> corners = quadVertices(vertices, worldSpaceQuad);
+        for (std::size_t corner = 0; corner < corners.size(); ++corner) {
+            corners[corner].w += std::max(offshore[corner], 0.0f);
+        }
+
         const GpuDrawInstance constants {
-            .vertices = quadVertices(vertices, worldSpaceQuad),
+            .vertices = corners,
             // Water is the pass that claims passData. These are its border
             // and ripple parameters, not geometry.
             .passData = {
@@ -5146,7 +5156,9 @@ private:
                 // instance ABI. The cached cellular water field is unchanged.
                 static_cast<float>((shorelineMask & 255U) |
                     ((streamDirection & 15U) << 8U) |
-                    ((streamBoundaryMask & 15U) << 12U)),
+                    ((streamBoundaryMask & 15U) << 12U) |
+                    (static_cast<uint32_t>(std::lround(
+                         std::clamp(rendering.depthFade, 0.0f, 1.0f) * 255.0f)) << 16U)),
             },
         };
         return writeDrawInstance(constants);

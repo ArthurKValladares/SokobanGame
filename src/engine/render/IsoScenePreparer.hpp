@@ -235,6 +235,7 @@ struct PreparedIsoFace {
     // ground picking interpolates worldVertices so sloped rim patches work.
     float worldHeight = 0.0f;
     PreparedSurfaceMaterial material = PreparedSurfaceMaterial::Standard;
+    std::array<float, 4> waterOffshore {};
     uint32_t shorelineMask = 0;
     uint32_t streamDirection = 0;
     uint32_t streamBoundaryMask = 0;

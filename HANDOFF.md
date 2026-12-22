@@ -45,6 +45,30 @@ remains release-signoff work in
 
 ## Current validation and limitations
 
+- Water gets darker with depth, 2026-12-22, at the owner's asking, for the way
+  light fades in the sea and for a sense of depth. The bed fades first and
+  the water's own colour after it; the colours the water does not have go
+  soonest. See Water depth contracts under Renderer contracts.
+  - The beds of levels are flat, one block down, so how far a point is from
+    the shore stands in for the slope of a real bed.
+  - A Depth slider sits under Clarity in the Maker's Level Properties, and
+    `@waterlook` may carry a `depth`. The usual one is 0.6
+    (`BoardWater::defaultDepth`); 0 is the look before this. No campaign
+    board says its own yet, so none of their files changed.
+  - Puzzles 60 and 21 drew with the old and the new water shader in turn, three
+    times each: no difference beyond the noise (another program was using
+    the GPU, so the times themselves are not comparable with other entries).
+  - Measuring the shore takes nothing from the heap (`OffshoreWindow`), as
+    `scene_preparation_allocations` requires of building a frame.
+  Looked at in 1280 by 720 captures, and the slider in `--maker-wiring`'s
+  `level-properties-water.png`, not in the running Maker.
+- Quieter water, 2026-12-22, at the owner's asking: it drew too much
+  attention. The ten water puzzles have about a third less clarity (0.29 to
+  0.42 now) and a slightly greyer tint, which takes the contrast out of the
+  bed. For all water, the opacity of the ripples went from 0.22 to 0.13 and
+  of the finer second set from 0.08 to 0.05, and of the lines between water
+  tiles from 0.12 to 0.085 (`WaterConfig.hpp`); at a lower clarity they stood
+  out more. Clearer water with fainter ripples was tried and was busier.
 - The ten puzzles with water dressed, 2026-12-22, at the owner's asking. The
   owner put ground under the water in the Maker's copies; the campaign boards
   now have it, and each has a second ground splat, `Bed`, painted on the
@@ -2712,6 +2736,15 @@ local edits to the bundled campaign under the save directory.
 - Resized painted textures publish transactionally. A failed replacement keeps
   the old handles and residency accounting live, and the paint revision remains
   pending until the renderer reports a successful update.
+- Water depth contracts: `setWaterOffshoreDistances` (`RenderFrameParts.hpp`)
+  gives each corner of a water cell its distance to the nearest solid block of
+  its layer, up to `waterOffshoreLimitTiles`; call it after all of a frame's
+  water is in. The distance rides on `w` of the quad's corners, over the
+  world-space mark, and the strength (`WaterRendering::depthFade`) in bits 16
+  to 23 of `textureOptions.w`. That float now uses all 24 exact bits, so
+  decode it by rounding; adding a half breaks the lowest flag. The rings of
+  exterior cells go on until the strips beyond them are at the limit, or a
+  seam would show between the two.
 - Projected water-ripple screen derivatives execute before the depth-dependent
   geometry branch. Conditional cellular searches may consume an analytically
   propagated footprint, but must not invoke implicit derivatives themselves.

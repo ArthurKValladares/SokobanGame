@@ -710,6 +710,10 @@ struct RenderFrameData {
         Vec2 size { 1.0f, 1.0f };
         Vec4 color {};
         float elevation = 0.0f;
+        // Tiles from the nearest shore to each corner, up to
+        // waterOffshoreLimitTiles: north-west, north-east, south-east,
+        // south-west. Open water looks deeper than water along a bank.
+        std::array<float, 4> offshore {};
         uint32_t shorelineMask = 0;
         // 0 is still water; 1..4 flow north, east, south and west.
         uint32_t streamDirection = 0;
@@ -903,6 +907,7 @@ struct RenderFrameData {
     // the water tuning values.
     struct WaterRendering {
         Vec4 surfaceColor {};
+        float depthFade {};
         float primaryRippleOpacity {};
         float secondaryRippleOpacity {};
         float rippleSpatialFrequency {};

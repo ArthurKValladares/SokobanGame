@@ -13,10 +13,15 @@ struct BoardWater {
     static constexpr float minimumClarity = 0.05f;
     static constexpr float maximumClarity = 0.95f;
 
+    static constexpr float defaultDepth = 0.6f;
+
     Vec3 color;
     float clarity = 0.0f;
+    // How soon the light is gone on its way down: 0 keeps the bed as bright
+    // as the land, 1 leaves open water dark.
+    float depth = defaultDepth;
 
-    [[nodiscard]] static BoardWater fromSurfaceColor(Vec4 surface);
+    [[nodiscard]] static BoardWater fromLook(Vec4 surface, float depthFade);
     [[nodiscard]] Vec4 surfaceColor() const { return { color.x, color.y, color.z, 1.0f - clarity }; }
     [[nodiscard]] bool valid() const noexcept;
 

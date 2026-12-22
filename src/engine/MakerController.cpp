@@ -4177,7 +4177,8 @@ void MakerController::buildPropertyPanel(WorkspaceFrame& frame)
         ? levelDrag_->water : session_->editor().waterLook();
     frame.levelPanel.hasBoardWater = water.has_value();
     frame.levelPanel.water = water.value_or(
-        BoardWater::fromSurfaceColor(presentationSettings_.water.surfaceColor));
+        BoardWater::fromLook(presentationSettings_.water.surfaceColor,
+            presentationSettings_.water.depthFade));
 }
 
 void MakerController::finishLevelDrag()

@@ -1813,6 +1813,7 @@ struct IsoFaceRequest {
     bool drawable = false;
     Vec2 gridSize {};
     PreparedSurfaceMaterial material {};
+    std::array<float, 4> waterOffshore {};
     uint32_t shorelineMask = 0;
     uint32_t streamDirection = 0;
     uint32_t streamBoundaryMask = 0;
@@ -1848,6 +1849,7 @@ void appendIsoFace(PreparedRenderScene& scene, const IsoFaceRequest& request)
         },
         .worldHeight = request.vertices[0].z,
         .material = request.material,
+        .waterOffshore = request.waterOffshore,
         .shorelineMask = request.shorelineMask,
         .streamDirection = request.streamDirection,
         .streamBoundaryMask = request.streamBoundaryMask,
@@ -2307,6 +2309,7 @@ void IsoScenePreparer::appendWaterFaces(
             .gridSize = { right - left, bottom - top },
             .material = water.isResizePreview ? PreparedSurfaceMaterial::ResizePreview
                                              : PreparedSurfaceMaterial::Water,
+            .waterOffshore = water.offshore,
             .shorelineMask = water.shorelineMask,
             .streamDirection = water.streamDirection,
             .streamBoundaryMask = water.streamBoundaryMask,

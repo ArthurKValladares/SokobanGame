@@ -37,7 +37,7 @@
 @groundpaint {"cell":[14,8,0],"splat":"Bed"}
 @zoom {"cell":[4,1,1],"size":[5,6,2]}
 @lighting {"azimuth":-118.0,"customMood":{"name":"Plains Morning","palette":{"ambientColor":[0.5,0.6200000047683716,0.800000011920929],"ambientIntensity":0.6600000262260437,"atmosphereColor":[0.6800000071525574,0.800000011920929,0.8799999952316284],"groundFog":0.07999999821186066,"groundFogColor":[0.8799999952316284,0.9300000071525574,0.8799999952316284],"skyTint":[1.0,1.059999942779541,1.0800000429153442],"sunColor":[1.0,0.9200000166893005,0.7400000095367432],"sunIntensity":1.7999999523162842}},"mood":"daylight","tilt":48.0}
-@waterlook {"clarity":0.6399999856948853,"color":[0.07999999821186066,0.41999998688697815,0.4399999976158142]}
+@waterlook {"clarity":0.41999998688697815,"color":[0.10999999940395355,0.4099999964237213,0.4300000071525574]}
 @level {"type":"grounded"}
 @water 1
 @decoration {"light":{"castsShadows":true,"color":[1.0,0.8500000238418579,0.6499999761581421],"intensity":10.0,"offset":[0.0,0.0,1.0],"range":10.0,"shadowBias":0.10000000149011612,"shadowOpacity":1.0},"model":"Decoration_coin_2_copper","position":[7.76677131652832,3.189566135406494,4.4615373611450195],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}

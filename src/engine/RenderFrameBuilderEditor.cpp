@@ -1689,6 +1689,9 @@ private:
                 },
                 inside.origin);
         }
+        setWaterOffshoreDistances(frame, [this](GridPosition3 cell) {
+            return tileTypeIsSolidBlock(waterNeighborAt(cell));
+        });
     }
 
     void appendEditorLayers(RenderFrameData& frame) const

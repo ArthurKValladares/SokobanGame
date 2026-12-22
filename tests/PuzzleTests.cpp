@@ -694,7 +694,19 @@ void testBoardWaterRecord()
     CHECK(lines.front().starts_with("@waterlook "));
     CHECK(Puzzle::parseDefinition(lines, "board water") == definition);
     CHECK(Puzzle::loadFromLines(lines, "board water").waterLook() == definition.waterLook);
+    // The depth is written only when it is not the usual one, so a board from
+    // before it existed reads and writes as it was.
+    CHECK(lines.front().find("depth") == std::string::npos);
+    CHECK(definition.waterLook->depth == BoardWater::defaultDepth);
+    auto deep = definition;
+    deep.waterLook->depth = 0.85f;
+    const auto deepLines = Puzzle::serializeDefinition(deep);
+    CHECK(deepLines.front().find(R"("depth":)") != std::string::npos);
+    CHECK(Puzzle::parseDefinition(deepLines, "deep water") == deep);
+    CHECK(!(deep == definition));
     for (const std::string payload : {
+            R"({"color":[0,0.5,1],"clarity":0.5,"depth":1.2})",
+            R"({"color":[0,0.5,1],"clarity":0.5,"depth":"deep"})",
             R"({"color":[0,0.5],"clarity":0.5})",
             R"({"color":[0,0.5,"1"],"clarity":0.5})",
             R"({"color":[0,0.5,1.2],"clarity":0.5})",

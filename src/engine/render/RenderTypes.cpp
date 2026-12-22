@@ -48,6 +48,7 @@ RenderFrameData::WaterRendering RenderFrameData::defaultWaterRendering()
 {
     return {
         .surfaceColor = config::waterSurfaceColor,
+        .depthFade = config::waterDepthFade,
         .primaryRippleOpacity = config::waterPrimaryRippleOpacity,
         .secondaryRippleOpacity = config::waterSecondaryRippleOpacity,
         .rippleSpatialFrequency = config::waterRippleSpatialFrequency,

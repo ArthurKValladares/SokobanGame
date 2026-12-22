@@ -12,6 +12,9 @@ inline constexpr float sunkenMovableDepthBelowGround = 1.0f;
 // The authored leaf is source scale, with a thin, walkable upper surface.
 inline constexpr float lilyPadRideHeight = 0.070f;
 inline constexpr float lilyPadPickHeight = 0.090f;
+// How far from the shore the water keeps getting deeper, in tiles. A bed is
+// flat, so this stands in for the slope of a real one.
+inline constexpr int waterOffshoreLimitTiles = 5;
 inline constexpr float waterExteriorMarginScale = 2.0f;
 inline constexpr float waterExteriorMinimumMarginTiles = 4.0f;
 inline constexpr float drownedPlayerDepthBelowGround = 1.0f;

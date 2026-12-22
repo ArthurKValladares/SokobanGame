@@ -29,6 +29,10 @@ const float shorelineNearDistance = 0.055;
 const float shorelineFarDistance = 0.090;
 const float shorelineFarThickness = 0.010;
 const float tileBorderExteriorFadeDistance = 0.25;
+// Tiles the bed would drop for every tile away from the shore, and how much of
+// the light one tile of water takes at the full fade.
+const float bankSlope = 0.45;
+const float fullDepthFade = 0.5;
 const int reflectionMaximumStepCount = 24;
 const float reflectionMinimumThickness = 0.08;
 const float reflectionDistanceThicknessScale = 0.018;
@@ -1177,6 +1181,31 @@ vec2 translucentObjectShorelines(vec2 worldPosition, float elevation, float time
     return foam;
 }
 
+// Tiles of water over the bed at this point. The beds of levels are flat, so
+// the distance from the shore stands in for the slope a real one would have;
+// the wander keeps its line from repeating the outline of the board.
+float bankDepth(vec2 worldPosition)
+{
+    vec2 span = draw.vertices[2].xy - draw.vertices[0].xy;
+    vec2 across = clamp((worldPosition - draw.vertices[0].xy) / span, 0.0, 1.0);
+    float offshore = mix(
+        mix(draw.vertices[0].w, draw.vertices[1].w, across.x),
+        mix(draw.vertices[3].w, draw.vertices[2].w, across.x),
+        across.y) - 1.0;
+    float wander = smoothValueNoise(worldPosition * 0.55 + vec2(5.3, 19.1)) - 0.5;
+    offshore = max(offshore + wander * 1.6 * smoothstep(0.2, 1.6, offshore), 0.0);
+    return bankSlope * offshore;
+}
+
+// What is left of the light after so many tiles of water, for each colour.
+// Water takes the colours it does not have itself first.
+vec3 lightThroughWater(float depth, vec3 tint, float fade)
+{
+    float strongest = max(max(tint.r, tint.g), max(tint.b, 0.001));
+    vec3 taken = mix(vec3(1.5), vec3(0.7), tint / strongest);
+    return exp(-fade * taken * depth);
+}
+
 void main()
 {
     bool visualizeCausticsOnly =
@@ -1196,7 +1225,9 @@ void main()
         : draw.gridColor.xy + vec2(inFaceCoordU, inFaceCoordV);
     float frequency = max(draw.textureOptions.x, 0.01);
     float time = draw.gridColor.z * draw.textureOptions.y;
-    uint waterFlags = uint(max(draw.textureOptions.w, 0.0) + 0.5);
+    // Rounded, not nudged by a half: with all 24 bits in use a half is lost to
+    // the next whole number.
+    uint waterFlags = uint(round(max(draw.textureOptions.w, 0.0)));
     vec2 streamWavelets = waterStreamWavelets(
         vec2(inFaceCoordU, inFaceCoordV), draw.materialOptions.yz,
         (waterFlags >> 8u) & 15u, (waterFlags >> 12u) & 15u, time);
@@ -1347,10 +1378,25 @@ void main()
         return;
     }
 
+    // The light that reaches the bed and comes back crosses the water, and the
+    // water's own colour is that light scattered on the way, so both go dark
+    // with depth, the bed sooner. Depth is read where the bent ray lands.
+    float bentDepth = cameraDepthFromDeviceDepth(
+        texture(sceneDepth, clamp(sceneUv + refractionOffset, vec2(0.001), vec2(0.999))).r,
+        nearDepth, farDepth);
+    float below = geometryPresent > 0.0
+        ? (frame.cameraPositionAndNearPlane.z - inWorldPosition.z) *
+            max(bentDepth - waterCameraDepth, 0.0) / max(waterCameraDepth, 0.001)
+        : 1.0;
+    float waterDepth = min(below, 4.0) + bankDepth(inWorldPosition.xy);
+    float depthFade = float((waterFlags >> 16u) & 255u) / 255.0 * fullDepthFade;
+    vec3 lightLeft = lightThroughWater(waterDepth, waterTint, depthFade);
+    float clearness = (1.0 - clamp(draw.color.a, 0.0, 0.95)) *
+        exp(-0.35 * depthFade * waterDepth);
     vec3 waterColor = mix(
-        diffractedScene,
-        waterTint,
-        clamp(draw.color.a, 0.0, 0.95));
+        waterTint * pow(lightLeft, vec3(0.6)),
+        diffractedScene * lightLeft,
+        clearness);
 
     float reflectionStrength =
         clamp(draw.materialOptions.x, 0.0, 1.0);
@@ -1393,8 +1439,11 @@ void main()
             secondaryCaustics.y * 0.88,
         0.0,
         1.0);
+    // What the surface carries is lit by the water around it as well, or its
+    // lines would stand out over the dark parts.
+    float surfaceLight = mix(1.0, dot(lightLeft, vec3(1.0 / 3.0)), 0.7);
     float secondaryRippleStrength =
-        secondaryRippleCoverage *
+        secondaryRippleCoverage * surfaceLight *
         clamp(draw.shadowOptions.a, 0.0, 1.0);
     vec3 waterWithSecondaryRipples = mix(
         waterColor,
@@ -1414,7 +1463,7 @@ void main()
             caustics.y * rippleCrestStrength,
         0.0,
         min(rippleHaloStrength + rippleCrestStrength, 1.0));
-    rippleStrength *= clamp(draw.passData[3].x, 0.0, 1.0);
+    rippleStrength *= surfaceLight * clamp(draw.passData[3].x, 0.0, 1.0);
 
     vec3 finalWaterColor =
         mix(waterWithSecondaryRipples, rippleColor, rippleStrength);
@@ -1433,7 +1482,7 @@ void main()
     finalWaterColor = mix(
         finalWaterColor,
         followSurfaceColor(draw.passData[0].rgb),
-        tileBorder * clamp(draw.passData[0].a, 0.0, 1.0));
+        tileBorder * surfaceLight * clamp(draw.passData[0].a, 0.0, 1.0));
     vec3 streamFoamColor = mix(rippleColor, vec3(0.94, 0.98, 1.00), 0.55);
     finalWaterColor = mix(finalWaterColor, streamFoamColor,
         clamp(streamWavelets.x * 0.12 + streamWavelets.y * 0.70, 0.0, 0.80));

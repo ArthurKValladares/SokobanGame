@@ -910,6 +910,7 @@ void appendGameplayWaterAndShorelines(
             false,
             gameplayShorelineAt);
     }
+    setWaterOffshoreDistances(frame, gameplayShorelineAt);
 
     for (uint32_t z = 0; z < input.puzzle.depth(); ++z) {
         for (uint32_t y = 0; y < input.puzzle.height(); ++y) {

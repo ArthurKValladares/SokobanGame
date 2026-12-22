@@ -2195,7 +2195,7 @@ void appendBoardLightingControls(
     }
 }
 
-// The color and clarity of the board's water. The ids lie under the level
+// The clarity, depth and color of the board's water. The ids lie under the level
 // type's, clear of the saved moods', which have no upper limit.
 void appendBoardWaterControls(
     UiPropertyInspector& inspector,
@@ -2245,6 +2245,8 @@ void appendBoardWaterControls(
     row(tr(MakerText::WaterClarity), "maker.level.water.clarity",
         [](auto& water) -> auto& { return water.clarity; },
         BoardWater::minimumClarity, BoardWater::maximumClarity);
+    row(tr(MakerText::WaterDepth), "maker.level.water.depth",
+        [](auto& water) -> auto& { return water.depth; }, 0.0f, 1.0f);
     row(tr(MakerText::Red), "maker.level.water.red",
         [](auto& water) -> auto& { return water.color.x; }, 0.0f, 1.0f);
     row(tr(MakerText::Green), "maker.level.water.green",
@@ -2759,6 +2761,7 @@ MakerViewAction drawMakerDetailsPanel(
         };
         round(sliderWater.clarity, levelPanel.water->clarity,
             BoardWater::minimumClarity, BoardWater::maximumClarity);
+        round(sliderWater.depth, levelPanel.water->depth, 0.0f, 1.0f);
         round(sliderWater.color.x, levelPanel.water->color.x, 0.0f, 1.0f);
         round(sliderWater.color.y, levelPanel.water->color.y, 0.0f, 1.0f);
         round(sliderWater.color.z, levelPanel.water->color.z, 0.0f, 1.0f);

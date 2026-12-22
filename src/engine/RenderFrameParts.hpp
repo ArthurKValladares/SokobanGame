@@ -7,10 +7,12 @@
 #include "engine/render/WaterGeometry.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <optional>
 #include <vector>
 
@@ -408,6 +410,90 @@ uint32_t shorelineMaskForWaterCell(
     return mask;
 }
 
+// A square of cells and how far each of their corners is from land, up to
+// waterOffshoreLimitTiles. Its size is fixed so that a frame's water, however
+// much there is, is measured square by square without the heap.
+class OffshoreWindow {
+public:
+    static constexpr int cells = 32;
+    static constexpr int limit = config::waterOffshoreLimitTiles;
+
+    // From -limit up to cells + limit: the shore may lie outside the square.
+    void setLand(int x, int y, bool land) { land_[landIndex(x, y)] = land; }
+    void measure();
+    // Corners run from 0 to cells.
+    [[nodiscard]] float at(int x, int y) const { return distances_[index(x, y)]; }
+
+private:
+    static constexpr int landCells = cells + 2 * limit;
+
+    [[nodiscard]] static constexpr std::size_t landIndex(int x, int y)
+    {
+        return static_cast<std::size_t>(y + limit) * landCells + static_cast<std::size_t>(x + limit);
+    }
+    [[nodiscard]] static constexpr std::size_t index(int x, int y)
+    {
+        return static_cast<std::size_t>(y) * (cells + 1) + static_cast<std::size_t>(x);
+    }
+    [[nodiscard]] bool landAt(int x, int y) const { return land_[landIndex(x, y)]; }
+
+    std::array<bool, static_cast<std::size_t>(landCells) * landCells> land_ {};
+    std::array<float, static_cast<std::size_t>(cells + 1) * (cells + 1)> distances_ {};
+};
+
+// Tells the frame's water how far each corner is from the shore. Call it once
+// all the water is there; the strips that carry it to the horizon are open sea.
+void setWaterOffshoreDistances(RenderFrameData& frame, const auto& isShorelineAt)
+{
+    const auto isCell = [](const RenderFrameData::WaterSurface& water) {
+        return water.size.x == 1.0f && water.size.y == 1.0f;
+    };
+    constexpr int none = std::numeric_limits<int>::max();
+    int layer = none;
+    for (auto& water : frame.waterSurfaces) {
+        if (isCell(water)) layer = std::min(layer, water.cell.z);
+        else water.offshore.fill(static_cast<float>(OffshoreWindow::limit));
+    }
+    while (layer != none) {
+        GridPosition first { none, none };
+        GridPosition last { std::numeric_limits<int>::min(), std::numeric_limits<int>::min() };
+        int nextLayer = none;
+        for (const auto& water : frame.waterSurfaces) {
+            if (!isCell(water)) continue;
+            if (water.cell.z > layer) nextLayer = std::min(nextLayer, water.cell.z);
+            if (water.cell.z != layer) continue;
+            first = { std::min(first.x, water.cell.x), std::min(first.y, water.cell.y) };
+            last = { std::max(last.x, water.cell.x), std::max(last.y, water.cell.y) };
+        }
+        for (int top = first.y; top <= last.y; top += OffshoreWindow::cells) {
+            for (int left = first.x; left <= last.x; left += OffshoreWindow::cells) {
+                const auto inWindow = [&](const RenderFrameData::WaterSurface& water) {
+                    return isCell(water) && water.cell.z == layer &&
+                        water.cell.x >= left && water.cell.x < left + OffshoreWindow::cells &&
+                        water.cell.y >= top && water.cell.y < top + OffshoreWindow::cells;
+                };
+                if (std::ranges::none_of(frame.waterSurfaces, inWindow)) continue;
+                OffshoreWindow window;
+                constexpr int limit = OffshoreWindow::limit;
+                for (int y = -limit; y < OffshoreWindow::cells + limit; ++y) {
+                    for (int x = -limit; x < OffshoreWindow::cells + limit; ++x) {
+                        window.setLand(x, y, isShorelineAt(GridPosition3 { left + x, top + y, layer }));
+                    }
+                }
+                window.measure();
+                for (auto& water : frame.waterSurfaces) {
+                    if (!inWindow(water)) continue;
+                    const int x = water.cell.x - left;
+                    const int y = water.cell.y - top;
+                    water.offshore = { window.at(x, y), window.at(x + 1, y),
+                        window.at(x + 1, y + 1), window.at(x, y + 1) };
+                }
+            }
+        }
+        layer = nextLayer;
+    }
+}
+
 void appendUnboundedWaterExterior(
     RenderFrameData& frame,
     uint32_t width,
@@ -432,13 +518,27 @@ void appendUnboundedWaterExterior(
             false);
     };
 
-    for (int x = left - 1; x <= right; ++x) {
-        appendExteriorCell(x, top - 1);
-        appendExteriorCell(x, bottom);
-    }
-    for (int y = top; y < bottom; ++y) {
-        appendExteriorCell(left - 1, y);
-        appendExteriorCell(right, y);
+    // Cells go on around the board until the shore is far enough for the
+    // strips past them to be open sea. Land at the edge needs the most.
+    const auto shoreInset = [&]() -> int {
+        for (int inset = 0; inset < config::waterOffshoreLimitTiles; ++inset) {
+            for (int y = top + inset; y < bottom - inset; ++y) {
+                const bool wholeRow = y == top + inset || y == bottom - inset - 1;
+                const int step = wholeRow ? 1 : std::max(right - left - 2 * inset - 1, 1);
+                for (int x = left + inset; x < right - inset; x += step) {
+                    if (isShorelineAt({ x, y, z })) return inset;
+                }
+            }
+        }
+        return config::waterOffshoreLimitTiles;
+    }();
+    const int rings = std::max(config::waterOffshoreLimitTiles - shoreInset, 1);
+    for (int y = top - rings; y < bottom + rings; ++y) {
+        const bool besideBoard = y >= top && y < bottom;
+        for (int x = left - rings; x < right + rings; ++x) {
+            if (besideBoard && x == left) x = right;
+            appendExteriorCell(x, y);
+        }
     }
 
     const float boardWidth = static_cast<float>(width);
@@ -446,8 +546,9 @@ void appendUnboundedWaterExterior(
     const float margin = std::max(
         std::max(boardWidth, boardHeight) *
             config::waterExteriorMarginScale,
-        config::waterExteriorMinimumMarginTiles);
-    const float continuation = std::max(margin - 1.0f, 0.0f);
+        config::waterExteriorMinimumMarginTiles) + static_cast<float>(rings - 1);
+    const float ring = static_cast<float>(rings);
+    const float continuation = std::max(margin - ring, 0.0f);
     static_assert(config::waterExteriorMinimumMarginTiles > 1.0f);
 
     auto appendContinuation = [&](Vec2 position, Vec2 size) {
@@ -467,14 +568,14 @@ void appendUnboundedWaterExterior(
         { -margin, -margin },
         { continuation, boardHeight + margin * 2.0f });
     appendContinuation(
-        { boardWidth + 1.0f, -margin },
+        { boardWidth + ring, -margin },
         { continuation, boardHeight + margin * 2.0f });
     appendContinuation(
-        { -1.0f, -margin },
-        { boardWidth + 2.0f, continuation });
+        { -ring, -margin },
+        { boardWidth + 2.0f * ring, continuation });
     appendContinuation(
-        { -1.0f, boardHeight + 1.0f },
-        { boardWidth + 2.0f, continuation });
+        { -ring, boardHeight + ring },
+        { boardWidth + 2.0f * ring, continuation });
 }
 
 // ------------------------------------------------------------- Camera extent

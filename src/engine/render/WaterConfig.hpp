@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/BoardWater.hpp"
 #include "engine/Math.hpp"
 #include "engine/render/WaterGeometry.hpp"
 
@@ -12,6 +13,9 @@ namespace sokoban::config {
 
 inline constexpr Vec4 waterSurfaceColor { 0.12f, 0.18f, 0.46f, 0.72f };
 
+// How soon the light is gone on its way down, from 0 (never) to 1.
+inline constexpr float waterDepthFade = BoardWater::defaultDepth;
+
 inline constexpr float waterToneSpatialFrequency = 0.38f;
 inline constexpr float waterDarkToneMultiplier = 0.90f;
 inline constexpr float waterLightToneMultiplier = 1.04f;
@@ -23,8 +27,8 @@ inline constexpr Vec3 waterSecondaryRippleColor {
     0.48f,
     0.78f,
 };
-inline constexpr float waterPrimaryRippleOpacity = 0.22f;
-inline constexpr float waterSecondaryRippleOpacity = 0.08f;
+inline constexpr float waterPrimaryRippleOpacity = 0.13f;
+inline constexpr float waterSecondaryRippleOpacity = 0.05f;
 inline constexpr float waterRippleSpatialFrequency = 1.5f;
 inline constexpr float waterRippleSpeed = 0.575f;
 inline constexpr float waterRefractionStrength = 0.0045f;
@@ -58,7 +62,7 @@ inline constexpr Vec3 waterTileBorderColor {
     0.60f,
     0.86f,
 };
-inline constexpr float waterGridLineOpacity = 0.12f;
+inline constexpr float waterGridLineOpacity = 0.085f;
 inline constexpr float waterTileBorderWidth = 0.014f;
 inline constexpr float waterTileBorderWarpAmplitude = 0.035f;
 inline constexpr float waterTileBorderWarpFrequency = 4.2f;
@@ -71,6 +75,7 @@ inline constexpr float waterPrimaryShorelineOpacity = 0.7f;
 inline constexpr float waterSecondaryShorelineOpacity = 0.35f;
 inline constexpr float waterShorelineFarThickness = 0.010f;
 
+static_assert(waterDepthFade >= 0.0f && waterDepthFade <= 1.0f);
 static_assert(
     waterPrimaryRippleOpacity >= 0.0f &&
     waterPrimaryRippleOpacity <= 1.0f);
