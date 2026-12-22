@@ -192,7 +192,8 @@ VulkanSceneDescriptorLayouts::VulkanSceneDescriptorLayouts(
             .binding = 0,
             .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
             .descriptorCount = modelTextureCount_,
-            .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT,
+            // Ground bodies read their height maps while placing vertices.
+            .stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
         };
         const VkDescriptorBindingFlags textureBindingFlags =
             VK_DESCRIPTOR_BINDING_VARIABLE_DESCRIPTOR_COUNT_BIT;

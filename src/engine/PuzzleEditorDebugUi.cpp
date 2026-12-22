@@ -783,6 +783,30 @@ void PuzzleEditorDebugUi::drawGroundPaintTab(
         changed |= textureChoice("Texture 1 (G)", edited.detail);
         changed |= textureChoice("Texture 2 (B)", edited.texture2, "GroundAutumnGrass");
         changed |= textureChoice("Texture 3 (A)", edited.texture3, "GroundAutumnRock");
+        if (ImGui::BeginCombo("Rock", groundBodySetKey(edited.body).data())) {
+            for (const GroundBodySet set : groundBodySets) {
+                if (ImGui::Selectable(groundBodySetKey(set).data(), set == edited.body)) {
+                    changed |= set != edited.body;
+                    edited.body = set;
+                }
+            }
+            ImGui::EndCombo();
+        }
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("The rock on the sides of the tiles this map is painted on. "
+                "Classic is the sandstone kit; the others take the rock color.");
+        }
+        if (edited.body != GroundBodySet::Classic) {
+            changed |= ImGui::ColorEdit3("Rock Color", &edited.rockColor.x, ImGuiColorEditFlags_NoAlpha);
+            for (std::size_t i = 0; i < groundRockColors.size(); ++i) {
+                const auto& preset = groundRockColors[i];
+                if (i % 5 != 0) ImGui::SameLine();
+                if (ImGui::ColorButton(preset.key.data(), { preset.color.x, preset.color.y, preset.color.z, 1 })) {
+                    changed |= edited.rockColor != preset.color;
+                    edited.rockColor = preset.color;
+                }
+            }
+        }
         const bool maskChanged = textureChoice("Blend Mask", edited.mask);
         changed |= maskChanged;
         if (changed) {

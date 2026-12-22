@@ -132,7 +132,7 @@ struct MakerGroundPaintAction {
     enum class Command : uint8_t {
         SelectMap, AddMap, RemoveMap, RenameMap, EditColor, ChooseTexture,
         NewMask, ToggleAssignments, ToggleColors, ToggleMask, SaveMask,
-        UndoStroke, SetBrush, EditBrushValue
+        UndoStroke, SetBrush, EditBrushValue, NextRock, EditRockColor
     };
     Command command = Command::SelectMap;
     std::size_t index = 0;

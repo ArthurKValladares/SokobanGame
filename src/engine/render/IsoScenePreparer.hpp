@@ -129,6 +129,8 @@ enum class PreparedSurfaceMaterial : uint8_t {
     // Splat-mapped ground: only the upward-facing top of a ground tile uses
     // it; the sides are authored glTF rock bodies with sandstone materials.
     GroundSplat,
+    // One displaced face of a baked ground or cliff body, rock and paint.
+    GroundBody,
     PortalEnergy,
     PortalBeam,
     ResizePreview,
@@ -152,6 +154,7 @@ enum class PreparedSurfaceMaterial : uint8_t {
     case PreparedSurfaceMaterial::Standard:
     case PreparedSurfaceMaterial::Water:
     case PreparedSurfaceMaterial::GroundSplat:
+    case PreparedSurfaceMaterial::GroundBody:
     case PreparedSurfaceMaterial::ResizePreview:
         return false;
     }
@@ -238,6 +241,9 @@ struct PreparedIsoFace {
     float depth = 0.0f;
     std::optional<GroundSplatTextures> groundSplat;
     GridPosition groundSplatOrigin {};
+    // packGroundBodyFlags and the cell's base, for GroundBody faces alone.
+    uint32_t groundBodyFlags = 0;
+    float groundBodyBase = 0.0f;
 };
 
 struct PreparedParticle {

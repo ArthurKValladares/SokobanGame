@@ -9,6 +9,7 @@
 #include "engine/ElevatorVisuals.hpp"
 #include "engine/GateEffect.hpp"
 #include "engine/GroundGeometry.hpp"
+#include "engine/GroundBodyGeometry.hpp"
 #include "engine/GroundTileGeometry.hpp"
 #include "engine/MinecartGateVisuals.hpp"
 #include "engine/ParticleConfig.hpp"
@@ -2726,6 +2727,7 @@ RenderFrameData buildGameplayFrame(const RenderFrameBuilder::GameplayInput& inpu
         appendAmbientLife(frame, input.manifest, input.settings);
     }
     const std::span tiles(frame.tiles.data(), frame.tiles.size());
+    processGroundBodyGeometry(tiles, arena);
     processCliffWallGeometry(tiles, input.manifest);
     processJoinedWallGeometry(tiles, input.manifest);
     processGroundTileGeometry(tiles, input.manifest, arena);

@@ -3,6 +3,7 @@
 #include "engine/ControlVisuals.hpp"
 #include "engine/PistonVisuals.hpp"
 #include "engine/GemVisuals.hpp"
+#include "engine/GroundBodyGeometry.hpp"
 #include "engine/GroundTileGeometry.hpp"
 #include "engine/render/BackgroundIslands.hpp"
 #include "engine/render/SelectorRenderConfig.hpp"
@@ -282,6 +283,19 @@ struct ModuleTiles {
     std::vector<uint8_t> iceMaySupport;
 };
 
+// Marks a cell painted with a baked body as frames do, so that body selection
+// leaves it out and closes its kit neighbours' sides against it.
+void assignGroundBody(RenderFrameData::Tile& tile, const AssetManifest& manifest,
+    const std::vector<Puzzle::GroundSplat>& splats, const std::vector<Puzzle::GroundPaint>& paint,
+    GridPosition3 cell)
+{
+    const Puzzle::GroundSplat* splat = Puzzle::groundSplatAt(splats, paint, cell);
+    if (!splat || splat->body == GroundBodySet::Classic) return;
+    const auto find = [&](std::string_view name) { return manifest.findTextureIdByName(name); };
+    tile.groundSplat = groundSplatTexturesForMaterials(find, splat->base, splat->detail,
+        find(splat->mask), splat->texture2, splat->texture3, splat->body, splat->rockColor);
+}
+
 [[nodiscard]] ModuleTiles moduleTilesForPuzzle(
     const Puzzle& puzzle, const AssetManifest& manifest)
 {
@@ -314,6 +328,7 @@ struct ModuleTiles {
                 }
                 renderFrameParts::applyAuthoredTileRotation(
                     tile, puzzle.tileRotationQuarterTurns(cell));
+                assignGroundBody(tile, manifest, puzzle.groundSplats(), puzzle.groundPaint(), cell);
                 bool iceMaySupport = false;
                 if (tile.groundModule && z > 0) {
                     // The same rule the gameplay builder applies, with the
@@ -352,11 +367,13 @@ void requireSelectedModuleBodies(
     if (drawn.empty()) {
         return;
     }
+    processGroundBodyGeometry(drawn);
     processCliffWallGeometry(drawn, manifest);
     processJoinedWallGeometry(drawn, manifest);
     processGroundTileGeometry(drawn, manifest);
     for (std::size_t index = 0; index < drawn.size(); ++index) {
         const RenderFrameData::Tile& tile = drawn[index];
+        if (tile.groundBody) continue;
         requirements.requireModel(tile.model);
         if (!tile.groundModule || iceMaySupport[index] == 0) {
             continue;
@@ -382,7 +399,8 @@ void requireAuthoredGroundSplats(RenderAssetRequirements& requirements,
     const auto find = [&](std::string_view name) { return manifest.findTextureIdByName(name); };
     for (const auto& splat : splats) {
         requirements.requireGroundSplat(groundSplatTexturesForMaterials(find,
-            splat.base, splat.detail, find(splat.mask), splat.texture2, splat.texture3));
+            splat.base, splat.detail, find(splat.mask), splat.texture2, splat.texture3,
+            splat.body, splat.rockColor));
     }
 }
 
@@ -650,8 +668,15 @@ struct OverworldModules {
         .modules = moduleTilesForPuzzle(map.board(), manifest),
     };
     result.owners.reserve(result.modules.tiles.size());
-    for (const RenderFrameData::Tile& tile : result.modules.tiles) {
-        result.owners.push_back(map.screenAt(tile.cell));
+    for (RenderFrameData::Tile& tile : result.modules.tiles) {
+        const auto owner = map.screenAt(tile.cell);
+        result.owners.push_back(owner);
+        // The composed board has no paint of its own; each screen brings it.
+        if (const auto* screen = owner ? map.screen(*owner) : nullptr) {
+            assignGroundBody(tile, manifest, screen->definition.groundSplats,
+                screen->definition.groundPaint,
+                { tile.cell.x - screen->origin.x, tile.cell.y - screen->origin.y, tile.cell.z });
+        }
     }
     return result;
 }

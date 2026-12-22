@@ -768,6 +768,8 @@ bool ApplicationTools::createGroundSplatMap(
         .mask = textureName,
         .texture2 = selected ? selected->texture2 : "GroundAutumnGrass",
         .texture3 = selected ? selected->texture3 : "GroundAutumnRock",
+        .body = selected ? selected->body : GroundBodySet::Classic,
+        .rockColor = selected ? selected->rockColor : defaultGroundRockColor,
     };
     // Generate a distinct 8-bit assignment color; authors can change it later.
     for (uint32_t key = 0x40bf59; ; key = (key + 0x9e3779) & 0xffffff) {

@@ -1,4 +1,4 @@
-@groundsplat {"base":"GroundSoftSnow","color":[0.25,0.75,0.3499999940395355],"detail":"GroundFrozenPondIce","mask":"GroundSplatMapPuzzle7","name":"Ground"}
+@groundsplat {"base":"GroundSoftSnow","body":"crags","color":[0.25,0.75,0.3499999940395355],"detail":"GroundFrozenPondIce","mask":"GroundSplatMapPuzzle7","name":"Ground","rock":[0.699999988079071,0.7400000095367432,0.7799999713897705]}
 @lighting {"azimuth":150.0,"customMood":{"name":"Polar Night","palette":{"ambientColor":[0.3199999928474426,0.3799999952316284,0.7200000286102295],"ambientIntensity":0.44999998807907104,"atmosphereColor":[0.20000000298023224,0.27000001072883606,0.5199999809265137],"groundFog":0.3499999940395355,"groundFogColor":[0.4000000059604645,0.5,0.75],"skyTint":[0.30000001192092896,0.4000000059604645,0.699999988079071],"sunColor":[0.5,0.6200000047683716,1.0],"sunIntensity":0.6000000238418579}},"mood":"moonlight","tilt":40.0}
 @islands {"placed":[],"seed":2850585577}
 @water 1

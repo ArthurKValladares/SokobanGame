@@ -45,6 +45,16 @@ remains release-signoff work in
 
 ## Current validation and limitations
 
+- Four recolourable ground and cliff bodies, 2026-12-21, at the owner's
+  asking: Ledges, Crags, Boulders and Earth, chosen per splat map (`body`
+  and `rock` in `@groundsplat`, Rock and Rock Color in the editor and the
+  Maker). See Ground body contracts under Renderer contracts. The 20
+  themed campaign boards use them, five to a set, each with its own tint;
+  only their `@groundsplat` lines changed, and `--bake-background-islands`
+  placed the islands of seven of them anew. The default is still the
+  modelled sandstone kit, and files that do not choose a body are written
+  as before. Unlike the kit, a floating body has a ragged underside but no
+  loose debris under it.
 - Normal and ORM maps for every lit model and surface texture,
   2026-12-20, at the owner's asking that all textures and models have
   them. An audit of `assets/manifest.json` found 150 models without maps
@@ -3303,6 +3313,38 @@ local edits to the bundled campaign under the save directory.
 - `sokoban_core` must remain Vulkan-free. Shared arithmetic belongs in an
   SDK-independent header; `tools/check_core_is_vulkan_free.sh` enforces the
   boundary in CI.
+
+### Ground body contracts
+
+A `Puzzle::GroundSplat` whose `body` is not `Classic` draws its ground and
+cliff cells as a baked body instead of a kit model. A set is not a mesh: it
+is four wrapping maps (`GroundBody<Set>`, `Normal`, `Orm`, `Height`), four
+tiles of wall by two layers, made by `tools/make_ground_bodies.py`. Adding a
+set takes a function there, a manifest entry for each map and an entry in
+each list of `GroundBody.hpp`; the paint's reach is in
+`shaders/include/GroundBody.glsl`.
+
+- `processGroundBodyGeometry` runs after paint and before the kits. It takes
+  the cell away from them (clears `groundModule` and `cliffWall`), so a kit
+  cell beside a body closes its side against it. `RenderAssetRequirements`
+  runs the same function, for the reason given above for the kits.
+- A cell's faces are instanced grids without vertex buffers.
+  `ground_body.vert.glsl` displaces them. Every displacement is a function
+  of the point's place on the undisturbed board and the cell's eight
+  neighbours, never of the face, or neighbouring faces would part. The wall
+  coordinate is `x + y`, which both faces of a corner share.
+- A body that hangs right behind a block a layer lower (`groundBodyAbutted`)
+  goes straight down on that side instead of ending ragged. The wall stands
+  back from its cell, so from above the background would show in the gap.
+  Movable blocks do not count, or the rock would change shape as they pass.
+- `INSET` and `MEAN` in the script, `GroundBody.hpp` and `GroundBody.glsl`
+  must agree. The albedo is neutral with a fixed mean; `rock` colours it.
+- The height map is sampled in the vertex stage, so the texture array's
+  descriptor binding and the uploader's barriers include that stage.
+- Picking, painting and shadows use the flat cell. Shadow casters stand
+  behind the deepest usual recess so the rock does not shade itself.
+- A missing map leaves the body flat; a manifest without the set's albedo
+  falls back to the kit. Assignment colours are shown on the kit.
 
 ## Decisions that require new evidence
 

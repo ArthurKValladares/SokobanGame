@@ -516,7 +516,7 @@ void testTerrainPbrCompanionsAreRequired()
     CHECK(defaults.rimWall == manifest.textureIdByName("GroundRockSide"));
     CHECK(defaults.rimWallNormal == manifest.textureIdByName("GroundRockSideNormal"));
     CHECK(defaults.rimWallOrm == manifest.textureIdByName("GroundRockSideOrm"));
-    CHECK(defaults.sampledTextures().size() == 16);
+    CHECK(defaults.sampledTextures().size() == 20);
     const Puzzle puzzle = Puzzle::loadFromLayers({ { "..." }, { "C.." } }, "terrain PBR residency");
     const auto puzzleRequirements = renderAssetRequirementsForPuzzle(puzzle, manifest);
     for (RenderTexture texture : defaults.sampledTextures()) {

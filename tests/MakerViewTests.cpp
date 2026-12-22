@@ -2786,7 +2786,8 @@ void testMakerGroundPaint(const FontAtlas& font)
 
     const std::array maps {
         Puzzle::GroundSplat { .name = "Meadow", .base = "Grass", .detail = "Rock" },
-        Puzzle::GroundSplat { .name = "Path", .base = "Clay", .detail = "Gravel" },
+        Puzzle::GroundSplat { .name = "Path", .base = "Clay", .detail = "Gravel",
+            .body = GroundBodySet::Crags },
     };
     state.groundPaint.maps = maps;
     state.groundPaint.selected = 1;
@@ -2796,6 +2797,7 @@ void testMakerGroundPaint(const FontAtlas& font)
     std::array<bool, 4> paintChannels {};
     std::array<bool, 3> numericFields {};
     bool sawUndo = false, sawSave = false, sawRemove = false;
+    bool sawRock = false, sawRockColor = false;
     for (int i = 0; i < 60 && !sawRemove; ++i) {
         action = draw({}, { .next = true, .activate = true });
         if (action.command != MakerCommand::GroundPaint) continue;
@@ -2809,6 +2811,8 @@ void testMakerGroundPaint(const FontAtlas& font)
         case Command::UndoStroke: sawUndo = true; break;
         case Command::SaveMask: sawSave = true; break;
         case Command::RemoveMap: sawRemove = true; break;
+        case Command::NextRock: sawRock = true; break;
+        case Command::EditRockColor: sawRockColor = true; break;
         default: break;
         }
     }
@@ -2816,6 +2820,7 @@ void testMakerGroundPaint(const FontAtlas& font)
     CHECK(std::ranges::all_of(paintChannels, std::identity {}));
     CHECK(std::ranges::all_of(numericFields, std::identity {}));
     CHECK(sawUndo && sawSave && sawRemove);
+    CHECK(sawRock && sawRockColor);
 
     // The drag range stays usable at ordinary radii; exact entry can reach 64 tiles.
     constexpr Vec2 tallViewport {1280, 1080};

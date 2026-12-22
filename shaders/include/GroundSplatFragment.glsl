@@ -111,6 +111,9 @@ float gridMask()
 #define POINT_SHADOW_TAPS 1
 #include "PointShadow.glsl"
 #include "PbrLighting.glsl"
+#ifdef GROUND_BODY
+#include "GroundBody.glsl"
+#endif
 
 // One-based handle -> texture array index; returns false when unresolved.
 bool resolveTexture(float handle, out int index)
@@ -173,6 +176,16 @@ void main()
     // Paint lookup is region-local; material layers use the global grid.
     vec2 splatLocalTile = inWorldPosition.xy - draw.passData[1].yz;
     vec2 worldTile = inWorldPosition.xy;
+#ifdef GROUND_BODY
+    GroundBody body = groundBodyOf(draw.passData[3],
+        vec2(draw.materialOptions.x, draw.textureOptions.w));
+    vec3 bodyNormal = bodyFaceNormal(body.face);
+    // Past the lip the paint goes on down the wall as it ran on the top, and
+    // takes the blend painted just inside the cell's edge.
+    float bodyDepth = body.face == 0 ? 0.0 : body.top - inRestPosition.z;
+    worldTile += bodyNormal.xy * bodyDepth;
+    if (body.face != 0) splatLocalTile -= bodyNormal.xy * 0.06;
+#endif
     vec2 uv = worldTile / GROUND_UV_TILES;
     vec2 uvDx = dFdx(uv);
     vec2 uvDy = dFdy(uv);
@@ -265,6 +278,53 @@ void main()
         materialColor.rgb = mix(materialColor.rgb, wallAlbedo, wallCoverage);
         orm = mix(orm, wallOrm, wallCoverage);
     }
+#ifdef GROUND_BODY
+    // How far past the lip this point is, negative on the top. A cell with
+    // something standing on it has no lip and shows paint only on its top.
+    float pastLip = bodyDepth;
+    if (body.face == 0) {
+        vec2 inCell = clamp(inRestPosition.xy - body.cell, 0.0, 1.0);
+        vec4 away = vec4(inCell.y, 1.0 - inCell.x, 1.0 - inCell.y, inCell.x);
+        float nearest = 1.0;
+        if ((body.neighbors & BODY_N) == 0u) nearest = min(nearest, away.x);
+        if ((body.neighbors & BODY_E) == 0u) nearest = min(nearest, away.y);
+        if ((body.neighbors & BODY_S) == 0u) nearest = min(nearest, away.z);
+        if ((body.neighbors & BODY_W) == 0u) nearest = min(nearest, away.w);
+        if ((body.neighbors & BODY_NW) == 0u) nearest = min(nearest, length(away.xw));
+        if ((body.neighbors & BODY_NE) == 0u) nearest = min(nearest, length(away.xy));
+        if ((body.neighbors & BODY_SE) == 0u) nearest = min(nearest, length(away.zy));
+        if ((body.neighbors & BODY_SW) == 0u) nearest = min(nearest, length(away.zw));
+        pastLip = -nearest;
+    }
+    float bodyHang = bodyPaintHang(body, draw.passData[3].z, inRestPosition.xy, pastLip, 0.0);
+    float bodyPaint = body.capped && !body.fringe
+        ? bodyPaintCoverage(pastLip, bodyHang, max(0.010, fwidth(pastLip)))
+        : body.face == 0 ? 1.0 : 0.0;
+    vec2 rockUv = bodyRockUv(inRestPosition.xy, body.top - pastLip);
+    vec3 rockColor = unpackGroundRockColor(draw.passData[3].y) * 1.45;
+    if (body.cliff) rockColor *= vec3(0.62, 0.64, 0.69);
+    float stones = draw.passData[3].z < 0.5 ? 0.0
+        : texture(modelTextures[nonuniformEXT(max(int(draw.passData[3].z - 0.5), 0))], rockUv).b;
+    // Stones bedded in soil are the same rock, paler and greyer.
+    vec3 stoneColor = min(mix(vec3(dot(rockColor, vec3(0.2126, 0.7152, 0.0722))),
+        rockColor, 0.60) * 1.35 + 0.02, vec3(0.9));
+    vec3 rockAlbedo = min(sampleGroundData(draw.passData[2].x, rockUv, vec3(GROUND_BODY_MEAN)) /
+        GROUND_BODY_MEAN * mix(rockColor, stoneColor, stones), vec3(1.0));
+    vec3 rockNormal = sampleGroundData(draw.passData[2].y, rockUv, vec3(0.5, 0.5, 1.0)) * 2.0 - 1.0;
+    vec3 rockOrm = sampleGroundData(draw.passData[2].z, rockUv, vec3(1.0, 0.9, 0.0));
+    if (body.capped && !body.fringe && body.face != 0) {
+        // The overhanging paint shades the rock right under it.
+        float under = 1.0 - smoothstep(0.0, body.set == 4 ? 0.11 : 0.06, pastLip - bodyHang);
+        rockAlbedo *= 1.0 - 0.45 * under;
+    }
+    if (body.fringe) rockAlbedo *= mix(1.0, 0.72, clamp((bodyDepth - 1.0) / GROUND_BODY_FRINGE, 0.0, 1.0));
+    // All that shows of a covered top is the crevice at the foot of the wall
+    // on it, which the shadow map's plainer casters cannot shade.
+    if (body.face == 0 && !body.capped) materialColor.rgb *= 0.5;
+    wallCoverage = 1.0 - bodyPaint;
+    materialColor.rgb = mix(materialColor.rgb, rockAlbedo, wallCoverage);
+    orm = mix(orm, rockOrm, wallCoverage);
+#endif
     // The grid as the joints between stones. A cliff's lip is no joint, so
     // the seams give way to the wall material there as the paint does.
     if (gridShown() && frame.groundSeamShape.x > 0.0) {
@@ -273,6 +333,10 @@ void main()
             max(length(worldDx), length(worldDy)),
             length(towardSun) > 0.0001 ? normalize(towardSun).xy : vec2(0.0));
         float onGround = 1.0 - wallCoverage;
+#ifdef GROUND_BODY
+        onGround *= body.face == 0
+            ? (body.capped ? smoothstep(0.05, 0.20, -pastLip) : 1.0) : 0.0;
+#endif
         materialColor.rgb *=
             mix(vec3(1.0), frame.groundSeamTint.rgb, seam.shade * onGround) *
             (1.0 + frame.groundSeamTint.a * seam.rim * onGround);
@@ -280,6 +344,9 @@ void main()
     if (draw.passData[1].w > 0.5) {
         vec2 scratches = rockScratchCoverage(inWorldPosition,
             worldDx, worldDy) * (1.0 - wallCoverage);
+#ifdef GROUND_BODY
+        if (body.face != 0) scratches = vec2(0.0);
+#endif
         vec3 scuffedAlbedo = min(materialColor.rgb * 1.60 +
             vec3(0.10, 0.085, 0.06), vec3(1.0));
         materialColor.rgb *= 1.0 - scratches.y * 0.65;
@@ -291,8 +358,18 @@ void main()
         vec3 geometricNormal = normalize(inNormal);
         // Ground UVs increase in world X and Y. Rebuild the frame for the
         // supplied geometric normal instead of using the quad's default tangent.
+#ifdef GROUND_BODY
+        // The paint rolls over the lip; the rock below it stands upright.
+        vec3 along = body.face == 2 || body.face == 4 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+        if (body.face != 0) {
+            geometricNormal = normalize(geometricNormal + vec3(0.0, 0.0, 1.4) *
+                bodyPaint * (1.0 - smoothstep(0.0, 0.5, pastLip)));
+        }
+        vec3 tangent = normalize(along - geometricNormal * dot(geometricNormal, along));
+#else
         vec3 tangent = normalize(vec3(1.0, 0.0, 0.0) -
             geometricNormal * geometricNormal.x);
+#endif
         vec3 bitangent = cross(geometricNormal, tangent);
         vec3 normal = normalize(tangent * tangentNormal.x +
             bitangent * tangentNormal.y + geometricNormal * tangentNormal.z);
@@ -312,6 +389,13 @@ void main()
             vec3 wallNormal = normalize(mix(ewMappedNormal, nsMappedNormal, wallNsWeight));
             normal = normalize(mix(normal, wallNormal, wallCoverage));
         }
+#ifdef GROUND_BODY
+        // The map's U runs along the wall and its V up it.
+        vec3 upWall = body.face == 0 ? vec3(0.0) : vec3(0.0, 0.0, 1.0);
+        vec3 rockWorldNormal = normalize(along * rockNormal.x * (body.face == 0 ? 0.5 : 1.0) +
+            upWall * rockNormal.y + normalize(inNormal) * rockNormal.z);
+        normal = normalize(mix(normal, rockWorldNormal, wallCoverage));
+#endif
         normal = stylizedNormal(geometricNormal, normal);
         vec3 lightDirection = length(draw.sunDirectionAndAmbientGreen.xyz) > 0.0001
             ? normalize(draw.sunDirectionAndAmbientGreen.xyz)

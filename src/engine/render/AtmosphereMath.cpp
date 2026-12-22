@@ -74,7 +74,7 @@ float groundFogBaseHeight(
         areaSum += area;
     };
     for (const auto& tile : frame.tiles) {
-        if (tile.groundTop && !tile.cliffWall && !tile.pickOnly && !tile.isEditorPreview && !tile.isResizePreview) {
+        if (tile.groundTop && !tile.cliffWall && !tile.groundBodyCliff && !tile.pickOnly && !tile.isEditorPreview && !tile.isResizePreview) {
             addSurface(tile.position, tile.size, tile.baseElevation + tile.height);
         }
     }

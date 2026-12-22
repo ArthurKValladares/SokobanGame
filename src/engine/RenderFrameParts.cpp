@@ -36,7 +36,7 @@ void applyGroundSplat(
         tile.groundSplat = groundSplatTexturesForMaterials(
             [&manifest](std::string_view name) { return manifest.findTextureIdByName(name); },
             splat->base, splat->detail, manifest.findTextureIdByName(splat->mask),
-            splat->texture2, splat->texture3);
+            splat->texture2, splat->texture3, splat->body, splat->rockColor);
     } else if (preview != previews.end()) {
         const auto* region = frame.groundSplatRegionAt(tile.cell);
         tile.groundSplat = region ? region->textures : frame.groundSplat;

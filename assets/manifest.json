@@ -219,6 +219,114 @@
       "filter": "linear"
     },
     {
+      "name": "GroundBodyLedges",
+      "path": "custom/textures/ground_body_ledges.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
+      "name": "GroundBodyLedgesNormal",
+      "path": "custom/pbr/ground_body_ledges_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBodyLedgesOrm",
+      "path": "custom/pbr/ground_body_ledges_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBodyLedgesHeight",
+      "path": "custom/pbr/ground_body_ledges_height.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBodyCrags",
+      "path": "custom/textures/ground_body_crags.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
+      "name": "GroundBodyCragsNormal",
+      "path": "custom/pbr/ground_body_crags_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBodyCragsOrm",
+      "path": "custom/pbr/ground_body_crags_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBodyCragsHeight",
+      "path": "custom/pbr/ground_body_crags_height.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBodyBoulders",
+      "path": "custom/textures/ground_body_boulders.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
+      "name": "GroundBodyBouldersNormal",
+      "path": "custom/pbr/ground_body_boulders_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBodyBouldersOrm",
+      "path": "custom/pbr/ground_body_boulders_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBodyBouldersHeight",
+      "path": "custom/pbr/ground_body_boulders_height.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBodyEarth",
+      "path": "custom/textures/ground_body_earth.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
+      "name": "GroundBodyEarthNormal",
+      "path": "custom/pbr/ground_body_earth_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBodyEarthOrm",
+      "path": "custom/pbr/ground_body_earth_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBodyEarthHeight",
+      "path": "custom/pbr/ground_body_earth_height.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
       "name": "GroundBlueSlate",
       "path": "custom/textures/ground_rock_blue_slate.png",
       "tiling": true,

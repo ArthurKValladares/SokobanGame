@@ -2321,6 +2321,17 @@ void appendGroundPaintControls(
         const auto label = std::string(channelNames[i]) + "   " + std::string(textures[i]);
         inspector.action(control(label, { Command::ChooseTexture, i }));
     }
+    // The rock on the sides of the tiles this map is painted on.
+    constexpr std::array rockNames { MakerText::RockClassic, MakerText::RockLedges,
+        MakerText::RockCrags, MakerText::RockBoulders, MakerText::RockEarth };
+    static_assert(rockNames.size() == groundBodySets.size());
+    inspector.action(control(
+        trf(MakerText::RockNamed, { { "name", tr(rockNames[static_cast<std::size_t>(map->body)]) } }),
+        { Command::NextRock }));
+    if (map->body != GroundBodySet::Classic) {
+        inspector.action(control(
+            tr(MakerText::RockColor), { Command::EditRockColor }, true, Tone::Normal, map->rockColor));
+    }
     inspector.action(
         control(tr(MakerText::ChooseBlendMask), { Command::ChooseTexture, 4 }));
     inspector.action(

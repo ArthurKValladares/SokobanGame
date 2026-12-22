@@ -83,6 +83,8 @@ public:
         return backgroundIslandWaterfalls_;
     }
     [[nodiscard]] VkPipeline cloudLightMap() const { return cloudLightMap_; }
+    [[nodiscard]] VkPipeline groundBody() const { return groundBody_; }
+    [[nodiscard]] VkPipeline groundBodyOpaque() const { return groundBodyOpaque_; }
     [[nodiscard]] VkPipeline groundSplatOpaque() const
     {
         return groundSplatOpaque_;
@@ -216,6 +218,8 @@ private:
     VkPipeline mirrorEnergy_ = VK_NULL_HANDLE;
     VkPipeline portalEnergy_ = VK_NULL_HANDLE;
     VkPipeline groundSplat_ = VK_NULL_HANDLE;
+    VkPipeline groundBody_ = VK_NULL_HANDLE;
+    VkPipeline groundBodyOpaque_ = VK_NULL_HANDLE;
     VkPipeline ui_ = VK_NULL_HANDLE;
     VkPipeline model_ = VK_NULL_HANDLE;
     VkPipeline mirrorEnergyModel_ = VK_NULL_HANDLE;

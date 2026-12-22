@@ -1,4 +1,4 @@
-@groundsplat {"base":"GroundBeachSand","color":[0.25,0.75,0.3499999940395355],"detail":"GroundRiverGravel","mask":"GroundSplatMapPuzzle21","name":"Ground"}
+@groundsplat {"base":"GroundBeachSand","body":"earth","color":[0.25,0.75,0.3499999940395355],"detail":"GroundRiverGravel","mask":"GroundSplatMapPuzzle21","name":"Ground","rock":[0.7799999713897705,0.6800000071525574,0.5199999809265137]}
 @tilerotation {"cell":[3,2,0],"quarterTurns":3}
 @tilerotation {"cell":[5,2,0],"quarterTurns":1}
 @tilerotation {"cell":[6,2,0],"quarterTurns":3}

@@ -2,6 +2,7 @@
 
 #include "engine/FrameArray.hpp"
 #include "engine/GroundBlendMask.hpp"
+#include "engine/GroundBody.hpp"
 #include "engine/Math.hpp"
 #include "engine/PuzzleId.hpp"
 #include "engine/render/BackgroundIslands.hpp"
@@ -125,18 +126,32 @@ struct GroundSplatTextures {
     RenderTexture texture3Normal = noTexture;
     RenderTexture texture2Orm = noTexture;
     RenderTexture texture3Orm = noTexture;
+    // The baked body under the paint. Classic keeps the modelled kits.
+    RenderTexture rock = noTexture;
+    RenderTexture rockNormal = noTexture;
+    RenderTexture rockOrm = noTexture;
+    RenderTexture rockHeight = noTexture;
+    GroundBodySet body = GroundBodySet::Classic;
+    Vec3 rockColor = defaultGroundRockColor;
     friend constexpr bool operator==(GroundSplatTextures, GroundSplatTextures) = default;
 
-    [[nodiscard]] constexpr std::array<RenderTexture, 16> sampledTextures() const
+    [[nodiscard]] constexpr std::array<RenderTexture, 20> sampledTextures() const
     {
         return { base, detail, splatMap, baseNormal, detailNormal, baseOrm, detailOrm,
             rimWall, rimWallNormal, rimWallOrm, texture2, texture3,
-            texture2Normal, texture3Normal, texture2Orm, texture3Orm };
+            texture2Normal, texture3Normal, texture2Orm, texture3Orm,
+            rock, rockNormal, rockOrm, rockHeight };
     }
 
     [[nodiscard]] constexpr bool valid() const
     {
         return !base.isNone() && !detail.isNone() && !splatMap.isNone();
+    }
+
+    // A manifest without the set's textures falls back to the modelled kits.
+    [[nodiscard]] constexpr bool hasBody() const
+    {
+        return body != GroundBodySet::Classic && !rock.isNone() && valid();
     }
 };
 
@@ -150,8 +165,11 @@ template <typename FindTextureByName>
     std::string_view detailName,
     RenderTexture splatMap,
     std::string_view texture2Name = {},
-    std::string_view texture3Name = {})
+    std::string_view texture3Name = {},
+    GroundBodySet body = GroundBodySet::Classic,
+    Vec3 rockColor = defaultGroundRockColor)
 {
+    const std::string_view rockName = groundBodyTextureNames[static_cast<std::size_t>(body)];
     if (texture2Name.empty()) texture2Name = groundSplatTexture2Name;
     if (texture3Name.empty()) texture3Name = groundSplatTexture3Name;
     const auto dataMap = [&](std::string_view name, const char* suffix) {
@@ -181,6 +199,12 @@ template <typename FindTextureByName>
         .texture3Normal = dataMap(texture3Name, "Normal"),
         .texture2Orm = dataMap(texture2Name, "Orm"),
         .texture3Orm = dataMap(texture3Name, "Orm"),
+        .rock = rockName.empty() ? noTexture : findTextureByName(rockName),
+        .rockNormal = dataMap(rockName, "Normal"),
+        .rockOrm = dataMap(rockName, "Orm"),
+        .rockHeight = dataMap(rockName, "Height"),
+        .body = body,
+        .rockColor = rockColor,
     };
 }
 
@@ -620,6 +644,17 @@ struct RenderFrameData {
         // resolved from the actual world/document, independently of visibility.
         bool groundModuleSupported = false;
         bool groundModuleBottom = false;
+        // Drawn as a baked, displaced body instead of a kit model. Such a
+        // cell keeps its underside and exposed sides in the fields above and
+        // clears groundModule and cliffWall. Neighbours use the bits of
+        // groundBodyNeighborOffsets.
+        bool groundBody = false;
+        bool groundBodyCliff = false;
+        bool groundBodyCapped = true;
+        uint8_t groundBodyNeighbors = 0;
+        // Sides where a block stands a layer lower, right in front of this
+        // cell's underside. The gap between the two shows from above.
+        uint8_t groundBodyAbutted = 0;
         bool cliffWall = false;
         uint32_t cliffWallVariant = 0;
         // Actual selected body exposure, in world N/E/S/W order. The native

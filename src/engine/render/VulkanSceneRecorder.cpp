@@ -1094,12 +1094,13 @@ private:
     void drawQuadRun(
         VkCommandBuffer commandBuffer,
         uint32_t firstInstance,
-        uint32_t instanceCount)
+        uint32_t instanceCount,
+        uint32_t vertexCount = 6)
     {
         if (instanceCount == 0) {
             return;
         }
-        vkCmdDraw(commandBuffer, 6, instanceCount, 0, firstInstance);
+        vkCmdDraw(commandBuffer, vertexCount, instanceCount, 0, firstInstance);
         ++stats_.drawCalls;
     }
 
@@ -3766,8 +3767,9 @@ private:
         }
         uint32_t runFirst = 0;
         uint32_t runCount = 0;
+        uint32_t runVertices = 6;
         const auto flushFaceRun = [&] {
-            drawQuadRun(commandBuffer, runFirst, runCount);
+            drawQuadRun(commandBuffer, runFirst, runCount, runVertices);
             runCount = 0;
         };
         // The whole pass stays on LESS_OR_EQUAL, deliberately.
@@ -3824,6 +3826,9 @@ private:
                     desiredPipeline);
                 ++stats_.pipelineBinds;
                 boundFacePipeline = desiredPipeline;
+                // Bodies have pipelines of their own, so a run is never mixed.
+                runVertices = face.material == PreparedSurfaceMaterial::GroundBody
+                    ? groundBodyVertexCount : 6;
             }
             const uint32_t faceInstance = writeIsoFaceInstance(
                 scene, frameData, face, splatRegion, splatTextures);
@@ -3873,6 +3878,8 @@ private:
             return opaqueSurface
                 ? pipelines_.groundSplatOpaque()
                 : pipelines_.groundSplat();
+        case PreparedSurfaceMaterial::GroundBody:
+            return opaqueSurface ? pipelines_.groundBodyOpaque() : pipelines_.groundBody();
         case PreparedSurfaceMaterial::ResizePreview:
         case PreparedSurfaceMaterial::Standard:
             return flatScenePipeline(opaqueSurface);
@@ -3936,8 +3943,8 @@ private:
                 face.material == PreparedSurfaceMaterial::MirrorEnergy,
                 face.material == PreparedSurfaceMaterial::EnemyGateEnergy);
         } else if (
-            face.material == PreparedSurfaceMaterial::GroundSplat &&
-            splatTextures.valid()) {
+            face.material == PreparedSurfaceMaterial::GroundBody ||
+            (face.material == PreparedSurfaceMaterial::GroundSplat && splatTextures.valid())) {
             const Vec2 splatOrigin = face.groundSplat
                 ? Vec2 { face.worldOrigin.x - static_cast<float>(face.groundSplatOrigin.x),
                          face.worldOrigin.y - static_cast<float>(face.groundSplatOrigin.y) }
@@ -3963,7 +3970,9 @@ private:
                 splatTextures,
                 Vec2 { static_cast<float>(face.cell.x), static_cast<float>(face.cell.y) },
                 face.groundRimWallCoverage,
-                face.rockScratchGround);
+                face.rockScratchGround,
+                true,
+                face.material == PreparedSurfaceMaterial::GroundBody ? &face : nullptr);
         } else {
             return drawFace(
                 face.worldVertices,
@@ -4958,9 +4967,16 @@ private:
         Vec2 rimTileOrigin,
         const std::array<float, 4>& rimWallCoverage,
         bool rockScratchGround,
-        bool countGeometry = true)
+        bool countGeometry = true,
+        const PreparedIsoFace* bodyFace = nullptr)
     {
-        if (countGeometry) countQuad();
+        if (countGeometry && bodyFace) {
+            ++stats_.visibleFaces;
+            stats_.vertices += groundBodyVertexCount;
+            stats_.triangles += groundBodyVertexCount / 3;
+        } else if (countGeometry) {
+            countQuad();
+        }
 
         const SunAmbientLanes lanes = sunAmbientLanes(lighting);
         const bool wallBlend = std::ranges::any_of(rimWallCoverage,
@@ -4970,6 +4986,12 @@ private:
             return wallBlend && models_.textureReady(texture)
                 ? static_cast<float>(texture.value) : 0.0f;
         };
+        // Zero keeps a body flat and evenly coloured until its map arrives.
+        const auto rockHandle = [&](RenderTexture texture) {
+            return !texture.isNone() && models_.textureReady(texture)
+                ? static_cast<float>(texture.value) : 0.0f;
+        };
+        const float layerTextures = packGroundTextureHandles(textures.texture2, textures.texture3);
         const GpuDrawInstance constants {
             .vertices = quadVertices(vertices, worldSpaceQuad),
             .passData = {
@@ -4985,11 +5007,17 @@ private:
                     vertices[0].y - worldOrigin.y,
                     rockScratchGround ? 1.0f : 0.0f,
                 },
-                Vec4 { wallHandle(textures.rimWall), wallHandle(textures.rimWallNormal),
-                    wallHandle(textures.rimWallOrm),
-                    packGroundTextureHandles(textures.texture2, textures.texture3) },
-                Vec4 { rimWallCoverage[0], rimWallCoverage[1],
-                    rimWallCoverage[2], rimWallCoverage[3] },
+                bodyFace
+                    ? Vec4 { rockHandle(textures.rock), rockHandle(textures.rockNormal),
+                          rockHandle(textures.rockOrm), layerTextures }
+                    : Vec4 { wallHandle(textures.rimWall), wallHandle(textures.rimWallNormal),
+                          wallHandle(textures.rimWallOrm), layerTextures },
+                bodyFace
+                    ? Vec4 { static_cast<float>(bodyFace->groundBodyFlags),
+                          packGroundRockColor(textures.rockColor),
+                          rockHandle(textures.rockHeight), bodyFace->groundBodyBase }
+                    : Vec4 { rimWallCoverage[0], rimWallCoverage[1],
+                          rimWallCoverage[2], rimWallCoverage[3] },
             },
             .color = color,
             .normalAndAmbientRed = {

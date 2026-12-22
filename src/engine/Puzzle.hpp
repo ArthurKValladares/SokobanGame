@@ -2,6 +2,7 @@
 
 #include "engine/Character.hpp"
 #include "engine/GroundBlendMask.hpp"
+#include "engine/GroundBody.hpp"
 #include "engine/LevelBackground.hpp"
 #include "engine/CameraAngles.hpp"
 #include "engine/Math.hpp"
@@ -293,6 +294,9 @@ public:
         std::string texture2;
         std::string texture3;
         GroundBlendMask paintedMask {};
+        // The rock under the paint, and its colour when the set takes one.
+        GroundBodySet body = GroundBodySet::Classic;
+        Vec3 rockColor = defaultGroundRockColor;
 
         bool operator==(const GroundSplat&) const = default;
     };

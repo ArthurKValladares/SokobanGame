@@ -1991,6 +1991,12 @@ void readGroundRecord(
     try {
         const Json object = Json::parse(body);
         if (splat) {
+            const std::string bodyKey =
+                object.value("body", std::string(groundBodySetKey(GroundBodySet::Classic)));
+            const auto bodySet = groundBodySetFromKey(bodyKey);
+            if (!bodySet) {
+                throw std::runtime_error("Unknown ground body '" + bodyKey + "' in " + line.source);
+            }
             definition.groundSplats.push_back({
                 .name = object.at("name").get<std::string>(),
                 .base = object.at("base").get<std::string>(),
@@ -2001,6 +2007,9 @@ void readGroundRecord(
                 .texture3 = object.value("texture3", std::string {}),
                 .paintedMask = object.contains("maskPng") ? GroundBlendMask::fromPngHex(
                     object.at("maskPng").get_ref<const std::string&>()) : GroundBlendMask{},
+                .body = *bodySet,
+                .rockColor = object.contains("rock")
+                    ? parseDecorationVec3(object, "rock", line.sourceName) : defaultGroundRockColor,
             });
         } else {
             definition.groundPaint.push_back({
@@ -2639,6 +2648,10 @@ std::vector<std::string> Puzzle::serializeDefinition(
         if (!splat.texture2.empty()) object["texture2"] = splat.texture2;
         if (!splat.texture3.empty()) object["texture3"] = splat.texture3;
         if (splat.paintedMask) object["maskPng"] = splat.paintedMask.pngHex();
+        if (splat.body != GroundBodySet::Classic) object["body"] = groundBodySetKey(splat.body);
+        if (splat.rockColor != defaultGroundRockColor) {
+            object["rock"] = { splat.rockColor.x, splat.rockColor.y, splat.rockColor.z };
+        }
         lines.push_back(std::string(groundSplatPrefix) + object.dump());
     }
     std::vector<GroundPaint> paint = definition.groundPaint;
@@ -2934,7 +2947,8 @@ void Puzzle::validateGroundSplats(const Definition& definition, std::string_view
         const GroundSplat& splat = definition.groundSplats[i];
         if (splat.name.empty() || splat.base.empty() || splat.detail.empty() || splat.mask.empty())
             fail("Ground splat names and texture names must not be empty");
-        for (float component : { splat.color.x, splat.color.y, splat.color.z }) {
+        for (float component : { splat.color.x, splat.color.y, splat.color.z,
+                 splat.rockColor.x, splat.rockColor.y, splat.rockColor.z }) {
             if (!std::isfinite(component) || component < 0 || component > 1)
                 fail("Ground splat colors must be finite and in [0, 1]");
         }

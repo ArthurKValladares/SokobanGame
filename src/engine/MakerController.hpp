@@ -391,6 +391,8 @@ private:
     struct ColorDialog {
         PuzzleEditor::LinkEndpoint endpoint;
         std::optional<std::size_t> groundMap;
+        // The map's rock colour rather than its assignment colour.
+        bool groundRock = false;
         std::optional<std::size_t> meshLight;
         Vec3 initial;
         UiNavigation tabNavigation;

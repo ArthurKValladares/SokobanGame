@@ -65,6 +65,22 @@ void MakerController::handleGroundPaintAction(const MakerGroundPaintAction& acti
             colorDialog_ = ColorDialog { .groundMap = index, .initial = map->color };
         }
         break;
+    case Command::NextRock:
+        if (map) {
+            auto edited = *map;
+            edited.body = groundBodySets[
+                (static_cast<std::size_t>(map->body) + 1) % groundBodySets.size()];
+            (void)maker.updateGroundSplat(index, edited);
+        }
+        break;
+    case Command::EditRockColor:
+        if (map) {
+            host_.blurTextInput();
+            ui_.cancelPointerInteraction();
+            colorPicker_.open(map->rockColor, tr(MakerText::RockColor));
+            colorDialog_ = ColorDialog { .groundMap = index, .groundRock = true, .initial = map->rockColor };
+        }
+        break;
     case Command::ChooseTexture:
         if (map && action.index < textureFields.size()) {
             std::string_view name = map->*textureFields[action.index];

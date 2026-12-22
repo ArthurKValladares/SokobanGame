@@ -9,6 +9,7 @@
 #include "engine/ElevatorVisuals.hpp"
 #include "engine/GateEffect.hpp"
 #include "engine/GroundGeometry.hpp"
+#include "engine/GroundBodyGeometry.hpp"
 #include "engine/GroundTileGeometry.hpp"
 #include "engine/MinecartGateVisuals.hpp"
 #include "engine/ParticleConfig.hpp"
@@ -137,6 +138,7 @@ public:
                     input_.overworldScreen.value_or(0), input_.groundMaskPreviews);
             }
         }
+        processGroundBodyGeometry({ frame.tiles.data(), frame.tiles.size() }, arena_);
         processCliffWallGeometry({ frame.tiles.data(), frame.tiles.size() }, input_.manifest);
         processJoinedWallGeometry({ frame.tiles.data(), frame.tiles.size() }, input_.manifest);
         processGroundTileGeometry({ frame.tiles.data(), frame.tiles.size() }, input_.manifest, arena_);

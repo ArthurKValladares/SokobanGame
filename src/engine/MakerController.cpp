@@ -1464,7 +1464,7 @@ void MakerController::drawColorDialog(
             const auto& maps = session_->editor().groundSplats();
             if (index < maps.size()) {
                 auto edited = maps[index];
-                edited.color = action.color;
+                (colorDialog_->groundRock ? edited.rockColor : edited.color) = action.color;
                 if (edited == maps[index] || session_->updateGroundSplat(index, edited)) {
                     closeColorDialog();
                     queueSound(UiSound::Confirm);

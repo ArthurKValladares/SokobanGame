@@ -1815,9 +1815,14 @@ silhouettes through solid geometry in the 3D editor.
   New maps offer `GroundGrass`, `GroundRock`, `GroundAutumnGrass`, and
   `GroundAutumnRock`; the autumn set adds golden-orange turf and pale warm
   limestone. Legacy documents without definitions keep the fallback ground map.
+  **Rock** picks what the sides of the map's ground and cliff tiles are made
+  of: the classic sandstone kit, or one of four sets that run on unbroken
+  across tiles, round corners and between layers (`ledges`, `crags`,
+  `boulders`, `earth`). Those take a **Rock Color**, so one set can suit any
+  biome, and the paint hangs over their edges.
   Board files store definitions as `@groundsplat` JSON records with `name`,
   `base` (texture 0), `detail` (texture 1), optional `texture2` and `texture3`,
-  `mask`, and RGB `color`, and assignments as `@groundpaint`
+  `mask`, RGB `color`, and optional `body` and `rock`, and assignments as `@groundpaint`
   records with `cell: [x,y,z]` and `splat` (the map name), before `@layer 0`.
 - The Mesh Decorations tool scans source `assets/` for `.gltf` and `.glb`
   files in developer builds. Any discovered mesh can be selected: an unregistered

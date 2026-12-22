@@ -584,6 +584,7 @@ add_library(sokoban_content_pipeline STATIC
     src/engine/FileLock.cpp
     src/engine/FrameArena.cpp
     src/engine/GroundBlendMask.cpp
+    src/engine/GroundBodyGeometry.cpp
     src/engine/GroundGeometry.cpp
     src/engine/GroundTileCapLookup.cpp
     src/engine/GroundTileGeometry.cpp
@@ -2073,6 +2074,11 @@ if(SOKOBAN_BUILD_TESTS)
     sokoban_add_test(NAME cliff_wall_geometry
         LIBS sokoban_core
         SOURCES tests/CliffWallGeometryTests.cpp
+    )
+    sokoban_add_test(NAME ground_body
+        LIBS sokoban_core sokoban_json
+        SOURCES tests/GroundBodyTests.cpp
+        ASSETS_ENV
     )
     sokoban_add_test(NAME ground_tile_geometry
         LIBS sokoban_core sokoban_json

@@ -256,6 +256,8 @@ void VulkanPipelineFactory::create(CreateInfo createInfo)
             shaderModule(shaderCatalog::mirrorEnergyFrag);
         const VkShaderModule groundSplatFrag =
             shaderModule(shaderCatalog::groundSplatFrag);
+        const VkShaderModule groundBodyVert = shaderModule(shaderCatalog::groundBodyVert);
+        const VkShaderModule groundBodyFrag = shaderModule(shaderCatalog::groundBodyFrag);
         const VkShaderModule worldTransitionFrag =
             shaderModule(shaderCatalog::worldTransitionFrag);
         const VkShaderModule skinnedModelVert =
@@ -370,6 +372,14 @@ void VulkanPipelineFactory::create(CreateInfo createInfo)
             triangleVert, groundSplatFrag, VertexLayout::None,
             createInfo.sampleCount, createInfo.depthFormat, sceneFormat,
             createInfo.wireframe);
+        groundBody_ = createScenePipeline(
+            groundBodyVert, groundBodyFrag, VertexLayout::None,
+            createInfo.sampleCount, createInfo.depthFormat, sceneFormat,
+            createInfo.wireframe);
+        groundBodyOpaque_ = createScenePipeline(
+            groundBodyVert, groundBodyFrag, VertexLayout::None,
+            createInfo.sampleCount, createInfo.depthFormat, sceneFormat,
+            createInfo.wireframe, Target::SceneOpaque);
         groundSplatOpaque_ = createScenePipeline(
             triangleVert, groundSplatFrag, VertexLayout::None,
             createInfo.sampleCount, createInfo.depthFormat, sceneFormat,
@@ -471,6 +481,8 @@ void VulkanPipelineFactory::create(CreateInfo createInfo)
             std::pair { mirrorEnergy_, "Mirror energy pipeline" },
             std::pair { portalEnergy_, "Portal rings and energy beam pipeline" },
             std::pair { groundSplat_, "Ground splat pipeline" },
+            std::pair { groundBody_, "Ground body pipeline" },
+            std::pair { groundBodyOpaque_, "Ground body pipeline (opaque)" },
             std::pair { ui_, "UI pipeline" },
             std::pair { model_, "Model pipeline" },
             std::pair { mirrorEnergyModel_, "Mirror energy model pipeline" },
@@ -531,7 +543,7 @@ void VulkanPipelineFactory::destroy()
         const std::array pipelines {
             scene_, sceneOpaque_, skyClouds_, backgroundIslands_, backgroundIslandWaterfalls_,
             water_, waterCells_, mirrorEnergy_, portalEnergy_, groundSplat_,
-            groundSplatOpaque_, ui_, model_, modelOpaque_,
+            groundSplatOpaque_, groundBody_, groundBodyOpaque_, ui_, model_, modelOpaque_,
             groundChunkOpaque_, groundChunkShadow_,
             mirrorEnergyModel_, skinnedModel_, skinnedModelOpaque_,
             skinnedMirrorEnergyModel_,
@@ -572,6 +584,8 @@ void VulkanPipelineFactory::destroy()
     mirrorEnergy_ = VK_NULL_HANDLE;
     portalEnergy_ = VK_NULL_HANDLE;
     groundSplat_ = VK_NULL_HANDLE;
+    groundBody_ = VK_NULL_HANDLE;
+    groundBodyOpaque_ = VK_NULL_HANDLE;
     ui_ = VK_NULL_HANDLE;
     model_ = VK_NULL_HANDLE;
     mirrorEnergyModel_ = VK_NULL_HANDLE;

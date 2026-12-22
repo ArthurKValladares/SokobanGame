@@ -235,6 +235,27 @@ std::array<Vec3, 8> tileCorners(const RenderFrameData::Tile& tile)
             result[corner].z -= (groundTileBottomDepth + groundDebrisVerticalAmplitude) *
                 std::max(tile.height, 0.0f);
         }
+    } else if (tile.groundBody && tile.groundModuleBottom) {
+        for (std::size_t corner = 0; corner < 4; ++corner) result[corner].z -= groundBodyFringeDepth;
+    }
+    return result;
+}
+
+// Where a body's shadow casters stand: behind its deepest recess, so that the
+// rock never falls into the shadow of its own cell.
+std::array<Vec3, 8> groundBodyShadowCorners(const RenderFrameData::Tile& tile)
+{
+    auto result = logicalTileCorners(tile);
+    const float inset = tile.groundBodyCliff ? groundBodyCliffShadowInset : groundBodyShadowInset;
+    for (std::size_t corner = 0; corner < result.size(); ++corner) {
+        const bool west = corner % 4 == 0 || corner % 4 == 3;
+        const bool north = corner % 4 < 2;
+        if (tile.groundModuleSideMask & (west ? groundWestSide : groundEastSide)) {
+            result[corner].x += west ? inset : -inset;
+        }
+        if (tile.groundModuleSideMask & (north ? groundNorthSide : groundSouthSide)) {
+            result[corner].y += north ? inset : -inset;
+        }
     }
     return result;
 }
@@ -445,11 +466,15 @@ IsoRenderLayout calculateIsoLayout(
     // and depth; surrounding screens still contribute depth alone.
     if (frameData.cameraExtent) {
         for (const auto& tile : frameData.tiles) {
-            if (!tile.groundModule || !tile.groundModuleBottom || tile.isEditorPreview ||
+            if (!(tile.groundModule || tile.groundBody) || !tile.groundModuleBottom || tile.isEditorPreview ||
                 tile.isResizePreview || !tile.affectsCameraFit ||
                 tile.position.x + tile.size.x <= left || tile.position.x >= right ||
                 tile.position.y + tile.size.y <= nearY || tile.position.y >= farY ||
                 tile.baseElevation < cameraExtent.originZ || tile.baseElevation >= top) continue;
+            if (tile.groundBody) {
+                bottom = std::min(bottom, tile.baseElevation - groundBodyFringeDepth);
+                continue;
+            }
             bottom = std::min(bottom, tile.baseElevation -
                 (groundTileBottomDepth + groundDebrisVerticalAmplitude) * std::max(tile.height, 0.0f));
             const auto visual = tileCorners(tile);
@@ -1118,6 +1143,8 @@ std::size_t moduleTopFaceReserve(std::span<const RenderFrameData::Tile> tiles)
 {
     std::size_t count = 0;
     for (const auto& tile : tiles) {
+        // Its top, two visible sides and their undersides.
+        if (tile.groundBody) count += 5;
         if (tile.model.isCube()) continue;
         if (tile.groundModule) count += groundTileTopPatchCountFor(tile);
         else if (tile.cliffWall) count += cliffWallTopPatchCount;
@@ -1615,7 +1642,8 @@ static void prepareAuxiliaryGeometry(
             continue;
         }
 
-        const std::array<Vec3, 8> corners = tileCorners(tile);
+        const std::array<Vec3, 8> corners =
+            tile.groundBody ? groundBodyShadowCorners(tile) : tileCorners(tile);
         if (std::max(tile.height, 0.0f) <= 0.0f) {
             appendShadowFace(
                 { corners[0], corners[1], corners[2], corners[3] });
@@ -1766,6 +1794,8 @@ struct IsoFaceRequest {
     uint32_t streamBoundaryMask = 0;
     std::optional<GroundSplatTextures> groundSplat;
     GridPosition groundSplatOrigin {};
+    uint32_t groundBodyFlags = 0;
+    float groundBodyBase = 0.0f;
 };
 
 void appendIsoFace(PreparedRenderScene& scene, const IsoFaceRequest& request)
@@ -1800,6 +1830,8 @@ void appendIsoFace(PreparedRenderScene& scene, const IsoFaceRequest& request)
         .depth = faceDepth(scene.isoLayout, request.vertices),
         .groundSplat = request.groundSplat,
         .groundSplatOrigin = request.groundSplatOrigin,
+        .groundBodyFlags = request.groundBodyFlags,
+        .groundBodyBase = request.groundBodyBase,
     };
     for (std::size_t i = 0; i < request.vertices.size(); ++i) {
         face.worldVertices[i] = request.vertices[i];
@@ -1847,7 +1879,7 @@ void appendTileFaces(
         const float width = tile.size.x;
         const float depth = tile.size.y;
         const float height = std::max(tile.pickHeight.value_or(tile.height), 0.0f);
-        const bool drawCube = tile.model.isCube() && !tile.pickOnly;
+        const bool drawCube = tile.model.isCube() && !tile.pickOnly && !tile.groundBody;
         const bool moduleTop = (tile.cliffWall || tile.groundModule) && !tile.model.isCube();
         const bool drawTop = !chunked && !tile.pickOnly &&
             (drawCube || tile.groundTop || tile.effect == RenderSurfaceEffect::GroundSplat);
@@ -1873,7 +1905,7 @@ void appendTileFaces(
             !tile.isResizePreview && tile.effect == RenderSurfaceEffect::GroundSplat && !tile.pickOnly
             ? PreparedSurfaceMaterial::GroundSplat
             : tileMaterial;
-        const bool rockScratchGround = tile.groundTop && !tile.cliffWall;
+        const bool rockScratchGround = tile.groundTop && !tile.cliffWall && !tile.groundBodyCliff;
         const auto* cachedRim = groundRimSurfaces.surfaceForTileIndex(tileIndex);
         const GroundRimSurface& rim = cachedRim ? *cachedRim : emptyRim;
         // Visual scaling can move an edge tile's origin into the neighboring
@@ -1959,7 +1991,9 @@ void appendTileFaces(
             IsoFaceRequest top = withTopSurface(boxFace(
                 { 4, 5, 6, 7 }, { 0.0f, 0.0f, 1.0f }, { width, depth }));
             top.drawable =
-                drawTop && mainSceneVisible && rim.count == 0 && !moduleTop;
+                drawTop && mainSceneVisible && rim.count == 0 && !moduleTop &&
+                // Nothing displaces a top that is walled in all round.
+                (!tile.groundBody || tile.groundBodyNeighbors == 0xff);
             // Keep the logical box for tile selection, but paint picking
             // must hit the actual sloped surface rather than this plane.
             top.material = rim.count == 0 && !chunked && !moduleTop
@@ -1968,6 +2002,52 @@ void appendTileFaces(
             for (std::size_t i = 0; !chunked && !moduleTop && i < rim.count; ++i) {
                 const auto& patch = rim.patches[i];
                 appendTopPatch(patch.vertices, patch.normal, patch.wallCoverage);
+            }
+        }
+
+        if (tile.groundBody && !tile.pickOnly) {
+            const auto appendBodyFace = [&](
+                const std::array<Vec3, 4>& vertices, Vec3 normal, GroundBodyFace side, bool fringe) {
+                IsoFaceRequest face = withTopSurface(tileFace);
+                face.vertices = vertices;
+                face.normal = normal;
+                face.pickable = false;
+                face.drawable = mainSceneVisible;
+                face.gridSize = { width, depth };
+                face.material = PreparedSurfaceMaterial::GroundBody;
+                face.groundBodyFlags = packGroundBodyFlags(tile.groundBodyNeighbors, side,
+                    tile.groundBodyCapped, tile.groundBodyCliff, fringe, tile.groundSplat->body,
+                    fringe && (tile.groundBodyAbutted & (1U << (static_cast<uint32_t>(side) - 1U))) != 0);
+                face.groundBodyBase = tile.baseElevation;
+                appendIsoFace(scene, face);
+            };
+            const auto box = logicalTileCorners(tile);
+            if (tile.groundBodyNeighbors != 0xff) {
+                appendBodyFace({ box[4], box[5], box[6], box[7] }, { 0, 0, 1 }, GroundBodyFace::Top, false);
+            }
+            struct BodySide {
+                std::size_t first;
+                std::size_t second;
+                Vec3 normal;
+                GroundBodyFace face;
+            };
+            static constexpr std::array<BodySide, 4> bodySides {{
+                { 0, 1, { 0, -1, 0 }, GroundBodyFace::North },
+                { 1, 2, { 1, 0, 0 }, GroundBodyFace::East },
+                { 2, 3, { 0, 1, 0 }, GroundBodyFace::South },
+                { 3, 0, { -1, 0, 0 }, GroundBodyFace::West },
+            }};
+            for (std::size_t side = 0; side < bodySides.size(); ++side) {
+                if (tile.groundBodyNeighbors & (1U << side)) continue;
+                const auto& [first, second, normal, bodyFace] = bodySides[side];
+                appendBodyFace({ box[first], box[second], box[second + 4], box[first + 4] },
+                    normal, bodyFace, false);
+                if (!tile.groundModuleBottom) continue;
+                Vec3 lowFirst = box[first];
+                Vec3 lowSecond = box[second];
+                lowFirst.z -= groundBodyFringeDepth;
+                lowSecond.z -= groundBodyFringeDepth;
+                appendBodyFace({ lowFirst, lowSecond, box[second], box[first] }, normal, bodyFace, true);
             }
         }
 
