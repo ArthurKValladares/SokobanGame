@@ -2041,6 +2041,7 @@ if(SOKOBAN_BUILD_TESTS)
     sokoban_add_test(NAME background_islands
         LIBS sokoban_core
         SOURCES tests/BackgroundIslandsTests.cpp
+        ASSET_DIR
         DEFINITIONS
             SOKOBAN_TEST_SHADER_INCLUDE_DIR="${SHADER_INCLUDE_DIR}"
             SOKOBAN_TEST_TOOLS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tools"

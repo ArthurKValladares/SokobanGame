@@ -7,6 +7,7 @@
 #include <cmath>
 #include <limits>
 #include <optional>
+#include <string>
 
 namespace sokoban {
 namespace {
@@ -37,6 +38,13 @@ constexpr float widestRadius = [] {
 // gives how far the ground falls along them.
 constexpr std::array<Vec2, 4> sideOut { { { 1.0f, 0.0f }, { 0.0f, 1.0f }, { -1.0f, 0.0f }, { 0.0f, -1.0f } } };
 
+// The names of a biome's models are the kit's own behind this. In the order
+// of IslandBiome.
+constexpr std::array<std::string_view, islandBiomeNames.size()> modelPrefixes { {
+    "", "Meadow", "Autumn", "Highland", "Snow", "Frozen", "Desert", "Canyon",
+    "Volcanic", "Beach", "Jungle", "Bog", "Marble",
+} };
+
 // The world grid of one layer of islands: a square lattice with at most one
 // island a cell.
 struct Lattice {
@@ -50,6 +58,8 @@ constexpr std::array<Lattice, backgroundIslandLayers.size()> lattices { {
 // The most islands one layer puts in a view. A view wide enough to hold more
 // keeps the ones nearest its middle.
 constexpr std::size_t mostIslandsPerLayer = 10;
+// The share of a biome's plants that are of its two small kinds.
+constexpr float smallPlantShare = 0.24f;
 // How far from the eye a ray that barely looks down is followed.
 constexpr float farthestReach = 600.0f;
 
@@ -241,11 +251,12 @@ std::optional<WaterfallPlace> waterfallPlace(
 }
 
 // The pond on its column, its gap toward the side it empties over, and the
-// fall that begins where the pond's water ends.
+// fall that begins where the pond's water ends, if anything runs in it.
 void addWaterfall(
     const Island& island,
     const Mat4& worldFromIsland,
     WaterfallPlace place,
+    IslandBiome biome,
     Vec4 sphere,
     BackgroundIslandField& field)
 {
@@ -264,6 +275,9 @@ void addWaterfall(
         .scale = island.scale * anchor.half,
         .sphere = sphere,
     });
+    if (backgroundIslandLiquid(biome) == BackgroundIslandLiquid::None) {
+        return;
+    }
     // The pond's water runs out through the gap, over the edge and a
     // little way down: the fall takes it up there.
     const float reach = anchor.half * (1.0f + catalog::pondLip);
@@ -336,10 +350,18 @@ void addTrees(
                 }
             }
         }
+        const float choice = random.next();
+        // The last two of a biome's plants are no golden trees but its small
+        // growth, a barrel cactus or a toadstool, and grow anywhere among
+        // the others.
+        const float tall = settings.biome == IslandBiome::Woodland ? 1.0f : 1.0f - smallPlantShare;
         std::size_t model = greenTreeModel +
-            std::min<std::size_t>(static_cast<std::size_t>(random.next() *
+            std::min<std::size_t>(static_cast<std::size_t>(choice / tall *
                     static_cast<float>(catalog::greenTrees.size())),
                 catalog::greenTrees.size() - 1);
+        if (choice >= tall) {
+            model = goldTreeModel + (choice - tall < smallPlantShare * 0.5f ? 0U : 1U);
+        }
         if (anchor.gold && random.next() < 0.7f) {
             model = goldTreeModel + (random.next() < 0.5f ? 0U : 1U);
         } else if (anchor.rim && open > 0.0f && random.next() < 0.6f) {
@@ -410,7 +432,7 @@ void emit(
         // A far copy's trees are part of its one model; the kit stands none
         // of them where a pond may lie.
         if (waterfall) {
-            addWaterfall(island, worldFromIsland, *waterfall, sphere, field);
+            addWaterfall(island, worldFromIsland, *waterfall, settings.biome, sphere, field);
         }
         return;
     }
@@ -430,7 +452,7 @@ void emit(
     });
     addTrees(island, worldFromIsland, settings, sphere, waterfall, field.draws);
     if (waterfall) {
-        addWaterfall(island, worldFromIsland, *waterfall, sphere, field);
+        addWaterfall(island, worldFromIsland, *waterfall, settings.biome, sphere, field);
     }
 }
 
@@ -462,10 +484,11 @@ bool inView(const BackgroundIslandView& view, Vec3 centre, float radius)
 } // namespace
 
 const std::array<std::string_view, backgroundIslandModelCount>&
-backgroundIslandModelNames()
+backgroundIslandModelNames(IslandBiome biome)
 {
-    static const std::array<std::string_view, backgroundIslandModelCount> names = [] {
-        std::array<std::string_view, backgroundIslandModelCount> result {};
+    using Names = std::array<std::string_view, backgroundIslandModelCount>;
+    static const Names kit = [] {
+        Names result {};
         for (std::size_t kind = 0; kind < islandKinds; ++kind) {
             result[bodyModel + kind] = catalog::islands[kind].body;
             result[rocksModel + kind] = catalog::islands[kind].rocks;
@@ -481,13 +504,50 @@ backgroundIslandModelNames()
         result[pondModel] = catalog::pond;
         return result;
     }();
-    return names;
+    // Written out once: a frame's builder asks for a biome's every frame.
+    static const auto written = [] {
+        std::array<std::array<std::string, backgroundIslandModelCount>, modelPrefixes.size()> result;
+        for (std::size_t dressed = 0; dressed < result.size(); ++dressed) {
+            for (std::size_t model = 0; model < kit.size(); ++model) {
+                result[dressed][model].append(modelPrefixes[dressed]).append(kit[model]);
+            }
+        }
+        return result;
+    }();
+    static const auto names = [] {
+        std::array<Names, modelPrefixes.size()> result {};
+        for (std::size_t dressed = 0; dressed < result.size(); ++dressed) {
+            std::ranges::copy(written[dressed], result[dressed].begin());
+        }
+        return result;
+    }();
+    return names[static_cast<std::size_t>(biome)];
 }
 
-BackgroundIslandModels resolveBackgroundIslandModels(const AssetManifest& manifest)
+BackgroundIslandLiquid backgroundIslandLiquid(IslandBiome biome)
+{
+    switch (biome) {
+    case IslandBiome::Volcanic:
+        return BackgroundIslandLiquid::Lava;
+    case IslandBiome::Bog:
+        return BackgroundIslandLiquid::BogWater;
+    case IslandBiome::Jungle:
+        return BackgroundIslandLiquid::JungleWater;
+    case IslandBiome::Snow:
+    case IslandBiome::Frozen:
+    case IslandBiome::Desert:
+    case IslandBiome::Canyon:
+        return BackgroundIslandLiquid::None;
+    default:
+        return BackgroundIslandLiquid::Water;
+    }
+}
+
+BackgroundIslandModels resolveBackgroundIslandModels(
+    const AssetManifest& manifest, IslandBiome biome)
 {
     BackgroundIslandModels models {};
-    const auto& names = backgroundIslandModelNames();
+    const auto& names = backgroundIslandModelNames(biome);
     for (std::size_t index = 0; index < names.size(); ++index) {
         models[index] = manifest.findModelIdByName(names[index]).value_or(cubeModel);
     }

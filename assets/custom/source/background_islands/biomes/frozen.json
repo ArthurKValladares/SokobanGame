@@ -1,0 +1,21 @@
+{
+ "biome": "frozen",
+ "triangles": {
+  "BackgroundIsland01": 12612,
+  "BackgroundIsland01_far": 7028,
+  "BackgroundIsland01_rocks": 188,
+  "BackgroundIsland02": 16322,
+  "BackgroundIsland02_far": 8244,
+  "BackgroundIsland02_rocks": 210,
+  "BackgroundIsland03": 11626,
+  "BackgroundIsland03_far": 6935,
+  "BackgroundIsland03_rocks": 198,
+  "BackgroundPond": 1463,
+  "BackgroundTree01": 192,
+  "BackgroundTree02": 256,
+  "BackgroundTree03": 968,
+  "BackgroundTree04": 968,
+  "BackgroundTree05": 160,
+  "BackgroundTree06": 128
+ }
+}

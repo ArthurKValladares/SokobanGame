@@ -910,6 +910,15 @@ void PuzzleEditor::setLevelType(LevelType type)
     recordDocumentChange(std::move(before));
 }
 
+void PuzzleEditor::setIslandBiome(IslandBiome biome)
+{
+    if (document_.islandBiome == biome) return;
+    auto before = captureBeforeDocumentChange();
+    document_.islandBiome = biome;
+    document_.status = "Islands: " + std::string(islandBiomeName(biome)) + ".";
+    recordDocumentChange(std::move(before));
+}
+
 uint32_t PuzzleEditor::backgroundIslandSeed()
 {
     while (document_.backgroundIslands.seed == 0) {

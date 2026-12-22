@@ -688,6 +688,7 @@ private:
         applyLevelBackground(
             frame,
             input_.editor.levelType(),
+            input_.editor.islandBiome(),
             input_.overworldScreen || input_.editor.editingOverworld()
                 ? std::nullopt
                 : input_.backgroundIslands

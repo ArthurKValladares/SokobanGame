@@ -1,0 +1,21 @@
+{
+ "biome": "marble",
+ "triangles": {
+  "BackgroundIsland01": 8244,
+  "BackgroundIsland01_far": 4289,
+  "BackgroundIsland01_rocks": 188,
+  "BackgroundIsland02": 7164,
+  "BackgroundIsland02_far": 3829,
+  "BackgroundIsland02_rocks": 210,
+  "BackgroundIsland03": 6472,
+  "BackgroundIsland03_far": 3759,
+  "BackgroundIsland03_rocks": 198,
+  "BackgroundPond": 400,
+  "BackgroundTree01": 436,
+  "BackgroundTree02": 164,
+  "BackgroundTree03": 436,
+  "BackgroundTree04": 436,
+  "BackgroundTree05": 304,
+  "BackgroundTree06": 1018
+ }
+}

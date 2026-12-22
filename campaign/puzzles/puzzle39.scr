@@ -1,5 +1,6 @@
 @groundsplat {"base":"GroundAlpineGrass","body":"crags","color":[0.25,0.75,0.3499999940395355],"detail":"GroundBlueSlate","mask":"GroundSplatMapPuzzle39","name":"Ground","rock":[0.4699999988079071,0.5049999952316284,0.5600000023841858]}
 @lighting {"azimuth":-135.0,"customMood":{"name":"Highland Wind","palette":{"ambientColor":[0.44999998807907104,0.550000011920929,0.800000011920929],"ambientIntensity":0.6499999761581421,"atmosphereColor":[0.550000011920929,0.6200000047683716,0.7799999713897705],"groundFog":0.20000000298023224,"groundFogColor":[0.75,0.800000011920929,0.8999999761581421],"skyTint":[0.8999999761581421,1.0,1.100000023841858],"sunColor":[0.9599999785423279,0.949999988079071,1.0],"sunIntensity":1.5}},"mood":"daylight","tilt":56.0}
+@level {"islands":"highland","type":"floating"}
 @islands {"placed":[{"at":[26.4375,-18.375,-37.6875],"key":3140481337,"kind":1,"scale":0.984375,"turn":64.0},{"at":[-22.1875,-38.8125,-75.75],"far":true,"key":4271722164,"kind":1,"scale":1.71875,"turn":225.0}],"seed":712956434}
 @gate {"cell":[3,4,1],"color":[0.0,0.9843137264251709,1.0],"plates":[[6,5,1],[14,5,1]]}
 @gate {"cell":[11,4,1],"color":[0.0,0.9843137264251709,1.0],"plates":[[6,5,1],[14,5,1]]}

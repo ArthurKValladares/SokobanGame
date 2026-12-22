@@ -760,6 +760,32 @@ void testLevelTypeRecord()
         (void)Puzzle::parseDefinition(
             { lines.front(), lines.front(), "@layer 0", "C." }, "duplicate");
     }, "more than one '@level'");
+
+    // What the islands of its sky look like goes in the same record, and
+    // woodland, what they all were, goes unsaid.
+    CHECK(floating.islandBiome == IslandBiome::Woodland);
+    floating.islandBiome = IslandBiome::Snow;
+    const auto snowy = Puzzle::serializeDefinition(floating);
+    CHECK(std::ranges::count(snowy, std::string { R"(@level {"islands":"snow","type":"floating"})" }) == 1);
+    CHECK(Puzzle::parseDefinition(snowy, "snowy") == floating);
+    CHECK(Puzzle::loadFromLines(snowy, "snowy").islandBiome() == IslandBiome::Snow);
+    CHECK(Puzzle::loadFromLines({ "C." }, "legacy").islandBiome() == IslandBiome::Woodland);
+    // Two levels that differ only in their islands are different levels.
+    CHECK(!(floating == Puzzle::Definition { .layers = { { "C." } } }));
+    for (const auto& [biome, name] : islandBiomeNames) {
+        floating.islandBiome = biome;
+        CHECK(Puzzle::parseDefinition(Puzzle::serializeDefinition(floating), std::string { name }) == floating);
+    }
+    // A grounded level shows none, and keeps the choice for when it floats.
+    definition.islandBiome = IslandBiome::Volcanic;
+    CHECK(Puzzle::parseDefinition(Puzzle::serializeDefinition(definition), "grounded") == definition);
+
+    for (const std::string islands : { R"("tundra")", R"("Snow")", R"("")", "4", "null" }) {
+        checkThrowsContaining([&] {
+            (void)Puzzle::parseDefinition(
+                { "@level {\"islands\":" + islands + ",\"type\":\"floating\"}", "@layer 0", "C." }, "bad islands");
+        }, "names no island biome in 'islands'");
+    }
 }
 
 void testBackgroundIslandsRecord()

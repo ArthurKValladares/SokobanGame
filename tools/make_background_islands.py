@@ -15,6 +15,11 @@ them; the game lays it on the island that has a waterfall, which pours from
 it. Everything is surfaced with vertex colours (the float colour attribute
 "Col"); there are no textures.
 
+The other biomes' islands are this kit dressed as other places:
+tools/make_background_island_biomes.py imports this script, changes its palette and
+its plants and builds it again. It relies on the names of the functions and
+constants below.
+
 Set BACKGROUND_ISLANDS_SKIP_PREVIEWS=1 to skip the three Cycles preview renders.
 Set BACKGROUND_ISLANDS_ONLY_TREES=1 to rebuild only the trees (and the far copies,
 which contain them) in an existing BackgroundIslands scene, leaving the rest alone.
@@ -100,10 +105,15 @@ ROOT_REACH = 0.36       # from the foot of a trunk to where its roots turn down,
 # What a face is made of. The game draws each material's grain
 # (shaders/include/BackgroundIslandSurface.glsl, which has the same numbers).
 KIND_ROCK, KIND_STONE_TOP, KIND_GRASS_TOP, KIND_BARK, KIND_ROOT, KIND_WATER, KIND_LEAF = 0, 1, 2, 3, 4, 5, 8
+# Only the other biomes' kits have these: snow, sand and ice, and molten rock.
+KIND_POWDER, KIND_GLOW = 6, 7
 OPEN_DROP = 0.8         # a side of a column is open to roots when the ground falls this far along it
 ROCK_SHARE = 0.42
 TREE_SHARE = 0.38
 FAR_RATIO = 0.35        # triangles kept in the far copies
+FAR_MOST = None         # and at most this many, if it says so
+FAR_SMOOTH = (KIND_LEAF,)   # what is smooth on a far copy; everything else is flat facets
+EXPORT_COLOURS = 'ACTIVE'   # whether the glb files also carry the paint as COLOR_0, for other programs
 # The pond a waterfall pours from lies on a column two cells wide on the rim. The pond
 # model is made for a top two tiles wide, the square from -1 to 1, and the game scales
 # it by half the width of the column it puts it on; these are in that model's tiles.
@@ -150,6 +160,7 @@ GOLD = (0.68, 0.50, 0.10)
 ROCK_HIGH = (0.46, 0.40, 0.34)
 ROCK_LOW = (0.25, 0.23, 0.30)
 UNDERSIDE = (0.20, 0.18, 0.22)
+LOOSE_ROCK = ((0.47, 0.42, 0.36), (0.36, 0.33, 0.35))
 TRUNK = (0.26, 0.19, 0.14)
 WATER_DEEP = (0.06, 0.20, 0.36)
 WATER_SHALLOW = (0.20, 0.47, 0.60)
@@ -539,7 +550,7 @@ def build_rocks(island):
             faces = [g for g in hull['geom'] if isinstance(g, bmesh.types.BMFace)]
             bmesh.ops.recalc_face_normals(bm, faces=faces)
             tone = rng.uniform(0.88, 1.08)
-            bare = scaled(mix((0.47, 0.42, 0.36), (0.36, 0.33, 0.35), rng.random()), tone)
+            bare = scaled(mix(*LOOSE_ROCK, rng.random()), tone)
             mossed = rng.random() < 0.45
             seed = rng.uniform(0.05, 1.0)
             for face in faces:
@@ -1153,7 +1164,8 @@ def build_far(island, body, rocks, placed, trees):
     # Stone, bark and roots are flat facets; foliage stays smooth, as on the trees.
     surface = bm.loops.layers.float.get('Surface')
     for face in bm.faces:
-        face.smooth = surface is not None and all(loop[surface] > 0.9 for loop in face.loops)
+        face.smooth = surface is not None and all(round(loop[surface] * 8) in FAR_SMOOTH for loop in face.loops)
+    triangles = sum(len(face.verts) - 2 for face in bm.faces)
     mesh = bpy.data.meshes.new(island.name + '_far_full')
     bm.to_mesh(mesh)
     bm.free()
@@ -1161,7 +1173,7 @@ def build_far(island, body, rocks, placed, trees):
     obj = bpy.data.objects.new(island.name + '_far', mesh)
     assets_collection.objects.link(obj)
     modifier = obj.modifiers.new('Reduce', 'DECIMATE')
-    modifier.ratio = FAR_RATIO
+    modifier.ratio = min(FAR_RATIO, FAR_MOST / triangles) if FAR_MOST else FAR_RATIO
     reduced = bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
     reduced.name = island.name + '_far'
     reduced.validate()
@@ -1225,7 +1237,7 @@ def export(obj):
     path = MODELS / (obj.name + '.glb')
     bpy.ops.export_scene.gltf(filepath=str(path), export_format='GLB', use_selection=True, use_active_scene=True,
                               export_animations=False, export_normals=True, export_texcoords=True, export_yup=True,
-                              export_attributes=True, export_materials='EXPORT', export_vertex_color='ACTIVE',
+                              export_attributes=True, export_materials='EXPORT', export_vertex_color=EXPORT_COLOURS,
                               export_all_vertex_colors=False)
     obj.parent, obj.matrix_parent_inverse, obj.matrix_basis = kept
     return path
@@ -1388,9 +1400,10 @@ def export_only():
     print('Background islands exported:', len(names), 'models')
 
 
-if ONLY_EXPORT:
-    export_only()
-elif ONLY_TREES:
-    rebuild_trees_only()
-else:
-    build_everything()
+if __name__ == '__main__':
+    if ONLY_EXPORT:
+        export_only()
+    elif ONLY_TREES:
+        rebuild_trees_only()
+    else:
+        build_everything()

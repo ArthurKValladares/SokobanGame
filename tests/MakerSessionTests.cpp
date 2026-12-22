@@ -355,12 +355,31 @@ void testLevelTypeAndBakedIslands()
         CHECK(!loaded.hasUnsavedChanges());
     }
 
+    // Which islands they are is an edit of its own and moves none of them.
+    CHECK(!maker.setIslandBiome(IslandBiome::Woodland));
+    CHECK(maker.setIslandBiome(IslandBiome::Snow));
+    CHECK(maker.hasUnsavedChanges());
+    const auto snowy = maker.buildPlaytestPuzzle();
+    CHECK(snowy && snowy->islandBiome() == IslandBiome::Snow);
+    CHECK(snowy && played && snowy->backgroundIslands() == played->backgroundIslands());
+    CHECK(maker.saveDraft(store, "Snowy") == MakerSession::SaveDraftResult::Saved);
+    {
+        MakerSession loaded;
+        CHECK(loaded.loadDraft(store, "Snowy"));
+        CHECK(loaded.editor().islandBiome() == IslandBiome::Snow);
+        CHECK(!loaded.hasUnsavedChanges());
+    }
+    CHECK(maker.undo());
+    CHECK(maker.editor().islandBiome() == IslandBiome::Woodland);
+    CHECK(seeds.back() == seeds.front());
+
     // Undoing to before the seed was chosen keeps the seed.
     CHECK(maker.undo() && maker.undo());
     CHECK(maker.backgroundIslandSeed() == seeds.front());
     CHECK(maker.redo() && maker.redo());
 
     // A grounded level keeps no islands, in play or in its file.
+    const std::size_t bakes = seeds.size();
     CHECK(maker.setLevelType(LevelType::Grounded));
     CHECK(!maker.setLevelType(LevelType::Grounded));
     CHECK(maker.hasUnsavedChanges());
@@ -368,7 +387,7 @@ void testLevelTypeAndBakedIslands()
     CHECK(grounded && grounded->levelType() == LevelType::Grounded);
     CHECK(grounded && grounded->backgroundIslands().empty());
     CHECK(maker.saveDraft(store, "Islands", true) == MakerSession::SaveDraftResult::Saved);
-    CHECK(seeds.size() == 2);
+    CHECK(seeds.size() == bakes);
     {
         MakerSession loaded;
         CHECK(loaded.loadDraft(store, "Islands"));

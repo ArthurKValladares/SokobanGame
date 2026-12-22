@@ -4161,6 +4161,7 @@ void MakerController::buildPropertyPanel(WorkspaceFrame& frame)
     }
     if (panel_ != MakerPanel::LevelProperties) return;
     frame.levelPanel.levelType = session_->editor().levelType();
+    frame.levelPanel.islandBiome = session_->editor().islandBiome();
     const auto lighting = levelDrag_ && levelDrag_->lighting
         ? levelDrag_->lighting : session_->editor().lighting();
     frame.levelPanel.hasBoardLighting = lighting.has_value();
@@ -5008,6 +5009,10 @@ bool MakerController::applyCommand(WorkspaceFrame& frame)
     case MakerCommand::SetLevelType:
         if (frame.action.levelType)
             (void)maker.setLevelType(*frame.action.levelType);
+        break;
+    case MakerCommand::SetIslandBiome:
+        if (frame.action.islandBiome)
+            (void)maker.setIslandBiome(*frame.action.islandBiome);
         break;
     case MakerCommand::EditLightingMood: {
         maker.endStroke();

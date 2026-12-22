@@ -23,6 +23,10 @@ const int backgroundIslandGrassTop = 2;
 const int backgroundIslandBark = 3;
 const int backgroundIslandRoot = 4;
 const int backgroundIslandWater = 5;
+// Snow, sand and ice: soft, and without a mark of its own.
+const int backgroundIslandPowder = 6;
+// Molten rock. It gives light instead of taking any.
+const int backgroundIslandGlow = 7;
 const int backgroundIslandLeaf = 8;
 
 float backgroundIslandHash(vec2 p)
@@ -359,6 +363,25 @@ float backgroundIslandWaterTone(vec3 p, float pixel, float time)
     return 0.93 + 0.12 * swell + 0.20 * crest;
 }
 
+// Snow and sand lie smooth: broad soft drifts, and a faint grain that leaves
+// as soon as it is small.
+float backgroundIslandPowderTone(vec3 p, float pixel)
+{
+    float drift = backgroundIslandNoise(p * 1.3) - 0.5;
+    float grain = (backgroundIslandNoise(p * 6.0) - 0.5) * (1.0 - smoothstep(0.05, 0.14, pixel));
+    return 1.0 + drift * 0.12 + grain * 0.05;
+}
+
+// How brightly molten rock glows at a point: hotter and cooler places drift
+// slowly through it, and all of it swells and dims a little together, by the
+// effect clock. Well over 1, so that it shines like nothing else down there.
+float backgroundIslandGlowStrength(vec3 p, float seed, float time)
+{
+    float drift = backgroundIslandNoise(p * 2.2 + vec3(0.0, 0.0, time * 0.22) + seed * 31.0);
+    float swell = 0.5 + 0.5 * sin(time * 0.7 + seed * 6.2831853);
+    return mix(1.5, 3.2, smoothstep(0.15, 0.85, drift)) * mix(0.88, 1.08, swell);
+}
+
 // The tone to multiply a surface's paint by: a colour, though only stone's
 // bands give it any, and the rest is grey. `p` and `normal` are the point
 // and the way its face looks on the model, `pixel` how much of the model one
@@ -393,6 +416,9 @@ vec3 backgroundIslandSurfaceTone(int kind, vec3 p, vec3 normal, float pixel, flo
     } else if (kind == backgroundIslandRoot) {
         tone = vec3(backgroundIslandRootTone(p));
         grain = 0.09;
+    } else if (kind == backgroundIslandPowder) {
+        tone = vec3(backgroundIslandPowderTone(p, pixel));
+        grain = 0.6;
     } else {
         tone = backgroundIslandRockTone(p, normal, pixel);
         grain = 0.6;

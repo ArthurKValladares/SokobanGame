@@ -905,6 +905,15 @@ the box. Boards without the directive are framed automatically: the camera fits
 everything on the board except air and water. The overworld has its own camera
 and ignores it. In Maker, see [Zoom size](#zoom-size-in-maker); in the puzzle
 editor, use **Fixed Zoom** and **Zoom Size** in the **Camera** panel.
+An optional `@level {"islands":"snow","type":"floating"}` record says what is
+behind a board. Its type is `floating`, in the sky, or `grounded`, over one flat
+color. Its islands are the biome of the islands that float in that sky:
+`woodland`, `meadow`, `autumn`, `highland`, `snow`, `frozen`, `desert`,
+`canyon`, `volcanic`, `beach`, `jungle`, `bog`, or `marble`. Boards without the
+record are floating among woodland islands. Change both under **Level → Level
+type** and **Level → Islands** in Maker; see
+[Level types](docs/stylized-rendering.md#level-types) and
+[Island biomes](docs/stylized-rendering.md#island-biomes).
 An optional `@lighting {"azimuth":-122.5,"tilt":52,"mood":"golden-hour"}`
 record sets the sun direction and lighting mood for a puzzle or overworld screen. Azimuth ranges
 from -180 to 180 degrees around the board. Tilt ranges from -90 to 90 degrees,

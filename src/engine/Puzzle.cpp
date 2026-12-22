@@ -145,7 +145,12 @@ BoardZoom parseZoom(std::string_view payload, std::string_view sourceName)
     }
 }
 
-LevelType parseLevelType(std::string_view payload, std::string_view sourceName)
+struct LevelRecord {
+    LevelType type = LevelType::Floating;
+    IslandBiome islands = IslandBiome::Woodland;
+};
+
+LevelRecord parseLevelRecord(std::string_view payload, std::string_view sourceName)
 {
     try {
         const Json object = Json::parse(payload);
@@ -157,7 +162,19 @@ LevelType parseLevelType(std::string_view payload, std::string_view sourceName)
                 "Level metadata requires 'type' to be 'floating' or 'grounded': " +
                 std::string(sourceName));
         }
-        return *type;
+        LevelRecord record { .type = *type };
+        if (object.contains("islands")) {
+            const auto biome = object.at("islands").is_string()
+                ? islandBiomeFromName(object.at("islands").get<std::string>())
+                : std::nullopt;
+            if (!biome) {
+                throw std::runtime_error(
+                    "Level metadata names no island biome in 'islands': " +
+                    std::string(sourceName));
+            }
+            record.islands = *biome;
+        }
+        return record;
     } catch (const Json::exception& error) {
         throw std::runtime_error(
             "Invalid level JSON in " + std::string(sourceName) + ": " + error.what());
@@ -2159,11 +2176,14 @@ bool readPresentationRecord(const RecordLine& line, Puzzle::Definition& definiti
         return true;
     }
     if (const auto body = line.body(levelPrefix, "Level")) {
-        if (definition.levelType != LevelType::Floating) {
+        if (definition.levelType != LevelType::Floating ||
+            definition.islandBiome != IslandBiome::Woodland) {
             throw std::runtime_error(
                 "Puzzle contains more than one '@level' directive: " + line.source);
         }
-        definition.levelType = parseLevelType(*body, line.sourceName);
+        const LevelRecord record = parseLevelRecord(*body, line.sourceName);
+        definition.levelType = record.type;
+        definition.islandBiome = record.islands;
         return true;
     }
     if (const auto body = line.body(islandsPrefix, "Background island")) {
@@ -2787,7 +2807,8 @@ std::vector<std::string> Puzzle::serializeDefinition(
     validateTileRotations(definition, "serialized puzzle");
     if (definition.layers.size() == 1 && !definition.character &&
         !definition.waterLayer && !definition.cameraAngles && !definition.zoom && !definition.lighting &&
-        !definition.waterLook && definition.levelType == LevelType::Floating && !definition.backgroundIslands.islands &&
+        !definition.waterLook && definition.levelType == LevelType::Floating &&
+        definition.islandBiome == IslandBiome::Woodland && !definition.backgroundIslands.islands &&
         definition.decorations.empty() &&
         definition.selectors.empty() && definition.lecterns.empty() && definition.gates.empty() &&
         definition.rotators.empty() && definition.pistons.empty() && definition.lockPlates.empty() &&
@@ -2881,8 +2902,12 @@ std::vector<std::string> Puzzle::serializeDefinition(
         }
         lines.push_back(std::string(waterLookPrefix) + object.dump());
     }
-    if (definition.levelType != LevelType::Floating) {
-        const Json object { { "type", levelTypeName(definition.levelType) } };
+    if (definition.levelType != LevelType::Floating ||
+        definition.islandBiome != IslandBiome::Woodland) {
+        Json object { { "type", levelTypeName(definition.levelType) } };
+        if (definition.islandBiome != IslandBiome::Woodland) {
+            object["islands"] = islandBiomeName(definition.islandBiome);
+        }
         lines.push_back(std::string(levelPrefix) + object.dump());
     }
     // Only a Floating level has islands, and only once it has been baked.
@@ -3086,6 +3111,7 @@ Puzzle Puzzle::loadFromDefinition(
     puzzle.lighting_ = definition.lighting;
     puzzle.waterLook_ = definition.waterLook;
     puzzle.levelType_ = definition.levelType;
+    puzzle.islandBiome_ = definition.islandBiome;
     validateBackgroundIslands(definition.backgroundIslands, sourceName);
     if (definition.levelType == LevelType::Floating && definition.backgroundIslands.islands) {
         puzzle.backgroundIslands_ = *definition.backgroundIslands.islands;

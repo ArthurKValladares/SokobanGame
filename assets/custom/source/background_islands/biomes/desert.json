@@ -1,0 +1,21 @@
+{
+ "biome": "desert",
+ "triangles": {
+  "BackgroundIsland01": 12880,
+  "BackgroundIsland01_far": 11769,
+  "BackgroundIsland01_rocks": 188,
+  "BackgroundIsland02": 8485,
+  "BackgroundIsland02_far": 9683,
+  "BackgroundIsland02_rocks": 210,
+  "BackgroundIsland03": 6879,
+  "BackgroundIsland03_far": 9765,
+  "BackgroundIsland03_rocks": 198,
+  "BackgroundPond": 481,
+  "BackgroundTree01": 1528,
+  "BackgroundTree02": 1472,
+  "BackgroundTree03": 1964,
+  "BackgroundTree04": 1908,
+  "BackgroundTree05": 1308,
+  "BackgroundTree06": 74
+ }
+}

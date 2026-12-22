@@ -728,6 +728,7 @@ RenderFrameData initializeGameplayFrame(
     applyLevelBackground(
         frame,
         input.overworldLevelType.value_or(input.puzzle.levelType()),
+        input.overworldIslandBiome.value_or(input.puzzle.islandBiome()),
         input.worldGridBackgroundIslands
             ? std::nullopt
             : std::optional<std::span<const BackgroundIsland>> { input.puzzle.backgroundIslands() },
@@ -2754,6 +2755,7 @@ RenderFrameData buildGameplayFrame(const RenderFrameBuilder::GameplayInput& inpu
 void applyLevelBackground(
     RenderFrameData& frame,
     LevelType type,
+    IslandBiome biome,
     std::optional<std::span<const BackgroundIsland>> bakedIslands,
     const AssetManifest& manifest)
 {
@@ -2778,9 +2780,10 @@ void applyLevelBackground(
     } else {
         frame.backgroundIslandSource = RenderFrameData::BackgroundIslandSource::WorldGrid;
     }
+    frame.lighting.backgroundIslands.placement.biome = biome;
     if (frame.lighting.backgroundIslands.enabled &&
         (!bakedIslands || frame.backgroundIslandCount != 0)) {
-        frame.backgroundIslandModels = resolveBackgroundIslandModels(manifest);
+        frame.backgroundIslandModels = resolveBackgroundIslandModels(manifest, biome);
     }
 }
 

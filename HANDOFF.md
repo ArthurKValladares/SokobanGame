@@ -45,6 +45,33 @@ remains release-signoff work in
 
 ## Current validation and limitations
 
+- Twelve biomes for the background islands, 2026-12-22, at the owner's
+  asking: islands that suit the biomes the levels have now, chosen for each
+  level under **Level > Islands** in the Maker. See **Island biomes** in
+  `docs/stylized-rendering.md` for what each looks like, and Renderer
+  contracts below for how it works.
+  - 192 new models, 40 MB, built by `tools/make_background_island_biomes.py`
+    with Blender 5.3 from the woodland kit's script. That script builds the
+    same sixteen woodland models as before its changes, byte for byte on the
+    same number of threads (`-t 4`).
+  - 24 puzzles say their biome: snow 7, 12, 15; frozen 22; highland 3, 6, 39,
+    60; desert 4, 30; canyon 8; volcanic 10, 40; beach 2, 21; bog 16; jungle
+    17, 23, 24; marble 11, 32; meadow 31, 72; autumn 38. Puzzles 1, 28, 29,
+    37 and 49 have no theme and keep the woodland islands; 0 is Grounded.
+    Ten of the 24 (3, 7, 11, 12, 17, 21, 30, 38, 40, 60) fill their view and
+    show no island: the setting waits for a change to their framing.
+  - The lava of the volcanic islands was made brighter after the mockups, at
+    the owner's asking: it glows, runs over the columns' edges and shows
+    through the haze.
+  Validated on Windows: the `dev-all` build, `check_pbr_art_pass.py`, and
+  `ctest --preset dev`, where only `background_island_bake` fails, on the
+  Windows line endings it has failed on since before this. `solution_route`
+  failed in one run of the suite out of two and passed both times on its own
+  or with the Vulkan tests; its output was not kept.
+  `--bake-background-islands` rewrote no puzzle. Looked at in captures of the
+  14 themed puzzles that show islands and four woodland ones, and in `--maker-wiring`'s
+  `level-properties.png`, with autumn tried on puzzle 31; not in the running
+  Maker, and there is no capture of an overworld screen with a biome.
 - Zoom between whole tiles, 2026-12-22, at the owner's asking. Zoom Size in
   the Maker's Camera panel stops at tenths of a tile (`setFramedTiles`; it was
   halves), and - and + go to the whole tile below or above
@@ -3365,13 +3392,38 @@ local edits to the bundled campaign under the save directory.
   (`OverworldView::levelType`), like its lighting. A Grounded level keeps
   no `@islands` record and a Grounded save drops the one it had, seed and
   all: switched back after a reload, it is arranged afresh.
+- What a Floating level's islands look like is its `IslandBiome`
+  (`LevelBackground.hpp`; `@level {"islands":"snow","type":"floating"}`, with
+  no name meaning woodland so every older file has those). It is authored
+  content like the level type: part of `Definition`'s equality, one undo step
+  (`PuzzleEditor::setIslandBiome`, `MakerCommand::SetIslandBiome`), and not
+  part of `solution::puzzleDigest` or of the overworld's saved positions. A
+  Grounded level keeps the name for when it floats again. A new biome goes at
+  the end of the enum, with its name, its model prefix (`modelPrefixes` in
+  `BackgroundIslands.cpp`), its Maker label, its liquid and its models.
+  - A biome's sixteen models have the kit's names behind a prefix
+    (`SnowBackgroundIsland01`), and `applyLevelBackground` puts the active
+    biome's in the frame. They stand on the woodland kit's columns, so
+    `BackgroundIslandCatalog.hpp` serves every biome and no biome needs a
+    bake; the biomes' script stops if a column differs. Assets are planned
+    for the puzzle's own biome, or for those of the overworld's screens
+    (`RenderAssetRequirements.cpp`).
+  - In a biome the kit's two golden trees are its two small plants, and
+    `addTrees` gives them 12% of the trees each (`smallPlantShare`). No
+    column of the kit is golden, so woodland grows neither.
+  - `backgroundIslandLiquid` says what a biome's pond holds. With `None`
+    (snow, frozen, desert, canyon) the pond is still drawn, and nothing
+    falls. The others reach the waterfall's shaders as a number in its
+    draw's `part.w`; the `background_islands` test holds the enum to the
+    constants in `BackgroundIslandWaterfall.glsl`.
 - The island models are painted, and `MeshVertex` has no colour: the paint
   travels in the texture charts, `TEXCOORD_0` as red and green and
   `TEXCOORD_1` as blue and what the face is made of, written by
   `pack_paint` in the generator. Only `background_island.vert.glsl` reads
   them that way, and the models must never be drawn as ordinary tiles.
   The material is a number over eight, the same at every corner of a face:
-  0 rock, 1 a bare stone top, 2 a grass top, 3 bark, 4 a root, 8 foliage
+  0 rock, 1 a bare stone top, 2 a grass top, 3 bark, 4 a root, 5 water,
+  6 powder (snow, sand and ice), 7 glow (lava), 8 foliage
   (`KIND_*` in the generator, `backgroundIsland*` in
   `BackgroundIslandSurface.glsl`; `background_islands` reads both as text
   and fails if they differ). The models hold no grain: the fragment shader
@@ -3389,8 +3441,9 @@ local edits to the bundled campaign under the save directory.
   The draw's push constants fill `GpuDrawInstance`'s 256 bytes
   (`BackgroundIslandDraw.glsl`; `BackgroundIslandPush` in the recorder is
   its twin), and every float of them is now spoken for but an island
-  draw's `part.w`: the last floats of `sunRadiance`, `ambientRadiance` and
-  `lightDirection` are the waterfalls'. The mist is three sheets of the
+  draw's `part.w`, which is what falls in a waterfall's: the last floats of
+  `sunRadiance`, `ambientRadiance` and `lightDirection` are the waterfalls'
+  too. The mist is three sheets of the
   sky's cloud function between the banks (`BackgroundIslandMist.glsl`),
   skipped wherever no island is near: `sky_clouds.frag.glsl` lays them
   between its banks from push constants at offsets 128 and up, and

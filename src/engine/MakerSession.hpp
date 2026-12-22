@@ -216,6 +216,7 @@ public:
     // Floating or Grounded, for the puzzle or the overworld screen on
     // screen. One undo step, like the lighting.
     bool setLevelType(LevelType type);
+    bool setIslandBiome(IslandBiome biome);
     // Who places the islands under a puzzle when it is saved or test
     // played. See PuzzleEditor::setBackgroundIslandBaker.
     void setBackgroundIslandBaker(PuzzleEditor::BackgroundIslandBaker baker)

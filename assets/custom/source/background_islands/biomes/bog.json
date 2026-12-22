@@ -1,0 +1,21 @@
+{
+ "biome": "bog",
+ "triangles": {
+  "BackgroundIsland01": 15543,
+  "BackgroundIsland01_far": 13679,
+  "BackgroundIsland01_rocks": 188,
+  "BackgroundIsland02": 13191,
+  "BackgroundIsland02_far": 13776,
+  "BackgroundIsland02_rocks": 210,
+  "BackgroundIsland03": 11116,
+  "BackgroundIsland03_far": 13817,
+  "BackgroundIsland03_rocks": 198,
+  "BackgroundPond": 400,
+  "BackgroundTree01": 6944,
+  "BackgroundTree02": 7685,
+  "BackgroundTree03": 1548,
+  "BackgroundTree04": 7181,
+  "BackgroundTree05": 1200,
+  "BackgroundTree06": 235
+ }
+}

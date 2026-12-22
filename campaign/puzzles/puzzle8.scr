@@ -1,5 +1,6 @@
 @groundsplat {"base":"GroundDesertSand","body":"boulders","color":[0.25,0.75,0.3499999940395355],"detail":"GroundCrackedClay","mask":"GroundSplatMapPuzzle8","name":"Ground","rock":[0.7599999904632568,0.6000000238418579,0.4000000059604645]}
 @lighting {"azimuth":-122.5,"customMood":{"name":"Desert Sunset","palette":{"ambientColor":[0.550000011920929,0.36000001430511475,0.5],"ambientIntensity":0.6000000238418579,"atmosphereColor":[0.8500000238418579,0.5,0.3499999940395355],"groundFog":0.15000000596046448,"groundFogColor":[0.8999999761581421,0.6200000047683716,0.41999998688697815],"skyTint":[1.149999976158142,0.800000011920929,0.6000000238418579],"sunColor":[1.0,0.5199999809265137,0.25999999046325684],"sunIntensity":1.899999976158142}},"mood":"golden-hour","tilt":64.0}
+@level {"islands":"canyon","type":"floating"}
 @islands {"placed":[{"at":[24.75,-13.5625,-31.1875],"key":135584767,"kind":1,"scale":0.96875,"turn":332.0},{"at":[-19.5,-18.375,-42.875],"key":3308312640,"kind":2,"scale":1.203125,"turn":121.0}],"seed":2212705559}
 @gate {"cell":[1,7,1],"color":[1.0,0.7200000286102295,0.11999999731779099],"plates":[[1,1,1],[3,7,1]]}
 @decoration {"model":"TileDecorationTuftsEdge04","position":[2.5,1.5,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}

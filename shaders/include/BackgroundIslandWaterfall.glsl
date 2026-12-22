@@ -27,6 +27,13 @@ const float backgroundIslandWaterfallStreak = 1.0;
 const float backgroundIslandWaterfallDrop = 2.0;
 const float backgroundIslandWaterfallMist = 3.0;
 
+// What falls: BackgroundIslandLiquid in BackgroundIslands.hpp, by the same
+// numbers. Lava gives its own light; the others are lit.
+const int backgroundIslandLiquidWater = 0;
+const int backgroundIslandLiquidLava = 1;
+const int backgroundIslandLiquidBogWater = 2;
+const int backgroundIslandLiquidJungleWater = 3;
+
 // Water leaves the lip at this speed, in the model's tiles a second, and
 // gathers this much more each second. Both are slower than the world's: the
 // islands are large and far, and a fall that took a second would read as a

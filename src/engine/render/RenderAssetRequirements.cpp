@@ -410,9 +410,9 @@ void requireAuthoredGroundSplats(RenderAssetRequirements& requirements,
 // decorations to the cells it accepts. Actors, effects and splat textures are
 // board-wide and are always included.
 void requireBackgroundIslandModels(
-    RenderAssetRequirements& requirements, const AssetManifest& manifest)
+    RenderAssetRequirements& requirements, const AssetManifest& manifest, IslandBiome biome)
 {
-    for (const RenderModel model : resolveBackgroundIslandModels(manifest)) {
+    for (const RenderModel model : resolveBackgroundIslandModels(manifest, biome)) {
         if (!model.isCube()) {
             requirements.requireModel(model);
         }
@@ -576,7 +576,7 @@ RenderAssetRequirements puzzleAssetRequirements(
     // shows its sky (renderAssetRequirementsForFrame), so their models are
     // planned with it and are there when it opens.
     if (!puzzle.backgroundIslands().empty()) {
-        requireBackgroundIslandModels(requirements, manifest);
+        requireBackgroundIslandModels(requirements, manifest, puzzle.islandBiome());
     }
     return requirements;
 }
@@ -636,9 +636,6 @@ RenderAssetRequirements puzzleAssetRequirements(
     };
     RenderAssetRequirements requirements = puzzleAssetRequirements(
         map.board(), manifest, std::nullopt, animations, &onScreens);
-    // A composed overworld's islands stand on the world's grid, under
-    // whichever screen is in view.
-    requireBackgroundIslandModels(requirements, manifest);
     // Composed frames sample one map per visible screen rather than only the
     // shared one the board-wide set names.
     for (const OverworldScreenId screen : screens) {
@@ -648,8 +645,14 @@ RenderAssetRequirements puzzleAssetRequirements(
                     return manifest.findTextureIdByName(name);
                 }, screen));
         }
-        if (const auto* component = map.screen(screen))
+        if (const auto* component = map.screen(screen)) {
             requireAuthoredGroundSplats(requirements, manifest, component->definition.groundSplats);
+            // A composed overworld's islands stand on the world's grid and
+            // take the biome of whichever screen is the active one.
+            if (component->definition.levelType == LevelType::Floating) {
+                requireBackgroundIslandModels(requirements, manifest, component->definition.islandBiome);
+            }
+        }
     }
     return requirements;
 }

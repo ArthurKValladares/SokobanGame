@@ -1,5 +1,6 @@
 @groundsplat {"base":"GroundWhiteMarble","body":"ledges","color":[0.25,0.75,0.3499999940395355],"detail":"GroundMossyLimestone","mask":"GroundSplatMapPuzzle32","name":"Ground","rock":[0.8500000238418579,0.8399999737739563,0.8149999976158142],"texture2":"GroundSpringMeadowGrass"}
 @lighting {"azimuth":-140.0,"customMood":{"name":"Marble Noon","palette":{"ambientColor":[0.550000011920929,0.6000000238418579,0.800000011920929],"ambientIntensity":0.6000000238418579,"atmosphereColor":[0.699999988079071,0.75,0.8500000238418579],"groundFog":0.10000000149011612,"groundFogColor":[0.8999999761581421,0.9200000166893005,0.949999988079071],"skyTint":[1.0,1.0499999523162842,1.100000023841858],"sunColor":[1.0,0.9700000286102295,0.8999999761581421],"sunIntensity":1.600000023841858}},"mood":"daylight","tilt":28.0}
+@level {"islands":"marble","type":"floating"}
 @islands {"placed":[{"at":[-13.6875,-35.6875,-43.9375],"key":1305752841,"kind":0,"scale":0.9375,"turn":124.0},{"at":[38.375,-42.5625,-79.875],"far":true,"key":500296568,"kind":0,"scale":1.421875,"turn":187.0}],"seed":2873205740}
 @decoration {"model":"TileDecorationFlowersEdge02","position":[0.5,0.5,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
 @decoration {"model":"TileDecorationFlowersEdge04","position":[5.5,0.5,1.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}

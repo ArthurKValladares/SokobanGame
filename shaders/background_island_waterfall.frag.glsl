@@ -74,9 +74,28 @@ void main()
     }
     // Lit from above by the sky and by the sun, with no side to turn away
     // from either: water in the air is bright from everywhere.
-    vec3 water = mix(vec3(0.42, 0.62, 0.85), vec3(0.92, 0.97, 1.00), white);
+    vec3 still = vec3(0.42, 0.62, 0.85);
+    vec3 foam = vec3(0.92, 0.97, 1.00);
     vec3 light = pc.ambientRadiance.rgb * 0.95 + pc.sunRadiance.rgb * 0.55;
+    vec4 air = inAir;
+    int liquid = int(pc.part.w + 0.5);
+    if (liquid == backgroundIslandLiquidLava) {
+        // Molten rock, as in background_island.frag.glsl: its own light, and
+        // through most of the air. What boils off its foot is smoke.
+        bool smoke = kind > backgroundIslandWaterfallDrop + 0.5;
+        still = smoke ? vec3(0.16, 0.10, 0.10) : vec3(0.85, 0.08, 0.008);
+        foam = smoke ? vec3(0.34, 0.20, 0.17) : vec3(1.00, 0.36, 0.045);
+        light = smoke ? light : vec3(2.6);
+        air = smoke ? air : mix(air, vec4(0.0, 0.0, 0.0, 1.0), 0.6);
+    } else if (liquid == backgroundIslandLiquidBogWater) {
+        still = vec3(0.24, 0.30, 0.13);
+        foam = vec3(0.60, 0.66, 0.42);
+    } else if (liquid == backgroundIslandLiquidJungleWater) {
+        still = vec3(0.34, 0.64, 0.60);
+        foam = vec3(0.90, 0.98, 0.94);
+    }
+    vec3 water = mix(still, foam, white);
     // The target's alpha is the ambient-occlusion mask and is not written
     // by a blended draw; this alpha only blends.
-    outColor = vec4(water * light * inAir.a + inAir.rgb, alpha);
+    outColor = vec4(water * light * air.a + air.rgb, alpha);
 }

@@ -442,12 +442,51 @@ An evidence capture freezes the effect clock, so it shows the rocks, the
 mist and the waterfalls where they start unless `--evidence-animate` is
 given.
 
+## Island biomes
+
+A Floating level says what its background islands look like, under **Level >
+Islands** in the Maker: `<` and `>` step through the biomes, and the level
+behind the panel shows each one. The choice is part of the level's file
+(`@level {"islands":"snow","type":"floating"}`; woodland islands go unsaid),
+one undo step, and for each puzzle and each overworld screen its own.
+
+| Biome | What its islands carry | Their ponds |
+| --- | --- | --- |
+| `woodland` | Bare stone and moss, broadleaf trees. What every island was before there was a choice. | Water, falling |
+| `meadow` | Grass full of flowers, blossoming and green trees, bushes. | Water, falling |
+| `autumn` | Red, orange and gold trees, fallen leaves, pumpkins. | Water, falling |
+| `highland` | Slate, pines, heather, standing stones. | Water, falling |
+| `snow` | Snow on every top and on the pines, icicles. | Frozen over, the fall with it |
+| `frozen` | Blue ice, crystals, trees white with rime, long icicles. | Frozen over, the fall with it |
+| `desert` | Sand on banded sandstone, cacti in flower, dry grass. | A dry basin with old bones |
+| `canyon` | Red banded rock, bare trees, hoodoos, cacti. | A dry basin with old bones |
+| `volcanic` | Black rock with lava running over its edges, charred trees, volcanic glass, small vents. | Lava, falling |
+| `beach` | Pale sand, palms, beach grass, shells. | Turquoise water, falling |
+| `jungle` | Moss, great trees hung with creepers, ferns, ruined pillars. | Green water, falling |
+| `bog` | Mud, willows, cattails, toadstools. | Murky water, falling |
+| `marble` | White stone, cypresses, columns, clipped hedges. | Water, falling |
+
+A biome changes what an island is dressed in and not where it is: every
+biome is built on the same columns, so a level keeps its islands' places,
+sizes and turns, and needs no new bake. Two of each biome's six plants are
+small growth, such as a barrel cactus or a toadstool, which takes about a
+quarter of the places a tree would.
+
+Lava gives its own light. It is drawn as bright whatever the level's mood is,
+swells slowly, and shows through most of the haze that covers the rock round
+it, so a volcanic island is seen by its lava in the thickest air. The other
+liquids are lit like the rest.
+
+[`tools/make_background_island_biomes.py`](../tools/make_background_island_biomes.py)
+builds the biomes' models, sixteen each, from the woodland kit's script. The
+game loads only those of the biomes a level or the overworld shows.
+
 ## Level types
 
 A level is **Floating** or **Grounded**, chosen for each puzzle and each
 overworld screen under **Level > Level type** in the Maker. It is part of
-the level's file (`@level {"type":"grounded"}`; a Floating level says
-nothing) and one undo step.
+the level's file (`@level {"type":"grounded"}`; a Floating level with woodland
+islands says nothing) and one undo step.
 
 A Floating level is the island in the sky: everything above. A Grounded
 level has no sky. Nothing behind its tiles is drawn but one flat colour,

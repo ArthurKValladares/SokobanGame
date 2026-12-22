@@ -1,0 +1,21 @@
+{
+ "biome": "meadow",
+ "triangles": {
+  "BackgroundIsland01": 7410,
+  "BackgroundIsland01_far": 13885,
+  "BackgroundIsland01_rocks": 188,
+  "BackgroundIsland02": 12474,
+  "BackgroundIsland02_far": 13771,
+  "BackgroundIsland02_rocks": 210,
+  "BackgroundIsland03": 8008,
+  "BackgroundIsland03_far": 13886,
+  "BackgroundIsland03_rocks": 198,
+  "BackgroundPond": 400,
+  "BackgroundTree01": 3584,
+  "BackgroundTree02": 4333,
+  "BackgroundTree03": 3500,
+  "BackgroundTree04": 3835,
+  "BackgroundTree05": 966,
+  "BackgroundTree06": 1018
+ }
+}

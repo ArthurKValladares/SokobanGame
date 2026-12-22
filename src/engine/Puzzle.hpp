@@ -372,6 +372,9 @@ public:
 
         // Floating unless the `@level` record says otherwise.
         LevelType levelType = LevelType::Floating;
+        // What the islands under a Floating level look like, also in the
+        // `@level` record. A Grounded level keeps its choice and shows none.
+        IslandBiome islandBiome = IslandBiome::Woodland;
         // The `@islands` record: where the islands under a Floating level
         // stand. Written when the level is saved, by whoever saves it
         // (PuzzleEditor::bakedDocumentDefinition); a level without one has
@@ -529,6 +532,7 @@ public:
     [[nodiscard]] std::optional<BoardLighting> lighting() && { return std::move(lighting_); }
     [[nodiscard]] const std::optional<BoardWater>& waterLook() const { return waterLook_; }
     [[nodiscard]] LevelType levelType() const { return levelType_; }
+    [[nodiscard]] IslandBiome islandBiome() const { return islandBiome_; }
     // The islands baked for this level, none if it was never baked.
     [[nodiscard]] const std::vector<BackgroundIsland>& backgroundIslands() const
     {
@@ -582,6 +586,7 @@ private:
     std::optional<BoardLighting> lighting_;
     std::optional<BoardWater> waterLook_;
     LevelType levelType_ = LevelType::Floating;
+    IslandBiome islandBiome_ = IslandBiome::Woodland;
     std::vector<BackgroundIsland> backgroundIslands_;
     std::vector<Decoration> decorations_;
     std::vector<PuzzleSelector> selectors_;

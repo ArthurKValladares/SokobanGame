@@ -114,6 +114,7 @@ public:
     void setWaterLook(std::optional<BoardWater> water);
     void setMoodLibrary(const MoodLibrary* library) { moodLibrary_ = library; }
     void setLevelType(LevelType type);
+    void setIslandBiome(IslandBiome biome);
     // Places the islands under a Floating level (render/BackgroundIslandBake.hpp):
     // given the level and the seed its arrangement keeps, returns its
     // islands, or nothing when the level cannot be baked. The editor has no
@@ -398,6 +399,7 @@ public:
     [[nodiscard]] const std::optional<BoardLighting>& lighting() const { return document_.lighting; }
     [[nodiscard]] const std::optional<BoardWater>& waterLook() const { return document_.waterLook; }
     [[nodiscard]] LevelType levelType() const { return document_.levelType; }
+    [[nodiscard]] IslandBiome islandBiome() const { return document_.islandBiome; }
     [[nodiscard]] const BakedBackgroundIslands& backgroundIslands() const
     {
         return document_.backgroundIslands;

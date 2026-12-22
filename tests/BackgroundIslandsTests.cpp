@@ -5,14 +5,17 @@
 // a level's baked islands are drawn where they were baked; that every tree
 // stands where its roots lie on the stone; that two islands of the world
 // grid cannot touch; that the shader and the script that builds the models
-// give the materials the same numbers; and that some islands, and only
-// some, have a waterfall, pouring from a pond on a side the viewer can see.
+// give the materials the same numbers; that some islands, and only some,
+// have a waterfall, pouring from a pond on a side the viewer can see; and
+// that every biome has its models, grows its small plants, moves no island
+// and pours what its ponds hold.
 //
 // The settings are this file's own, so retuning BackgroundIslandsConfig.hpp
 // does not move it.
 
 #include "TestHarness.hpp"
 
+#include "engine/AssetManifest.hpp"
 #include "engine/render/BackgroundIslandCatalog.hpp"
 #include "engine/render/BackgroundIslands.hpp"
 
@@ -688,7 +691,7 @@ void testTheShaderAndTheKitNameTheSameMaterials()
             }
         }
     }
-    CHECK(drawn.size() == 7);
+    CHECK(drawn.size() == 9);
     CHECK(drawn == built);
     // A kind travels as itself over eight, in a channel that holds 0 to 1,
     // and the shader lights the eighth as foliage.
@@ -743,6 +746,109 @@ void testTheCatalogueNamesEveryModelOnce()
     }
 }
 
+// A biome is a prefix before the kit's names and sixteen models under them.
+void testEveryBiomeHasItsModels()
+{
+    const AssetManifest manifest = AssetManifest::loadFromFile(
+        std::filesystem::path { SOKOBAN_TEST_ASSET_DIR } / "manifest.json");
+    const auto& kit = backgroundIslandModelNames();
+    std::set<std::string_view> unique;
+    std::set<std::string_view> biomes;
+    for (std::size_t index = 0; index < islandBiomeNames.size(); ++index) {
+        const auto [biome, name] = islandBiomeNames[index];
+        // The names stand in the order of the biomes, and lead back to them.
+        CHECK(static_cast<std::size_t>(biome) == index);
+        CHECK(islandBiomeName(biome) == name);
+        CHECK(islandBiomeFromName(name) == biome);
+        biomes.insert(name);
+        const auto& names = backgroundIslandModelNames(biome);
+        const BackgroundIslandModels models = resolveBackgroundIslandModels(manifest, biome);
+        for (std::size_t model = 0; model < names.size(); ++model) {
+            CHECK(names[model].ends_with(kit[model]));
+            CHECK(!models[model].isCube());
+            unique.insert(names[model]);
+        }
+    }
+    CHECK(biomes.size() == islandBiomeNames.size());
+    CHECK(unique.size() == islandBiomeNames.size() * kit.size());
+    CHECK(!islandBiomeFromName("Snow"));
+    CHECK(!islandBiomeFromName(""));
+}
+
+// Whatever its biome is, a level's islands stand where they stood, with a
+// plant wherever there was one and a pond wherever there was one. What
+// falls out of the pond is the biome's: water, lava, or nothing.
+void testABiomeMovesNoIslandAndPoursWhatItsPondsHold()
+{
+    const auto& names = backgroundIslandModelNames();
+    const auto isTree = [&](const BackgroundIslandDraw& draw) {
+        return names[draw.model].starts_with("BackgroundTree");
+    };
+    const auto isSmall = [&](const BackgroundIslandDraw& draw) {
+        return names[draw.model].ends_with("Tree05") || names[draw.model].ends_with("Tree06");
+    };
+    const std::set<IslandBiome> dry {
+        IslandBiome::Snow, IslandBiome::Frozen, IslandBiome::Desert, IslandBiome::Canyon };
+    for (const auto& [biome, name] : islandBiomeNames) {
+        std::map<std::string_view, int> plants;
+        std::size_t falls = 0;
+        std::size_t woodlandFalls = 0;
+        for (uint32_t seed = 1; seed <= 12; ++seed) {
+            BackgroundIslandSettings settings = still();
+            settings.waterfallShare = 1.0f;
+            BackgroundIslandField woodland;
+            placeBackgroundIslands(seed, viewOver({ 0.0f, 0.0f }), 0.0f, settings, woodland);
+            settings.biome = biome;
+            BackgroundIslandField field;
+            placeBackgroundIslands(seed, viewOver({ 0.0f, 0.0f }), 0.0f, settings, field);
+            CHECK(field.islandCount == woodland.islandCount);
+            CHECK(field.draws.size() == woodland.draws.size());
+            for (std::size_t index = 0;
+                 index < std::min(field.draws.size(), woodland.draws.size()); ++index) {
+                const BackgroundIslandDraw& draw = field.draws[index];
+                CHECK(isTree(draw) == isTree(woodland.draws[index]));
+                CHECK(isTree(draw) || draw.model == woodland.draws[index].model);
+                CHECK(isTree(draw) || draw.worldFromModel == woodland.draws[index].worldFromModel);
+                if (isTree(draw)) {
+                    ++plants[names[draw.model]];
+                }
+                CHECK(biome != IslandBiome::Woodland || !isSmall(draw));
+            }
+            falls += field.waterfalls.size();
+            woodlandFalls += woodland.waterfalls.size();
+        }
+        CHECK(woodlandFalls > 0);
+        CHECK(falls == (dry.contains(biome) ? 0U : woodlandFalls));
+        CHECK((backgroundIslandLiquid(biome) == BackgroundIslandLiquid::None) == dry.contains(biome));
+        // All six kinds of a biome's plants grow; woodland's golden trees
+        // wait for a golden column, and the kit has none.
+        CHECK(plants.size() == (biome == IslandBiome::Woodland ? 4U : 6U));
+    }
+}
+
+// The draw tells the waterfall's shader what falls by a number.
+void testTheShaderKnowsEveryLiquidByItsNumber()
+{
+    std::map<std::string, int> numbers;
+    std::istringstream lines(textOf(std::filesystem::path { SOKOBAN_TEST_SHADER_INCLUDE_DIR }
+        / "BackgroundIslandWaterfall.glsl"));
+    constexpr std::string_view opening = "const int backgroundIslandLiquid";
+    for (std::string line; std::getline(lines, line);) {
+        if (line.starts_with(opening)) {
+            const std::size_t end = line.find(' ', opening.size());
+            numbers[line.substr(opening.size(), end - opening.size())] =
+                std::stoi(line.substr(line.find('=') + 1));
+        }
+    }
+    const std::map<std::string, int> liquids {
+        { "Water", static_cast<int>(BackgroundIslandLiquid::Water) },
+        { "Lava", static_cast<int>(BackgroundIslandLiquid::Lava) },
+        { "BogWater", static_cast<int>(BackgroundIslandLiquid::BogWater) },
+        { "JungleWater", static_cast<int>(BackgroundIslandLiquid::JungleWater) },
+    };
+    CHECK(numbers == liquids);
+}
+
 } // namespace
 
 int main()
@@ -760,6 +866,9 @@ int main()
     testTheShaderAndTheKitNameTheSameMaterials();
     testTheDrawAndTheShaderAgreeOnAWaterfallsParticles();
     testTheCatalogueNamesEveryModelOnce();
+    testEveryBiomeHasItsModels();
+    testABiomeMovesNoIslandAndPoursWhatItsPondsHold();
+    testTheShaderKnowsEveryLiquidByItsNumber();
 
     if (failures != 0) {
         std::cerr << failures << " of " << checks << " checks failed\n";

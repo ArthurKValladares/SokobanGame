@@ -1,5 +1,6 @@
 @groundsplat {"base":"GroundFlowerMeadowGrass","body":"ledges","color":[0.25,0.75,0.3499999940395355],"detail":"GroundPackedDirt","mask":"GroundSplatMapPuzzle31","name":"Ground","rock":[0.800000011920929,0.6800000071525574,0.47999998927116394]}
 @lighting {"azimuth":-120.0,"customMood":{"name":"Summer Afternoon","palette":{"ambientColor":[0.44999998807907104,0.5,0.75],"ambientIntensity":0.6000000238418579,"atmosphereColor":[0.699999988079071,0.699999988079071,0.75],"groundFog":0.07999999821186066,"groundFogColor":[0.8999999761581421,0.8799999952316284,0.800000011920929],"skyTint":[1.0499999523162842,1.0,0.949999988079071],"sunColor":[1.0,0.8600000143051147,0.6200000047683716],"sunIntensity":1.7000000476837158}},"mood":"daylight","tilt":50.0}
+@level {"islands":"meadow","type":"floating"}
 @islands {"placed":[{"at":[25.3125,-28.75,-35.9375],"key":234879834,"kind":1,"scale":0.875,"turn":64.0},{"at":[-18.125,-35.8125,-44.0],"key":1123553582,"kind":1,"scale":1.140625,"turn":353.0},{"at":[32.25,-20.0,-78.3125],"far":true,"key":4269486791,"kind":1,"scale":1.6875,"turn":82.0}],"seed":2954851157}
 @gate {"cell":[4,4,1],"color":[1.0,0.7200000286102295,0.11999999731779099],"plates":[[0,3,1]]}
 @decoration {"model":"TileDecorationFlowersEdge03","position":[2.5,0.5,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}

@@ -2970,7 +2970,8 @@ private:
             constexpr uint32_t vertexCount = backgroundIslandWaterfallParticles * 6U;
             for (const BackgroundIslandWaterfall& waterfall : islands.waterfalls) {
                 push.worldFromModel = waterfall.worldFromFall;
-                push.part = { waterfall.seed, waterfall.fall, waterfall.width, 0.0f };
+                push.part = { waterfall.seed, waterfall.fall, waterfall.width,
+                    static_cast<float>(backgroundIslandLiquid(settings.placement.biome)) };
                 push.island = waterfall.sphere;
                 vkCmdPushConstants(commandBuffer, pipelines_.layout(),
                     VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,

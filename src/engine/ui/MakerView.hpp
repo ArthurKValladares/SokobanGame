@@ -172,6 +172,7 @@ struct MakerTilePropertyPanel {
 
 struct MakerLevelPropertyPanel {
     LevelType levelType = LevelType::Floating;
+    IslandBiome islandBiome = IslandBiome::Woodland;
     BoardLighting lighting;
     bool hasBoardLighting = false;
     // The water section is shown only for a board with water in it.
@@ -327,6 +328,7 @@ enum class MakerCommand : uint8_t {
     RandomizeFences,
     ToggleDebugView,
     SetLevelType,
+    SetIslandBiome,
     SetWaterLook,
 };
 
@@ -346,6 +348,7 @@ struct MakerViewAction {
     // A slider still held: show the value, and record it once it is let go.
     bool sliding = false;
     std::optional<LevelType> levelType;
+    std::optional<IslandBiome> islandBiome;
     MakerGroundPaintAction ground;
     MakerMeshDecorationAction mesh;
 };

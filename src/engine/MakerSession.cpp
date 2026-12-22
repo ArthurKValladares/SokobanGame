@@ -2943,6 +2943,18 @@ bool MakerSession::setLevelType(LevelType type)
     return changed;
 }
 
+bool MakerSession::setIslandBiome(IslandBiome biome)
+{
+    const auto previous = editor_.islandBiome();
+    if (previous == biome) return false;
+    endStroke();
+    editor_.setIslandBiome(biome);
+    status_ = editor_.status();
+    const bool changed = editor_.islandBiome() != previous;
+    if (changed) updateUnsavedChanges();
+    return changed;
+}
+
 void MakerSession::replaceDraft(Puzzle::Definition definition, std::string name)
 {
     endStroke();

@@ -49,6 +49,12 @@ void main()
 
     // Through the haze, and under the banks and mist that stand above it.
     vec4 air = backgroundIslandAir(camera, inWorldPosition);
+    if (kind == backgroundIslandGlow) {
+        // Molten rock gives off its own light, whatever falls on it, and
+        // burns through most of the air that dims the stone round it.
+        color = inPaint * backgroundIslandGlowStrength(inModelPosition, pc.part.x, pc.air.x);
+        air = mix(air, vec4(0.0, 0.0, 0.0, 1.0), 0.6);
+    }
     color = color * air.a + air.rgb;
 
     // Like the sky: alpha is the ambient-occlusion mask, and none applies.

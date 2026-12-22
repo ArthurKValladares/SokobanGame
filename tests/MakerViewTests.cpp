@@ -2803,10 +2803,26 @@ void testTilePropertyChoices(const FontAtlas& font)
     const auto type = click(187, 78);
     CHECK(type.command == MakerCommand::SetLevelType && type.levelType == LevelType::Grounded);
     CHECK(click(65, 78).levelType == LevelType::Floating);
-    CHECK(click(65, 159.5f).command == MakerCommand::SetLighting);
-    // The note a grounded level shows pushes the lighting further down.
+    CHECK(click(65, 218).command == MakerCommand::SetLighting);
+    // A floating level's islands: a row that steps along the biomes, round
+    // from the last to the first.
+    const auto islands = [&](float x, IslandBiome expected) {
+        const auto action = click(x, 136.5f);
+        CHECK(action.command == MakerCommand::SetIslandBiome && action.islandBiome == expected);
+    };
+    islands(24, IslandBiome::Marble);
+    islands(120, IslandBiome::Meadow);
+    islands(235, IslandBiome::Meadow);
+    state.levelPanel.islandBiome = IslandBiome::Snow;
+    islands(24, IslandBiome::Highland);
+    islands(235, IslandBiome::Frozen);
+    state.levelPanel.islandBiome = IslandBiome::Marble;
+    islands(235, IslandBiome::Woodland);
+    // A grounded level has no islands to choose. Its note takes their place,
+    // and the lighting still begins below it.
     state.levelPanel.levelType = LevelType::Grounded;
     CHECK(click(65, 78).command == MakerCommand::SetLevelType);
+    CHECK(click(65, 136.5f).command != MakerCommand::SetIslandBiome);
     CHECK(click(65, 159.5f).command != MakerCommand::SetLighting);
     state.levelPanel.levelType = LevelType::Floating;
     CHECK(click(100, 160).command != MakerCommand::SetElevatorStop);

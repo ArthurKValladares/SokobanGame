@@ -1,0 +1,21 @@
+{
+ "biome": "highland",
+ "triangles": {
+  "BackgroundIsland01": 10295,
+  "BackgroundIsland01_far": 9602,
+  "BackgroundIsland01_rocks": 188,
+  "BackgroundIsland02": 5970,
+  "BackgroundIsland02_far": 7518,
+  "BackgroundIsland02_rocks": 210,
+  "BackgroundIsland03": 4339,
+  "BackgroundIsland03_far": 7369,
+  "BackgroundIsland03_rocks": 198,
+  "BackgroundPond": 400,
+  "BackgroundTree01": 1411,
+  "BackgroundTree02": 1149,
+  "BackgroundTree03": 1716,
+  "BackgroundTree04": 1466,
+  "BackgroundTree05": 680,
+  "BackgroundTree06": 48
+ }
+}

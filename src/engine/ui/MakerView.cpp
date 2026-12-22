@@ -2079,6 +2079,53 @@ void appendLevelTypeControls(
         inspector.note(tr(MakerText::LevelTypeGroundedNote));
 }
 
+std::string_view islandBiomeLabel(IslandBiome biome)
+{
+    switch (biome) {
+    case IslandBiome::Woodland: return tr(MakerText::IslandsWoodland);
+    case IslandBiome::Meadow: return tr(MakerText::IslandsMeadow);
+    case IslandBiome::Autumn: return tr(MakerText::IslandsAutumn);
+    case IslandBiome::Highland: return tr(MakerText::IslandsHighland);
+    case IslandBiome::Snow: return tr(MakerText::IslandsSnow);
+    case IslandBiome::Frozen: return tr(MakerText::IslandsFrozen);
+    case IslandBiome::Desert: return tr(MakerText::IslandsDesert);
+    case IslandBiome::Canyon: return tr(MakerText::IslandsCanyon);
+    case IslandBiome::Volcanic: return tr(MakerText::IslandsVolcanic);
+    case IslandBiome::Beach: return tr(MakerText::IslandsBeach);
+    case IslandBiome::Jungle: return tr(MakerText::IslandsJungle);
+    case IslandBiome::Bog: return tr(MakerText::IslandsBog);
+    case IslandBiome::Marble: return tr(MakerText::IslandsMarble);
+    }
+    return {};
+}
+
+// What the islands of a Floating level look like, one biome at a time: the
+// level behind the panel shows each as it is stepped to, and after the last
+// comes the first again. The three ids lie just under the level type's.
+void appendIslandBiomeControls(
+    UiPropertyInspector& inspector,
+    const MakerLevelPropertyPanel& properties,
+    std::vector<std::pair<UiControlId, MakerViewAction>>& actions)
+{
+    UiControlId nextId = 195;
+    constexpr std::size_t count = islandBiomeNames.size();
+    const auto current = static_cast<std::size_t>(properties.islandBiome);
+    const auto control = [&](std::string_view label, std::size_t biome,
+                             uiControls::ButtonTone tone = uiControls::ButtonTone::Normal) {
+        const UiControlId id = nextId++;
+        actions.emplace_back(
+            id,
+            MakerViewAction { .command = MakerCommand::SetIslandBiome,
+                              .islandBiome = islandBiomeNames[biome % count].biome });
+        return UiPropertyInspector::Action { .id = id, .label = label, .tone = tone };
+    };
+    inspector.heading(tr(MakerText::Islands));
+    const auto previous = control("<", current + count - 1);
+    const auto shown = control(
+        islandBiomeLabel(properties.islandBiome), current + 1, uiControls::ButtonTone::Accent);
+    inspector.stepperRow(previous, shown, control(">", current + 1));
+}
+
 // A dragged value lands between the steps its row shows, so it is rounded to
 // them. The end of the slider stays reachable where it is no whole step.
 float roundedToStep(float value, float step, float minimum, float maximum)
@@ -2702,6 +2749,8 @@ MakerViewAction drawMakerDetailsPanel(
         }
     } else if (level) {
         appendLevelTypeControls(inspector, state.levelPanel, actions);
+        if (state.levelPanel.levelType == LevelType::Floating)
+            appendIslandBiomeControls(inspector, state.levelPanel, actions);
         appendBoardLightingControls(
             inspector, state.levelPanel, sliderLighting, actions);
         if (state.levelPanel.water)

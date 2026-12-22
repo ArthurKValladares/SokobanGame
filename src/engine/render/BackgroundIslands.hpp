@@ -39,6 +39,12 @@ class AssetManifest;
 // from the island's key and the same catalogue. The falling water has no
 // model: it is particles that background_island_waterfall.vert.glsl moves by
 // the clock alone.
+//
+// A level says which biome its islands are of (LevelBackground.hpp). Each
+// biome is the same kit dressed as another place: sixteen models of its own
+// under the same names behind a prefix, on the same columns, so that one
+// catalogue serves them all and an island stands where it stood whatever it
+// is dressed as. tools/make_background_island_biomes.py builds them.
 
 // Every model an island can be drawn from, in the order of
 // backgroundIslandModelNames().
@@ -46,13 +52,24 @@ inline constexpr std::size_t backgroundIslandModelCount = 16;
 using BackgroundIslandModels = std::array<RenderModel, backgroundIslandModelCount>;
 
 [[nodiscard]] const std::array<std::string_view, backgroundIslandModelCount>&
-backgroundIslandModelNames();
+backgroundIslandModelNames(IslandBiome biome = IslandBiome::Woodland);
 // The manifest's models under those names; a name it lacks stays the cube,
 // which is never drawn as an island.
 [[nodiscard]] BackgroundIslandModels resolveBackgroundIslandModels(
-    const AssetManifest& manifest);
+    const AssetManifest& manifest, IslandBiome biome);
+
+// What fills a biome's ponds and pours out of them. The waterfall's shaders
+// know each by the same number
+// (shaders/include/BackgroundIslandWaterfall.glsl). A biome without one
+// still has its pond where another has a waterfall, frozen over or dry, and
+// nothing falls from it.
+enum class BackgroundIslandLiquid : uint8_t { Water, Lava, BogWater, JungleWater, None };
+
+[[nodiscard]] BackgroundIslandLiquid backgroundIslandLiquid(IslandBiome biome);
 
 struct BackgroundIslandSettings {
+    // Whose plants the islands carry, and what their ponds hold.
+    IslandBiome biome = IslandBiome::Woodland;
     // The share of the world grid's places that hold an island. A level's
     // baked islands are not thinned by these.
     float density = 0.6f;

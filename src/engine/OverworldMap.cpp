@@ -372,13 +372,14 @@ uint64_t fnvAppend(uint64_t hash, std::string_view text)
 
 // Use the original on-disk representation for checkpoint and discovery keys.
 // In a single-layer screen the zoom, lighting and water look records can
-// also introduce @layer 0.
+// also introduce @layer 0. What the islands look like moves nobody either.
 std::vector<std::string> topologyLines(const Puzzle::Definition& definition)
 {
     auto topology = definition;
     topology.lighting.reset();
     topology.zoom.reset();
     topology.waterLook.reset();
+    topology.islandBiome = IslandBiome::Woodland;
     // Unlock conditions do not affect geometry or saved positions.
     for (auto& flag : topology.selectors) flag.prerequisites.clear();
     auto lines = Puzzle::serializeDefinition(topology);

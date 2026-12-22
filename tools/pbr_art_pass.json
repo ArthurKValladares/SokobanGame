@@ -8964,6 +8964,1158 @@
       "ownership": "retained",
       "source": "custom/models/background_islands/BackgroundPond.glb",
       "skip": "Background island kit, painted with vertex colours by tools/make_background_islands.py; it has no PBR maps."
+    },
+    {
+      "name": "MeadowBackgroundIsland01",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/meadow/BackgroundIsland01.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "MeadowBackgroundIsland01_rocks",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/meadow/BackgroundIsland01_rocks.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "MeadowBackgroundIsland01_far",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/meadow/BackgroundIsland01_far.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "MeadowBackgroundIsland02",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/meadow/BackgroundIsland02.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "MeadowBackgroundIsland02_rocks",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/meadow/BackgroundIsland02_rocks.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "MeadowBackgroundIsland02_far",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/meadow/BackgroundIsland02_far.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "MeadowBackgroundIsland03",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/meadow/BackgroundIsland03.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "MeadowBackgroundIsland03_rocks",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/meadow/BackgroundIsland03_rocks.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "MeadowBackgroundIsland03_far",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/meadow/BackgroundIsland03_far.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "MeadowBackgroundTree01",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/meadow/BackgroundTree01.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "MeadowBackgroundTree02",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/meadow/BackgroundTree02.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "MeadowBackgroundTree03",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/meadow/BackgroundTree03.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "MeadowBackgroundTree04",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/meadow/BackgroundTree04.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "MeadowBackgroundTree05",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/meadow/BackgroundTree05.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "MeadowBackgroundTree06",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/meadow/BackgroundTree06.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "MeadowBackgroundPond",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/meadow/BackgroundPond.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "AutumnBackgroundIsland01",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/autumn/BackgroundIsland01.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "AutumnBackgroundIsland01_rocks",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/autumn/BackgroundIsland01_rocks.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "AutumnBackgroundIsland01_far",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/autumn/BackgroundIsland01_far.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "AutumnBackgroundIsland02",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/autumn/BackgroundIsland02.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "AutumnBackgroundIsland02_rocks",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/autumn/BackgroundIsland02_rocks.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "AutumnBackgroundIsland02_far",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/autumn/BackgroundIsland02_far.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "AutumnBackgroundIsland03",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/autumn/BackgroundIsland03.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "AutumnBackgroundIsland03_rocks",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/autumn/BackgroundIsland03_rocks.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "AutumnBackgroundIsland03_far",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/autumn/BackgroundIsland03_far.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "AutumnBackgroundTree01",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/autumn/BackgroundTree01.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "AutumnBackgroundTree02",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/autumn/BackgroundTree02.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "AutumnBackgroundTree03",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/autumn/BackgroundTree03.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "AutumnBackgroundTree04",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/autumn/BackgroundTree04.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "AutumnBackgroundTree05",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/autumn/BackgroundTree05.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "AutumnBackgroundTree06",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/autumn/BackgroundTree06.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "AutumnBackgroundPond",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/autumn/BackgroundPond.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "HighlandBackgroundIsland01",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/highland/BackgroundIsland01.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "HighlandBackgroundIsland01_rocks",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/highland/BackgroundIsland01_rocks.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "HighlandBackgroundIsland01_far",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/highland/BackgroundIsland01_far.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "HighlandBackgroundIsland02",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/highland/BackgroundIsland02.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "HighlandBackgroundIsland02_rocks",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/highland/BackgroundIsland02_rocks.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "HighlandBackgroundIsland02_far",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/highland/BackgroundIsland02_far.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "HighlandBackgroundIsland03",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/highland/BackgroundIsland03.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "HighlandBackgroundIsland03_rocks",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/highland/BackgroundIsland03_rocks.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "HighlandBackgroundIsland03_far",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/highland/BackgroundIsland03_far.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "HighlandBackgroundTree01",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/highland/BackgroundTree01.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "HighlandBackgroundTree02",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/highland/BackgroundTree02.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "HighlandBackgroundTree03",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/highland/BackgroundTree03.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "HighlandBackgroundTree04",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/highland/BackgroundTree04.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "HighlandBackgroundTree05",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/highland/BackgroundTree05.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "HighlandBackgroundTree06",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/highland/BackgroundTree06.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "HighlandBackgroundPond",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/highland/BackgroundPond.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "SnowBackgroundIsland01",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/snow/BackgroundIsland01.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "SnowBackgroundIsland01_rocks",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/snow/BackgroundIsland01_rocks.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "SnowBackgroundIsland01_far",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/snow/BackgroundIsland01_far.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "SnowBackgroundIsland02",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/snow/BackgroundIsland02.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "SnowBackgroundIsland02_rocks",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/snow/BackgroundIsland02_rocks.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "SnowBackgroundIsland02_far",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/snow/BackgroundIsland02_far.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "SnowBackgroundIsland03",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/snow/BackgroundIsland03.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "SnowBackgroundIsland03_rocks",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/snow/BackgroundIsland03_rocks.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "SnowBackgroundIsland03_far",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/snow/BackgroundIsland03_far.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "SnowBackgroundTree01",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/snow/BackgroundTree01.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "SnowBackgroundTree02",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/snow/BackgroundTree02.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "SnowBackgroundTree03",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/snow/BackgroundTree03.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "SnowBackgroundTree04",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/snow/BackgroundTree04.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "SnowBackgroundTree05",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/snow/BackgroundTree05.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "SnowBackgroundTree06",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/snow/BackgroundTree06.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "SnowBackgroundPond",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/snow/BackgroundPond.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "FrozenBackgroundIsland01",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/frozen/BackgroundIsland01.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "FrozenBackgroundIsland01_rocks",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/frozen/BackgroundIsland01_rocks.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "FrozenBackgroundIsland01_far",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/frozen/BackgroundIsland01_far.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "FrozenBackgroundIsland02",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/frozen/BackgroundIsland02.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "FrozenBackgroundIsland02_rocks",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/frozen/BackgroundIsland02_rocks.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "FrozenBackgroundIsland02_far",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/frozen/BackgroundIsland02_far.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "FrozenBackgroundIsland03",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/frozen/BackgroundIsland03.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "FrozenBackgroundIsland03_rocks",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/frozen/BackgroundIsland03_rocks.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "FrozenBackgroundIsland03_far",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/frozen/BackgroundIsland03_far.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "FrozenBackgroundTree01",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/frozen/BackgroundTree01.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "FrozenBackgroundTree02",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/frozen/BackgroundTree02.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "FrozenBackgroundTree03",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/frozen/BackgroundTree03.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "FrozenBackgroundTree04",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/frozen/BackgroundTree04.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "FrozenBackgroundTree05",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/frozen/BackgroundTree05.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "FrozenBackgroundTree06",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/frozen/BackgroundTree06.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "FrozenBackgroundPond",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/frozen/BackgroundPond.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "DesertBackgroundIsland01",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/desert/BackgroundIsland01.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "DesertBackgroundIsland01_rocks",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/desert/BackgroundIsland01_rocks.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "DesertBackgroundIsland01_far",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/desert/BackgroundIsland01_far.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "DesertBackgroundIsland02",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/desert/BackgroundIsland02.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "DesertBackgroundIsland02_rocks",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/desert/BackgroundIsland02_rocks.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "DesertBackgroundIsland02_far",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/desert/BackgroundIsland02_far.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "DesertBackgroundIsland03",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/desert/BackgroundIsland03.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "DesertBackgroundIsland03_rocks",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/desert/BackgroundIsland03_rocks.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "DesertBackgroundIsland03_far",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/desert/BackgroundIsland03_far.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "DesertBackgroundTree01",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/desert/BackgroundTree01.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "DesertBackgroundTree02",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/desert/BackgroundTree02.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "DesertBackgroundTree03",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/desert/BackgroundTree03.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "DesertBackgroundTree04",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/desert/BackgroundTree04.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "DesertBackgroundTree05",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/desert/BackgroundTree05.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "DesertBackgroundTree06",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/desert/BackgroundTree06.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "DesertBackgroundPond",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/desert/BackgroundPond.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "CanyonBackgroundIsland01",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/canyon/BackgroundIsland01.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "CanyonBackgroundIsland01_rocks",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/canyon/BackgroundIsland01_rocks.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "CanyonBackgroundIsland01_far",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/canyon/BackgroundIsland01_far.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "CanyonBackgroundIsland02",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/canyon/BackgroundIsland02.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "CanyonBackgroundIsland02_rocks",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/canyon/BackgroundIsland02_rocks.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "CanyonBackgroundIsland02_far",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/canyon/BackgroundIsland02_far.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "CanyonBackgroundIsland03",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/canyon/BackgroundIsland03.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "CanyonBackgroundIsland03_rocks",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/canyon/BackgroundIsland03_rocks.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "CanyonBackgroundIsland03_far",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/canyon/BackgroundIsland03_far.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "CanyonBackgroundTree01",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/canyon/BackgroundTree01.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "CanyonBackgroundTree02",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/canyon/BackgroundTree02.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "CanyonBackgroundTree03",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/canyon/BackgroundTree03.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "CanyonBackgroundTree04",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/canyon/BackgroundTree04.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "CanyonBackgroundTree05",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/canyon/BackgroundTree05.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "CanyonBackgroundTree06",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/canyon/BackgroundTree06.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "CanyonBackgroundPond",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/canyon/BackgroundPond.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "VolcanicBackgroundIsland01",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/volcanic/BackgroundIsland01.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "VolcanicBackgroundIsland01_rocks",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/volcanic/BackgroundIsland01_rocks.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "VolcanicBackgroundIsland01_far",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/volcanic/BackgroundIsland01_far.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "VolcanicBackgroundIsland02",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/volcanic/BackgroundIsland02.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "VolcanicBackgroundIsland02_rocks",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/volcanic/BackgroundIsland02_rocks.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "VolcanicBackgroundIsland02_far",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/volcanic/BackgroundIsland02_far.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "VolcanicBackgroundIsland03",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/volcanic/BackgroundIsland03.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "VolcanicBackgroundIsland03_rocks",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/volcanic/BackgroundIsland03_rocks.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "VolcanicBackgroundIsland03_far",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/volcanic/BackgroundIsland03_far.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "VolcanicBackgroundTree01",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/volcanic/BackgroundTree01.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "VolcanicBackgroundTree02",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/volcanic/BackgroundTree02.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "VolcanicBackgroundTree03",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/volcanic/BackgroundTree03.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "VolcanicBackgroundTree04",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/volcanic/BackgroundTree04.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "VolcanicBackgroundTree05",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/volcanic/BackgroundTree05.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "VolcanicBackgroundTree06",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/volcanic/BackgroundTree06.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "VolcanicBackgroundPond",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/volcanic/BackgroundPond.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "BeachBackgroundIsland01",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/beach/BackgroundIsland01.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "BeachBackgroundIsland01_rocks",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/beach/BackgroundIsland01_rocks.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "BeachBackgroundIsland01_far",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/beach/BackgroundIsland01_far.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "BeachBackgroundIsland02",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/beach/BackgroundIsland02.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "BeachBackgroundIsland02_rocks",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/beach/BackgroundIsland02_rocks.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "BeachBackgroundIsland02_far",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/beach/BackgroundIsland02_far.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "BeachBackgroundIsland03",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/beach/BackgroundIsland03.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "BeachBackgroundIsland03_rocks",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/beach/BackgroundIsland03_rocks.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "BeachBackgroundIsland03_far",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/beach/BackgroundIsland03_far.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "BeachBackgroundTree01",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/beach/BackgroundTree01.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "BeachBackgroundTree02",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/beach/BackgroundTree02.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "BeachBackgroundTree03",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/beach/BackgroundTree03.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "BeachBackgroundTree04",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/beach/BackgroundTree04.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "BeachBackgroundTree05",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/beach/BackgroundTree05.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "BeachBackgroundTree06",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/beach/BackgroundTree06.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "BeachBackgroundPond",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/beach/BackgroundPond.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "JungleBackgroundIsland01",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/jungle/BackgroundIsland01.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "JungleBackgroundIsland01_rocks",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/jungle/BackgroundIsland01_rocks.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "JungleBackgroundIsland01_far",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/jungle/BackgroundIsland01_far.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "JungleBackgroundIsland02",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/jungle/BackgroundIsland02.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "JungleBackgroundIsland02_rocks",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/jungle/BackgroundIsland02_rocks.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "JungleBackgroundIsland02_far",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/jungle/BackgroundIsland02_far.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "JungleBackgroundIsland03",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/jungle/BackgroundIsland03.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "JungleBackgroundIsland03_rocks",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/jungle/BackgroundIsland03_rocks.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "JungleBackgroundIsland03_far",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/jungle/BackgroundIsland03_far.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "JungleBackgroundTree01",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/jungle/BackgroundTree01.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "JungleBackgroundTree02",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/jungle/BackgroundTree02.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "JungleBackgroundTree03",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/jungle/BackgroundTree03.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "JungleBackgroundTree04",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/jungle/BackgroundTree04.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "JungleBackgroundTree05",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/jungle/BackgroundTree05.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "JungleBackgroundTree06",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/jungle/BackgroundTree06.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "JungleBackgroundPond",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/jungle/BackgroundPond.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "BogBackgroundIsland01",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/bog/BackgroundIsland01.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "BogBackgroundIsland01_rocks",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/bog/BackgroundIsland01_rocks.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "BogBackgroundIsland01_far",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/bog/BackgroundIsland01_far.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "BogBackgroundIsland02",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/bog/BackgroundIsland02.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "BogBackgroundIsland02_rocks",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/bog/BackgroundIsland02_rocks.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "BogBackgroundIsland02_far",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/bog/BackgroundIsland02_far.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "BogBackgroundIsland03",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/bog/BackgroundIsland03.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "BogBackgroundIsland03_rocks",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/bog/BackgroundIsland03_rocks.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "BogBackgroundIsland03_far",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/bog/BackgroundIsland03_far.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "BogBackgroundTree01",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/bog/BackgroundTree01.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "BogBackgroundTree02",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/bog/BackgroundTree02.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "BogBackgroundTree03",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/bog/BackgroundTree03.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "BogBackgroundTree04",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/bog/BackgroundTree04.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "BogBackgroundTree05",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/bog/BackgroundTree05.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "BogBackgroundTree06",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/bog/BackgroundTree06.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "BogBackgroundPond",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/bog/BackgroundPond.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "MarbleBackgroundIsland01",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/marble/BackgroundIsland01.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "MarbleBackgroundIsland01_rocks",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/marble/BackgroundIsland01_rocks.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "MarbleBackgroundIsland01_far",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/marble/BackgroundIsland01_far.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "MarbleBackgroundIsland02",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/marble/BackgroundIsland02.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "MarbleBackgroundIsland02_rocks",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/marble/BackgroundIsland02_rocks.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "MarbleBackgroundIsland02_far",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/marble/BackgroundIsland02_far.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "MarbleBackgroundIsland03",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/marble/BackgroundIsland03.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "MarbleBackgroundIsland03_rocks",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/marble/BackgroundIsland03_rocks.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "MarbleBackgroundIsland03_far",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/marble/BackgroundIsland03_far.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "MarbleBackgroundTree01",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/marble/BackgroundTree01.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "MarbleBackgroundTree02",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/marble/BackgroundTree02.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "MarbleBackgroundTree03",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/marble/BackgroundTree03.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "MarbleBackgroundTree04",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/marble/BackgroundTree04.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "MarbleBackgroundTree05",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/marble/BackgroundTree05.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "MarbleBackgroundTree06",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/marble/BackgroundTree06.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
+    },
+    {
+      "name": "MarbleBackgroundPond",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/marble/BackgroundPond.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_island_biomes.py; it has no PBR maps."
     }
   ],
   "attachments": [

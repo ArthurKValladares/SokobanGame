@@ -152,6 +152,7 @@ OverworldView calculateOverworldView(
         .lighting = active->definition.lighting,
         .waterLook = active->definition.waterLook,
         .levelType = active->definition.levelType,
+        .islandBiome = active->definition.islandBiome,
         .cameraExtent = {
             .originX = active->origin.x,
             .originY = active->origin.y,

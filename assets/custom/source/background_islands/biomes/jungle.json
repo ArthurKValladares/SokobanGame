@@ -1,0 +1,21 @@
+{
+ "biome": "jungle",
+ "triangles": {
+  "BackgroundIsland01": 19022,
+  "BackgroundIsland01_far": 13922,
+  "BackgroundIsland01_rocks": 188,
+  "BackgroundIsland02": 20804,
+  "BackgroundIsland02_far": 13934,
+  "BackgroundIsland02_rocks": 210,
+  "BackgroundIsland03": 17562,
+  "BackgroundIsland03_far": 13929,
+  "BackgroundIsland03_rocks": 198,
+  "BackgroundPond": 400,
+  "BackgroundTree01": 4512,
+  "BackgroundTree02": 5261,
+  "BackgroundTree03": 1676,
+  "BackgroundTree04": 4747,
+  "BackgroundTree05": 966,
+  "BackgroundTree06": 814
+ }
+}

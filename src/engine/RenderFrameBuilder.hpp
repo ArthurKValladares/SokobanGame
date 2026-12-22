@@ -43,9 +43,11 @@ enum class DecorationPickFilter : uint8_t { None, All, Mesh, Tile };
 // one, and clears to the flat colour its level is meant to cover. A
 // Floating level's frame takes the level's baked islands, or stands them on
 // the world's grid when it is given none to take: a composed overworld.
+// Either way they are the islands of the level's biome.
 void applyLevelBackground(
     RenderFrameData& frame,
     LevelType type,
+    IslandBiome biome,
     std::optional<std::span<const BackgroundIsland>> bakedIslands,
     const AssetManifest& manifest);
 
@@ -94,6 +96,7 @@ public:
         // islands for from one camera, so its frames stand them on the
         // world's grid instead of reading the board's own.
         std::optional<LevelType> overworldLevelType;
+        std::optional<IslandBiome> overworldIslandBiome;
         bool worldGridBackgroundIslands = false;
         std::optional<float> cameraPitchDegrees;
         std::optional<float> cameraYawDegrees;

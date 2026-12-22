@@ -495,6 +495,7 @@
 @zoom {"cell":[2,0,0],"scale":0.52173912525177,"size":[23,21,3]}
 @lighting {"azimuth":-105.0,"customMood":{"name":"Autumn River","palette":{"ambientColor":[0.5,0.47999998927116394,0.5],"ambientIntensity":0.6399999856948853,"atmosphereColor":[0.800000011920929,0.6399999856948853,0.46000000834465027],"groundFog":0.30000001192092896,"groundFogColor":[0.8799999952316284,0.7400000095367432,0.5600000023841858],"skyTint":[1.0800000429153442,0.9200000166893005,0.7400000095367432],"sunColor":[1.0,0.699999988079071,0.41999998688697815],"sunIntensity":1.7000000476837158}},"mood":"golden-hour","tilt":56.0}
 @waterlook {"clarity":0.33000001311302185,"color":[0.03999999910593033,0.17000000178813934,0.1899999976158142]}
+@level {"islands":"autumn","type":"floating"}
 @islands {"placed":[],"seed":2078617308}
 @water 1
 @decoration {"model":"TileDecorationLeavesEdge04","position":[7.5,5.5,2.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}

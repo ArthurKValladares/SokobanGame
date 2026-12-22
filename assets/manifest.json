@@ -6663,6 +6663,966 @@
       "name": "BackgroundPond",
       "path": "custom/models/background_islands/BackgroundPond.glb",
       "preserveSourceScale": true
+    },
+    {
+      "name": "MeadowBackgroundIsland01",
+      "path": "custom/models/background_islands/meadow/BackgroundIsland01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MeadowBackgroundIsland01_rocks",
+      "path": "custom/models/background_islands/meadow/BackgroundIsland01_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MeadowBackgroundIsland01_far",
+      "path": "custom/models/background_islands/meadow/BackgroundIsland01_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MeadowBackgroundIsland02",
+      "path": "custom/models/background_islands/meadow/BackgroundIsland02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MeadowBackgroundIsland02_rocks",
+      "path": "custom/models/background_islands/meadow/BackgroundIsland02_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MeadowBackgroundIsland02_far",
+      "path": "custom/models/background_islands/meadow/BackgroundIsland02_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MeadowBackgroundIsland03",
+      "path": "custom/models/background_islands/meadow/BackgroundIsland03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MeadowBackgroundIsland03_rocks",
+      "path": "custom/models/background_islands/meadow/BackgroundIsland03_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MeadowBackgroundIsland03_far",
+      "path": "custom/models/background_islands/meadow/BackgroundIsland03_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MeadowBackgroundTree01",
+      "path": "custom/models/background_islands/meadow/BackgroundTree01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MeadowBackgroundTree02",
+      "path": "custom/models/background_islands/meadow/BackgroundTree02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MeadowBackgroundTree03",
+      "path": "custom/models/background_islands/meadow/BackgroundTree03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MeadowBackgroundTree04",
+      "path": "custom/models/background_islands/meadow/BackgroundTree04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MeadowBackgroundTree05",
+      "path": "custom/models/background_islands/meadow/BackgroundTree05.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MeadowBackgroundTree06",
+      "path": "custom/models/background_islands/meadow/BackgroundTree06.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MeadowBackgroundPond",
+      "path": "custom/models/background_islands/meadow/BackgroundPond.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AutumnBackgroundIsland01",
+      "path": "custom/models/background_islands/autumn/BackgroundIsland01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AutumnBackgroundIsland01_rocks",
+      "path": "custom/models/background_islands/autumn/BackgroundIsland01_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AutumnBackgroundIsland01_far",
+      "path": "custom/models/background_islands/autumn/BackgroundIsland01_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AutumnBackgroundIsland02",
+      "path": "custom/models/background_islands/autumn/BackgroundIsland02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AutumnBackgroundIsland02_rocks",
+      "path": "custom/models/background_islands/autumn/BackgroundIsland02_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AutumnBackgroundIsland02_far",
+      "path": "custom/models/background_islands/autumn/BackgroundIsland02_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AutumnBackgroundIsland03",
+      "path": "custom/models/background_islands/autumn/BackgroundIsland03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AutumnBackgroundIsland03_rocks",
+      "path": "custom/models/background_islands/autumn/BackgroundIsland03_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AutumnBackgroundIsland03_far",
+      "path": "custom/models/background_islands/autumn/BackgroundIsland03_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AutumnBackgroundTree01",
+      "path": "custom/models/background_islands/autumn/BackgroundTree01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AutumnBackgroundTree02",
+      "path": "custom/models/background_islands/autumn/BackgroundTree02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AutumnBackgroundTree03",
+      "path": "custom/models/background_islands/autumn/BackgroundTree03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AutumnBackgroundTree04",
+      "path": "custom/models/background_islands/autumn/BackgroundTree04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AutumnBackgroundTree05",
+      "path": "custom/models/background_islands/autumn/BackgroundTree05.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AutumnBackgroundTree06",
+      "path": "custom/models/background_islands/autumn/BackgroundTree06.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AutumnBackgroundPond",
+      "path": "custom/models/background_islands/autumn/BackgroundPond.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HighlandBackgroundIsland01",
+      "path": "custom/models/background_islands/highland/BackgroundIsland01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HighlandBackgroundIsland01_rocks",
+      "path": "custom/models/background_islands/highland/BackgroundIsland01_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HighlandBackgroundIsland01_far",
+      "path": "custom/models/background_islands/highland/BackgroundIsland01_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HighlandBackgroundIsland02",
+      "path": "custom/models/background_islands/highland/BackgroundIsland02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HighlandBackgroundIsland02_rocks",
+      "path": "custom/models/background_islands/highland/BackgroundIsland02_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HighlandBackgroundIsland02_far",
+      "path": "custom/models/background_islands/highland/BackgroundIsland02_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HighlandBackgroundIsland03",
+      "path": "custom/models/background_islands/highland/BackgroundIsland03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HighlandBackgroundIsland03_rocks",
+      "path": "custom/models/background_islands/highland/BackgroundIsland03_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HighlandBackgroundIsland03_far",
+      "path": "custom/models/background_islands/highland/BackgroundIsland03_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HighlandBackgroundTree01",
+      "path": "custom/models/background_islands/highland/BackgroundTree01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HighlandBackgroundTree02",
+      "path": "custom/models/background_islands/highland/BackgroundTree02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HighlandBackgroundTree03",
+      "path": "custom/models/background_islands/highland/BackgroundTree03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HighlandBackgroundTree04",
+      "path": "custom/models/background_islands/highland/BackgroundTree04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HighlandBackgroundTree05",
+      "path": "custom/models/background_islands/highland/BackgroundTree05.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HighlandBackgroundTree06",
+      "path": "custom/models/background_islands/highland/BackgroundTree06.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HighlandBackgroundPond",
+      "path": "custom/models/background_islands/highland/BackgroundPond.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SnowBackgroundIsland01",
+      "path": "custom/models/background_islands/snow/BackgroundIsland01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SnowBackgroundIsland01_rocks",
+      "path": "custom/models/background_islands/snow/BackgroundIsland01_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SnowBackgroundIsland01_far",
+      "path": "custom/models/background_islands/snow/BackgroundIsland01_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SnowBackgroundIsland02",
+      "path": "custom/models/background_islands/snow/BackgroundIsland02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SnowBackgroundIsland02_rocks",
+      "path": "custom/models/background_islands/snow/BackgroundIsland02_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SnowBackgroundIsland02_far",
+      "path": "custom/models/background_islands/snow/BackgroundIsland02_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SnowBackgroundIsland03",
+      "path": "custom/models/background_islands/snow/BackgroundIsland03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SnowBackgroundIsland03_rocks",
+      "path": "custom/models/background_islands/snow/BackgroundIsland03_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SnowBackgroundIsland03_far",
+      "path": "custom/models/background_islands/snow/BackgroundIsland03_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SnowBackgroundTree01",
+      "path": "custom/models/background_islands/snow/BackgroundTree01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SnowBackgroundTree02",
+      "path": "custom/models/background_islands/snow/BackgroundTree02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SnowBackgroundTree03",
+      "path": "custom/models/background_islands/snow/BackgroundTree03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SnowBackgroundTree04",
+      "path": "custom/models/background_islands/snow/BackgroundTree04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SnowBackgroundTree05",
+      "path": "custom/models/background_islands/snow/BackgroundTree05.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SnowBackgroundTree06",
+      "path": "custom/models/background_islands/snow/BackgroundTree06.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SnowBackgroundPond",
+      "path": "custom/models/background_islands/snow/BackgroundPond.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "FrozenBackgroundIsland01",
+      "path": "custom/models/background_islands/frozen/BackgroundIsland01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "FrozenBackgroundIsland01_rocks",
+      "path": "custom/models/background_islands/frozen/BackgroundIsland01_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "FrozenBackgroundIsland01_far",
+      "path": "custom/models/background_islands/frozen/BackgroundIsland01_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "FrozenBackgroundIsland02",
+      "path": "custom/models/background_islands/frozen/BackgroundIsland02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "FrozenBackgroundIsland02_rocks",
+      "path": "custom/models/background_islands/frozen/BackgroundIsland02_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "FrozenBackgroundIsland02_far",
+      "path": "custom/models/background_islands/frozen/BackgroundIsland02_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "FrozenBackgroundIsland03",
+      "path": "custom/models/background_islands/frozen/BackgroundIsland03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "FrozenBackgroundIsland03_rocks",
+      "path": "custom/models/background_islands/frozen/BackgroundIsland03_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "FrozenBackgroundIsland03_far",
+      "path": "custom/models/background_islands/frozen/BackgroundIsland03_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "FrozenBackgroundTree01",
+      "path": "custom/models/background_islands/frozen/BackgroundTree01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "FrozenBackgroundTree02",
+      "path": "custom/models/background_islands/frozen/BackgroundTree02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "FrozenBackgroundTree03",
+      "path": "custom/models/background_islands/frozen/BackgroundTree03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "FrozenBackgroundTree04",
+      "path": "custom/models/background_islands/frozen/BackgroundTree04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "FrozenBackgroundTree05",
+      "path": "custom/models/background_islands/frozen/BackgroundTree05.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "FrozenBackgroundTree06",
+      "path": "custom/models/background_islands/frozen/BackgroundTree06.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "FrozenBackgroundPond",
+      "path": "custom/models/background_islands/frozen/BackgroundPond.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "DesertBackgroundIsland01",
+      "path": "custom/models/background_islands/desert/BackgroundIsland01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "DesertBackgroundIsland01_rocks",
+      "path": "custom/models/background_islands/desert/BackgroundIsland01_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "DesertBackgroundIsland01_far",
+      "path": "custom/models/background_islands/desert/BackgroundIsland01_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "DesertBackgroundIsland02",
+      "path": "custom/models/background_islands/desert/BackgroundIsland02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "DesertBackgroundIsland02_rocks",
+      "path": "custom/models/background_islands/desert/BackgroundIsland02_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "DesertBackgroundIsland02_far",
+      "path": "custom/models/background_islands/desert/BackgroundIsland02_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "DesertBackgroundIsland03",
+      "path": "custom/models/background_islands/desert/BackgroundIsland03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "DesertBackgroundIsland03_rocks",
+      "path": "custom/models/background_islands/desert/BackgroundIsland03_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "DesertBackgroundIsland03_far",
+      "path": "custom/models/background_islands/desert/BackgroundIsland03_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "DesertBackgroundTree01",
+      "path": "custom/models/background_islands/desert/BackgroundTree01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "DesertBackgroundTree02",
+      "path": "custom/models/background_islands/desert/BackgroundTree02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "DesertBackgroundTree03",
+      "path": "custom/models/background_islands/desert/BackgroundTree03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "DesertBackgroundTree04",
+      "path": "custom/models/background_islands/desert/BackgroundTree04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "DesertBackgroundTree05",
+      "path": "custom/models/background_islands/desert/BackgroundTree05.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "DesertBackgroundTree06",
+      "path": "custom/models/background_islands/desert/BackgroundTree06.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "DesertBackgroundPond",
+      "path": "custom/models/background_islands/desert/BackgroundPond.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "CanyonBackgroundIsland01",
+      "path": "custom/models/background_islands/canyon/BackgroundIsland01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "CanyonBackgroundIsland01_rocks",
+      "path": "custom/models/background_islands/canyon/BackgroundIsland01_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "CanyonBackgroundIsland01_far",
+      "path": "custom/models/background_islands/canyon/BackgroundIsland01_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "CanyonBackgroundIsland02",
+      "path": "custom/models/background_islands/canyon/BackgroundIsland02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "CanyonBackgroundIsland02_rocks",
+      "path": "custom/models/background_islands/canyon/BackgroundIsland02_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "CanyonBackgroundIsland02_far",
+      "path": "custom/models/background_islands/canyon/BackgroundIsland02_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "CanyonBackgroundIsland03",
+      "path": "custom/models/background_islands/canyon/BackgroundIsland03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "CanyonBackgroundIsland03_rocks",
+      "path": "custom/models/background_islands/canyon/BackgroundIsland03_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "CanyonBackgroundIsland03_far",
+      "path": "custom/models/background_islands/canyon/BackgroundIsland03_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "CanyonBackgroundTree01",
+      "path": "custom/models/background_islands/canyon/BackgroundTree01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "CanyonBackgroundTree02",
+      "path": "custom/models/background_islands/canyon/BackgroundTree02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "CanyonBackgroundTree03",
+      "path": "custom/models/background_islands/canyon/BackgroundTree03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "CanyonBackgroundTree04",
+      "path": "custom/models/background_islands/canyon/BackgroundTree04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "CanyonBackgroundTree05",
+      "path": "custom/models/background_islands/canyon/BackgroundTree05.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "CanyonBackgroundTree06",
+      "path": "custom/models/background_islands/canyon/BackgroundTree06.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "CanyonBackgroundPond",
+      "path": "custom/models/background_islands/canyon/BackgroundPond.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "VolcanicBackgroundIsland01",
+      "path": "custom/models/background_islands/volcanic/BackgroundIsland01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "VolcanicBackgroundIsland01_rocks",
+      "path": "custom/models/background_islands/volcanic/BackgroundIsland01_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "VolcanicBackgroundIsland01_far",
+      "path": "custom/models/background_islands/volcanic/BackgroundIsland01_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "VolcanicBackgroundIsland02",
+      "path": "custom/models/background_islands/volcanic/BackgroundIsland02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "VolcanicBackgroundIsland02_rocks",
+      "path": "custom/models/background_islands/volcanic/BackgroundIsland02_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "VolcanicBackgroundIsland02_far",
+      "path": "custom/models/background_islands/volcanic/BackgroundIsland02_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "VolcanicBackgroundIsland03",
+      "path": "custom/models/background_islands/volcanic/BackgroundIsland03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "VolcanicBackgroundIsland03_rocks",
+      "path": "custom/models/background_islands/volcanic/BackgroundIsland03_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "VolcanicBackgroundIsland03_far",
+      "path": "custom/models/background_islands/volcanic/BackgroundIsland03_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "VolcanicBackgroundTree01",
+      "path": "custom/models/background_islands/volcanic/BackgroundTree01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "VolcanicBackgroundTree02",
+      "path": "custom/models/background_islands/volcanic/BackgroundTree02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "VolcanicBackgroundTree03",
+      "path": "custom/models/background_islands/volcanic/BackgroundTree03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "VolcanicBackgroundTree04",
+      "path": "custom/models/background_islands/volcanic/BackgroundTree04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "VolcanicBackgroundTree05",
+      "path": "custom/models/background_islands/volcanic/BackgroundTree05.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "VolcanicBackgroundTree06",
+      "path": "custom/models/background_islands/volcanic/BackgroundTree06.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "VolcanicBackgroundPond",
+      "path": "custom/models/background_islands/volcanic/BackgroundPond.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BeachBackgroundIsland01",
+      "path": "custom/models/background_islands/beach/BackgroundIsland01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BeachBackgroundIsland01_rocks",
+      "path": "custom/models/background_islands/beach/BackgroundIsland01_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BeachBackgroundIsland01_far",
+      "path": "custom/models/background_islands/beach/BackgroundIsland01_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BeachBackgroundIsland02",
+      "path": "custom/models/background_islands/beach/BackgroundIsland02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BeachBackgroundIsland02_rocks",
+      "path": "custom/models/background_islands/beach/BackgroundIsland02_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BeachBackgroundIsland02_far",
+      "path": "custom/models/background_islands/beach/BackgroundIsland02_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BeachBackgroundIsland03",
+      "path": "custom/models/background_islands/beach/BackgroundIsland03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BeachBackgroundIsland03_rocks",
+      "path": "custom/models/background_islands/beach/BackgroundIsland03_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BeachBackgroundIsland03_far",
+      "path": "custom/models/background_islands/beach/BackgroundIsland03_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BeachBackgroundTree01",
+      "path": "custom/models/background_islands/beach/BackgroundTree01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BeachBackgroundTree02",
+      "path": "custom/models/background_islands/beach/BackgroundTree02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BeachBackgroundTree03",
+      "path": "custom/models/background_islands/beach/BackgroundTree03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BeachBackgroundTree04",
+      "path": "custom/models/background_islands/beach/BackgroundTree04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BeachBackgroundTree05",
+      "path": "custom/models/background_islands/beach/BackgroundTree05.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BeachBackgroundTree06",
+      "path": "custom/models/background_islands/beach/BackgroundTree06.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BeachBackgroundPond",
+      "path": "custom/models/background_islands/beach/BackgroundPond.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "JungleBackgroundIsland01",
+      "path": "custom/models/background_islands/jungle/BackgroundIsland01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "JungleBackgroundIsland01_rocks",
+      "path": "custom/models/background_islands/jungle/BackgroundIsland01_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "JungleBackgroundIsland01_far",
+      "path": "custom/models/background_islands/jungle/BackgroundIsland01_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "JungleBackgroundIsland02",
+      "path": "custom/models/background_islands/jungle/BackgroundIsland02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "JungleBackgroundIsland02_rocks",
+      "path": "custom/models/background_islands/jungle/BackgroundIsland02_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "JungleBackgroundIsland02_far",
+      "path": "custom/models/background_islands/jungle/BackgroundIsland02_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "JungleBackgroundIsland03",
+      "path": "custom/models/background_islands/jungle/BackgroundIsland03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "JungleBackgroundIsland03_rocks",
+      "path": "custom/models/background_islands/jungle/BackgroundIsland03_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "JungleBackgroundIsland03_far",
+      "path": "custom/models/background_islands/jungle/BackgroundIsland03_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "JungleBackgroundTree01",
+      "path": "custom/models/background_islands/jungle/BackgroundTree01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "JungleBackgroundTree02",
+      "path": "custom/models/background_islands/jungle/BackgroundTree02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "JungleBackgroundTree03",
+      "path": "custom/models/background_islands/jungle/BackgroundTree03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "JungleBackgroundTree04",
+      "path": "custom/models/background_islands/jungle/BackgroundTree04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "JungleBackgroundTree05",
+      "path": "custom/models/background_islands/jungle/BackgroundTree05.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "JungleBackgroundTree06",
+      "path": "custom/models/background_islands/jungle/BackgroundTree06.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "JungleBackgroundPond",
+      "path": "custom/models/background_islands/jungle/BackgroundPond.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BogBackgroundIsland01",
+      "path": "custom/models/background_islands/bog/BackgroundIsland01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BogBackgroundIsland01_rocks",
+      "path": "custom/models/background_islands/bog/BackgroundIsland01_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BogBackgroundIsland01_far",
+      "path": "custom/models/background_islands/bog/BackgroundIsland01_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BogBackgroundIsland02",
+      "path": "custom/models/background_islands/bog/BackgroundIsland02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BogBackgroundIsland02_rocks",
+      "path": "custom/models/background_islands/bog/BackgroundIsland02_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BogBackgroundIsland02_far",
+      "path": "custom/models/background_islands/bog/BackgroundIsland02_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BogBackgroundIsland03",
+      "path": "custom/models/background_islands/bog/BackgroundIsland03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BogBackgroundIsland03_rocks",
+      "path": "custom/models/background_islands/bog/BackgroundIsland03_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BogBackgroundIsland03_far",
+      "path": "custom/models/background_islands/bog/BackgroundIsland03_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BogBackgroundTree01",
+      "path": "custom/models/background_islands/bog/BackgroundTree01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BogBackgroundTree02",
+      "path": "custom/models/background_islands/bog/BackgroundTree02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BogBackgroundTree03",
+      "path": "custom/models/background_islands/bog/BackgroundTree03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BogBackgroundTree04",
+      "path": "custom/models/background_islands/bog/BackgroundTree04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BogBackgroundTree05",
+      "path": "custom/models/background_islands/bog/BackgroundTree05.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BogBackgroundTree06",
+      "path": "custom/models/background_islands/bog/BackgroundTree06.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BogBackgroundPond",
+      "path": "custom/models/background_islands/bog/BackgroundPond.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MarbleBackgroundIsland01",
+      "path": "custom/models/background_islands/marble/BackgroundIsland01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MarbleBackgroundIsland01_rocks",
+      "path": "custom/models/background_islands/marble/BackgroundIsland01_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MarbleBackgroundIsland01_far",
+      "path": "custom/models/background_islands/marble/BackgroundIsland01_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MarbleBackgroundIsland02",
+      "path": "custom/models/background_islands/marble/BackgroundIsland02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MarbleBackgroundIsland02_rocks",
+      "path": "custom/models/background_islands/marble/BackgroundIsland02_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MarbleBackgroundIsland02_far",
+      "path": "custom/models/background_islands/marble/BackgroundIsland02_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MarbleBackgroundIsland03",
+      "path": "custom/models/background_islands/marble/BackgroundIsland03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MarbleBackgroundIsland03_rocks",
+      "path": "custom/models/background_islands/marble/BackgroundIsland03_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MarbleBackgroundIsland03_far",
+      "path": "custom/models/background_islands/marble/BackgroundIsland03_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MarbleBackgroundTree01",
+      "path": "custom/models/background_islands/marble/BackgroundTree01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MarbleBackgroundTree02",
+      "path": "custom/models/background_islands/marble/BackgroundTree02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MarbleBackgroundTree03",
+      "path": "custom/models/background_islands/marble/BackgroundTree03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MarbleBackgroundTree04",
+      "path": "custom/models/background_islands/marble/BackgroundTree04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MarbleBackgroundTree05",
+      "path": "custom/models/background_islands/marble/BackgroundTree05.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MarbleBackgroundTree06",
+      "path": "custom/models/background_islands/marble/BackgroundTree06.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MarbleBackgroundPond",
+      "path": "custom/models/background_islands/marble/BackgroundPond.glb",
+      "preserveSourceScale": true
     }
   ],
   "animations": [

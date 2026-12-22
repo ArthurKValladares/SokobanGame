@@ -2,6 +2,7 @@
 
 #include "engine/Math.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -38,6 +39,61 @@ inline constexpr std::string_view groundedLevelTypeName = "grounded";
 {
     if (name == floatingLevelTypeName) return LevelType::Floating;
     if (name == groundedLevelTypeName) return LevelType::Grounded;
+    return std::nullopt;
+}
+
+// What the islands under a Floating level are made of and what grows on them.
+// Every biome has the same islands, column for column, dressed as another
+// place (render/BackgroundIslands.hpp), so changing a level's biome moves
+// none of its islands. Woodland, green tops and broadleaf trees, is what
+// every level had before there was a choice.
+enum class IslandBiome : uint8_t {
+    Woodland,
+    Meadow,
+    Autumn,
+    Highland,
+    Snow,
+    Frozen,
+    Desert,
+    Canyon,
+    Volcanic,
+    Beach,
+    Jungle,
+    Bog,
+    Marble,
+};
+
+// Each biome in the order above, with the name a level's file has for it.
+struct IslandBiomeName {
+    IslandBiome biome;
+    std::string_view name;
+};
+inline constexpr std::array<IslandBiomeName, 13> islandBiomeNames { {
+    { IslandBiome::Woodland, "woodland" },
+    { IslandBiome::Meadow, "meadow" },
+    { IslandBiome::Autumn, "autumn" },
+    { IslandBiome::Highland, "highland" },
+    { IslandBiome::Snow, "snow" },
+    { IslandBiome::Frozen, "frozen" },
+    { IslandBiome::Desert, "desert" },
+    { IslandBiome::Canyon, "canyon" },
+    { IslandBiome::Volcanic, "volcanic" },
+    { IslandBiome::Beach, "beach" },
+    { IslandBiome::Jungle, "jungle" },
+    { IslandBiome::Bog, "bog" },
+    { IslandBiome::Marble, "marble" },
+} };
+
+[[nodiscard]] constexpr std::string_view islandBiomeName(IslandBiome biome)
+{
+    return islandBiomeNames[static_cast<std::size_t>(biome)].name;
+}
+
+[[nodiscard]] constexpr std::optional<IslandBiome> islandBiomeFromName(std::string_view name)
+{
+    for (const IslandBiomeName& entry : islandBiomeNames) {
+        if (entry.name == name) return entry.biome;
+    }
     return std::nullopt;
 }
 

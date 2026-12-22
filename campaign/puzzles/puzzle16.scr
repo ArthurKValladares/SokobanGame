@@ -1,5 +1,6 @@
 @groundsplat {"base":"GroundWetMud","body":"earth","color":[0.25,0.75,0.3499999940395355],"detail":"GroundForestMoss","mask":"GroundSplatMapPuzzle16","name":"Ground","rock":[0.33000001311302185,0.2800000011920929,0.23000000417232513],"texture2":"GroundRiverGravel"}
 @lighting {"azimuth":-122.5,"customMood":{"name":"Bog Mist","palette":{"ambientColor":[0.44999998807907104,0.550000011920929,0.44999998807907104],"ambientIntensity":0.7799999713897705,"atmosphereColor":[0.5,0.5799999833106995,0.5],"groundFog":0.6000000238418579,"groundFogColor":[0.6200000047683716,0.699999988079071,0.6000000238418579],"skyTint":[0.800000011920929,0.8999999761581421,0.800000011920929],"sunColor":[0.8199999928474426,0.8600000143051147,0.699999988079071],"sunIntensity":0.800000011920929}},"mood":"overcast","tilt":40.0}
+@level {"islands":"bog","type":"floating"}
 @islands {"placed":[{"at":[-17.0625,-36.4375,-45.75],"key":1962642370,"kind":2,"scale":0.859375,"turn":271.0},{"at":[27.5,-26.0,-41.9375],"key":770263784,"kind":0,"scale":1.171875,"turn":60.0}],"seed":3959664665}
 @decoration {"model":"TileDecorationReedsEdge03","position":[5.5,0.5,1.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
 @decoration {"model":"TileDecorationFernsEdge02","position":[7.5,0.5,1.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}

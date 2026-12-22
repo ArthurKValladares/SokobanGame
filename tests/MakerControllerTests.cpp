@@ -1078,7 +1078,11 @@ constexpr Vec2 tab { 173.0f, 654.0f };
 // The level type's heading and its row of two choices come first.
 constexpr Vec2 floating { 75.0f, 184.0f };
 constexpr Vec2 grounded { 187.0f, 184.0f };
-constexpr float lightingTop = 58.5f;
+// Then a floating level's islands: a heading and one row to step along.
+constexpr Vec2 previousIslands { 24.0f, 242.5f };
+constexpr Vec2 shownIslands { 130.0f, 242.5f };
+constexpr Vec2 nextIslands { 246.0f, 242.5f };
+constexpr float lightingTop = 117.0f;
 constexpr Vec2 daylight { 75.0f, 210.0f + lightingTop };
 constexpr Vec2 goldenHour { 187.0f, 210.0f + lightingTop };
 constexpr Vec2 defaultLighting { 100.0f, 397.0f + lightingTop };
@@ -1289,6 +1293,27 @@ void testLevelTypeFromLevel(const FontAtlas& font)
         session.backgroundIslandSeed());
     CHECK(saved && !saved->empty());
     CHECK(saved && floatingFrame.backgroundIslandCount == saved->size());
+    CHECK(floatingFrame.lighting.backgroundIslands.placement.biome == IslandBiome::Woodland);
+
+    // Stepping to other islands shows them at once, where they stood.
+    fixture.clickUi(levelPanel::nextIslands);
+    CHECK(editor.islandBiome() == IslandBiome::Meadow);
+    fixture.clickUi(levelPanel::shownIslands);
+    CHECK(editor.islandBiome() == IslandBiome::Autumn);
+    CHECK(session.hasUnsavedChanges());
+    FrameArena autumnArena(
+        "Maker autumn islands frame", renderFrameArenaBytes());
+    const RenderFrameData autumnFrame =
+        fixture.maker.buildEditFrame({}, autumnArena, {});
+    CHECK(autumnFrame.lighting.backgroundIslands.placement.biome == IslandBiome::Autumn);
+    CHECK(autumnFrame.backgroundIslandModels ==
+          resolveBackgroundIslandModels(fixture.manifest, IslandBiome::Autumn));
+    CHECK(autumnFrame.backgroundIslandCount == floatingFrame.backgroundIslandCount);
+    fixture.clickUi(levelPanel::previousIslands);
+    CHECK(editor.islandBiome() == IslandBiome::Meadow);
+    CHECK(session.undo() && session.undo() && session.undo());
+    CHECK(editor.islandBiome() == IslandBiome::Woodland);
+    CHECK(!session.hasUnsavedChanges());
 }
 
 void testNamedMoodEditor(const FontAtlas& font)

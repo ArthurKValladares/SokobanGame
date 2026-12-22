@@ -1,8 +1,8 @@
 # Model and terrain PBR art pass
 
-The current manifest registers 427 models. The format-2 ownership inventory in
-`tools/pbr_art_pass.json` covers all 42 generated PBR variants and 385
-retained models owned by other authoring workflows. The barbarian's held axe is
+The format-2 ownership inventory in `tools/pbr_art_pass.json` covers every model
+in the current manifest: the generated PBR variants and the retained models owned
+by other authoring workflows, whose numbers `tools/check_pbr_art_pass.py` prints. The barbarian's held axe is
 one additional generated attachment. A retained entry records its exact active
 manifest path and the reason this tool must preserve it.
 
@@ -40,6 +40,7 @@ local recovery files and are ignored; committed revisions remain in Git history.
 | Crystal and Skipping Crystal | 2 | `tools/make_crystals.py` |
 | Lily Pad | 1 | `tools/make_lily_pad_model.py` |
 | Robot | 1 | `tools/make_robot_model.py` |
+| Background islands | 208 | `tools/make_background_islands.py` (16) and `tools/make_background_island_biomes.py` (192); painted by the vertex, no PBR maps |
 | Animation reference rigs | 3 | Vendor animation libraries; neutral preview materials |
 
 The generated group includes BricksA, Glass, Conveyor, Turret, Knight, Witch,

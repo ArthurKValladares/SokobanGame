@@ -21,6 +21,8 @@ struct OverworldView {
     std::optional<BoardWater> waterLook;
     // Floating or Grounded, as the active screen says.
     LevelType levelType = LevelType::Floating;
+    // And what its islands look like.
+    IslandBiome islandBiome = IslandBiome::Woodland;
     std::optional<OverworldScreenId> destinationScreen;
     float transitionProgress = 0.0f;
     RenderFrameData::CameraExtent cameraExtent;

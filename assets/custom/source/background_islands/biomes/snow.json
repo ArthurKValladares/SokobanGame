@@ -1,0 +1,21 @@
+{
+ "biome": "snow",
+ "triangles": {
+  "BackgroundIsland01": 14996,
+  "BackgroundIsland01_far": 13999,
+  "BackgroundIsland01_rocks": 188,
+  "BackgroundIsland02": 13274,
+  "BackgroundIsland02_far": 14000,
+  "BackgroundIsland02_rocks": 210,
+  "BackgroundIsland03": 10924,
+  "BackgroundIsland03_far": 14000,
+  "BackgroundIsland03_rocks": 198,
+  "BackgroundPond": 1463,
+  "BackgroundTree01": 2685,
+  "BackgroundTree02": 2167,
+  "BackgroundTree03": 3240,
+  "BackgroundTree04": 2728,
+  "BackgroundTree05": 1580,
+  "BackgroundTree06": 968
+ }
+}

@@ -514,6 +514,7 @@
 @zoom {"cell":[1,1,0],"scale":0.6000000238418579,"size":[25,21,3]}
 @lighting {"azimuth":-110.0,"customMood":{"name":"Prairie Haze","palette":{"ambientColor":[0.550000011920929,0.46000000834465027,0.550000011920929],"ambientIntensity":0.6000000238418579,"atmosphereColor":[0.8500000238418579,0.699999988079071,0.5],"groundFog":0.30000001192092896,"groundFogColor":[0.8999999761581421,0.7799999713897705,0.6000000238418579],"skyTint":[1.100000023841858,0.949999988079071,0.75],"sunColor":[1.0,0.7599999904632568,0.46000000834465027],"sunIntensity":1.7000000476837158}},"mood":"golden-hour","tilt":60.0}
 @waterlook {"clarity":0.28999999165534973,"color":[0.05999999865889549,0.28999999165534973,0.3799999952316284]}
+@level {"islands":"highland","type":"floating"}
 @islands {"placed":[],"seed":173478447}
 @water 1
 @gate {"cell":[8,11,1],"color":[0.0,1.0,1.0],"plates":[[20,11,2]],"startOpen":true}

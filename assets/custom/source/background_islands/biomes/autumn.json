@@ -1,0 +1,21 @@
+{
+ "biome": "autumn",
+ "triangles": {
+  "BackgroundIsland01": 2871,
+  "BackgroundIsland01_far": 13993,
+  "BackgroundIsland01_rocks": 188,
+  "BackgroundIsland02": 1928,
+  "BackgroundIsland02_far": 13993,
+  "BackgroundIsland02_rocks": 210,
+  "BackgroundIsland03": 2124,
+  "BackgroundIsland03_far": 13995,
+  "BackgroundIsland03_rocks": 198,
+  "BackgroundPond": 400,
+  "BackgroundTree01": 3584,
+  "BackgroundTree02": 4333,
+  "BackgroundTree03": 3500,
+  "BackgroundTree04": 3835,
+  "BackgroundTree05": 232,
+  "BackgroundTree06": 968
+ }
+}

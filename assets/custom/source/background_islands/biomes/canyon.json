@@ -1,0 +1,21 @@
+{
+ "biome": "canyon",
+ "triangles": {
+  "BackgroundIsland01": 12516,
+  "BackgroundIsland01_far": 8456,
+  "BackgroundIsland01_rocks": 188,
+  "BackgroundIsland02": 8205,
+  "BackgroundIsland02_far": 6389,
+  "BackgroundIsland02_rocks": 210,
+  "BackgroundIsland03": 6623,
+  "BackgroundIsland03_far": 5968,
+  "BackgroundIsland03_rocks": 198,
+  "BackgroundPond": 475,
+  "BackgroundTree01": 968,
+  "BackgroundTree02": 56,
+  "BackgroundTree03": 1964,
+  "BackgroundTree04": 1180,
+  "BackgroundTree05": 1308,
+  "BackgroundTree06": 74
+ }
+}

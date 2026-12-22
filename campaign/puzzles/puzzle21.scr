@@ -566,6 +566,7 @@
 @zoom {"cell":[0,0,0],"scale":0.5199999809265137,"size":[25,22,3]}
 @lighting {"azimuth":-60.0,"customMood":{"name":"Seaside Morning","palette":{"ambientColor":[0.44999998807907104,0.6000000238418579,0.8500000238418579],"ambientIntensity":0.6499999761581421,"atmosphereColor":[0.6000000238418579,0.75,0.8999999761581421],"groundFog":0.11999999731779099,"groundFogColor":[0.800000011920929,0.8999999761581421,0.9800000190734863],"skyTint":[0.949999988079071,1.0499999523162842,1.149999976158142],"sunColor":[1.0,0.8799999952316284,0.75],"sunIntensity":1.7000000476837158}},"mood":"daylight","tilt":50.0}
 @waterlook {"clarity":0.36000001430511475,"color":[0.09000000357627869,0.49000000953674316,0.6299999952316284]}
+@level {"islands":"beach","type":"floating"}
 @islands {"placed":[],"seed":484801468}
 @water 1
 @decoration {"model":"TileDecorationShoreEdge03","position":[8.5,6.5,2.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}

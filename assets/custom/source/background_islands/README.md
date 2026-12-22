@@ -3,7 +3,8 @@
 Islands that float below the puzzle board as scenery. The game draws them
 behind every board that shows the sky: see **Background islands** in
 `docs/stylized-rendering.md` and `src/engine/render/BackgroundIslands.hpp`.
-The sixteen models are in `assets/manifest.json` and are drawn only by
+The sixteen models, and sixteen more for each biome, are in
+`assets/manifest.json` and are drawn only by
 `shaders/background_island.*.glsl`, never as tiles.
 
 `tools/make_background_islands.py` builds everything here from code. Run it in
@@ -21,6 +22,31 @@ over the exported files. Two modes work on the open scene instead:
 | `BACKGROUND_ISLANDS_ONLY_EXPORT=1` | Exports the scene's meshes as they stand, hand edits included. Use this after editing. |
 | `BACKGROUND_ISLANDS_ONLY_TREES=1` | Rebuilds the six trees and the far copies from the script and exports those, leaving the islands and rocks as they are. |
 | `BACKGROUND_ISLANDS_SKIP_PREVIEWS=1` | Skips the three Cycles preview renders of a full build. |
+
+## Biomes
+
+The kit above is the woodland one. `tools/make_background_island_biomes.py`
+builds it again as twelve other places, each into a folder of its own under
+`../../models/background_islands/`, with the same sixteen file names:
+
+```
+blender --background --factory-startup -t 4 --python tools/make_background_island_biomes.py -- snow
+```
+
+One run builds one biome, in ten to thirty seconds; without a name it lists
+them. It writes how many triangles each model has to `biomes/<biome>.json` and
+a picture of one island to `previews/biomes/<biome>.jpg`. There is no `.blend`
+of them: change the script and build the biome again, and all twelve after a
+change to the woodland kit's columns. The islands' columns, tree places and
+pond places have to be the woodland kit's, because the game has one catalogue
+for all: the script stops if one differs.
+
+Each biome is a function near the end of the script, which sets the kit's
+colours, names a plant for each of the six tree slots and says what is laid
+over an island's body. The notes at the top of the script say what the game
+expects of a plant. The far copies are thinned to 14,000 triangles at most.
+
+## The kit
 
 The look follows the mockups in `Claude outputs/background-islands/`, with the
 columns made square since: stepped peaks built from square stone columns, one
@@ -129,7 +155,9 @@ overwritten at every export.
 `Surface` says what a face is made of, as a number over eight that is the
 same at every corner of the face: 0 rock (walls, undersides and the loose
 rocks), 1 a bare stone top, 2 a grass top, 3 bark, 4 a root, 5 the pond's
-water, 8 foliage. The
+water, 6 powder, 7 glow, 8 foliage. Only the biomes have the last two before
+foliage: powder is snow, sand and ice, nearly without grain, and glow is lava,
+which gives its own light. The
 game lights foliage more softly than the rest, and it draws the grain of
 each material over the paint in its shader
 (`shaders/include/BackgroundIslandSurface.glsl`): uneven beds, soft seams

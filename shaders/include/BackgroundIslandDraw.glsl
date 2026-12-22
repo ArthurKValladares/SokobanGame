@@ -6,9 +6,8 @@
 // the pass. BackgroundIslandPush in VulkanSceneRecorder.cpp is the CPU twin.
 // An island's waterfall is drawn with the same block: for it worldFromModel
 // places the fall's own space, and part is x = the island's seed, y = how
-// far the water falls, z = how wide it is at the lip, w = how far back its
-// spring reaches, all in the model's tiles
-// (background_island_waterfall.vert.glsl).
+// far the water falls and z = how wide it is at the lip, in the model's
+// tiles, and w = what it is that falls (BackgroundIslandWaterfall.glsl).
 layout(push_constant) uniform PushConstants
 {
     mat4 worldFromModel;
