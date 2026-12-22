@@ -3113,6 +3113,29 @@ local edits to the bundled campaign under the save directory.
   their size, sway and triangle limits. A new style also needs its label, its
   color, search words and thumbnail in `ui/MakerUnderwaterPalette.hpp`, and
   its models in the manifest and in `tools/pbr_art_pass.json`.
+- Scenery models (`Scenery<Biome><Name>`, 168 of them, 2026-12-22) are
+  free-standing mesh decorations for the regular tiles around a board: trees,
+  cottages, ruins, boats, balloons. They have no ground of their own and are
+  not tile decorations, so they are in Decorations, Mesh Decorations, Browse
+  Meshes; typing `scenery` or a biome (meadow, autumn, highland, snow,
+  frozen, desert, canyon, volcanic, beach, bog, jungle, marble, anywhere)
+  finds them. One unit is one tile and the origin is on the ground, at
+  height 1.0 for a tile of the first layer. Fronts face the camera at turn 0.
+  Five hang from their origin and belong just past the near edge of a tile:
+  the icicle curtain, hanging vines, dangling roots, hanging anchor and
+  chain. The shard ring and the lanterns hover. All share the one atlas in
+  `assets/custom/pbr/scenery/`; only the 30 models with something lit bind
+  its emissive map, and 45 sway through `_WIND`.
+  - `tools/scenery/` holds a file of shapes per biome over `kit.py` (limbs,
+    leaves, rock, cloth) and `parts.py` (roofs, doors, conifers, faces).
+    Blender runs `tools/make_scenery_models.py -- <biome or model>` to export
+    and with `--preview DIR` to only render. `tools/paint_scenery_atlas.py`
+    paints the atlas, on the painter in `tools/paint_underwater_atlas.py`.
+    `tools/register_scenery_models.py` lists whatever has been exported in
+    the manifest and in `tools/pbr_art_pass.json`.
+  - `tile_decoration_assets` holds them to one material, the shared atlas,
+    32,000 triangles and their totals, so a new model changes its counts.
+  - No campaign level uses them yet; placing them is the owner's to do.
 - The 48 tile decoration models are generated, not modelled by hand.
   `tools/make_tile_decorations.py` holds the authoring functions,
   `tools/update_tile_decorations.py` runs them in

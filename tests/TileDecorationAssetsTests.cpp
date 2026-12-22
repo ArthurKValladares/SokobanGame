@@ -296,6 +296,87 @@ void testGameReadyUnderwaterDecorations()
     CHECK(pieces == 72);
 }
 
+void testGameReadySceneryModels()
+{
+    TEST("game ready scenery models");
+    const std::filesystem::path assets = testAssetRoot();
+    const AssetManifest manifest = AssetManifest::loadFromFile(assets / "manifest.json");
+    const RuntimeTextureCatalog textures = collectRuntimeTextureCatalog(assets, manifest);
+    // These hang from their origin, so they go on the brink of a tile.
+    constexpr std::array<std::string_view, 5> hanging { "SceneryAnywhereChain",
+        "SceneryAnywhereDanglingRoots", "SceneryAnywhereHangingAnchor",
+        "SceneryAnywhereHangingVines", "SceneryFrozenIcicleCurtain" };
+    std::size_t pieces = 0;
+    std::size_t glowing = 0;
+    std::size_t swaying = 0;
+    std::vector<uint32_t> atlas;
+    std::vector<Puzzle::Decoration> decorations;
+    for (const auto& definition : manifest.models()) {
+        if (!definition.name.starts_with("Scenery")) continue;
+        ++pieces;
+        TEST(definition.name.c_str());
+        const RenderModel id = manifest.modelIdByName(definition.name);
+        CHECK(!id.isCube());
+        if (id.isCube()) continue;
+        CHECK(definition.preserveSourceScale);
+        const RuntimeModelTextures& runtime = textures.model(static_cast<uint32_t>(id.index()));
+        CHECK(runtime.primitiveMaterials.size() == 1);
+        if (runtime.primitiveMaterials.size() != 1) continue;
+        const PrimitiveMaterialBinding& binding = runtime.primitiveMaterials[0];
+        CHECK(binding.bindBaseColorTexture);
+        CHECK(binding.normalTextureIndex.has_value());
+        CHECK(binding.metallicRoughnessTextureIndex.has_value());
+        glowing += binding.emissiveTextureIndex.has_value();
+        // Every model wears the same textures, so a full level costs one set.
+        if (atlas.empty()) {
+            atlas = { binding.textureIndex, binding.normalTextureIndex.value_or(0),
+                binding.metallicRoughnessTextureIndex.value_or(0) };
+        }
+        CHECK(binding.textureIndex == atlas[0] && binding.normalTextureIndex == atlas[1] &&
+            binding.metallicRoughnessTextureIndex == atlas[2]);
+        const MeshData mesh = loadGltfMesh(assets / definition.path, {
+            .preserveSourceScale = definition.preserveSourceScale,
+            .primitiveMaterials = runtime.primitiveMaterials,
+        });
+        CHECK(!mesh.indices.empty() && mesh.indices.size() <= 32000 * 3);
+        bool valid = true;
+        bool sways = false;
+        Bounds bounds;
+        for (const MeshVertex& vertex : mesh.vertices) {
+            const float length = std::sqrt(dot(vertex.normal, vertex.normal));
+            valid &= std::isfinite(vertex.position.x) && std::isfinite(vertex.position.y) &&
+                std::isfinite(vertex.position.z) && std::abs(length - 1.0f) < .001f &&
+                vertex.uv.x >= 0.0f && vertex.uv.x <= 1.0f && vertex.uv.y >= 0.0f && vertex.uv.y <= 1.0f &&
+                vertex.groundDebris <= 0.0f && vertex.groundDebris >= -1.0f;
+            sways |= vertex.groundDebris < 0.0f;
+            bounds.minimum = { std::min(bounds.minimum.x, vertex.position.x),
+                std::min(bounds.minimum.y, vertex.position.y), std::min(bounds.minimum.z, vertex.position.z) };
+            bounds.maximum = { std::max(bounds.maximum.x, vertex.position.x),
+                std::max(bounds.maximum.y, vertex.position.y), std::max(bounds.maximum.z, vertex.position.z) };
+        }
+        CHECK(valid);
+        swaying += sways;
+        // Around its origin, so it turns in place, and never sunk through its tile.
+        CHECK(bounds.minimum.x < 0.0f && bounds.maximum.x > 0.0f &&
+            bounds.minimum.y < 0.0f && bounds.maximum.y > 0.0f);
+        CHECK(bounds.maximum.x - bounds.minimum.x < 5.0f && bounds.maximum.y - bounds.minimum.y < 5.0f &&
+            bounds.maximum.z < 5.0f);
+        const bool hangs = std::ranges::find(hanging, definition.name) != hanging.end();
+        CHECK(hangs ? bounds.minimum.z < -.5f && bounds.maximum.z < .5f : bounds.minimum.z > -.5f);
+        decorations.push_back({ .model = definition.name, .position = { 0.5f, 0.5f, 1.0f } });
+    }
+    TEST("scenery model totals");
+    CHECK(pieces == 168);
+    CHECK(glowing == 30);
+    CHECK(swaying == 45);
+    const Puzzle puzzle = Puzzle::loadFromLayers({ { "." }, { "C" } },
+        "scenery", std::nullopt, decorations);
+    const RenderAssetRequirements requirements = renderAssetRequirementsForPuzzle(puzzle, manifest);
+    for (const Puzzle::Decoration& decoration : decorations) {
+        CHECK(requirements.contains(manifest.modelIdByName(decoration.model)));
+    }
+}
+
 void testGameReadyModularFenceDecorations()
 {
     TEST("game ready modular fence decorations");
@@ -437,6 +518,7 @@ int main()
     try {
         testGameReadyTileDecorations();
         testGameReadyUnderwaterDecorations();
+        testGameReadySceneryModels();
     testGameReadyModularFenceDecorations();
     } catch (const std::exception& error) {
         std::cerr << "TileDecorationAssetsTests: " << error.what() << '\n';

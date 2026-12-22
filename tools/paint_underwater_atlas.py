@@ -93,10 +93,12 @@ SWATCHES = {
 }
 
 
-def main():
+def paint_atlas(folder, swatches, glows, columns=GRID, rows=GRID):
+    """Paint `swatches` into columns by rows cells. `glows` also give light.
+    tools/paint_scenery_atlas.py paints the scenery's atlas with this too."""
     import make_underwater_layers as bed
     from scipy import ndimage as ndi
-    out = bed.ROOT / "assets/custom/pbr/underwater_decorations"
+    out = bed.ROOT / folder
     out.mkdir(parents=True, exist_ok=True)
     n = CELL
     y, x = np.mgrid[0:n, 0:n].astype(np.float32) / (n - 1)
@@ -114,11 +116,14 @@ def main():
     mottle, fleck, wide = bed.fbm(704, 34), bed.noise(705, 3.2), bed.noise(706, 60)
     crack = np.exp(-(bed.noise(707, 22) / .05) ** 2)
     spot = bed.step(1.25, 1.9, bed.noise(708, 6))
+    quarry = bed.luminance(np.asarray(Image.open(
+        bed.ROOT / "assets/custom/pbr/wall_quarry_marble/albedo.png").convert("RGB"), np.float32) / 255)
+    quarry = quarry / bed.blur(quarry, 60) - 1
 
-    albedo = np.zeros((GRID * n, GRID * n, 3), np.float32)
-    height = np.zeros((GRID * n, GRID * n), np.float32)
-    orm = np.zeros((GRID * n, GRID * n, 3), np.float32)
-    for index, (name, (surface, colors, rough, metal)) in enumerate(SWATCHES.items()):
+    albedo = np.zeros((rows * n, columns * n, 3), np.float32)
+    height = np.zeros((rows * n, columns * n), np.float32)
+    orm = np.zeros((rows * n, columns * n, 3), np.float32)
+    for index, (name, (surface, colors, rough, metal)) in enumerate(swatches.items()):
         rng = np.random.default_rng(900 + index)
         oy, ox = rng.integers(0, bed.S - n, 2)
         cut = lambda f: f[oy:oy + n, ox:ox + n]
@@ -168,12 +173,51 @@ def main():
             tone += .07 * cut(mottle) + .06 * cut(rock) + .05 * cut(fleck)
             relief = .4 * cut(mottle) + .3 * cut(fleck)
             gleam = .16 * np.clip(cut(mottle), -1, 1)
+        elif surface == "leaf":
+            rib = np.exp(-((x - .5) / .03) ** 2)
+            side = np.abs(x - .5)
+            veins = np.sin((lit * 6 - side * 5) * 2 * np.pi + cut(mottle) * .5)
+            tone += .07 * cut(mottle) + .05 * cut(rock) + .045 * veins + .16 * rib * (.4 + lit)
+            relief = .5 * rib + .16 * veins + .1 * cut(mottle)
+        elif surface == "needles":
+            comb = cut(up)
+            tone += .13 * comb + .07 * cut(mottle) + .05 * cut(fleck)
+            relief = .6 * comb
+        elif surface == "birch":
+            # Dark lenticels across the trunk, whose length is the cell's width.
+            mark = bed.step(1.25, 1.8, cut(wide) * .5 + cut(up) * 1.1)
+            tone = .30 + .62 * lit + .05 * cut(mottle) + .03 * cut(rock) - .95 * mark
+            relief = .2 * cut(mottle) - .6 * mark
+        elif surface == "rung":
+            # A palm's leaf scars: a ledge every eighth of the length.
+            saw = (x * 8 + .10 * cut(mottle)) % 1
+            tone += .20 * (saw - .5) + .08 * cut(grain) * .6 + .06 * cut(mottle) - .25 * np.exp(-(saw / .10) ** 2)
+            relief = 1.1 * saw + .2 * cut(grain)
+        elif surface == "strata":
+            # Beds of stone, wavy and uneven, lying across the light.
+            bed_ = np.sin((lit * 7 + .45 * cut(wide) + .10 * cut(mottle)) * 2 * np.pi)
+            tone += .10 * bed_ + .08 * cut(rock) + .07 * cut(mottle) - .12 * cut(crack) * (1 - lit)
+            relief = .5 * bed_ + .5 * cut(rock)
+        elif surface == "marble":
+            tone += 1.6 * cut(quarry) + .05 * cut(mottle)
+            relief = 1.5 * cut(quarry)
+        elif surface == "cloth":
+            weave = np.sin(x * 2 * np.pi * 42) * np.sin(lit * 2 * np.pi * 42)
+            fold = cut(up)
+            tone += .035 * weave + .06 * fold + .06 * cut(mottle) + .03 * cut(rock)
+            relief = .22 * weave + .25 * fold
+        elif surface == "painted":
+            # Boards under old paint: the grain shows, and a few worn places.
+            worn = bed.step(1.2, 1.7, cut(grain) * .6 + cut(mottle) * .7)
+            fissure = np.exp(-(cut(bands) / .22) ** 2)
+            tone += .06 * cut(grain) * .6 + .06 * cut(mottle) - .14 * fissure - .20 * worn
+            relief = .25 * cut(grain) - .5 * fissure - .3 * worn
         elif surface == "glow":
             tone += .12 * cut(mottle) + .05 * cut(fleck)
         else:
             tone += .085 * cut(rock) + .09 * cut(mottle) + .05 * cut(slab) - .10 * cut(crack) * (1 - lit)
             relief = .7 * cut(rock) + .4 * cut(slab)
-        cy, cx = divmod(index, GRID)
+        cy, cx = divmod(index, columns)
         at = np.s_[cy * n:(cy + 1) * n, cx * n:(cx + 1) * n]
         paint = bed.ramp(tone, *colors)
         # Warm the lights and cool the shadows a little, as the ground's are.
@@ -185,8 +229,8 @@ def main():
                             np.full((n, n), metal)), -1)
 
     dx, dy = np.zeros_like(height), np.zeros_like(height)
-    for cy in range(GRID):
-        for cx in range(GRID):
+    for cy in range(rows):
+        for cx in range(columns):
             at = np.s_[cy * n:(cy + 1) * n, cx * n:(cx + 1) * n]
             dy[at], dx[at] = np.gradient(height[at])
     # glTF's green channel points to the top of the image.
@@ -201,14 +245,20 @@ def main():
             path.write_bytes(data.getvalue())
         print("painted", path.relative_to(bed.ROOT))
 
-    # Lava alone gives light. A quarter of the size is enough for a glow.
+    # A quarter of the size is enough for a glow.
     glow = np.zeros_like(albedo)
-    cy, cx = divmod(list(SWATCHES).index("lava_glow"), GRID)
-    at = np.s_[cy * n:(cy + 1) * n, cx * n:(cx + 1) * n]
-    glow[at] = albedo[at]
+    for name in glows:
+        cy, cx = divmod(list(swatches).index(name), columns)
+        at = np.s_[cy * n:(cy + 1) * n, cx * n:(cx + 1) * n]
+        glow[at] = albedo[at]
     pixels = np.rint(glow * 255).astype(np.uint8)
-    Image.fromarray(pixels).resize((GRID * n // 4,) * 2, Image.BOX).save(out / "emissive.png")
+    Image.fromarray(pixels).resize((columns * n // 4, rows * n // 4), Image.BOX).save(out / "emissive.png")
     print("painted", (out / "emissive.png").relative_to(bed.ROOT))
+
+
+def main():
+    # Lava alone gives light.
+    paint_atlas("assets/custom/pbr/underwater_decorations", SWATCHES, ("lava_glow",))
 
 
 if __name__ == "__main__":

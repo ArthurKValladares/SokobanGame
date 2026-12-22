@@ -8564,6 +8564,1014 @@
       "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
     },
     {
+      "name": "SceneryAnywhereAnchor",
+      "ownership": "retained",
+      "source": "custom/models/scenery/anywhere_anchor.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryAnywhereChain",
+      "ownership": "retained",
+      "source": "custom/models/scenery/anywhere_chain.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryAnywhereDanglingRoots",
+      "ownership": "retained",
+      "source": "custom/models/scenery/anywhere_dangling_roots.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryAnywhereFloatingLantern",
+      "ownership": "retained",
+      "source": "custom/models/scenery/anywhere_floating_lantern.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryAnywhereFloatingLanterns",
+      "ownership": "retained",
+      "source": "custom/models/scenery/anywhere_floating_lanterns.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryAnywhereHangingAnchor",
+      "ownership": "retained",
+      "source": "custom/models/scenery/anywhere_hanging_anchor.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryAnywhereHangingVines",
+      "ownership": "retained",
+      "source": "custom/models/scenery/anywhere_hanging_vines.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryAnywhereHotAirBalloon",
+      "ownership": "retained",
+      "source": "custom/models/scenery/anywhere_hot_air_balloon.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryAnywhereHotAirBalloonBlue",
+      "ownership": "retained",
+      "source": "custom/models/scenery/anywhere_hot_air_balloon_blue.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryAnywhereRockSpire",
+      "ownership": "retained",
+      "source": "custom/models/scenery/anywhere_rock_spire.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryAnywhereRopeBridge",
+      "ownership": "retained",
+      "source": "custom/models/scenery/anywhere_rope_bridge.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryAutumnBarn",
+      "ownership": "retained",
+      "source": "custom/models/scenery/autumn_barn.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryAutumnBirch",
+      "ownership": "retained",
+      "source": "custom/models/scenery/autumn_birch.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryAutumnBirchTrio",
+      "ownership": "retained",
+      "source": "custom/models/scenery/autumn_birch_trio.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryAutumnChoppingBlock",
+      "ownership": "retained",
+      "source": "custom/models/scenery/autumn_chopping_block.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryAutumnHollowLog",
+      "ownership": "retained",
+      "source": "custom/models/scenery/autumn_hollow_log.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryAutumnHollowStump",
+      "ownership": "retained",
+      "source": "custom/models/scenery/autumn_hollow_stump.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryAutumnLeafPile",
+      "ownership": "retained",
+      "source": "custom/models/scenery/autumn_leaf_pile.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryAutumnLeafPileAndRake",
+      "ownership": "retained",
+      "source": "custom/models/scenery/autumn_leaf_pile_and_rake.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryAutumnMaple",
+      "ownership": "retained",
+      "source": "custom/models/scenery/autumn_maple.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryAutumnPumpkin",
+      "ownership": "retained",
+      "source": "custom/models/scenery/autumn_pumpkin.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryAutumnPumpkinHouse",
+      "ownership": "retained",
+      "source": "custom/models/scenery/autumn_pumpkin_house.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryAutumnPumpkinPale",
+      "ownership": "retained",
+      "source": "custom/models/scenery/autumn_pumpkin_pale.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryAutumnPumpkinPatch",
+      "ownership": "retained",
+      "source": "custom/models/scenery/autumn_pumpkin_patch.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryAutumnScarecrow",
+      "ownership": "retained",
+      "source": "custom/models/scenery/autumn_scarecrow.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryAutumnWoodPile",
+      "ownership": "retained",
+      "source": "custom/models/scenery/autumn_wood_pile.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryBeachBall",
+      "ownership": "retained",
+      "source": "custom/models/scenery/beach_ball.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryBeachCurvedPalm",
+      "ownership": "retained",
+      "source": "custom/models/scenery/beach_curved_palm.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryBeachGiantConch",
+      "ownership": "retained",
+      "source": "custom/models/scenery/beach_giant_conch.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryBeachGull",
+      "ownership": "retained",
+      "source": "custom/models/scenery/beach_gull.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryBeachHut",
+      "ownership": "retained",
+      "source": "custom/models/scenery/beach_hut.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryBeachJetty",
+      "ownership": "retained",
+      "source": "custom/models/scenery/beach_jetty.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryBeachJettyEnd",
+      "ownership": "retained",
+      "source": "custom/models/scenery/beach_jetty_end.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryBeachLighthouse",
+      "ownership": "retained",
+      "source": "custom/models/scenery/beach_lighthouse.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryBeachPalmThicket",
+      "ownership": "retained",
+      "source": "custom/models/scenery/beach_palm_thicket.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryBeachParasol",
+      "ownership": "retained",
+      "source": "custom/models/scenery/beach_parasol.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryBeachParasolAndTowel",
+      "ownership": "retained",
+      "source": "custom/models/scenery/beach_parasol_and_towel.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryBeachRowingBoat",
+      "ownership": "retained",
+      "source": "custom/models/scenery/beach_rowing_boat.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryBeachSeaStack",
+      "ownership": "retained",
+      "source": "custom/models/scenery/beach_sea_stack.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryBeachShipwreckRibs",
+      "ownership": "retained",
+      "source": "custom/models/scenery/beach_shipwreck_ribs.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryBeachSurfboards",
+      "ownership": "retained",
+      "source": "custom/models/scenery/beach_surfboards.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryBeachTowel",
+      "ownership": "retained",
+      "source": "custom/models/scenery/beach_towel.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryBeachYoungPalm",
+      "ownership": "retained",
+      "source": "custom/models/scenery/beach_young_palm.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryBogCattails",
+      "ownership": "retained",
+      "source": "custom/models/scenery/bog_cattails.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryBogCauldron",
+      "ownership": "retained",
+      "source": "custom/models/scenery/bog_cauldron.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryBogCrookedLantern",
+      "ownership": "retained",
+      "source": "custom/models/scenery/bog_crooked_lantern.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryBogGiantToadstool",
+      "ownership": "retained",
+      "source": "custom/models/scenery/bog_giant_toadstool.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryBogGlowingMushroom",
+      "ownership": "retained",
+      "source": "custom/models/scenery/bog_glowing_mushroom.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryBogGlowingMushrooms",
+      "ownership": "retained",
+      "source": "custom/models/scenery/bog_glowing_mushrooms.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryBogMangrove",
+      "ownership": "retained",
+      "source": "custom/models/scenery/bog_mangrove.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryBogPitcherPlants",
+      "ownership": "retained",
+      "source": "custom/models/scenery/bog_pitcher_plants.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryBogRicketyBoardwalk",
+      "ownership": "retained",
+      "source": "custom/models/scenery/bog_rickety_boardwalk.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryBogToadstools",
+      "ownership": "retained",
+      "source": "custom/models/scenery/bog_toadstools.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryBogWeepingWillow",
+      "ownership": "retained",
+      "source": "custom/models/scenery/bog_weeping_willow.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryBogWitchHut",
+      "ownership": "retained",
+      "source": "custom/models/scenery/bog_witch_hut.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryCanyonAgave",
+      "ownership": "retained",
+      "source": "custom/models/scenery/canyon_agave.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryCanyonAgaveLow",
+      "ownership": "retained",
+      "source": "custom/models/scenery/canyon_agave_low.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryCanyonBalancedRock",
+      "ownership": "retained",
+      "source": "custom/models/scenery/canyon_balanced_rock.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryCanyonBrokenWagon",
+      "ownership": "retained",
+      "source": "custom/models/scenery/canyon_broken_wagon.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryCanyonDeadTree",
+      "ownership": "retained",
+      "source": "custom/models/scenery/canyon_dead_tree.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryCanyonDeadTreeAndVulture",
+      "ownership": "retained",
+      "source": "custom/models/scenery/canyon_dead_tree_and_vulture.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryCanyonHoodoo",
+      "ownership": "retained",
+      "source": "custom/models/scenery/canyon_hoodoo.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryCanyonLonghornSkull",
+      "ownership": "retained",
+      "source": "custom/models/scenery/canyon_longhorn_skull.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryCanyonMesaStack",
+      "ownership": "retained",
+      "source": "custom/models/scenery/canyon_mesa_stack.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryCanyonMineCart",
+      "ownership": "retained",
+      "source": "custom/models/scenery/canyon_mine_cart.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryCanyonMineEntrance",
+      "ownership": "retained",
+      "source": "custom/models/scenery/canyon_mine_entrance.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryCanyonRedBoulder",
+      "ownership": "retained",
+      "source": "custom/models/scenery/canyon_red_boulder.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryCanyonRockArch",
+      "ownership": "retained",
+      "source": "custom/models/scenery/canyon_rock_arch.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryCanyonTumbleweed",
+      "ownership": "retained",
+      "source": "custom/models/scenery/canyon_tumbleweed.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryCanyonWagonWheel",
+      "ownership": "retained",
+      "source": "custom/models/scenery/canyon_wagon_wheel.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryCanyonWaterTower",
+      "ownership": "retained",
+      "source": "custom/models/scenery/canyon_water_tower.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryDesertAdobeHouse",
+      "ownership": "retained",
+      "source": "custom/models/scenery/desert_adobe_house.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryDesertBarrelCacti",
+      "ownership": "retained",
+      "source": "custom/models/scenery/desert_barrel_cacti.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryDesertBarrelCactus",
+      "ownership": "retained",
+      "source": "custom/models/scenery/desert_barrel_cactus.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryDesertClayPots",
+      "ownership": "retained",
+      "source": "custom/models/scenery/desert_clay_pots.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryDesertDatePalm",
+      "ownership": "retained",
+      "source": "custom/models/scenery/desert_date_palm.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryDesertDatePalms",
+      "ownership": "retained",
+      "source": "custom/models/scenery/desert_date_palms.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryDesertJoshuaTree",
+      "ownership": "retained",
+      "source": "custom/models/scenery/desert_joshua_tree.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryDesertPricklyPear",
+      "ownership": "retained",
+      "source": "custom/models/scenery/desert_prickly_pear.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryDesertRibcage",
+      "ownership": "retained",
+      "source": "custom/models/scenery/desert_ribcage.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryDesertSaguaro",
+      "ownership": "retained",
+      "source": "custom/models/scenery/desert_saguaro.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryDesertStoneFace",
+      "ownership": "retained",
+      "source": "custom/models/scenery/desert_stone_face.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryDesertStripedTent",
+      "ownership": "retained",
+      "source": "custom/models/scenery/desert_striped_tent.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryDesertYoungSaguaro",
+      "ownership": "retained",
+      "source": "custom/models/scenery/desert_young_saguaro.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryFrozenCrystalCluster",
+      "ownership": "retained",
+      "source": "custom/models/scenery/frozen_crystal_cluster.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryFrozenGlacierSlabs",
+      "ownership": "retained",
+      "source": "custom/models/scenery/frozen_glacier_slabs.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryFrozenIceArch",
+      "ownership": "retained",
+      "source": "custom/models/scenery/frozen_ice_arch.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryFrozenIceShard",
+      "ownership": "retained",
+      "source": "custom/models/scenery/frozen_ice_shard.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryFrozenIceSpire",
+      "ownership": "retained",
+      "source": "custom/models/scenery/frozen_ice_spire.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryFrozenIceboundShip",
+      "ownership": "retained",
+      "source": "custom/models/scenery/frozen_icebound_ship.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryFrozenIcicleCurtain",
+      "ownership": "retained",
+      "source": "custom/models/scenery/frozen_icicle_curtain.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryFrozenMammothSkull",
+      "ownership": "retained",
+      "source": "custom/models/scenery/frozen_mammoth_skull.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryFrozenRimeTree",
+      "ownership": "retained",
+      "source": "custom/models/scenery/frozen_rime_tree.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryFrozenShardRing",
+      "ownership": "retained",
+      "source": "custom/models/scenery/frozen_shard_ring.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryFrozenWave",
+      "ownership": "retained",
+      "source": "custom/models/scenery/frozen_wave.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryHighlandBothy",
+      "ownership": "retained",
+      "source": "custom/models/scenery/highland_bothy.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryHighlandCairn",
+      "ownership": "retained",
+      "source": "custom/models/scenery/highland_cairn.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryHighlandFlagPoles",
+      "ownership": "retained",
+      "source": "custom/models/scenery/highland_flag_poles.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryHighlandHeather",
+      "ownership": "retained",
+      "source": "custom/models/scenery/highland_heather.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryHighlandRuinedWatchtower",
+      "ownership": "retained",
+      "source": "custom/models/scenery/highland_ruined_watchtower.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryHighlandRuneBoulder",
+      "ownership": "retained",
+      "source": "custom/models/scenery/highland_rune_boulder.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryHighlandStandingStone",
+      "ownership": "retained",
+      "source": "custom/models/scenery/highland_standing_stone.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryHighlandTallPine",
+      "ownership": "retained",
+      "source": "custom/models/scenery/highland_tall_pine.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryHighlandTrilithon",
+      "ownership": "retained",
+      "source": "custom/models/scenery/highland_trilithon.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryHighlandWindBentPine",
+      "ownership": "retained",
+      "source": "custom/models/scenery/highland_wind_bent_pine.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryHighlandYoungPine",
+      "ownership": "retained",
+      "source": "custom/models/scenery/highland_young_pine.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryJungleBamboo",
+      "ownership": "retained",
+      "source": "custom/models/scenery/jungle_bamboo.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryJungleBambooClump",
+      "ownership": "retained",
+      "source": "custom/models/scenery/jungle_bamboo_clump.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryJungleBananaPlant",
+      "ownership": "retained",
+      "source": "custom/models/scenery/jungle_banana_plant.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryJungleGiantBlossom",
+      "ownership": "retained",
+      "source": "custom/models/scenery/jungle_giant_blossom.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryJungleGiantFern",
+      "ownership": "retained",
+      "source": "custom/models/scenery/jungle_giant_fern.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryJungleKapok",
+      "ownership": "retained",
+      "source": "custom/models/scenery/jungle_kapok.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryJungleStepPyramid",
+      "ownership": "retained",
+      "source": "custom/models/scenery/jungle_step_pyramid.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryJungleStoneHead",
+      "ownership": "retained",
+      "source": "custom/models/scenery/jungle_stone_head.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryJungleStranglerFig",
+      "ownership": "retained",
+      "source": "custom/models/scenery/jungle_strangler_fig.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryJungleTempleGate",
+      "ownership": "retained",
+      "source": "custom/models/scenery/jungle_temple_gate.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryJungleToppledIdol",
+      "ownership": "retained",
+      "source": "custom/models/scenery/jungle_toppled_idol.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryMarbleBalustrade",
+      "ownership": "retained",
+      "source": "custom/models/scenery/marble_balustrade.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryMarbleBench",
+      "ownership": "retained",
+      "source": "custom/models/scenery/marble_bench.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryMarbleBrokenColumn",
+      "ownership": "retained",
+      "source": "custom/models/scenery/marble_broken_column.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryMarbleColumn",
+      "ownership": "retained",
+      "source": "custom/models/scenery/marble_column.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryMarbleColumnDrum",
+      "ownership": "retained",
+      "source": "custom/models/scenery/marble_column_drum.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryMarbleColumnStump",
+      "ownership": "retained",
+      "source": "custom/models/scenery/marble_column_stump.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryMarbleCypress",
+      "ownership": "retained",
+      "source": "custom/models/scenery/marble_cypress.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryMarbleFlowerUrn",
+      "ownership": "retained",
+      "source": "custom/models/scenery/marble_flower_urn.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryMarbleGardenStatue",
+      "ownership": "retained",
+      "source": "custom/models/scenery/marble_garden_statue.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryMarbleRoundTemple",
+      "ownership": "retained",
+      "source": "custom/models/scenery/marble_round_temple.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryMarbleTieredFountain",
+      "ownership": "retained",
+      "source": "custom/models/scenery/marble_tiered_fountain.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryMarbleTopiaryBall",
+      "ownership": "retained",
+      "source": "custom/models/scenery/marble_topiary_ball.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryMarbleTopiaryRabbit",
+      "ownership": "retained",
+      "source": "custom/models/scenery/marble_topiary_rabbit.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryMarbleTopiarySet",
+      "ownership": "retained",
+      "source": "custom/models/scenery/marble_topiary_set.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryMarbleTopiarySpiral",
+      "ownership": "retained",
+      "source": "custom/models/scenery/marble_topiary_spiral.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryMarbleTriumphalArch",
+      "ownership": "retained",
+      "source": "custom/models/scenery/marble_triumphal_arch.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryMeadowBeehives",
+      "ownership": "retained",
+      "source": "custom/models/scenery/meadow_beehives.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryMeadowBlossomTree",
+      "ownership": "retained",
+      "source": "custom/models/scenery/meadow_blossom_tree.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryMeadowCottage",
+      "ownership": "retained",
+      "source": "custom/models/scenery/meadow_cottage.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryMeadowFlowerCart",
+      "ownership": "retained",
+      "source": "custom/models/scenery/meadow_flower_cart.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryMeadowHayBale",
+      "ownership": "retained",
+      "source": "custom/models/scenery/meadow_hay_bale.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryMeadowHayStack",
+      "ownership": "retained",
+      "source": "custom/models/scenery/meadow_hay_stack.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryMeadowOak",
+      "ownership": "retained",
+      "source": "custom/models/scenery/meadow_oak.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryMeadowRoseArch",
+      "ownership": "retained",
+      "source": "custom/models/scenery/meadow_rose_arch.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryMeadowSunflower",
+      "ownership": "retained",
+      "source": "custom/models/scenery/meadow_sunflower.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryMeadowSunflowers",
+      "ownership": "retained",
+      "source": "custom/models/scenery/meadow_sunflowers.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryMeadowWell",
+      "ownership": "retained",
+      "source": "custom/models/scenery/meadow_well.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryMeadowWindmill",
+      "ownership": "retained",
+      "source": "custom/models/scenery/meadow_windmill.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "ScenerySnowBoulder",
+      "ownership": "retained",
+      "source": "custom/models/scenery/snow_boulder.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "ScenerySnowDrift",
+      "ownership": "retained",
+      "source": "custom/models/scenery/snow_drift.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "ScenerySnowIgloo",
+      "ownership": "retained",
+      "source": "custom/models/scenery/snow_igloo.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "ScenerySnowLanternPost",
+      "ownership": "retained",
+      "source": "custom/models/scenery/snow_lantern_post.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "ScenerySnowLogCabin",
+      "ownership": "retained",
+      "source": "custom/models/scenery/snow_log_cabin.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "ScenerySnowSled",
+      "ownership": "retained",
+      "source": "custom/models/scenery/snow_sled.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "ScenerySnowSnowman",
+      "ownership": "retained",
+      "source": "custom/models/scenery/snow_snowman.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "ScenerySnowTallFir",
+      "ownership": "retained",
+      "source": "custom/models/scenery/snow_tall_fir.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "ScenerySnowWaterwheel",
+      "ownership": "retained",
+      "source": "custom/models/scenery/snow_waterwheel.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "ScenerySnowYoungFir",
+      "ownership": "retained",
+      "source": "custom/models/scenery/snow_young_fir.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "ScenerySnowYoungFirs",
+      "ownership": "retained",
+      "source": "custom/models/scenery/snow_young_firs.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryVolcanicAnvil",
+      "ownership": "retained",
+      "source": "custom/models/scenery/volcanic_anvil.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryVolcanicBasaltColumns",
+      "ownership": "retained",
+      "source": "custom/models/scenery/volcanic_basalt_columns.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryVolcanicBasaltSteps",
+      "ownership": "retained",
+      "source": "custom/models/scenery/volcanic_basalt_steps.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryVolcanicCharredTree",
+      "ownership": "retained",
+      "source": "custom/models/scenery/volcanic_charred_tree.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryVolcanicDragonSkull",
+      "ownership": "retained",
+      "source": "custom/models/scenery/volcanic_dragon_skull.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryVolcanicFireBrazier",
+      "ownership": "retained",
+      "source": "custom/models/scenery/volcanic_fire_brazier.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryVolcanicLavaBomb",
+      "ownership": "retained",
+      "source": "custom/models/scenery/volcanic_lava_bomb.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryVolcanicLavaFall",
+      "ownership": "retained",
+      "source": "custom/models/scenery/volcanic_lava_fall.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryVolcanicLittleVolcano",
+      "ownership": "retained",
+      "source": "custom/models/scenery/volcanic_little_volcano.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryVolcanicObsidianShards",
+      "ownership": "retained",
+      "source": "custom/models/scenery/volcanic_obsidian_shards.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryVolcanicSteamChimneys",
+      "ownership": "retained",
+      "source": "custom/models/scenery/volcanic_steam_chimneys.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
+      "name": "SceneryVolcanicStoneForge",
+      "ownership": "retained",
+      "source": "custom/models/scenery/volcanic_stone_forge.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
       "name": "BeamEmitterGreen",
       "ownership": "generated",
       "source": "custom/models/beam_emitter_green.glb",

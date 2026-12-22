@@ -6491,6 +6491,846 @@
       "preserveSourceScale": true
     },
     {
+      "name": "SceneryAnywhereAnchor",
+      "path": "custom/models/scenery/anywhere_anchor.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryAnywhereChain",
+      "path": "custom/models/scenery/anywhere_chain.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryAnywhereDanglingRoots",
+      "path": "custom/models/scenery/anywhere_dangling_roots.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryAnywhereFloatingLantern",
+      "path": "custom/models/scenery/anywhere_floating_lantern.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryAnywhereFloatingLanterns",
+      "path": "custom/models/scenery/anywhere_floating_lanterns.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryAnywhereHangingAnchor",
+      "path": "custom/models/scenery/anywhere_hanging_anchor.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryAnywhereHangingVines",
+      "path": "custom/models/scenery/anywhere_hanging_vines.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryAnywhereHotAirBalloon",
+      "path": "custom/models/scenery/anywhere_hot_air_balloon.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryAnywhereHotAirBalloonBlue",
+      "path": "custom/models/scenery/anywhere_hot_air_balloon_blue.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryAnywhereRockSpire",
+      "path": "custom/models/scenery/anywhere_rock_spire.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryAnywhereRopeBridge",
+      "path": "custom/models/scenery/anywhere_rope_bridge.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryAutumnBarn",
+      "path": "custom/models/scenery/autumn_barn.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryAutumnBirch",
+      "path": "custom/models/scenery/autumn_birch.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryAutumnBirchTrio",
+      "path": "custom/models/scenery/autumn_birch_trio.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryAutumnChoppingBlock",
+      "path": "custom/models/scenery/autumn_chopping_block.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryAutumnHollowLog",
+      "path": "custom/models/scenery/autumn_hollow_log.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryAutumnHollowStump",
+      "path": "custom/models/scenery/autumn_hollow_stump.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryAutumnLeafPile",
+      "path": "custom/models/scenery/autumn_leaf_pile.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryAutumnLeafPileAndRake",
+      "path": "custom/models/scenery/autumn_leaf_pile_and_rake.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryAutumnMaple",
+      "path": "custom/models/scenery/autumn_maple.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryAutumnPumpkin",
+      "path": "custom/models/scenery/autumn_pumpkin.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryAutumnPumpkinHouse",
+      "path": "custom/models/scenery/autumn_pumpkin_house.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryAutumnPumpkinPale",
+      "path": "custom/models/scenery/autumn_pumpkin_pale.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryAutumnPumpkinPatch",
+      "path": "custom/models/scenery/autumn_pumpkin_patch.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryAutumnScarecrow",
+      "path": "custom/models/scenery/autumn_scarecrow.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryAutumnWoodPile",
+      "path": "custom/models/scenery/autumn_wood_pile.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryBeachBall",
+      "path": "custom/models/scenery/beach_ball.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryBeachCurvedPalm",
+      "path": "custom/models/scenery/beach_curved_palm.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryBeachGiantConch",
+      "path": "custom/models/scenery/beach_giant_conch.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryBeachGull",
+      "path": "custom/models/scenery/beach_gull.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryBeachHut",
+      "path": "custom/models/scenery/beach_hut.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryBeachJetty",
+      "path": "custom/models/scenery/beach_jetty.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryBeachJettyEnd",
+      "path": "custom/models/scenery/beach_jetty_end.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryBeachLighthouse",
+      "path": "custom/models/scenery/beach_lighthouse.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryBeachPalmThicket",
+      "path": "custom/models/scenery/beach_palm_thicket.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryBeachParasol",
+      "path": "custom/models/scenery/beach_parasol.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryBeachParasolAndTowel",
+      "path": "custom/models/scenery/beach_parasol_and_towel.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryBeachRowingBoat",
+      "path": "custom/models/scenery/beach_rowing_boat.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryBeachSeaStack",
+      "path": "custom/models/scenery/beach_sea_stack.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryBeachShipwreckRibs",
+      "path": "custom/models/scenery/beach_shipwreck_ribs.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryBeachSurfboards",
+      "path": "custom/models/scenery/beach_surfboards.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryBeachTowel",
+      "path": "custom/models/scenery/beach_towel.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryBeachYoungPalm",
+      "path": "custom/models/scenery/beach_young_palm.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryBogCattails",
+      "path": "custom/models/scenery/bog_cattails.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryBogCauldron",
+      "path": "custom/models/scenery/bog_cauldron.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryBogCrookedLantern",
+      "path": "custom/models/scenery/bog_crooked_lantern.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryBogGiantToadstool",
+      "path": "custom/models/scenery/bog_giant_toadstool.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryBogGlowingMushroom",
+      "path": "custom/models/scenery/bog_glowing_mushroom.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryBogGlowingMushrooms",
+      "path": "custom/models/scenery/bog_glowing_mushrooms.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryBogMangrove",
+      "path": "custom/models/scenery/bog_mangrove.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryBogPitcherPlants",
+      "path": "custom/models/scenery/bog_pitcher_plants.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryBogRicketyBoardwalk",
+      "path": "custom/models/scenery/bog_rickety_boardwalk.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryBogToadstools",
+      "path": "custom/models/scenery/bog_toadstools.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryBogWeepingWillow",
+      "path": "custom/models/scenery/bog_weeping_willow.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryBogWitchHut",
+      "path": "custom/models/scenery/bog_witch_hut.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryCanyonAgave",
+      "path": "custom/models/scenery/canyon_agave.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryCanyonAgaveLow",
+      "path": "custom/models/scenery/canyon_agave_low.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryCanyonBalancedRock",
+      "path": "custom/models/scenery/canyon_balanced_rock.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryCanyonBrokenWagon",
+      "path": "custom/models/scenery/canyon_broken_wagon.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryCanyonDeadTree",
+      "path": "custom/models/scenery/canyon_dead_tree.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryCanyonDeadTreeAndVulture",
+      "path": "custom/models/scenery/canyon_dead_tree_and_vulture.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryCanyonHoodoo",
+      "path": "custom/models/scenery/canyon_hoodoo.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryCanyonLonghornSkull",
+      "path": "custom/models/scenery/canyon_longhorn_skull.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryCanyonMesaStack",
+      "path": "custom/models/scenery/canyon_mesa_stack.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryCanyonMineCart",
+      "path": "custom/models/scenery/canyon_mine_cart.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryCanyonMineEntrance",
+      "path": "custom/models/scenery/canyon_mine_entrance.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryCanyonRedBoulder",
+      "path": "custom/models/scenery/canyon_red_boulder.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryCanyonRockArch",
+      "path": "custom/models/scenery/canyon_rock_arch.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryCanyonTumbleweed",
+      "path": "custom/models/scenery/canyon_tumbleweed.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryCanyonWagonWheel",
+      "path": "custom/models/scenery/canyon_wagon_wheel.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryCanyonWaterTower",
+      "path": "custom/models/scenery/canyon_water_tower.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryDesertAdobeHouse",
+      "path": "custom/models/scenery/desert_adobe_house.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryDesertBarrelCacti",
+      "path": "custom/models/scenery/desert_barrel_cacti.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryDesertBarrelCactus",
+      "path": "custom/models/scenery/desert_barrel_cactus.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryDesertClayPots",
+      "path": "custom/models/scenery/desert_clay_pots.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryDesertDatePalm",
+      "path": "custom/models/scenery/desert_date_palm.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryDesertDatePalms",
+      "path": "custom/models/scenery/desert_date_palms.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryDesertJoshuaTree",
+      "path": "custom/models/scenery/desert_joshua_tree.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryDesertPricklyPear",
+      "path": "custom/models/scenery/desert_prickly_pear.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryDesertRibcage",
+      "path": "custom/models/scenery/desert_ribcage.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryDesertSaguaro",
+      "path": "custom/models/scenery/desert_saguaro.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryDesertStoneFace",
+      "path": "custom/models/scenery/desert_stone_face.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryDesertStripedTent",
+      "path": "custom/models/scenery/desert_striped_tent.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryDesertYoungSaguaro",
+      "path": "custom/models/scenery/desert_young_saguaro.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryFrozenCrystalCluster",
+      "path": "custom/models/scenery/frozen_crystal_cluster.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryFrozenGlacierSlabs",
+      "path": "custom/models/scenery/frozen_glacier_slabs.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryFrozenIceArch",
+      "path": "custom/models/scenery/frozen_ice_arch.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryFrozenIceShard",
+      "path": "custom/models/scenery/frozen_ice_shard.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryFrozenIceSpire",
+      "path": "custom/models/scenery/frozen_ice_spire.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryFrozenIceboundShip",
+      "path": "custom/models/scenery/frozen_icebound_ship.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryFrozenIcicleCurtain",
+      "path": "custom/models/scenery/frozen_icicle_curtain.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryFrozenMammothSkull",
+      "path": "custom/models/scenery/frozen_mammoth_skull.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryFrozenRimeTree",
+      "path": "custom/models/scenery/frozen_rime_tree.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryFrozenShardRing",
+      "path": "custom/models/scenery/frozen_shard_ring.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryFrozenWave",
+      "path": "custom/models/scenery/frozen_wave.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryHighlandBothy",
+      "path": "custom/models/scenery/highland_bothy.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryHighlandCairn",
+      "path": "custom/models/scenery/highland_cairn.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryHighlandFlagPoles",
+      "path": "custom/models/scenery/highland_flag_poles.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryHighlandHeather",
+      "path": "custom/models/scenery/highland_heather.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryHighlandRuinedWatchtower",
+      "path": "custom/models/scenery/highland_ruined_watchtower.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryHighlandRuneBoulder",
+      "path": "custom/models/scenery/highland_rune_boulder.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryHighlandStandingStone",
+      "path": "custom/models/scenery/highland_standing_stone.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryHighlandTallPine",
+      "path": "custom/models/scenery/highland_tall_pine.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryHighlandTrilithon",
+      "path": "custom/models/scenery/highland_trilithon.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryHighlandWindBentPine",
+      "path": "custom/models/scenery/highland_wind_bent_pine.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryHighlandYoungPine",
+      "path": "custom/models/scenery/highland_young_pine.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryJungleBamboo",
+      "path": "custom/models/scenery/jungle_bamboo.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryJungleBambooClump",
+      "path": "custom/models/scenery/jungle_bamboo_clump.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryJungleBananaPlant",
+      "path": "custom/models/scenery/jungle_banana_plant.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryJungleGiantBlossom",
+      "path": "custom/models/scenery/jungle_giant_blossom.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryJungleGiantFern",
+      "path": "custom/models/scenery/jungle_giant_fern.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryJungleKapok",
+      "path": "custom/models/scenery/jungle_kapok.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryJungleStepPyramid",
+      "path": "custom/models/scenery/jungle_step_pyramid.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryJungleStoneHead",
+      "path": "custom/models/scenery/jungle_stone_head.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryJungleStranglerFig",
+      "path": "custom/models/scenery/jungle_strangler_fig.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryJungleTempleGate",
+      "path": "custom/models/scenery/jungle_temple_gate.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryJungleToppledIdol",
+      "path": "custom/models/scenery/jungle_toppled_idol.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryMarbleBalustrade",
+      "path": "custom/models/scenery/marble_balustrade.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryMarbleBench",
+      "path": "custom/models/scenery/marble_bench.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryMarbleBrokenColumn",
+      "path": "custom/models/scenery/marble_broken_column.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryMarbleColumn",
+      "path": "custom/models/scenery/marble_column.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryMarbleColumnDrum",
+      "path": "custom/models/scenery/marble_column_drum.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryMarbleColumnStump",
+      "path": "custom/models/scenery/marble_column_stump.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryMarbleCypress",
+      "path": "custom/models/scenery/marble_cypress.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryMarbleFlowerUrn",
+      "path": "custom/models/scenery/marble_flower_urn.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryMarbleGardenStatue",
+      "path": "custom/models/scenery/marble_garden_statue.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryMarbleRoundTemple",
+      "path": "custom/models/scenery/marble_round_temple.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryMarbleTieredFountain",
+      "path": "custom/models/scenery/marble_tiered_fountain.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryMarbleTopiaryBall",
+      "path": "custom/models/scenery/marble_topiary_ball.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryMarbleTopiaryRabbit",
+      "path": "custom/models/scenery/marble_topiary_rabbit.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryMarbleTopiarySet",
+      "path": "custom/models/scenery/marble_topiary_set.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryMarbleTopiarySpiral",
+      "path": "custom/models/scenery/marble_topiary_spiral.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryMarbleTriumphalArch",
+      "path": "custom/models/scenery/marble_triumphal_arch.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryMeadowBeehives",
+      "path": "custom/models/scenery/meadow_beehives.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryMeadowBlossomTree",
+      "path": "custom/models/scenery/meadow_blossom_tree.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryMeadowCottage",
+      "path": "custom/models/scenery/meadow_cottage.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryMeadowFlowerCart",
+      "path": "custom/models/scenery/meadow_flower_cart.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryMeadowHayBale",
+      "path": "custom/models/scenery/meadow_hay_bale.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryMeadowHayStack",
+      "path": "custom/models/scenery/meadow_hay_stack.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryMeadowOak",
+      "path": "custom/models/scenery/meadow_oak.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryMeadowRoseArch",
+      "path": "custom/models/scenery/meadow_rose_arch.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryMeadowSunflower",
+      "path": "custom/models/scenery/meadow_sunflower.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryMeadowSunflowers",
+      "path": "custom/models/scenery/meadow_sunflowers.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryMeadowWell",
+      "path": "custom/models/scenery/meadow_well.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryMeadowWindmill",
+      "path": "custom/models/scenery/meadow_windmill.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "ScenerySnowBoulder",
+      "path": "custom/models/scenery/snow_boulder.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "ScenerySnowDrift",
+      "path": "custom/models/scenery/snow_drift.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "ScenerySnowIgloo",
+      "path": "custom/models/scenery/snow_igloo.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "ScenerySnowLanternPost",
+      "path": "custom/models/scenery/snow_lantern_post.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "ScenerySnowLogCabin",
+      "path": "custom/models/scenery/snow_log_cabin.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "ScenerySnowSled",
+      "path": "custom/models/scenery/snow_sled.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "ScenerySnowSnowman",
+      "path": "custom/models/scenery/snow_snowman.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "ScenerySnowTallFir",
+      "path": "custom/models/scenery/snow_tall_fir.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "ScenerySnowWaterwheel",
+      "path": "custom/models/scenery/snow_waterwheel.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "ScenerySnowYoungFir",
+      "path": "custom/models/scenery/snow_young_fir.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "ScenerySnowYoungFirs",
+      "path": "custom/models/scenery/snow_young_firs.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryVolcanicAnvil",
+      "path": "custom/models/scenery/volcanic_anvil.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryVolcanicBasaltColumns",
+      "path": "custom/models/scenery/volcanic_basalt_columns.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryVolcanicBasaltSteps",
+      "path": "custom/models/scenery/volcanic_basalt_steps.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryVolcanicCharredTree",
+      "path": "custom/models/scenery/volcanic_charred_tree.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryVolcanicDragonSkull",
+      "path": "custom/models/scenery/volcanic_dragon_skull.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryVolcanicFireBrazier",
+      "path": "custom/models/scenery/volcanic_fire_brazier.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryVolcanicLavaBomb",
+      "path": "custom/models/scenery/volcanic_lava_bomb.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryVolcanicLavaFall",
+      "path": "custom/models/scenery/volcanic_lava_fall.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryVolcanicLittleVolcano",
+      "path": "custom/models/scenery/volcanic_little_volcano.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryVolcanicObsidianShards",
+      "path": "custom/models/scenery/volcanic_obsidian_shards.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryVolcanicSteamChimneys",
+      "path": "custom/models/scenery/volcanic_steam_chimneys.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SceneryVolcanicStoneForge",
+      "path": "custom/models/scenery/volcanic_stone_forge.glb",
+      "preserveSourceScale": true
+    },
+    {
       "name": "BeamEmitterGreen",
       "path": "custom/pbr/models/BeamEmitterGreen.glb",
       "preserveSourceScale": true
