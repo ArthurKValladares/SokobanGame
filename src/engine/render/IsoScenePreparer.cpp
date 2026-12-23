@@ -2044,7 +2044,7 @@ void appendTileFaces(
                 face.groundBodyFlags = packGroundBodyFlags(tile.groundBodyNeighbors, side,
                     tile.groundBodyCapped, tile.groundBodyCliff, fringe, tile.groundSplat->body,
                     fringe && (tile.groundBodyAbutted & (1U << (static_cast<uint32_t>(side) - 1U))) != 0,
-                    tile.groundBodyMet);
+                    tile.groundBodyMet, tile.groundBodyBlendBelow);
                 face.groundBodyBase = tile.baseElevation;
                 appendIsoFace(scene, face);
             };

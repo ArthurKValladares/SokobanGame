@@ -49,7 +49,9 @@ float insetAt(vec2 xy, float z, float hanging)
         GROUND_BODY_INSET;
     if (body.capped && hanging <= 0.0) {
         if (body.cliff) {
-            inset += 0.015 + 0.070 * clamp(1.0 - below, 0.0, 1.0);
+            // Keep the lip's taper but meet the exact height sample on
+            // the layer below. A constant inset exposes its painted top.
+            inset += 0.085 * clamp(1.0 - below, 0.0, 1.0);
         } else {
             inset *= mix(1.0, 0.65, 1.0 - smoothstep(0.0, 0.22, below));
         }

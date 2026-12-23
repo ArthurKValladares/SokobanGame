@@ -13,9 +13,19 @@ The production assets cover all 936 additions in the [original audit](inventory/
 | 168 scenery props and 72 underwater pieces | The hoodoo and basalt steps share all three maps with their matching walls. The other 238 props use two painted atlases with matching normals, ORM and emissive maps. |
 | 208 island parts | Blender samples the terrain palette into vertex colors for the close and far models. Their shader uses no texture slots. |
 
-Four ground body sets also gained painted albedo, tangent normals and packed ORM. Each keeps its board tint and packed height map. ORM stores occlusion in red, roughness in green and metallic in blue.
-
 Built-in ImageGen supplied the [land and fence sheet](../../assets/custom/source/biome/details.png) ([prompt and references](../../assets/custom/source/biome/details.json)) and [prop sheet](../../assets/custom/source/biome/props.png) ([prompt and references](../../assets/custom/source/biome/props.json)). The three approved wall albedos live alongside their companion maps in the production biome folder. The [initial wall prompts](trials/prompts.json) and [sandstone edge layout](trials/pack-sandstone.ps1) document their origin.
+
+### Ground and cliff walls
+
+[Compare the four sets in the game](../../out/ground-art-pass/review/index.html) · [See the tint grid](../../out/ground-art-pass/review/tints.png) · [Inspect the Maker palette](../../out/ground-art-pass/review/maker.png)
+
+Ground and cliff cells share the same four sets. Ledges follows horizontal beds, Crags picks out vertical facets, Boulders highlights the worn upper edges of individual stones, and Earth mixes soft soil bands with lighter embedded pebbles. The Classic meshes and the paintings on top of each board have separate materials.
+
+The [bake](../../tools/make_ground_bodies.py) reads the luminance of a [four-panel ImageGen painting](../../assets/custom/source/biome/ground_bodies.png) ([prompt and references](../../assets/custom/source/biome/ground_bodies.json)). It blends opposite margins and places the strokes along the existing relief. Albedo stays neutral with a mean of 0.60 in linear light. The game applies the selected tint. The same relief and brushwork drive the tangent normals and packed ORM, with occlusion in red, roughness in green and zero metal in blue. Keep the packed height maps intact when changing paint alone. They control displacement, ragged edges and the Earth stone mask.
+
+Each set repeats every four tiles along the wall and two layers vertically. The [shader](../../shaders/include/GroundBody.glsl) samples the sum of the board coordinates so both faces of a corner agree. A cliff tapers to the exact displacement of the layer below. Where ground and cliff of the same material stack, the darker cliff shading blends at the join. Each cell keeps its own tint.
+
+For just these sets, run `python -B tools/make_ground_bodies.py` to bake the textures and Maker thumbnails. Use `--only ledges` to work on one set or `--check` to compare a fresh bake against the shipped assets. Run `python -B tests/test_ground_bodies.py` to check wrapping, color, normals and ORM. Rebuild the game to stage the new textures and shaders.
 
 ### Rebuild and check
 

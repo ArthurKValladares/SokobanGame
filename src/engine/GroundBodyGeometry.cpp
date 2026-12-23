@@ -135,6 +135,9 @@ void processGroundBodyGeometry(std::span<RenderFrameData::Tile> tiles, FrameAren
         tile.groundBodyNeighbors = neighbors;
         tile.groundBodyMet = met;
         tile.groundBodyCapped = !(above && hasAny(*above));
+        // Flipping the kind's low bit selects the other form of this set.
+        // Ease its shading into our base, keeping each tile's own tint.
+        tile.groundBodyBlendBelow = below && has(*below, kind ^ 1U);
         // A cliff stands on something by design, as the modelled one does.
         tile.groundModuleBottom = !tile.groundBodyCliff && !tile.groundModuleSupported &&
             !(below && hasAny(*below));

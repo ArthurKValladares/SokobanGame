@@ -279,10 +279,10 @@ void main()
         orm = mix(orm, wallOrm, wallCoverage);
     }
 #ifdef GROUND_BODY
-    // How far past the lip this point is, negative on the top. A cell with
-    // something standing on it has no lip and shows paint only on its top.
+    // How far past the lip this point is, negative on an exposed top.
+    // A covered top stays at the join height and shows rock in crevices.
     float pastLip = bodyDepth;
-    if (body.face == 0) {
+    if (body.face == 0 && body.capped) {
         vec2 inCell = clamp(inRestPosition.xy - body.cell, 0.0, 1.0);
         vec4 away = vec4(inCell.y, 1.0 - inCell.x, 1.0 - inCell.y, inCell.x);
         float nearest = 1.0;
@@ -299,10 +299,16 @@ void main()
     float bodyHang = bodyPaintHang(body, body.heightHandle, inRestPosition.xy, pastLip, 0.0);
     float bodyPaint = body.capped && !body.fringe
         ? bodyPaintCoverage(pastLip, bodyHang, max(0.010, fwidth(pastLip)))
-        : body.face == 0 ? 1.0 : 0.0;
+        : 0.0;
     vec2 rockUv = bodyRockUv(inRestPosition.xy, body.top - pastLip);
     vec3 rockColor = unpackGroundRockColor(draw.passData[3].y) * 1.45;
-    if (body.cliff) rockColor *= vec3(0.62, 0.64, 0.69);
+    // The same stone can continue from a cliff down into ground or vice
+    // versa. Match the lower face at the join without changing either tint.
+    float cliffShade = body.cliff ? 1.0 : 0.0;
+    if (body.blendBelow) {
+        cliffShade = mix(cliffShade, 1.0 - cliffShade, smoothstep(0.45, 1.0, bodyDepth));
+    }
+    rockColor *= mix(vec3(1.0), vec3(0.62, 0.64, 0.69), cliffShade);
     float stones = body.heightHandle < 0.5 ? 0.0
         : texture(modelTextures[nonuniformEXT(max(int(body.heightHandle - 0.5), 0))], rockUv).b;
     // Stones bedded in soil are the same rock, paler and greyer.
@@ -320,7 +326,7 @@ void main()
     if (body.fringe) rockAlbedo *= mix(1.0, 0.72, clamp((bodyDepth - 1.0) / GROUND_BODY_FRINGE, 0.0, 1.0));
     // All that shows of a covered top is the crevice at the foot of the wall
     // on it, which the shadow map's plainer casters cannot shade.
-    if (body.face == 0 && !body.capped) materialColor.rgb *= 0.5;
+    if (body.face == 0 && !body.capped) rockAlbedo *= 0.5;
     wallCoverage = 1.0 - bodyPaint;
     materialColor.rgb = mix(materialColor.rgb, rockAlbedo, wallCoverage);
     orm = mix(orm, rockOrm, wallCoverage);

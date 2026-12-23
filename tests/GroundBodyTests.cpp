@@ -214,6 +214,23 @@ void testNeighboursAndSupport(const AssetManifest& manifest)
     CHECK(!tiles[5].groundModuleBottom);
     CHECK(!tiles[6].groundBody && tiles[6].groundModule);
 
+    // Follow another form of the same rock through a stack. A different
+    // material or a continuation of the same form needs no shading blend.
+    std::vector stack {
+        cellTile(manifest, { 0, 0, 0 }, Set::Earth),
+        cellTile(manifest, { 0, 0, 1 }, Set::Earth, TileType::CliffWall),
+        cellTile(manifest, { 0, 0, 2 }, Set::Earth, TileType::CliffWall),
+        cellTile(manifest, { 0, 0, 3 }, Set::Earth),
+        cellTile(manifest, { 0, 0, 4 }, Set::Crags, TileType::CliffWall),
+    };
+    processGroundBodyGeometry(stack);
+    CHECK(!stack[0].groundBodyBlendBelow && stack[1].groundBodyBlendBelow);
+    CHECK(!stack[2].groundBodyBlendBelow && stack[3].groundBodyBlendBelow);
+    CHECK(!stack[4].groundBodyBlendBelow);
+    const auto flags = packGroundBodyFlags(0, GroundBodyFace::South, false, true, false,
+        Set::Earth, false, 0xA5, stack[1].groundBodyBlendBelow);
+    CHECK((flags & (1U << 18U)) != 0 && (flags >> groundBodyMetShift) == 0xA5);
+
     // Only the crag hangs, in the air, behind blocks a layer lower.
     std::vector hanging {
         cellTile(manifest, { 1, 1, 1 }, Set::Crags),

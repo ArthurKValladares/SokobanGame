@@ -126,18 +126,20 @@ enum class GroundBodyFace : uint32_t {
 
 // Mirrors the unpacking in GroundBody.glsl: neighbours in bits 0-7, the face
 // in 8-10, then whether the top is open, the cliff form and the underside,
-// the set in 14-16 and whether a lower block stands in front of the
-// underside. The neighbours of another rock follow from
+// the set in 14-16, an abutted underside in 17 and a change between
+// ground and cliff below in 18. The neighbours of another rock follow from
 // groundBodyMetShift on; the recorder sends those in another lane, so that
 // each lane fits a float exactly.
-inline constexpr uint32_t groundBodyMetShift = 18;
+inline constexpr uint32_t groundBodyMetShift = 19;
 [[nodiscard]] constexpr uint32_t packGroundBodyFlags(uint8_t neighbors, GroundBodyFace face,
-    bool capped, bool cliff, bool fringe, GroundBodySet set, bool abutted = false, uint8_t met = 0)
+    bool capped, bool cliff, bool fringe, GroundBodySet set, bool abutted = false, uint8_t met = 0,
+    bool blendBelow = false)
 {
     return uint32_t { neighbors } | (static_cast<uint32_t>(face) << 8U) |
         (uint32_t { capped } << 11U) | (uint32_t { cliff } << 12U) |
         (uint32_t { fringe } << 13U) | (static_cast<uint32_t>(set) << 14U) |
-        (uint32_t { abutted } << 17U) | (uint32_t { met } << groundBodyMetShift);
+        (uint32_t { abutted } << 17U) | (uint32_t { blendBelow } << 18U) |
+        (uint32_t { met } << groundBodyMetShift);
 }
 
 } // namespace sokoban

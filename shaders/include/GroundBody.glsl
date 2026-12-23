@@ -41,6 +41,7 @@ struct GroundBody
     int set;
     // A block a layer lower stands right in front of the underside.
     bool abutted;
+    bool blendBelow;
     vec2 cell;
     float top;
     float heightHandle;
@@ -52,7 +53,8 @@ GroundBody groundBodyOf(vec4 lane, vec2 cell)
     uint heightAndMet = uint(lane.z); // exact: half more would round above 2^23
     return GroundBody(flags & 255u, heightAndMet >> 16u, int((flags >> 8u) & 7u),
         (flags & 2048u) != 0u, (flags & 4096u) != 0u, (flags & 8192u) != 0u,
-        int((flags >> 14u) & 7u), (flags & 131072u) != 0u, cell, lane.w + 1.0,
+        int((flags >> 14u) & 7u), (flags & 131072u) != 0u, (flags & 262144u) != 0u,
+        cell, lane.w + 1.0,
         float(heightAndMet & 65535u));
 }
 
@@ -102,7 +104,9 @@ vec2 bodyRockUv(vec2 xy, float z)
 
 vec3 unpackGroundRockColor(float packed)
 {
-    uint value = uint(packed + 0.5);
+    // packGroundRockColor already supplies an exact 24-bit integer.
+    // Adding half here can round 0xffffff up to 0x1000000 (black).
+    uint value = uint(packed);
     vec3 color = vec3(value & 255u, (value >> 8u) & 255u, (value >> 16u) & 255u) / 255.0;
     return pow(color, vec3(2.2));
 }

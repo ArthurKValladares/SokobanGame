@@ -668,6 +668,8 @@ struct RenderFrameData {
         bool groundBody = false;
         bool groundBodyCliff = false;
         bool groundBodyCapped = true;
+        // Ground and cliff of the same rock share a vertical join.
+        bool groundBodyBlendBelow = false;
         uint8_t groundBodyNeighbors = 0;
         // Neighbours of another rock. The edge shared with one stays flush.
         uint8_t groundBodyMet = 0;
