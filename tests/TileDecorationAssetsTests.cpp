@@ -327,13 +327,28 @@ void testGameReadySceneryModels()
         CHECK(binding.normalTextureIndex.has_value());
         CHECK(binding.metallicRoughnessTextureIndex.has_value());
         glowing += binding.emissiveTextureIndex.has_value();
-        // Every model wears the same textures, so a full level costs one set.
-        if (atlas.empty()) {
-            atlas = { binding.textureIndex, binding.normalTextureIndex.value_or(0),
-                binding.metallicRoughnessTextureIndex.value_or(0) };
+        // These rock formations use the wall charts so their colour, relief
+        // and surface finish match the neighbouring wall. All other scenery
+        // still shares a single atlas.
+        if (definition.name == "SceneryCanyonHoodoo" || definition.name == "SceneryVolcanicBasaltSteps") {
+            const auto wall = manifest.modelIdByName(definition.name == "SceneryCanyonHoodoo"
+                    ? "SandstoneWall01" : "BasaltWall15_01");
+            CHECK(!wall.isCube());
+            if (wall.isCube()) continue;
+            const auto& materials = textures.model(static_cast<uint32_t>(wall.index())).primitiveMaterials;
+            CHECK(materials.size() == 1);
+            if (materials.size() != 1) continue;
+            CHECK(binding.textureIndex == materials[0].textureIndex);
+            CHECK(binding.normalTextureIndex == materials[0].normalTextureIndex);
+            CHECK(binding.metallicRoughnessTextureIndex == materials[0].metallicRoughnessTextureIndex);
+        } else {
+            if (atlas.empty()) {
+                atlas = { binding.textureIndex, binding.normalTextureIndex.value_or(0),
+                    binding.metallicRoughnessTextureIndex.value_or(0) };
+            }
+            CHECK(binding.textureIndex == atlas[0] && binding.normalTextureIndex == atlas[1] &&
+                binding.metallicRoughnessTextureIndex == atlas[2]);
         }
-        CHECK(binding.textureIndex == atlas[0] && binding.normalTextureIndex == atlas[1] &&
-            binding.metallicRoughnessTextureIndex == atlas[2]);
         const MeshData mesh = loadGltfMesh(assets / definition.path, {
             .preserveSourceScale = definition.preserveSourceScale,
             .primitiveMaterials = runtime.primitiveMaterials,

@@ -315,8 +315,8 @@ void testBakingACampaignChangesEachPuzzleOnce(const AssetManifest& manifest)
     Puzzle::Definition grounded = board(6, 4);
     grounded.levelType = LevelType::Grounded;
     write("grounded.scr", grounded);
-    { std::ofstream(puzzles / "notes.txt") << "not a puzzle\n"; }
-    { std::ofstream(puzzles / "broken.scr") << "@layer 0\n..\n"; }
+    { std::ofstream(puzzles / "notes.txt", std::ios::binary) << "not a puzzle\n"; }
+    { std::ofstream(puzzles / "broken.scr", std::ios::binary) << "@layer 0\n..\n"; }
     const std::string groundedText = textOf(puzzles / "grounded.scr");
 
     const BackgroundIslandBakeReport first = bakeCampaignBackgroundIslands(directory.path(), manifest);

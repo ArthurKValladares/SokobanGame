@@ -2,8 +2,9 @@
 """Author game-ready PBR variants from an explicitly owned manifest inventory.
 
 Requires Pillow and numpy. Run from any directory. Vendor and procedural source
-models remain intact. UV0, skinning, morphs, transforms and animation are retained;
-UV1 and explicit tangent frames carry a shared surface atlas. Material assignment
+models remain intact. Most models retain UV0, skinning, morphs and animation.
+The static biome kits instead fit seams and use painted UV0 for every map.
+Other models use UV1 for a shared surface atlas. Material assignment
 is art-directed in pbr_art_pass.json, rather than inferred from color brightness.
 """
 from __future__ import annotations
@@ -195,6 +196,9 @@ def preflight(config, manifest, include_legacy=False):
 
 
 def author_model(config, spec):
+    if spec["surface_rule"] == "biome":
+        from biome_art import author
+        return author(spec)
     source = source_document(spec)
     data = copy.deepcopy(source.data)
     output = ASSETS / generated_output(spec)
@@ -358,12 +362,22 @@ def main(argv=None):
     parser.add_argument("--update-manifest", action="store_true", help="Point registered models to the authored variants.")
     parser.add_argument("--check-only", action="store_true", help="Validate ownership and source inputs without writing files.")
     parser.add_argument("--include-legacy", action="store_true", help="Also author unregistered Legacy models into separate output files.")
+    parser.add_argument("--biomes-only", action="store_true", help="Rebake painted walls, fences and land details only.")
     args = parser.parse_args(argv)
+    if args.biomes_only and (args.update_manifest or args.include_legacy):
+        parser.error("--biomes-only requires already published models and excludes legacy variants")
     config = json.loads(CONFIG.read_text())
     manifest_path = ASSETS / "manifest.json"
     manifest_snapshot = manifest_path.read_bytes()
     manifest = json.loads(manifest_snapshot)
     definitions = preflight(config, manifest, args.include_legacy)
+    biome_specs = [s for s in config["models"] if s.get("surface_rule") == "biome"]
+    if biome_specs:
+        import biome_art
+        for spec in biome_specs:
+            biome_art.material(spec["name"])
+            if args.biomes_only and definitions[spec["name"]]["path"] != generated_output(spec):
+                raise ValueError(f"Unpublished biome variant: {spec['name']}")
     if args.check_only:
         generated = sum(spec["ownership"] == "generated" for spec in config["models"])
         legacy = len(config.get("legacy_models", [])) if args.include_legacy else 0
@@ -372,20 +386,38 @@ def main(argv=None):
               f"{len(config.get('attachments', []))} generated attachments, {legacy} legacy models. No files written.")
         return
     (OUTPUT / "models").mkdir(parents=True, exist_ok=True)
-    make_maps(config)
-    report = {"format": 2, "models": [], "attachments": [], "legacy_models": []}
+    inventory = OUTPUT / "inventory.json"
+    if args.biomes_only:
+        report = json.loads(inventory.read_text())
+        rows = {row["name"]: row for row in report["models"]}
+        report["models"] = []
+    else:
+        make_maps(config)
+        report = {"format": 2, "models": [], "attachments": [], "legacy_models": []}
+    if biome_specs:
+        biome_art.prepare_maps()
     for spec in config["models"]:
         if spec["ownership"] == "retained":
             report["models"].append({"name": spec["name"], "source": spec["source"], "retained": spec["skip"]})
             continue
+        if args.biomes_only and spec["surface_rule"] != "biome":
+            if spec["name"] in rows:
+                report["models"].append(rows[spec["name"]])
+            continue
         definition = definitions[spec["name"]]
         row = author_model(config, spec)
         report["models"].append(row)
+        if args.biomes_only:
+            continue
         if args.update_manifest:
             definition["path"] = generated_output(spec)
             if definition.get("material", {}).get("mode") == "none":
                 definition.pop("material")
         print(f"{spec['name']}: {row['triangles']} triangles, {row['surface_triangles']}")
+    if args.biomes_only:
+        save_text(inventory, json.dumps(report, indent=2) + "\n")
+        print(f"Rebuilt {len(biome_specs)} biome models")
+        return
     for spec in config.get("attachments", []):
         row = author_model(config, spec)
         report["attachments"].append(row)
@@ -396,7 +428,7 @@ def main(argv=None):
             report["legacy_models"].append(author_model(config, spec))
     if args.update_manifest and manifest_path.read_bytes() != manifest_snapshot:
         raise ValueError("Manifest changed during generation; publication cancelled. Review the new ownership plan and rerun.")
-    save_text(OUTPUT / "inventory.json", json.dumps(report, indent=2) + "\n")
+    save_text(inventory, json.dumps(report, indent=2) + "\n")
     if args.update_manifest:
         save_text(manifest_path, json.dumps(manifest, indent=2) + "\n")
 

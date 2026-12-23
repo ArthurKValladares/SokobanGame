@@ -1157,6 +1157,7 @@ def build(name):
     biome = BIOMES[name]()
     dress_kit(biome)
     kit.FAR_MOST, kit.FAR_SMOOTH, kit.EXPORT_COLOURS = FAR_MOST, (LEAF, POWDER), 'NONE'
+    kit.BIOME = name
     kit.MODELS = OUTPUT / 'models/background_islands' / name
     kit.MODELS.mkdir(parents=True, exist_ok=True)
     kit.write_game_catalog = lambda catalog: None

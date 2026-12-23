@@ -9,7 +9,6 @@ from pathlib import Path
 from urllib.parse import unquote
 
 import numpy as np
-from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "assets"
@@ -67,6 +66,8 @@ class Document:
         return result
 
     def image(self, texture_index):
+        # Blender uses the geometry helpers without a Pillow installation.
+        from PIL import Image
         texture = self.data["textures"][texture_index]
         source = self.data["images"][texture["source"]]
         raw = self.uri_bytes(source["uri"]) if "uri" in source else self.view_bytes(source["bufferView"])

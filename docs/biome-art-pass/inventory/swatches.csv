@@ -1,0 +1,205 @@
+atlas,swatch,row,column,material,models,new_models,families,palette,roughness,metallic
+Scenery,leaf_green,1,1,leaf,17,17,Bog | Jungle | Marble | Meadow,#1f4a17 #3f7d26 #77b53c #c0e272,0.72,0
+Scenery,leaf_deep,1,2,leaf,29,29,Anywhere | Autumn | Bog | Highland | Jungle | Marble | Meadow,#143a1c #2a6130 #4f9444 #98cb74,0.72,0
+Scenery,leaf_lime,1,3,leaf,6,6,Bog | Jungle | Meadow,#3a6416 #6ba32a #a8d64a #e6f896,0.72,0
+Scenery,leaf_pink,1,4,leaf,1,1,Meadow,#9a3f64 #d9779c #f7aec6 #ffe3ec,0.75,0
+Scenery,leaf_blush,1,5,leaf,1,1,Meadow,#b5688a #eaa3bd #ffd3e0 #fff6f9,0.75,0
+Scenery,leaf_red,1,6,leaf,5,5,Autumn,#6a1410 #b1321c #e4602f #ffad72,0.75,0
+Scenery,leaf_orange,1,7,leaf,6,6,Autumn,#8a340c #cf6418 #f6993a #ffd590,0.75,0
+Scenery,leaf_gold,1,8,leaf,7,7,Autumn,#8a5a0c #cf961c #f8c83e #fff0a0,0.75,0
+Scenery,leaf_olive,2,1,leaf,6,6,Bog | Canyon | Desert | Highland,#33401a #5f7030 #96a54c #d3da8c,0.75,0
+Scenery,leaf_jungle,2,2,leaf,10,10,Anywhere | Bog | Jungle,#0e4220 #1f7034 #48a648 #a6e07a,0.6,0
+Scenery,leaf_palm,2,3,leaf,5,5,Beach | Desert,#1d4e24 #3b8238 #76b84c #cdea88,0.62,0
+Scenery,leaf_banana,2,4,leaf,1,1,Jungle,#2a5e18 #56982a #98d044 #e4f79a,0.55,0
+Scenery,leaf_cypress,2,5,needles,1,1,Marble,#10301e #235238 #437f50 #86b87a,0.8,0
+Scenery,leaf_agave,2,6,leaf,3,3,Canyon | Desert,#1f5450 #3f8878 #78bda0 #cdeed0,0.6,0
+Scenery,leaf_ivy,2,7,leaf,9,9,Anywhere | Highland | Marble | Meadow,#17421c #2f6f2c #5fa040 #b0d878,0.7,0
+Scenery,leaf_brown,2,8,leaf,3,3,Autumn | Jungle,#4a2610 #8a4e22 #c08040 #ecc284,0.85,0
+Scenery,pine_green,3,1,needles,7,7,Highland | Snow,#0f3320 #22573a #43854e #8fbd74,0.85,0
+Scenery,pine_blue,3,2,needles,6,6,Highland | Snow,#11303a #26545a #4a8680 #9cc8b2,0.85,0
+Scenery,grass,3,3,blade,4,4,Beach | Highland | Jungle,#2b5218 #4d7e26 #7dac3e #b8d672,0.8,0
+Scenery,grass_dry,3,4,blade,1,1,Canyon,#6a5420 #a48838 #d6bd62 #f8e8a6,0.85,0
+Scenery,grass_bog,3,5,blade,2,2,Bog,#33421a #62742e #9aa84a #d2d888,0.8,0
+Scenery,straw,3,6,needles,16,16,Autumn | Beach | Bog | Canyon | Desert | Meadow,#7a4e14 #bf8a2e #ebbf56 #ffeba4,0.92,0
+Scenery,heather,3,7,polyps,2,2,Bog | Highland,#4e2058 #8e4a94 #c584c4 #f1c8ea,0.9,0
+Scenery,moss,3,8,moss,19,19,Anywhere | Autumn | Bog | Highland | Jungle | Meadow,#22401a #3f6c28 #6a9638 #a0c25c,0.95,0
+Scenery,bark,4,1,wood,17,17,Anywhere | Autumn | Bog | Desert | Marble | Meadow | Snow | Volcanic,#3a2618 #704c32 #a87e58 #dcb98e,0.92,0
+Scenery,bark_dark,4,2,wood,15,15,Anywhere | Autumn | Beach | Bog | Meadow | Snow,#2a1c14 #523a2a #80604a #b89878,0.92,0
+Scenery,bark_grey,4,3,wood,11,11,Beach | Bog | Desert | Frozen | Highland | Jungle,#38322a #6e6252 #a4967e #d8ccb2,0.92,0
+Scenery,bark_pine,4,4,wood,6,6,Highland | Snow,#40201a #7e4630 #b87850 #e6b488,0.92,0
+Scenery,bark_birch,4,5,birch,2,2,Autumn,#2c2826 #8e867c #dcd6ca #fffdf6,0.8,0
+Scenery,bark_palm,4,6,rung,10,10,Anywhere | Beach | Canyon | Desert | Jungle,#4c3420 #86643f #bc986a #e8cea0,0.9,0
+Scenery,bark_char,4,7,wood,1,1,Volcanic,#120f12 #292428 #484044 #786c70,0.95,0
+Scenery,bark_dead,4,8,wood,3,3,Canyon,#5a4634 #957a60 #c6ab8c #eedcc0,0.9,0
+Scenery,bamboo,5,1,needles,2,2,Jungle,#4c6a1c #82a232 #b8d058 #eaf4a2,0.5,0
+Scenery,endgrain,5,2,rings,20,20,Anywhere | Autumn | Beach | Bog | Desert | Frozen | Meadow | Snow | Volcanic,#74502e #bd925e #ebce96,0.88,0
+Scenery,plank,5,3,wood,25,25,Anywhere | Autumn | Beach | Canyon | Meadow | Snow,#4a2c18 #875834 #bf8c58 #ebc490,0.86,0
+Scenery,plank_dark,5,4,wood,30,30,Anywhere | Autumn | Beach | Bog | Canyon | Desert | Frozen | Meadow | Snow | Volcanic,#24160e #48301e #74523a #a88462,0.88,0
+Scenery,plank_pale,5,5,wood,25,25,Anywhere | Autumn | Beach | Bog | Canyon | Meadow | Snow | Volcanic,#6e5030 #ad875a #dbbb8a #f8e6c0,0.86,0
+Scenery,plank_grey,5,6,wood,9,9,Anywhere | Beach | Bog | Canyon | Frozen | Highland | Snow,#3e3a34 #726a5e #a69c8a #d8cfbc,0.9,0
+Scenery,paint_red,5,7,painted,9,9,Autumn | Beach | Snow,#5a120e #9c2a1e #cf4e36 #f2927a,0.7,0
+Scenery,paint_white,5,8,painted,9,9,Autumn | Beach | Meadow,#8e867a #cfc8b8 #f2ecdc #fffdf4,0.7,0
+Scenery,paint_blue,6,1,painted,4,4,Beach | Meadow,#164a62 #2c829c #5cb8c8 #b4e8ea,0.7,0
+Scenery,paint_yellow,6,2,painted,4,4,Beach,#8a5c0c #d09a22 #f8cc48 #fff0a4,0.7,0
+Scenery,paint_teal,6,3,painted,4,4,Beach | Desert | Meadow,#10463e #24786c #4cac98 #a6e0cc,0.7,0
+Scenery,paint_violet,6,4,painted,0,0,,#2a1a3a #4e3666 #7c5e96 #b8a0ca,0.7,0
+Scenery,stone,6,5,stone,17,17,Anywhere | Autumn | Beach | Canyon | Highland | Meadow | Snow | Volcanic,#46463f #7e7c72 #b2aea0 #e2decf,0.9,0
+Scenery,stone_warm,6,6,stone,8,8,Autumn | Beach | Highland | Meadow,#50463a #8e7f6a #c4b498 #ece0c6,0.9,0
+Scenery,stone_dark,6,7,stone,17,17,Anywhere | Beach | Bog | Canyon | Highland | Meadow | Snow | Volcanic,#2c2e32 #54575c #84868a #bcbcba,0.9,0
+Scenery,stone_blue,6,8,stone,10,10,Beach | Highland | Snow,#2f3a4c #5c6c84 #93a4b8 #cfdae4,0.88,0
+Scenery,stone_moss,7,1,stone,1,1,Bog,#36402a #68725a #9ca488 #d2d6ba,0.92,0
+Scenery,stone_ruin,7,2,stone,5,5,Jungle,#40463a #757c68 #a8ae96 #dadcc6,0.92,0
+Scenery,stone_ruin_dark,7,3,stone,5,5,Jungle,#262e22 #4c5644 #78826a #aab29a,0.92,0
+Scenery,sandstone,7,4,strata,1,1,Desert,#7a5224 #b98a4e #e2bc7e #fbe8bc,0.92,0
+Scenery,sandstone_dark,7,5,strata,1,1,Desert,#583a1a #8f6636 #bf945c #e6c896,0.92,0
+Scenery,rock_red,7,6,strata,7,7,Canyon,#5a1c12 #a8432a #dc7446 #f8b480,0.92,0
+Scenery,rock_rust,7,7,strata,7,7,Canyon,#44140e #84301e #b85434 #e08e62,0.92,0
+Scenery,rock_orange,7,8,strata,6,6,Canyon,#8a3c1a #cc6e36 #f0a262 #ffd6a4,0.92,0
+Scenery,basalt,8,1,stone,7,7,Volcanic,#1c1a20 #3c383e #686268 #a29a9c,0.86,0
+Scenery,basalt_warm,8,2,stone,7,7,Volcanic,#241a1a #4e3c3a #7e6662 #b49c94,0.88,0
+Scenery,ash,8,3,stone,0,0,,#4a4444 #807878 #b2aaa6 #dedad4,0.96,0
+Scenery,obsidian,8,4,ice,1,1,Volcanic,#0c0a14 #241e36 #4c4268 #a094c4,0.16,0
+Scenery,sulfur,8,5,moss,1,1,Volcanic,#6e4e18 #b28a34 #dfc05c #faeca6,0.95,0
+Scenery,marble,8,6,marble,11,11,Marble,#74767f #b0b0b6 #dcdad6 #f3f1ec,0.55,0
+Scenery,marble_warm,8,7,marble,7,7,Marble,#766e62 #b2a898 #dad1c0 #f3ecdd,0.6,0
+Scenery,marble_shade,8,8,stone,6,6,Marble,#5e626c #9698a0 #c8c8c8 #eeece6,0.7,0
+Scenery,snow,9,1,stone,17,17,Frozen | Snow,#93aed0 #cbdcee #f0f6fc #ffffff,0.8,0
+Scenery,snow_shade,9,2,stone,1,1,Snow,#6f8fba #a6c0de #d5e4f2 #f4faff,0.8,0
+Scenery,ice,9,3,ice,10,10,Frozen | Snow,#2a78b4 #58acdc #9edaf2 #f4fdff,0.2,0
+Scenery,ice_deep,9,4,ice,9,9,Frozen,#14468a #3480c0 #72c0e6 #e0f6ff,0.2,0
+Scenery,ice_pale,9,5,ice,15,15,Bog | Frozen | Snow,#7eb0d4 #b2d8ec #e0f3fb #ffffff,0.25,0
+Scenery,sand,9,6,stone,0,0,,#a67e48 #d8b67a #f2dba8 #fff4d6,0.95,0
+Scenery,earth,9,7,moss,7,7,Autumn | Highland | Marble | Meadow,#3a2416 #694428 #9a6c44 #caa072,0.96,0
+Scenery,plaster,9,8,stone,2,2,Meadow,#a08a68 #d6c49e #f4e8cc #fffaec,0.9,0
+Scenery,adobe,10,1,stone,1,1,Desert,#8a4e2a #c88452 #ecb27c #ffdeb0,0.92,0
+Scenery,adobe_pale,10,2,stone,1,1,Desert,#a06c40 #d8a66e #f4cc98 #ffecc8,0.92,0
+Scenery,roof_red,10,3,clay,3,3,Canyon | Meadow,#5e1c12 #a43e28 #d66c48 #f6ac84,0.8,0
+Scenery,roof_slate,10,4,stone,1,1,Autumn,#2a2c3a #50546a #82889e #bcc4d2,0.8,0
+Scenery,roof_mossy,10,5,wood,1,1,Bog,#2e3224 #585e42 #868c64 #bcc094,0.92,0
+Scenery,terracotta,10,6,clay,7,7,Desert | Marble | Meadow,#6a2a14 #b45c32 #e29058 #fbc89a,0.82,0
+Scenery,terracotta_pale,10,7,clay,1,1,Desert,#7e4822 #c4864c #ebb880 #fee4b8,0.82,0
+Scenery,glaze_teal,10,8,clay,3,3,Desert,#0e4252 #208094 #58bec2 #c2f0e6,0.35,0
+Scenery,cactus,11,1,needles,3,3,Desert,#143e24 #2c6e3c #54a052 #a2d482,0.7,0
+Scenery,cactus_rib,11,2,needles,2,2,Desert,#2a6632 #50994a #8cca68 #d6f2a8,0.7,0
+Scenery,cactus_blue,11,3,leaf,0,0,,#184a3c #347a5a #62ae7c #b2e2b2,0.7,0
+Scenery,spine,11,4,smooth,5,5,Desert,#b09a6c #dccb9c #f6ecca #fffdf0,0.7,0
+Scenery,pumpkin,11,5,needles,11,11,Autumn | Beach | Canyon | Desert | Jungle | Snow,#8a3008 #d65c12 #f88c2c #ffc67c,0.6,0
+Scenery,pumpkin_pale,11,6,needles,2,2,Autumn,#a08258 #d8c094 #f6e8c8 #fffbea,0.6,0
+Scenery,vine,11,7,needles,35,35,Anywhere | Autumn | Beach | Bog | Canyon | Desert | Highland | Jungle | Marble | Meadow | Snow,#33481a #5e7c2c #94b04a #ced88a,0.8,0
+Scenery,petal_pink,11,8,leaf,13,13,Anywhere | Beach | Desert | Jungle | Marble | Meadow,#a02a5a #e0608e #fb9cba #ffdce6,0.7,0
+Scenery,petal_white,12,1,leaf,14,14,Anywhere | Autumn | Beach | Bog | Desert | Jungle | Marble | Meadow,#b0a88c #e4ddc4 #fdf9ea #ffffff,0.7,0
+Scenery,petal_yellow,12,2,leaf,17,17,Anywhere | Beach | Canyon | Desert | Jungle | Marble | Meadow,#b06a08 #eca418 #ffd43e #fff4a8,0.7,0
+Scenery,petal_violet,12,3,leaf,5,5,Anywhere | Jungle | Marble | Meadow,#46207a #7e4cb8 #b48ae0 #e8d2fa,0.7,0
+Scenery,petal_red,12,4,leaf,8,8,Bog | Canyon | Desert | Jungle | Meadow,#6e0a1e #b8203a #ea5060 #ffa8a4,0.7,0
+Scenery,seeds,12,5,polyps,2,2,Meadow,#24120a #4c2a16 #7c4c28 #b8844c,0.95,0
+Scenery,cap_red,12,6,smooth,5,5,Autumn | Bog | Snow,#6e0e10 #b82620 #e85540 #ffa486,0.4,0
+Scenery,cap_brown,12,7,smooth,4,4,Autumn | Bog,#7a3c12 #c07430 #eeac5c #ffdfa4,0.5,0
+Scenery,stalk,12,8,needles,6,6,Autumn | Bog,#9a8462 #d2c09a #f4e8cc #fffaec,0.8,0
+Scenery,pitcher,13,1,spots,1,1,Bog,#54201e #8a8a34 #c0cc5c #eef2a4,0.4,0
+Scenery,bone,13,2,stone,4,4,Canyon | Desert | Frozen | Volcanic,#85704e #c4b08a #eee0c0 #fffaea,0.8,0
+Scenery,horn,13,3,wood,2,2,Canyon | Volcanic,#38281e #75604c #ac967a #e0ceac,0.6,0
+Scenery,shell,13,4,shell,1,1,Beach,#b05c48 #e6997c #fccbb0 #fff0e2,0.4,0
+Scenery,shell_cream,13,5,shell,3,3,Beach | Bog,#a88868 #dcc4a4 #f8ead2 #fffcf2,0.45,0
+Scenery,cloth_red,13,6,cloth,8,8,Anywhere | Autumn | Beach | Desert | Highland | Snow,#7a1616 #bc3630 #ea6452 #ffaa94,0.92,0
+Scenery,cloth_cream,13,7,cloth,14,14,Anywhere | Autumn | Beach | Canyon | Desert | Frozen | Highland | Meadow | Snow,#9c8a68 #d8c8a4 #f8eed6 #fffcf0,0.92,0
+Scenery,cloth_blue,13,8,cloth,7,7,Anywhere | Autumn | Beach | Desert | Highland | Snow,#152c52 #30568e #5c8ac4 #a8c8ec,0.92,0
+Scenery,cloth_yellow,14,1,cloth,5,5,Anywhere | Autumn | Desert | Highland | Snow,#90600e #d49e26 #fad04e #fff0a8,0.92,0
+Scenery,cloth_green,14,2,cloth,4,4,Autumn | Desert | Highland | Snow,#174a26 #317e40 #5fb264 #b0e2a2,0.92,0
+Scenery,cloth_violet,14,3,cloth,2,2,Anywhere | Desert,#481a42 #82386e #b8669e #eab0d4,0.92,0
+Scenery,cloth_orange,14,4,cloth,3,3,Autumn | Beach | Desert,#8a3a0c #d46c1e #fb9e42 #ffd696,0.92,0
+Scenery,rope,14,5,needles,20,20,Anywhere | Autumn | Beach | Bog | Canyon | Desert | Highland | Meadow | Snow,#6a5030 #a88a58 #d8bf8a #f8eac2,0.92,0
+Scenery,iron,14,6,metal,36,36,Anywhere | Autumn | Beach | Bog | Canyon | Desert | Highland | Meadow | Snow | Volcanic,#181a22 #363a46 #5e6472 #a0a6b2,0.5,0.7
+Scenery,steel,14,7,metal,6,6,Anywhere | Autumn | Canyon | Volcanic,#4a5058 #868e98 #bcc4cc #f0f4f6,0.34,0.85
+Scenery,gold,14,8,metal,22,22,Anywhere | Autumn | Beach | Bog | Canyon | Desert | Highland | Jungle | Marble | Meadow | Snow | Volcanic,#6a4408 #bb8418 #f0c040 #fff2a4,0.34,0.85
+Scenery,verdigris,15,1,moss,1,1,Marble,#1e5650 #4a958a #8cc6b6 #d2eee0,0.7,0.1
+Scenery,water,15,2,spots,3,3,Marble | Meadow | Volcanic,#0e4a74 #2484b2 #5cc0dc #c4f0f8,0.12,0
+Scenery,foam,15,3,moss,1,1,Marble,#7eb8d2 #bcdfec #eaf8fc #ffffff,0.6,0
+Scenery,dark,15,4,smooth,31,31,Anywhere | Autumn | Beach | Bog | Canyon | Desert | Frozen | Highland | Jungle | Marble | Meadow | Snow | Volcanic,#0a0708 #171113 #261d1e #3a2e2c,0.95,0
+Scenery,feather,15,5,blade,1,1,Canyon,#0e0c12 #24202a #443e4c #7c7486,0.7,0
+Scenery,glow_lava,15,6,glow,6,6,Bog | Volcanic,#a81c04 #ee440c #ff7c18 #ffc64c,0.6,0
+Scenery,glow_fire,15,7,glow,10,10,Anywhere | Bog | Volcanic,#e2500a #ff8c1a #ffc23c #fff2a0,0.6,0
+Scenery,glow_lamp,15,8,glow,15,15,Anywhere | Autumn | Beach | Bog | Canyon | Desert | Highland | Meadow | Snow,#c87818 #f4ac3c #ffd878 #fff6cc,0.6,0
+Scenery,glow_brew,16,1,glow,2,2,Bog,#3a7a10 #6fbe22 #aaee48 #e8ffa0,0.4,0
+Scenery,glow_rune,16,2,glow,1,1,Highland,#0c6a7c #22aeb8 #64e6de #d2fff4,0.5,0
+Scenery,glow_cap_teal,16,3,spots,2,2,Bog,#0c4a44 #1c8a7c #46cab0 #b8f8e2,0.4,0
+Scenery,glow_cap_blue,16,4,spots,2,2,Bog,#1c2a78 #3a5cc0 #7098f0 #cce0ff,0.4,0
+Underwater,kelp_olive,1,1,blade,4,4,Kelp,#2c3a10 #66701a #a8a636 #d6cc62,0.62,0
+Underwater,kelp_gold,1,2,blade,3,3,Kelp,#4a3a0e #8e741c #cfa838 #f0d877,0.62,0
+Underwater,kelp_green,1,3,blade,4,4,Kelp,#1d3a16 #3f6b22 #7fa03a #bccd66,0.62,0
+Underwater,kelp_bulb,1,4,smooth,4,4,Kelp,#6e4d14 #b08428 #e2b956 #fbe6a2,0.45,0
+Underwater,ribbon_green,1,5,blade,4,4,Ribbon Weed,#0f4326 #20713a #4db35c #a4e492,0.6,0
+Underwater,ribbon_lime,1,6,blade,4,4,Ribbon Weed,#1c5426 #3b8a38 #7ccb5a #cdf29a,0.6,0
+Underwater,ribbon_teal,1,7,blade,4,4,Ribbon Weed,#0b3a33 #1b6554 #3fa284 #92dcb6,0.6,0
+Underwater,feather_green,1,8,blade,4,4,Pondweed,#1c4412 #3d7a20 #79b938 #c3e872,0.7,0
+Underwater,feather_lime,2,1,blade,4,4,Pondweed,#2d5716 #5b9626 #a0d248 #e2f698,0.7,0
+Underwater,feather_red,2,2,blade,4,4,Pondweed,#4a1c14 #8a3a22 #c9693a #f0a86a,0.7,0
+Underwater,bark,2,3,wood,7,7,Drowned Roots | Sunken Log,#33241a #6b4e36 #a88560 #dcc098,0.9,0
+Underwater,bark_grey,2,4,wood,6,6,Drowned Roots | Sunken Log,#2e2822 #645648 #a39480 #d9ceba,0.9,0
+Underwater,endgrain,2,5,rings,7,7,Drowned Roots | Sunken Log,#6e4a2a #b98d5a #e8c990,0.88,0
+Underwater,fungus,2,6,stone,1,1,Sunken Log,#a08058 #dcc296 #f6e7c6 #fffaf0,0.8,0
+Underwater,moss,2,7,moss,15,15,Drowned Roots | Fallen Column | Mossy Boulders | Sunken Log,#1f4210 #3f7a1c #77b02f #b6dc58,0.95,0
+Underwater,moss_deep,2,8,moss,7,7,Mossy Boulders | Sunken Log,#12300f #285a1c #4c8a30 #86ba55,0.95,0
+Underwater,rock_grey,3,1,stone,11,11,Drowned Roots | Mossy Boulders | Tube Worms,#3f4240 #777a74 #aeb0a6 #dedccf,0.88,0
+Underwater,rock_warm,3,2,stone,19,19,Giant Clam | Mossy Boulders | Sea Fan | Starfish | Sunken Log | Treasure Chest,#4c4135 #8d7c66 #c4b396 #ecdfc4,0.88,0
+Underwater,rock_blue,3,3,stone,8,8,Ice Shards | Mossy Boulders,#2f3d4b #5d7286 #94a9ba #cddbe4,0.85,0
+Underwater,rock_pale,3,4,stone,27,27,Brain Coral | Branch Coral | Drowned Roots | Giant Clam | Sea Fan | Starfish | Sunken Log,#8d7663 #bfa78f #dccab4 #f4e9d8,0.9,0
+Underwater,coral_red,3,5,polyps,3,3,Branch Coral,#7a1420 #c93034 #f56a55 #ffc2a4,0.8,0
+Underwater,coral_orange,3,6,polyps,3,3,Branch Coral,#8a3208 #d9661c #fb9a42 #ffd9a0,0.8,0
+Underwater,coral_pink,3,7,polyps,3,3,Branch Coral,#7c1c50 #cb4586 #f585b4 #ffd2e2,0.8,0
+Underwater,coral_cream,3,8,polyps,3,3,Branch Coral,#94765a #d3b792 #f3e2c4 #fffaf0,0.85,0
+Underwater,brain_yellow,4,1,polyps,4,4,Brain Coral,#5c4a0c #ab8d1e #e2c848 #fbee9c,0.85,0
+Underwater,brain_violet,4,2,polyps,3,3,Brain Coral,#43205a #7e4aa0 #b683d2 #e6c6f4,0.85,0
+Underwater,tube_teal,4,3,polyps,4,4,Brain Coral,#0b4a4c #1a8786 #4cc4b8 #b4f0de,0.8,0
+Underwater,fan_violet,4,4,polyps,3,3,Sea Fan,#421458 #81319f #bb66d6 #ebb6f6,0.82,0
+Underwater,fan_red,4,5,polyps,3,3,Sea Fan,#6a1022 #b52a3e #ec6468 #ffb8ac,0.82,0
+Underwater,fan_gold,4,6,polyps,3,3,Sea Fan,#7a4c08 #c48a18 #f2bf44 #ffe99a,0.82,0
+Underwater,star_orange,4,7,polyps,3,3,Starfish,#8a3008 #dc6a1e #fb9d4c #ffdcae,0.82,0
+Underwater,star_red,4,8,polyps,4,4,Starfish,#70101c #c22e34 #ee6a5a #ffc0a8,0.82,0
+Underwater,star_cream,5,1,polyps,2,2,Starfish,#8a6c44 #cfb07c #f2dcae #fff8e2,0.85,0
+Underwater,urchin,5,2,blade,4,4,Starfish,#1c1230 #43305f #7d64a0 #c5b0de,0.5,0
+Underwater,clam_shell,5,3,shell,4,4,Giant Clam,#77695c #b9a996 #ece0cd #fffaf0,0.6,0
+Underwater,clam_blue,5,4,spots,3,3,Giant Clam,#0c3658 #1c79a0 #48c4d4 #b6f4ee,0.4,0
+Underwater,clam_violet,5,5,spots,4,4,Giant Clam,#3a1658 #7a3aa6 #b970dc #f0c0fa,0.4,0
+Underwater,ice_clear,5,6,ice,4,4,Ice Shards,#1f6ca6 #469fd0 #92d5ee #f4fdff,0.22,0
+Underwater,ice_deep,5,7,ice,4,4,Ice Shards,#0f3f7c #2a74b4 #6cbbe2 #e2f7ff,0.22,0
+Underwater,ice_frost,5,8,stone,4,4,Ice Shards,#92b4cc #c6deea #eef8fb #ffffff,0.7,0
+Underwater,clay_red,6,1,clay,4,4,Sunken Jars,#5a2212 #a54c28 #d9804c #f6b98a,0.82,0
+Underwater,clay_orange,6,2,clay,4,4,Sunken Jars,#6e3816 #ba6d32 #e6a062 #fbd3a2,0.82,0
+Underwater,clay_glaze,6,3,clay,4,4,Sunken Jars,#0c3c50 #1d7c8e #54bcc0 #c0f0e4,0.4,0
+Underwater,clay_dark,6,4,clay,4,4,Sunken Jars,#120a08 #24150f #3c251a,0.9,0
+Underwater,sand,6,5,stone,11,11,Fallen Column | Sunken Jars | Treasure Chest,#a47e4a #d8b67c #f0d9a6 #fff2d2,0.95,0
+Underwater,mineral_rim,6,6,clay,4,4,Mineral Terrace,#a07a4c #dcbf90 #f8eacb #fffdf4,0.7,0
+Underwater,mineral_ochre,6,7,clay,4,4,Mineral Terrace,#8a4316 #cd7a30 #f0b064 #ffe0ae,0.75,0
+Underwater,mineral_pool,6,8,spots,4,4,Mineral Terrace,#0c4c5e #1a8c94 #4cc6b8 #bdf2da,0.15,0
+Underwater,mineral_white,7,1,stone,4,4,Mineral Terrace,#a89678 #ddcfb4 #f6efde #ffffff,0.8,0
+Underwater,lava_rock,7,2,stone,7,7,Lava Vent | Tube Worms,#1f1b24 #48414e #7c7282 #b9adb8,0.85,0
+Underwater,lava_rust,7,3,stone,8,8,Lava Vent | Tube Worms,#33201e #6d4438 #a86e54 #dca888,0.88,0
+Underwater,lava_glow,7,4,glow,4,4,Lava Vent,#b32206 #f2480e #ff861a #ffd95c,0.6,0
+Underwater,sulfur,7,5,moss,4,4,Lava Vent,#6e5a14 #b99e28 #e8d254 #fff6ae,0.95,0
+Underwater,worm_tube,7,6,shell,4,4,Tube Worms,#6e6656 #b1a892 #e8e0cd #fffaf0,0.7,0
+Underwater,worm_red,7,7,blade,4,4,Tube Worms,#6a060c #c01c1e #f2523e #ffb294,0.55,0
+Underwater,worm_rose,7,8,blade,4,4,Tube Worms,#7a1a2c #cd4450 #f7867e #ffd2c0,0.55,0
+Underwater,marble,8,1,stone,4,4,Fallen Column,#6e7064 #aeb0a0 #dfdecd #fffef4,0.75,0
+Underwater,marble_worn,8,2,stone,4,4,Fallen Column,#4e5648 #8b927e #c0c3ac #ebe9d6,0.85,0
+Underwater,plank,8,3,wood,3,3,Treasure Chest,#3a1f10 #7c4826 #b97a46 #e8b27c,0.82,0
+Underwater,plank_dark,8,4,wood,3,3,Treasure Chest,#1c100a #3d2516 #664226 #966840,0.88,0
+Underwater,gold,8,5,metal,4,4,Treasure Chest,#6a4408 #bb8418 #f0c040 #fff2a4,0.34,0.85
+Underwater,brass,8,6,metal,3,3,Treasure Chest,#3e3a18 #8a6e24 #cfa443 #f8e09a,0.42,0.8
+Underwater,gem_red,8,7,ice,3,3,Treasure Chest,#6a0620 #c01a3c #f45a70 #ffd0d6,0.15,0
+Underwater,gem_blue,8,8,ice,3,3,Treasure Chest,#082a6a #1a62c0 #4ea6f2 #c8ecff,0.15,0
+Surface,wood,1,1,detail,83,56,Fence | Log Palisade Wall | Log Rail | Other | Rope | Snow Fence | Wattle,,,
+Surface,endgrain,1,2,detail,1,0,Other,,,
+Surface,stone,1,3,detail,206,184,Basalt Wall | Dry Stone | Mossy Ruin Wall | Other | Pebbles | Sandstone Wall | Scree | Shore | Stacked Slate Wall,,,
+Surface,cloth,1,4,detail,12,0,Other,,,
+Surface,leather,2,1,detail,8,0,Other,,,
+Surface,steel,2,2,detail,63,0,Fence | Other,,,
+Surface,brass,2,3,detail,24,0,Other,,,
+Surface,paint,2,4,detail,42,8,Iron Railing | Other,,,
+Surface,rubber,3,1,detail,6,0,Other,,,
+Surface,skin,3,2,detail,14,0,Other,,,
+Surface,hair,3,3,detail,6,0,Other,,,
+Surface,paper,3,4,detail,103,101,Adobe Wall | Other | Packed Snow Wall | Sand Drift | Snow Cap | Snow Drift | Snow Fence,,,
+Surface,ceramic,4,1,detail,18,0,Other,,,
+Surface,glass,4,2,detail,46,24,Ice Block Wall | Other,,,
+Surface,foliage,4,3,detail,171,120,Ferns | Flowers | Grass | Hedge | Hedge Wall | Leaves | Moss | Other | Pine | Reeds | Tufts,,,
+Surface,display,4,4,detail,2,0,Other,,,

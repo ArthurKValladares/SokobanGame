@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Biome art pass · Sokoban</title>
+<style>
+ * {box-sizing:border-box}
+ body {margin:0; background:#f5f3ed; color:#193b39; font:16px/1.45 "Segoe UI",sans-serif}
+ main {margin:clamp(14px,3vh,40px) auto; width:min(94%,1280px,max(780px,148vh))}
+ header,nav,footer,.group {display:flex; align-items:center; gap:10px; flex-wrap:wrap}
+ header,nav,footer {justify-content:space-between}
+ header {border-bottom:1px solid #bcc8bf; padding-bottom:12px}
+ h1 {font:normal clamp(25px,4vw,38px)/1.2 Georgia,serif; margin:0}
+ small {font:14px Consolas,monospace; color:#51665d}
+ nav {margin:16px 0}
+ select,button {background:transparent; color:inherit; border:1px solid #a3b4ab; padding:7px 12px; font:600 15px "Segoe UI",sans-serif; border-radius:6px; cursor:pointer}
+ select {max-width:100%; background:#fffefa}
+ button:hover {background:#dce5db}
+ [aria-pressed=true],[aria-pressed=true]:hover {color:white; background:#193b39; border-color:#193b39}
+ button:disabled {color:#6e7f75; border-color:#ced8d0; cursor:default; background:transparent}
+ button:focus-visible,select:focus-visible,figure:focus-within {outline:3px solid #b15531; outline-offset:2px}
+ figure {--split:50%; margin:0; aspect-ratio:16/9; position:relative; overflow:hidden; background:#193b39}
+ img,input {position:absolute; inset:0; width:100%; height:100%; margin:0}
+ #before {clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+ #divider {position:absolute; top:0; bottom:0; left:var(--split); width:2px; transform:translateX(-50%); background:white; box-shadow:0 0 4px #20322e88}
+ #divider::after {content:"↔"; position:absolute; bottom:6%; left:50%; transform:translateX(-50%); text-align:center; border-radius:50%; width:36px; line-height:36px; font-size:22px; background:white; box-shadow:0 1px 6px #20322e77}
+ input {opacity:0; cursor:ew-resize; touch-action:pan-y}
+ footer {padding:14px 0}
+ a {color:#984222; text-underline-offset:4px}
+ p {margin:4px 0 12px}
+ .help {color:#50665e; font-size:14px}
+ @media(max-width:650px){.group,nav {gap:6px} select {width:100%} button {font-size:14px} main {width:94%}}
+</style>
+<main>
+ <header><h1>Biome art pass</h1><small>SOKOBAN &nbsp; / &nbsp; VULKAN &nbsp; / &nbsp; 1280 × 720 &nbsp; / &nbsp; 4× MSAA</small></header>
+ <nav aria-label="Scene">
+  <select id="scene" aria-label="Campaign puzzle">
+   <option value="4">04 &nbsp; Desert Noon · Sandstone</option>
+   <option value="12">12 &nbsp; Snowy Overcast · Packed snow</option>
+   <option value="10">10 &nbsp; Ashfall · Basalt</option>
+   <option value="2">02 &nbsp; Sea Mist · Sandstone junctions</option>
+   <option value="7">07 &nbsp; Polar Night · Packed snow</option>
+   <option value="15">15 &nbsp; Alpine Morning · Packed snow</option>
+   <option value="40">40 &nbsp; Caldera Dusk · Basalt</option>
+  </select>
+  <div class="group"><button id="board">Full level</button><button id="detail">Close-up</button></div>
+  <div class="group"><button data-value="100">Before</button><button data-value="50">Split</button><button data-value="0">After</button></div>
+ </nav>
+ <figure id="frame">
+  <img id="after" alt="After the art pass">
+  <img id="before" alt="Before the art pass">
+  <span id="divider" aria-hidden="true"></span>
+  <input id="slider" type="range" min="0" max="100" value="50" aria-label="Percentage of original screenshot visible on the left">
+ </figure>
+ <footer>
+  <div class="group"><a id="left">Before PNG</a> · <a id="right">After PNG</a></div>
+  <div class="group"><a id="sheet">Side by side</a> · <a href="joins.txt">Wall checks</a></div>
+ </footer>
+ <p id="note" aria-live="polite"></p>
+ <p class="help">Drag across the image to compare. The original is on the left. Use the arrow keys for small adjustments.</p>
+</main>
+<script>
+ const el = id => document.getElementById(id)
+ const sheets = {4:'desert',12:'snow',10:'basalt',2:'junctions',7:'lighting',15:'lighting',40:'lighting'}
+ const details = {
+   4:'The sandstone layers cross the middle of the long wall. Both close-ups include an extra canyon hoodoo on the left.',
+   12:'Compare the lower courses against the drifts below the outside wall.',
+   10:'The taller columns form the wall. Both close-ups include extra basalt steps in the foreground.',
+   2:'Look above the player’s head, where the horizontal layers turn the inside corner.'
+ }
+ const notes = {
+   4:'Six sandstone pairs frame the movable rocks and the gate.',
+   12:'The packed snow enclosure is on the right. The blue ice walls on the left are unchanged.',
+   10:'Two runs of basalt columns meet the row of movable rocks.',
+   2:'The beach puzzle has two sandstone T-junctions. The close-up shows the repaired corner gaps.',
+   7:'The snow enclosure at lower right sits in the blue evening light.',
+   15:'The lower courses of the enclosure stand out against grass and patchy snow.',
+   40:'Two freestanding basalt tiles show the lighter cut surfaces in the dusk light.'
+ }
+ let close = false
+ function show() {
+   const n = el('scene').value
+   el('detail').disabled = !details[n]
+   if (!details[n]) close = false
+   el('board').setAttribute('aria-pressed',String(!close))
+   el('detail').setAttribute('aria-pressed',String(close))
+   el('before').src = el('left').href = 'raw/' + (close ? 'original-close' : 'before') + '-puzzle' + n + '.png'
+   el('after').src = el('right').href = 'raw/' + (close ? 'after-close' : 'after') + '-puzzle' + n + '.png'
+   el('sheet').href = sheets[n] + '.png'
+   el('note').textContent = (close ? details : notes)[n]
+ }
+ function split(value) {
+   el('slider').value = value
+   el('frame').style.setProperty('--split',value+'%')
+   el('divider').hidden = value == 0 || value == 100
+   for (const b of document.querySelectorAll('[data-value]'))
+     b.setAttribute('aria-pressed',String(b.dataset.value == (el('divider').hidden ? value : 50)))
+ }
+ el('slider').oninput = e => split(e.target.value)
+ for (const b of document.querySelectorAll('[data-value]')) b.onclick = () => split(b.dataset.value)
+ el('scene').onchange = show
+ el('detail').onclick = () => {close = true; show()}
+ el('board').onclick = () => {close = false; show()}
+ show()
+ split(50)
+</script>
+</html>

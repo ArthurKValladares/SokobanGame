@@ -12,8 +12,9 @@ trunks: each tree has them on its +X side, and stands that side toward an
 edge of its column. An island has a few places on its rim where a pond may
 lie, each a column two cells wide, and there is one pond model for all of
 them; the game lays it on the island that has a waterfall, which pours from
-it. Everything is surfaced with vertex colours (the float colour attribute
-"Col"); there are no textures.
+it. Edit the float corner colours in "Col". Each export rebuilds "BiomePaint"
+from those colours and broad patches of the board's ground layers. The game
+uses just the packed paint, with no texture bindings.
 
 The other biomes' islands are this kit dressed as other places:
 tools/make_background_island_biomes.py imports this script, changes its palette and
@@ -51,6 +52,7 @@ level; a tree's origin is the foot of its trunk, and the edge its roots go over
 is ROOT_REACH from there along +X. The pond's origin is the middle of the top it
 lies on, at that top's height, and its water leaves toward +X.
 """
+from functools import lru_cache
 from pathlib import Path
 import json
 import math
@@ -58,6 +60,7 @@ import os
 import random
 import bpy
 import bmesh
+import numpy as np
 from mathutils import Matrix, Vector, noise as noise3
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -114,6 +117,7 @@ FAR_RATIO = 0.35        # triangles kept in the far copies
 FAR_MOST = None         # and at most this many, if it says so
 FAR_SMOOTH = (KIND_LEAF,)   # what is smooth on a far copy; everything else is flat facets
 EXPORT_COLOURS = 'ACTIVE'   # whether the glb files also carry the paint as COLOR_0, for other programs
+BIOME = 'woodland'
 # The pond a waterfall pours from lies on a column two cells wide on the rim. The pond
 # model is made for a top two tiles wide, the square from -1 to 1, and the game scales
 # it by half the width of the column it puts it on; these are in that model's tiles.
@@ -1198,28 +1202,129 @@ def build_far(island, body, rocks, placed, trees):
     return obj
 
 
+# Each kit borrows its cliff, bare top and ground cover from the corresponding
+# board layers. The powder material (dunes, snow and ice) uses the bare top.
+GROUND_LAYERS = {
+    'woodland': ('rock_side', 'rock', 'grass'),
+    'meadow': ('rock_rounded_cobbles', 'rock', 'grass_flower_meadow'),
+    'autumn': ('autumn_rock', 'autumn_rock', 'autumn_grass'),
+    'highland': ('rock_blue_slate', 'rock_blue_slate', 'grass_alpine'),
+    'snow': ('rock_blue_slate', 'snow_soft', 'snow_soft'),
+    'frozen': ('ice_frozen_pond', 'ice_frozen_pond', 'snow_soft'),
+    'desert': ('rock_red_sandstone', 'sand_desert_dunes', 'grass_dry_steppe'),
+    'canyon': ('rock_red_sandstone', 'soil_cracked_clay', 'grass_dry_steppe'),
+    'volcanic': ('rock_dark_basalt', 'rock_dark_basalt', 'rock_dark_basalt'),
+    'beach': ('rock_mossy_limestone', 'sand_pale_beach', 'grass_spring_meadow'),
+    'jungle': ('rock_mossy_limestone', 'rock_mossy_limestone', 'grass_forest_moss'),
+    'bog': ('soil_wet_mud', 'soil_wet_mud', 'grass_forest_moss'),
+    'marble': ('rock_white_marble', 'rock_white_marble', 'grass_spring_meadow'),
+}
+
+
+@lru_cache(None)
+def ground_washes(layer):
+    """Keep broad patches of the ground paint. Fine marks alias on the distant meshes."""
+    path = ROOT / 'assets/custom/textures' / ('ground_' + layer + '.png')
+    image = bpy.data.images.load(str(path), check_existing=False)
+    try:
+        image.scale(12, 12)
+        srgb = np.array(image.pixels).reshape(12, 12, 4)[:, :, :3]
+        return np.where(srgb <= 0.04045, srgb / 12.92, ((srgb + 0.055) / 1.055) ** 2.4)
+    finally:
+        bpy.data.images.remove(image)
+
+
+def ground_paint(mesh, kinds):
+    """Match the board's pigments at export. Col stays editable across repeated exports."""
+    points = np.empty((len(mesh.vertices), 3), np.float32)
+    corners = np.empty(len(mesh.loops), np.int32)
+    source = np.empty((len(corners), 4), np.float32)
+    mesh.vertices.foreach_get('co', points.ravel())
+    mesh.loops.foreach_get('vertex_index', corners)
+    mesh.color_attributes['Col'].data.foreach_get('color', source.ravel())
+    surface = np.rint(kinds * 8).astype(int)
+    rock, top, grass = GROUND_LAYERS[BIOME]
+    # Immutable shader IDs. Some kits remap the builder's material constants
+    # (a volcanic pond emits light). Keep the water and lava paint intact.
+    wood = 'rock_dark_basalt' if BIOME == 'volcanic' else 'soil_packed_dirt'
+    leaf = 'autumn_grass' if BIOME == 'autumn' else 'grass_spring_meadow'
+    layers = (rock, top, grass, wood, wood, None, top, None, leaf)
+    strength = (0.48, 0.62, 0.60, 0.34, 0.34, 0, 0.66, 0, 0.32)
+    for kind, layer in enumerate(layers):
+        mask = surface == kind
+        if not layer or not mask.any():
+            continue
+        x, y, z = points[corners[mask]].T
+        # Project continuously round the corners of each column. Four tiles
+        # span the paint, matching a board repeat, with taller strokes on bark.
+        if kind == KIND_ROCK:
+            u, v = x + y, z
+        elif kind in (KIND_BARK, KIND_ROOT):
+            u, v = 2 * x + y, 0.6 * z
+        elif kind == KIND_LEAF:
+            u, v = 1.5 * x - y, 0.6 * y + z
+        else:
+            u, v = x, y
+        field = ground_washes(layer)
+        uv = np.column_stack((u, v)) * (len(field) / 4) - 0.5
+        cell = np.floor(uv)
+        i, j = cell.astype(int).T % len(field)
+        a, b = (uv - cell).T[:, :, None]
+        k, l = (i + 1) % len(field), (j + 1) % len(field)
+        pigment = lerp(lerp(field[j, i], field[j, k], a), lerp(field[l, i], field[l, k], a), b)
+
+        # Preserve the colour of blossoms, cactus ribs and frost on branches.
+        # The paint still groups them in warm lights and cooler shadows.
+        old = source[mask, :3].clip(0, 1)
+        luma = np.array([0.2126, 0.7152, 0.0722])
+        value = old @ luma
+        ref = field.mean((0, 1)) @ luma
+        weight = strength[kind]
+        if kind in (KIND_BARK, KIND_ROOT, KIND_LEAF):
+            chroma = old / np.maximum(value[:, None], 0.01)
+            affinity = np.clip(1 - np.abs(chroma - pigment / ref).max(1), 0, 1)
+            weight *= affinity[:, None]
+        # Retain the dark keel and each bed's authored depth. A little more
+        # contrast on foliage keeps groups of leaves legible through the mist.
+        ground = pigment * (value[:, None] / ref) ** 0.68
+        base = lerp(old, ground, weight)
+        pivot = 0.20 if kind == KIND_LEAF else ref
+        light = np.clip(value / pivot - 1, -1, 1)[:, None]
+        source[mask, :3] = (base * (1 + light * [0.14, 0.05, -0.055])).clip(0, 1)
+    paint = mesh.color_attributes.get('BiomePaint') or mesh.color_attributes.new(
+        name='BiomePaint', type='FLOAT_COLOR', domain='CORNER')
+    paint.data.foreach_set('color', source.ravel())
+    return paint
+
+
 def pack_paint(mesh):
     """Copies the paint into two UV maps, the only per-vertex channels the game loads.
 
     PaintRG holds red and green, PaintB blue and the Surface attribute. Blender's
     exporter writes v as 1 - v, so the second component of each is stored flipped here.
     """
-    colours = mesh.color_attributes['Col'].data
     surface = mesh.attributes.get('Surface')
-    kinds = surface.data if surface and surface.domain == 'CORNER' and len(surface.data) == len(colours) else None
+    # Adding a colour or UV layer may invalidate a reference to the previous layer.
+    kinds = np.zeros(len(mesh.loops), np.float32)
+    if surface and surface.domain == 'CORNER' and len(surface.data) == len(kinds):
+        surface.data.foreach_get('value', kinds)
+        paint_name = ground_paint(mesh, kinds).name
+    else:
+        paint_name = 'Col'
     for name in ('PaintRG', 'PaintB'):
         if name not in mesh.uv_layers:
             mesh.uv_layers.new(name=name, do_init=False)
     red_green, blue = mesh.uv_layers['PaintRG'].data, mesh.uv_layers['PaintB'].data
-    for index, colour in enumerate(colours):
+    paint = mesh.color_attributes[paint_name]
+    for index, colour in enumerate(paint.data):
         r, g, b = (min(max(c, 0.0), 1.0) for c in colour.color[:3])
         red_green[index].uv = (r, 1.0 - g)
-        blue[index].uv = (b, 1.0 - (min(max(kinds[index].value, 0.0), 1.0) if kinds else 0.0))
+        blue[index].uv = (b, 1.0 - min(max(float(kinds[index]), 0.0), 1.0))
     mesh.uv_layers['PaintRG'].active_render = True
     # A far copy is a new mesh and has no active colour yet: without one the exporter
     # leaves COLOR_0 out, and the viewport shows the copy unpainted.
-    mesh.color_attributes.active_color = mesh.color_attributes['Col']
-    mesh.color_attributes.render_color_index = mesh.color_attributes.find('Col')
+    mesh.color_attributes.active_color = paint
+    mesh.color_attributes.render_color_index = mesh.color_attributes.find(paint.name)
 
 
 def export(obj):
@@ -1240,6 +1345,8 @@ def export(obj):
                               export_attributes=True, export_materials='EXPORT', export_vertex_color=EXPORT_COLOURS,
                               export_all_vertex_colors=False)
     obj.parent, obj.matrix_parent_inverse, obj.matrix_basis = kept
+    # Leave the editable source layer selected for the artist.
+    obj.data.color_attributes.active_color = obj.data.color_attributes['Col']
     return path
 
 
@@ -1353,6 +1460,7 @@ def build_everything():
         export(obj)
     (KIT / 'background_islands.json').write_text(json.dumps(catalog, indent=1) + '\n', encoding='utf-8')
     write_game_catalog(catalog)
+    next(n for n in paint_material().node_tree.nodes if n.type == 'VERTEX_COLOR').layer_name = 'BiomePaint'
 
     if not os.environ.get('BACKGROUND_ISLANDS_SKIP_PREVIEWS'):
         # Presentation: the game's peach sun and periwinkle fill, for the preview renders only.

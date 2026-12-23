@@ -228,11 +228,30 @@ def blur(x, tiles):
     return np.fft.irfft2(np.fft.rfft2(x) * np.exp(-(fx ** 2 + fy ** 2) * (tiles * np.pi) ** 2 * 2), (H, W))
 
 
+def brush_field(name):
+    """Borrow the brushwork of the corresponding repeating ground paint.
+
+    Two square repeats cover the wall. Suppress deep painted cracks so the
+    existing relief defines the actual joints. The shader provides the tint.
+    """
+    layer = {'ledges': 'rock_red_sandstone', 'crags': 'rock_blue_slate',
+             'boulders': 'rock_rounded_cobbles', 'earth': 'soil_packed_dirt'}[name]
+    with Image.open(ASSETS / 'custom/textures' / f'ground_{layer}.png') as paint:
+        luma = np.asarray(paint.convert('L'), dtype=np.float32)
+    assert luma.shape == (H, H)
+    value = np.tile(luma, (1, 2))
+    marks = blur(value, .005) - blur(value, .095)
+    return np.tanh(marks / max(np.percentile(abs(marks), 80), 1.0))
+
+
 def bake(name):
     rng = np.random.default_rng(7100 + SETS.index(name))
     inset, shade, crack, stones, light = globals()[name](rng)
     inset = np.clip(inset, 0, INSET)
-    out = -inset
+    brush = brush_field(name)
+    # Follow the broad bevels and leave the packed displacement, edge cut
+    # and stone mask untouched. Only the lighting sees the shallow paint.
+    out = -blur(inset, .004) + .0009 * brush
     # Row 0 is the top, so up the wall is minus the row.
     du = (np.roll(out, -1, 1) - np.roll(out, 1, 1)) * TILE / 2
     dv = (np.roll(out, 1, 0) - np.roll(out, -1, 0)) * TILE / 2
@@ -242,16 +261,17 @@ def bake(name):
     normal = np.stack((-du * soft, -dv * soft, np.ones_like(du)), -1)
     normal /= np.linalg.norm(normal, axis=-1, keepdims=True)
     hollow = np.clip((blur(out, .07) - out) / .035, 0, 1)
-    ao = np.clip(1 - hollow * .45 - crack * .22, .25, 1)
+    ao = np.clip(1 - hollow * .36 - crack * .18 + .024 * np.minimum(brush, 0), .25, 1)
     grain, patch = fbm(rng, .05, .04, 3), fbm(rng, .8, .6, 3)
-    tone = 1 + shade * .22 + patch * .035 + grain * .022 + light * .13
-    tone = tone * (1 - .42 * crack) * (1 - .16 * hollow)
+    tone = 1 + shade * .18 + patch * .029 + grain * .006 + brush * .064 + light * .15
+    tone = tone * (1 - .35 * crack) * (1 - .14 * hollow)
     hue = fbm(rng, .6, .5, 2) * .012 + shade * .020
     colour = np.stack((tone * (1 + hue), tone, tone * (1 - hue)), -1)
     colour *= MEAN / colour.mean()
     ragged = fbm(rng, .26, .30, 4, .55)
     ragged = np.clip(.5 + ragged * .23, 0, 1)
-    rough = np.clip(.88 + grain * .02 - light * .06 + crack * .06, .6, 1)
+    rough = np.clip((.90 if name == 'earth' else .86) + grain * .007 - brush * .022
+                    - light * .04 + crack * .06, .6, 1)
     byte = lambda x: np.round(np.clip(x, 0, 1) * 255).astype(np.uint8)
     return {
         '': byte(srgb(colour)),

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 from collections import Counter
+from functools import lru_cache
 from urllib.parse import unquote
 
 import numpy as np
@@ -25,6 +26,72 @@ def faces(document, primitive):
     return np.arange(document.data["accessors"][primitive["attributes"]["POSITION"]]["count"])
 
 
+@lru_cache(None)
+def check_biome_maps(stem):
+    from biome_mesh import MAPS
+    size = None
+    for suffix in ("albedo", "normal", "orm"):
+        with Image.open(MAPS / f"{stem}_{suffix}.png") as image:
+            require(size in (None, image.size) and image.mode == "RGB", f"{stem}: inconsistent material size or format")
+            size = image.size
+            pixels = np.asarray(image)
+        if suffix == "normal":
+            n = pixels.astype(np.float32) / 127.5 - 1
+            require(np.allclose(np.linalg.norm(n, axis=-1), 1, atol=.008)
+                    and n[..., 2].min() > 0 and np.ptp(pixels[..., 0]) > 0,
+                    f"{stem}: bad tangent normal")
+        if suffix == "orm":
+            require(np.ptp(pixels[..., 0]) > 0 and np.ptp(pixels[..., 1]) > 0
+                    and pixels[..., 1].min() > 0, f"{stem}: empty AO or roughness")
+            require(bool(pixels[..., 2].any()) == (stem == "fence"), f"{stem}: unintended metalness")
+
+
+def check_biome_primitive(name, source, sp, target, tp, sf, tf):
+    import biome_art
+    from biome_mesh import rechart
+    stem = biome_art.material(name)
+    check_biome_maps(stem)
+    mat = target.data["materials"][tp["material"]]
+    pbr = mat["pbrMetallicRoughness"]
+    require(pbr.get("metallicFactor", 1) == pbr.get("roughnessFactor", 1) == 1,
+            f"{name}: unexpected material multiplier")
+    require(mat["occlusionTexture"]["index"] == pbr["metallicRoughnessTexture"]["index"]
+            and mat["occlusionTexture"].get("texCoord", 0) == 0, f"{name}: AO lost alignment")
+    for slot, suffix in ((pbr["baseColorTexture"], "albedo"), (mat["normalTexture"], "normal"),
+                         (pbr["metallicRoughnessTexture"], "orm")):
+        binding = target.data["textures"][slot["index"]]
+        path = target.data["images"][binding["source"]]["uri"]
+        require(slot.get("texCoord", 0) == 0 and path == f"../biome/{stem}_{suffix}.png",
+                f"{name}: mismatched {suffix} binding")
+    # Compare against the intended fitted border and UV chart. All faces
+    # outside continuous wall fittings still match the original geometry.
+    expected, indices = rechart(source, sp, biome_art.projection(name), name)
+    attrs = tp["attributes"]
+    require(set(attrs) == set(expected), f"{name}: changed vertex channels")
+    for key, values in expected.items():
+        actual = target.accessor(attrs[key])[tf]
+        require(np.allclose(actual, values[indices], atol=2e-6, rtol=0),
+                f"{name}: stale {key} or unexpected seam change")
+        if key == "_WIND" or (key in ("POSITION", "NORMAL") and not name.startswith(
+                ("SandstoneWall", "HedgeWall", "AdobeWall", "LogPalisadeWall"))):
+            require(np.array_equal(actual, source.accessor(sp["attributes"][key])[sf]),
+                    f"{name}: changed source {key}")
+    uv = target.accessor(attrs["TEXCOORD_0"])[tf].reshape(-1, 3, 2)
+    n = target.accessor(attrs["NORMAL"])
+    t = target.accessor(attrs["TANGENT"])
+    require(np.isfinite(uv).all() and uv.min() > 0 and uv.max() < 1, f"{name}: UV outside atlas")
+    require(np.allclose(np.linalg.norm(t[:, :3], axis=1), 1, atol=1e-5)
+            and np.max(np.abs((n*t[:, :3]).sum(1))) < 1e-5
+            and np.isin(t[:, 3], (-1, 1)).all(), f"{name}: bad tangent frame")
+    if stem.startswith("wall_"):
+        grid = (biome_art.biome_walls.PANELS[stem[5:]], 1)
+    else:
+        grid = {"land": biome_art.biome_details.LAND_GRID, "fence": biome_art.biome_details.FENCE_GRID,
+                "sand": (1, 1)}.get(stem, (2, 1))
+    cells = np.floor(uv*grid)
+    require((cells == cells[:, :1]).all(), f"{name}: face crosses a paint boundary")
+
+
 def check_model(spec, path):
     source, target = Document(ASSETS / spec["source"]), Document(ASSETS / path)
     for key in ("nodes", "scenes", "scene", "skins", "animations"):
@@ -39,6 +106,9 @@ def check_model(spec, path):
             require(len(sf) == len(tf), "Changed topology")
             require(sp.get("material") == tp.get("material"), "Changed primitive material slot")
             count += len(sf) // 3
+            if spec.get("surface_rule") == "biome":
+                check_biome_primitive(spec["name"], source, sp, target, tp, sf, tf)
+                continue
             for key, accessor in sp["attributes"].items():
                 if key in {"TEXCOORD_1", "TANGENT"}:
                     continue
@@ -228,7 +298,7 @@ def main():
                 f"{spec['name']}: manifest does not publish the generated attachment")
         triangles += check_model(spec, generated_output(spec))
     check_material_profiles(generated_specs)
-    print(f"PASS: {len(generated_specs)} generated model variants and {len(config['attachments'])} generated attachments; {triangles:,} triangles retain original geometry, UV0, skinning and animation.")
+    print(f"PASS: {len(generated_specs)} generated models and {len(config['attachments'])} generated attachments, {triangles:,} triangles checked against their source or fitted wall geometry.")
     print("PASS: generated detail UVs, tangent frames, material channels and display masks.")
     print(f"PASS: explicit ownership covers {len(definitions)} registered models; {retained} retained models, undeclared attachments and their dependencies exist (authored geometry not audited here).")
     if args.include_legacy:

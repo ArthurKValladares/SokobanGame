@@ -20,7 +20,9 @@ local recovery files and are ignored; committed revisions remain in Git history.
 
 | Model family | Registered models | Authoring owner |
 | --- | ---: | --- |
-| Generated PBR variants | 42 | Canonical sources and surface rules in `tools/pbr_art_pass.json`; `tools/make_pbr_art_pass.py` |
+| Generated PBR variants outside the biome kits | 174 | Canonical sources and surface rules in `tools/pbr_art_pass.json` and `tools/make_pbr_art_pass.py` |
+| Biome walls, fences and land decorations | 488 | The `biome` rule in `tools/make_pbr_art_pass.py` calls `tools/biome_art.py` for 256 walls, 40 fences and 192 decorations |
+| Free-standing scenery | 168 | `tools/make_scenery_models.py` and `tools/paint_scenery_atlas.py`. The canyon hoodoo and basalt steps use the sandstone and basalt wall maps. |
 | Native modular ground | 240 | `assets/custom/source/ground_modules.blend`; normal export through `tools/sculpt_ground_shoulders.py` |
 | Native cliff walls | 12 | `assets/custom/source/cliff_walls.blend`; Blender export and `tools/finalize_cliff_gltf.py` |
 | Tile decorations | 64 | `assets/custom/source/tile_decorations.blend`; `tools/make_tile_decorations.py` and `tools/update_tile_decorations.py` |
@@ -85,8 +87,14 @@ The model atlas and belt use five shared runtime images, and terrain adds six:
 | `ground_rock_side_normal.png`, `ground_rock_side_orm.png` | Repeating linear data, aligned with sandstone walls; roughness around .88 |
 | `ground_<layer>_normal.png`, `ground_<layer>_orm.png` | The twenty land and sixteen `bed_` splat layers from `tools/make_terrain_layers.py`; height estimated from the albedo; roughness .45 (ice) to .94 (grass) |
 
-The atlas contains 16 surface profiles with 24-texel dilated padding per cell.
-UV0 keeps original colors; projected UV1 stays inside one material cell per
+The [biome art pass](biome-art-pass/README.md) uses dedicated painted maps under
+`assets/custom/pbr/biome/`. A single UV0 layout drives albedo, tangent normals
+and packed ORM. The bake fits connected wall edges, expands the original
+palette coordinates into paintable surfaces and regenerates tangent frames.
+Use `python -B tools/make_pbr_art_pass.py --biomes-only` to update these kits.
+
+The general atlas contains 16 surface profiles with 24-texel dilated padding per cell.
+For that atlas UV0 keeps original colors and projected UV1 stays inside one material cell per
 triangle. Explicit tangents match the normal map's UV basis. Vertices split at
 projection and material seams. Skinning attributes, skeletons, transforms,
 animation curves and triangle geometry are preserved. The conveyor's scrolling
@@ -208,9 +216,10 @@ dielectric.
 
 ## Validation and visual review
 
-`check_pbr_art_pass.py` checks generated geometry against canonical sources:
-triangle counts, original UV0, bone weights, animation data, nondegenerate detail
-UVs, unit orthogonal tangents, material factors and display masks.
+`check_pbr_art_pass.py` checks generated geometry against canonical sources.
+It checks triangle counts, original UV0 or the fitted biome projections, wind
+and bone weights, animation data, nondegenerate detail UVs, unit orthogonal
+tangents, material factors and display masks.
 Sub-float-precision coincident seam slivers in the imported barbarian head are
 excluded only from the UV-area check. Terrain checks cover the six linear repeat
 maps and matte/nonmetallic data, and board decoration references must resolve to

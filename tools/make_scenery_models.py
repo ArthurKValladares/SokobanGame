@@ -8,8 +8,9 @@ model (meadow_oak); without one everything is made. --preview draws the models
 to DIR instead of exporting them.
 
 The shapes are in tools/scenery/, a file for each biome, built with
-tools/scenery/kit.py, and all of them wear the one set of textures that
-tools/paint_scenery_atlas.py paints. A model's origin is on the ground under
+tools/scenery/kit.py. Most use tools/paint_scenery_atlas.py. The canyon
+hoodoo and basalt steps share the corresponding wall materials on export.
+A model's origin is on the ground under
 its middle, its front faces the camera and a tile is one unit. None brings its
 own ground. What the wind moves carries _WIND, and what gives light uses the
 emissive map.
@@ -140,6 +141,9 @@ def export(obj, path, glows):
     text = json.dumps(data, separators=(',', ':')).encode()
     text += b' ' * (-len(text) % 4)
     path.write_bytes(raw[:8] + struct.pack('<I', 20 + len(text) + len(rest)) + struct.pack('<I', len(text)) + b'JSON' + text + rest)
+    from biome_charts import SCENERY, finish_scenery
+    if path.stem in SCENERY:
+        finish_scenery(path)
 
 
 def preview(folder):
