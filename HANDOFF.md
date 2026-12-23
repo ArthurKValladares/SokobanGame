@@ -1444,11 +1444,14 @@ were recorded only here moved into those sections.
   `SOKOBAN_TEXT_PLURAL(Id, "one", "other")` read with `trn`, which picks the
   language's CLDR category; `pluralCategory` lists the languages it knows
   and counts any other as English does.
-- Drawing code that runs every frame must not allocate, and
-  `scene_preparation_allocations` holds the menus to that. `trf` and `trn`
-  return `std::string`; a label rebuilt every frame uses `TextBuffer<N>`,
-  `formatTextTo` or `trnTo`. Size the buffer for the longest translation:
-  text that does not fit is cut at a character boundary, silently.
+- Drawing code that runs every frame must not allocate;
+  `scene_preparation_allocations` and `maker_frame_allocations` hold the menus
+  and the Maker to that. `trf` and `trn` return `std::string`; a label rebuilt
+  every frame passes the UI's frame arena first (`trf(ui.frameArena(), ...)`,
+  `joinText`, in `ArenaText.hpp`) and gets a view good until the next frame.
+  `TextBuffer<N>`, `formatTextTo` and `trnTo` are for places with no arena.
+  Size the buffer for the longest translation: text that does not fit is cut
+  at a character boundary, silently.
 - A table built before a language is known holds `Text`, never a `tr()`
   result: `Text` is a registered string read on use, or `Text::fixed` for
   text that is the same everywhere. A namespace-scope or `static` table
@@ -2557,6 +2560,11 @@ local edits to the bundled campaign under the save directory.
   budget still limits payload, not a strict cap on geometry capacity: partly
   occupied blocks and the preferred 32 MiB vertex / 16 MiB index sizes retain
   slack. Do not interpret geometry reclamation as a strict physical-memory cap.
+- Nothing made for one frame comes from the heap: see
+  [AGENTS.md](AGENTS.md) for the rule and
+  [docs/frame-allocations.md](docs/frame-allocations.md) for the arena types,
+  how to find an allocation in the running game (`SOKOBAN_TRACK_ALLOCATIONS`),
+  and what still allocates when an action starts or ends.
 - `frameArenaMemoryStats()` reports all live CPU `FrameArena` reservations and
   their peak combined capacity. Accounting changes only on construction and
   destruction; bump allocations, reset and borrowed array views do not change

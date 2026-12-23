@@ -1,10 +1,11 @@
 #pragma once
 
+#include "engine/SourceWatcher.hpp"
+
 #include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <future>
-#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -69,6 +70,9 @@ public:
     ShaderHotReload(const ShaderHotReload&) = delete;
     ShaderHotReload& operator=(const ShaderHotReload&) = delete;
 
+    // Polled several times a second, so one that finds nothing changed
+    // allocates nothing.
+    //
     // Compares source timestamps with the last poll and starts a compile of
     // whatever changed. While a compile is running, changes accumulate and
     // start the next one when it finishes.
@@ -87,15 +91,21 @@ public:
     }
 
 private:
-    using Timestamps =
-        std::map<std::filesystem::path, std::filesystem::file_time_type>;
+    // A watched source file and when it was last written; empty while it
+    // does not exist.
+    struct Source {
+        std::filesystem::path path;
+        std::optional<std::filesystem::file_time_type> written;
+    };
 
     struct PendingCompile {
         std::vector<Module> modules;
         std::future<CompileOutcome> outcome;
     };
 
-    [[nodiscard]] Timestamps sampleTimestamps() const;
+    // Brings the includes and their times up to date. Returns whether any
+    // appeared, changed or went away.
+    bool sampleIncludes();
     void startCompile(std::vector<Module> modules);
     [[nodiscard]] Result publish(
         const std::vector<Module>& modules,
@@ -107,7 +117,10 @@ private:
 
     Config config_;
     std::vector<Module> modules_;
-    Timestamps timestamps_;
+    // In the order of modules_.
+    std::vector<std::optional<std::filesystem::file_time_type>> moduleTimes_;
+    FolderListing includeFolder_;
+    std::vector<Source> includes_;
     std::vector<Module> dirty_;
     bool fullRecompileRequested_ = false;
     std::optional<PendingCompile> pending_;

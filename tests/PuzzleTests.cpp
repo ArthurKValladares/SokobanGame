@@ -903,7 +903,7 @@ void testCustomLightingSnapshotRoundTripAndValidation()
     const auto puzzle = Puzzle::loadFromLines(lines, "standalone screen");
     CHECK(puzzle.lighting() == definition.lighting);
     CHECK(puzzle.lighting()->palette() == lantern.palette);
-    CHECK(puzzle.lighting()->moodName() == lantern.name);
+    CHECK(puzzle.lighting()->moodName() == lantern.name.view());
     definition.lighting->customMood.reset();
     CHECK(Puzzle::serializeDefinition(definition).front().find("customMood") == std::string::npos);
 

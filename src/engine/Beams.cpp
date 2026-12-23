@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <span>
 #include <utility>
 
 namespace sokoban::rules {
@@ -99,8 +100,8 @@ void traceEmitter(
         .fromEdge = directionOffset(direction),
     };
     // Only a mirror or a portal can bring a beam back onto its own path, so
-    // remembering where each run started is enough to find a loop.
-    std::vector<std::pair<GridPosition3, MoveDirection>> runs;
+    // where each run after the first started is enough to find a loop.
+    const std::size_t firstRun = trace.segments.size();
     const auto finish = [&](GridPosition3 to, GridPosition toEdge, BeamEnd end,
                             std::optional<std::size_t> movable = std::nullopt) {
         segment.to = to;
@@ -111,12 +112,13 @@ void traceEmitter(
     };
     // Starts the next run. False when the beam has been here, going this way.
     const auto begin = [&](GridPosition3 from, GridPosition fromEdge) {
-        const std::pair key { from, direction };
-        if (std::ranges::find(runs, key) != runs.end()) {
+        const std::span runs = std::span(trace.segments).subspan(firstRun + 1);
+        if (std::ranges::any_of(runs, [&](const BeamSegment& run) {
+                return run.from == from && run.direction == direction;
+            })) {
             trace.segments.back().loops = true;
             return false;
         }
-        runs.push_back(key);
         segment.direction = direction;
         segment.from = from;
         segment.fromEdge = fromEdge;
@@ -196,7 +198,15 @@ bool hasLiveBeamEmitter(const GameState& state)
 BeamTrace traceBeams(const Puzzle& puzzle, const GameState& state)
 {
     BeamTrace trace;
-    if (!gemReceiversFilled(puzzle, state)) return trace;
+    traceBeams(puzzle, state, trace);
+    return trace;
+}
+
+void traceBeams(const Puzzle& puzzle, const GameState& state, BeamTrace& trace)
+{
+    trace.segments.clear();
+    trace.cells.clear();
+    if (!gemReceiversFilled(puzzle, state)) return;
     for (std::size_t index = 0; index < state.movables.size(); ++index) {
         const GameState::Movable& movable = state.movables[index];
         const std::optional<MoveDirection> direction = beamEmitterDirection(movable);
@@ -206,7 +216,6 @@ BeamTrace traceBeams(const Puzzle& puzzle, const GameState& state)
         traceEmitter(puzzle, state, index, *beamColorForTile(movable.type),
             *direction, trace);
     }
-    return trace;
 }
 
 bool beamLights(const BeamTrace& trace, GridPosition3 cell, BeamColor color)

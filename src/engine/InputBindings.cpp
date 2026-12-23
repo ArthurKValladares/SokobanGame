@@ -304,14 +304,16 @@ std::string actionBindingsDisplay(
     return result.empty() ? std::string(tr(CommonText::Unbound)) : result;
 }
 
-std::string_view actionBindingsDisplay(
+namespace {
+
+std::string_view writeBindings(
     const InputBindings& bindings, InputAction action,
-    BindingDeviceClass deviceClass, FrameArena& arena)
+    std::optional<BindingDeviceClass> deviceClass, FrameArena& arena)
 {
     const auto visitPieces = [&](auto append) {
         bool first = true;
         for (const auto& binding : bindings.forAction(action)) {
-            if (bindingDeviceClass(binding) != deviceClass) {
+            if (deviceClass && bindingDeviceClass(binding) != *deviceClass) {
                 continue;
             }
             if (!first) {
@@ -349,6 +351,21 @@ std::string_view actionBindingsDisplay(
         offset += piece.size();
     });
     return { text, bytes };
+}
+
+} // namespace
+
+std::string_view actionBindingsDisplay(
+    const InputBindings& bindings, InputAction action,
+    BindingDeviceClass deviceClass, FrameArena& arena)
+{
+    return writeBindings(bindings, action, deviceClass, arena);
+}
+
+std::string_view actionBindingsDisplay(
+    const InputBindings& bindings, InputAction action, FrameArena& arena)
+{
+    return writeBindings(bindings, action, std::nullopt, arena);
 }
 
 void assignBinding(

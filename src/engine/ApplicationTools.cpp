@@ -1022,14 +1022,11 @@ void ApplicationTools::drawBrushPreview(
         drawList->PrimWriteIdx(static_cast<ImDrawIdx>(base + index));
     }
 
-    std::vector<ImVec2> rim;
-    rim.reserve(preview.rim.size());
+    // The draw list's own path keeps its storage between frames.
     for (Vec2 point : preview.rim) {
-        rim.emplace_back(point.x, point.y);
+        drawList->PathLineTo(ImVec2(point.x, point.y));
     }
-    drawList->AddPolyline(
-        rim.data(),
-        static_cast<int>(rim.size()),
+    drawList->PathStroke(
         (tint & ~IM_COL32_A_MASK) | (static_cast<ImU32>(150) << IM_COL32_A_SHIFT),
         ImDrawFlags_Closed,
         1.5f);
@@ -1158,24 +1155,24 @@ void ApplicationTools::drawSelectorLabels(
         return;
     }
     const auto& puzzles = puzzleEditor.puzzleBrowserSnapshot();
-    const std::vector<EditorInteraction::SelectorLabel> labels =
-        EditorInteraction::selectorLabels(
-            puzzleEditor.selectors(),
-            [&](Vec3 world) {
-                return renderer.projectToPixels(*frame, world);
-            },
-            [&](const Puzzle::PuzzleSelector& selector) {
-                return "Selector " + std::to_string(selector.id) + ": " +
-                    PuzzleEditor::selectorTargetLabel(selector, puzzles);
-            });
+    const EditorInteraction::ProjectToPixels project = [&](Vec3 world) {
+        return renderer.projectToPixels(*frame, world);
+    };
     ImDrawList* drawList = renderer.hasGameViewportDisplay()
         ? ImGui::GetForegroundDrawList()
         : ImGui::GetBackgroundDrawList();
-    for (const EditorInteraction::SelectorLabel& label : labels) {
-        const ImVec2 size = ImGui::CalcTextSize(label.text.c_str());
+    std::string& label = selectorLabelText;
+    for (const Puzzle::PuzzleSelector& selector : puzzleEditor.selectors()) {
+        const auto anchor = EditorInteraction::selectorLabelAnchor(selector, project);
+        if (!anchor) continue;
+        label = "Selector ";
+        label += std::to_string(selector.id);
+        label += ": ";
+        PuzzleEditor::appendSelectorTargetLabel(label, selector, puzzles);
+        const ImVec2 size = ImGui::CalcTextSize(label.c_str());
         const ImVec2 position {
-            label.anchor.x - size.x * 0.5f,
-            label.anchor.y - size.y * 0.5f,
+            anchor->x - size.x * 0.5f,
+            anchor->y - size.y * 0.5f,
         };
         drawList->AddRectFilled(
             ImVec2(position.x - 4.0f, position.y - 2.0f),
@@ -1183,7 +1180,7 @@ void ApplicationTools::drawSelectorLabels(
             IM_COL32(16, 20, 26, 205),
             3.0f);
         drawList->AddText(position, IM_COL32(245, 247, 250, 255),
-            label.text.c_str());
+            label.c_str());
     }
 
 #else

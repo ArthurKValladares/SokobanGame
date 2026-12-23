@@ -1898,11 +1898,21 @@ struct NodePose {
     Vec3 scale { 1.0f, 1.0f, 1.0f };
 };
 
-std::vector<NodePose> sampleAnimationPoses(
+template <class T>
+FrameArray<T> frameArray(FrameArena* arena, std::size_t capacity)
+{
+    if (arena != nullptr) return FrameArray<T>(*arena, capacity);
+    FrameArray<T> values;
+    values.reserve(capacity);
+    return values;
+}
+
+FrameArray<NodePose> sampleAnimationPoses(
     const SkinnedMeshData& mesh,
     const GltfAnimationClip& animation,
     float timeSeconds,
-    AnimationPlaybackMode playbackMode)
+    AnimationPlaybackMode playbackMode,
+    FrameArena* arena)
 {
     if (animation.durationSeconds > 0.000001f) {
         if (playbackMode == AnimationPlaybackMode::Loop) {
@@ -1918,26 +1928,40 @@ std::vector<NodePose> sampleAnimationPoses(
         timeSeconds = 0.0f;
     }
 
-    std::vector<NodePose> poses;
-    poses.reserve(mesh.nodes.size());
-    std::unordered_map<std::string, size_t> nodeByName;
-    for (size_t i = 0; i < mesh.nodes.size(); ++i) {
-        poses.push_back({
-            .translation = mesh.nodes[i].translation,
-            .rotation = mesh.nodes[i].rotation,
-            .scale = mesh.nodes[i].scale,
+    FrameArray<NodePose> poses = frameArray<NodePose>(arena, mesh.nodes.size());
+    for (const SkeletonNode& node : mesh.nodes) {
+        (void)poses.push_back({
+            .translation = node.translation,
+            .rotation = node.rotation,
+            .scale = node.scale,
         });
-        if (!mesh.nodes[i].name.empty()) {
-            nodeByName[mesh.nodes[i].name] = i;
-        }
+    }
+    if (poses.size() != mesh.nodes.size()) {
+        throw std::runtime_error("No room to sample a glTF skeleton");
     }
 
+    // The last node of a name is the one it means. A node's channels follow
+    // one another in a clip, so its place is looked up once for them all.
+    std::string_view foundName;
+    size_t found = mesh.nodes.size();
     for (const AnimationChannel& channel : animation.channels) {
-        const auto nodeIt = nodeByName.find(channel.targetNodeName);
-        if (nodeIt == nodeByName.end()) {
+        if (channel.targetNodeName.empty()) {
             continue;
         }
-        NodePose& pose = poses[nodeIt->second];
+        if (foundName != channel.targetNodeName) {
+            foundName = channel.targetNodeName;
+            found = mesh.nodes.size();
+            for (size_t i = mesh.nodes.size(); i-- > 0;) {
+                if (mesh.nodes[i].name == foundName) {
+                    found = i;
+                    break;
+                }
+            }
+        }
+        if (found == mesh.nodes.size()) {
+            continue;
+        }
+        NodePose& pose = poses[found];
         const Vec4 value = sampleKeyframes(channel.keyframes, timeSeconds, channel.path == AnimationChannelPath::Rotation);
         switch (channel.path) {
         case AnimationChannelPath::Translation:
@@ -1971,9 +1995,10 @@ Quat blendRotation(Quat a, Quat b, float t)
 
 SkinnedPoseMatrices poseMatricesFromPoses(
     const SkinnedMeshData& mesh,
-    const std::vector<NodePose>& poses);
+    const FrameArray<NodePose>& poses,
+    FrameArena* arena = nullptr);
 
-MeshData skinWithPoses(const SkinnedMeshData& mesh, const std::vector<NodePose>& poses)
+MeshData skinWithPoses(const SkinnedMeshData& mesh, const FrameArray<NodePose>& poses)
 {
     if (mesh.nodes.empty() || mesh.jointNodeIndices.empty() || mesh.inverseBindMatrices.size() != mesh.jointNodeIndices.size()) {
         throw std::runtime_error("Cannot skin an incomplete glTF mesh");
@@ -2112,21 +2137,30 @@ MeshData skinWithPoses(const SkinnedMeshData& mesh, const std::vector<NodePose>&
 
 SkinnedPoseMatrices poseMatricesFromPoses(
     const SkinnedMeshData& mesh,
-    const std::vector<NodePose>& poses)
+    const FrameArray<NodePose>& poses,
+    FrameArena* arena)
 {
     if (poses.size() != mesh.nodes.size() || mesh.nodes.empty() ||
         mesh.jointNodeIndices.empty() ||
         mesh.inverseBindMatrices.size() != mesh.jointNodeIndices.size()) {
         throw std::runtime_error("Cannot sample an incomplete glTF skeleton");
     }
-    std::vector<Mat4> localMatrices(mesh.nodes.size(), mat4Identity);
-    SkinnedPoseMatrices result;
-    result.nodeMatrices.assign(mesh.nodes.size(), mat4Identity);
-    for (size_t i = 0; i < mesh.nodes.size(); ++i) {
-        localMatrices[i] = mat4FromTrs(
-            poses[i].translation, poses[i].rotation, poses[i].scale);
+    const size_t nodeCount = mesh.nodes.size();
+    FrameArray<Mat4> localMatrices = frameArray<Mat4>(arena, nodeCount);
+    FrameArray<char> globalComputed = frameArray<char>(arena, nodeCount);
+    SkinnedPoseMatrices result {
+        .jointMatrices = frameArray<Mat4>(arena, mesh.jointNodeIndices.size()),
+        .nodeMatrices = frameArray<Mat4>(arena, nodeCount),
+    };
+    for (const NodePose& pose : poses) {
+        (void)localMatrices.push_back(mat4FromTrs(pose.translation, pose.rotation, pose.scale));
+        (void)globalComputed.push_back(false);
+        (void)result.nodeMatrices.push_back(mat4Identity);
     }
-    std::vector<bool> globalComputed(mesh.nodes.size(), false);
+    if (localMatrices.size() != nodeCount || globalComputed.size() != nodeCount ||
+        result.nodeMatrices.size() != nodeCount) {
+        throw std::runtime_error("No room to pose a glTF skeleton");
+    }
     auto computeGlobal = [&](auto&& self, size_t nodeIndex) -> Mat4 {
         if (globalComputed[nodeIndex]) {
             return result.nodeMatrices[nodeIndex];
@@ -2142,12 +2176,14 @@ SkinnedPoseMatrices poseMatricesFromPoses(
     for (size_t i = 0; i < mesh.nodes.size(); ++i) {
         computeGlobal(computeGlobal, i);
     }
-    result.jointMatrices.reserve(mesh.jointNodeIndices.size());
     for (size_t i = 0; i < mesh.jointNodeIndices.size(); ++i) {
         const uint32_t nodeIndex = mesh.jointNodeIndices[i];
         result.jointMatrices.push_back(nodeIndex < result.nodeMatrices.size()
                 ? result.nodeMatrices[nodeIndex] * mesh.inverseBindMatrices[i]
                 : mat4Identity);
+    }
+    if (result.jointMatrices.size() != mesh.jointNodeIndices.size()) {
+        throw std::runtime_error("No room to pose a glTF skeleton");
     }
     return result;
 }
@@ -2162,18 +2198,20 @@ MeshData skinGltfMesh(
 {
     return skinWithPoses(
         mesh,
-        sampleAnimationPoses(mesh, animation, timeSeconds, playbackMode));
+        sampleAnimationPoses(mesh, animation, timeSeconds, playbackMode, nullptr));
 }
 
 SkinnedPoseMatrices sampleGltfSkinPose(
     const SkinnedMeshData& mesh,
     const GltfAnimationClip& animation,
     float timeSeconds,
-    AnimationPlaybackMode playbackMode)
+    AnimationPlaybackMode playbackMode,
+    FrameArena* arena)
 {
     return poseMatricesFromPoses(
         mesh,
-        sampleAnimationPoses(mesh, animation, timeSeconds, playbackMode));
+        sampleAnimationPoses(mesh, animation, timeSeconds, playbackMode, arena),
+        arena);
 }
 
 SkinnedPoseMatrices sampleGltfSkinPoseBlended(
@@ -2184,21 +2222,22 @@ SkinnedPoseMatrices sampleGltfSkinPoseBlended(
     float toTimeSeconds,
     float blend,
     AnimationPlaybackMode fromPlaybackMode,
-    AnimationPlaybackMode toPlaybackMode)
+    AnimationPlaybackMode toPlaybackMode,
+    FrameArena* arena)
 {
     blend = std::clamp(blend, 0.0f, 1.0f);
-    std::vector<NodePose> poses =
+    FrameArray<NodePose> poses =
         sampleAnimationPoses(
-            mesh, fromAnimation, fromTimeSeconds, fromPlaybackMode);
-    const std::vector<NodePose> target =
+            mesh, fromAnimation, fromTimeSeconds, fromPlaybackMode, arena);
+    const FrameArray<NodePose> target =
         sampleAnimationPoses(
-            mesh, toAnimation, toTimeSeconds, toPlaybackMode);
+            mesh, toAnimation, toTimeSeconds, toPlaybackMode, arena);
     for (size_t i = 0; i < poses.size() && i < target.size(); ++i) {
         poses[i].translation = lerpVec3(poses[i].translation, target[i].translation, blend);
         poses[i].rotation = blendRotation(poses[i].rotation, target[i].rotation, blend);
         poses[i].scale = lerpVec3(poses[i].scale, target[i].scale, blend);
     }
-    return poseMatricesFromPoses(mesh, poses);
+    return poseMatricesFromPoses(mesh, poses, arena);
 }
 
 } // namespace sokoban

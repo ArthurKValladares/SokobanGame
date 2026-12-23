@@ -622,6 +622,9 @@ private:
         "animation requests",
         arenaBytesFor<AnimationController::InstanceSkinningRequest>(
             RenderFrameData::tileCapacity) };
+    // One instance's pose at a time.
+    FrameArena skinPoseArena_ {
+        "skinned pose", skinPoseArenaBytes(maxSkeletonNodes, maxSkinJoints) };
     struct AnimatedMeshKey {
         uint32_t frameIndex = 0;
         uint64_t instanceId = 0;

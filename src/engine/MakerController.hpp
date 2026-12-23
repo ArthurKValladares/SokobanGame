@@ -241,7 +241,7 @@ public:
     // Open and not in Test Play.
     [[nodiscard]] bool editing() const { return open_ && !playtest_; }
     // Presentation feedback stays outside the editable document and autosaves.
-    [[nodiscard]] std::vector<UiSound> takeSounds()
+    [[nodiscard]] UiSoundQueue::Sounds takeSounds()
     {
         return sounds_.takeSounds();
     }
@@ -561,7 +561,7 @@ private:
         const OverworldSelectorRuntime& selector) const;
     [[nodiscard]] std::optional<uint32_t> playtestPrerequisite(
         const OverworldSelectorRuntime& selector) const;
-    [[nodiscard]] std::string playtestSelectorHint(
+    [[nodiscard]] std::string_view playtestSelectorHint(
         const OverworldSelectorRuntime& selector) const;
     void drawPlaytestSelectorPrompt(UiRect scene, Vec2 viewport, float userScale);
 
@@ -618,6 +618,12 @@ private:
     std::vector<MakerSession::Problem> problems_;
     std::optional<MakerSession::Problem> problemFocus_;
     std::chrono::steady_clock::time_point problemsCheckedAt_;
+    // The board problems_ were found on, and whether finding them asked about
+    // saved puzzles, whose files can change without it.
+    const MakerSession* problemsSession_ = nullptr;
+    std::pair<uint64_t, uint64_t> problemsRevision_;
+    std::string problemsLanguage_;
+    bool problemsUseSaves_ = false;
     std::unordered_map<std::string, ProblemTarget> problemTargets_;
     std::optional<DraftDialog> draftDialog_;
     UiColorPicker colorPicker_;

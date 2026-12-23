@@ -2303,6 +2303,8 @@ void VulkanModelResources::writeSkinningInstance(
         request.toClip == nullptr) {
         throw std::runtime_error("GPU skinning palette write is invalid");
     }
+    // The pose is copied into the mapped buffer before the next one is made.
+    skinPoseArena_.reset();
     const SkinnedPoseMatrices pose = request.blended()
         ? sampleGltfSkinPoseBlended(
             mesh,
@@ -2312,12 +2314,14 @@ void VulkanModelResources::writeSkinningInstance(
             request.toTimeSeconds,
             request.blend,
             request.fromPlaybackMode,
-            request.toPlaybackMode)
+            request.toPlaybackMode,
+            &skinPoseArena_)
         : sampleGltfSkinPose(
             mesh,
             *request.toClip,
             request.toTimeSeconds,
-            request.toPlaybackMode);
+            request.toPlaybackMode,
+            &skinPoseArena_);
     const GpuSkinningInstance instance = makeGpuSkinningInstance(mesh, pose);
     const uint64_t linearIndex =
         static_cast<uint64_t>(frameIndex) * maxSkinnedInstancesPerFrame + instanceSlot;

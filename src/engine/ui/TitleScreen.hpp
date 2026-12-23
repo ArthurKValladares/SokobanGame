@@ -136,7 +136,7 @@ public:
     [[nodiscard]] bool isOpen() const { return open_; }
     [[nodiscard]] Page page() const { return page_; }
     [[nodiscard]] int selectedRow() const { return selectedRow_; }
-    [[nodiscard]] std::vector<UiSound> takeSounds()
+    [[nodiscard]] UiSoundQueue::Sounds takeSounds()
     {
         return sounds_.takeSounds();
     }

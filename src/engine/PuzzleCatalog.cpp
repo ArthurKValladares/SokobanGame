@@ -1,6 +1,7 @@
 #include "engine/PuzzleCatalog.hpp"
 #include "engine/PathText.hpp"
 
+#include <array>
 #include <nlohmann/json.hpp>
 
 #include <charconv>
@@ -125,13 +126,45 @@ std::filesystem::path puzzleFilePath(const std::filesystem::path& root, PuzzleId
 
 std::optional<PuzzleId> puzzleIdFromPath(const std::filesystem::path& path)
 {
-    if (path.parent_path().filename() != "puzzles") {
-        const auto l = numberedNameIndex(pathText(path.parent_path().filename()), "level");
-        const auto s = numberedNameIndex(pathText(path.filename()), "screen", ".scr");
+    // The editor asks for its document's ID every frame, so the last two names
+    // are read where they are instead of as paths of their own. A name that is
+    // not ASCII or is longer than any of ours is none of ours.
+    struct Name {
+        std::array<char, 40> text {};
+        std::size_t size = 0;
+
+        [[nodiscard]] std::string_view view() const { return { text.data(), size }; }
+    };
+    std::basic_string_view<std::filesystem::path::value_type> rest = path.native();
+    const auto separator = [](auto c) {
+        return c == '/' || c == std::filesystem::path::preferred_separator;
+    };
+    const auto takeLast = [&] {
+        std::size_t begin = rest.size();
+        while (begin > 0 && !separator(rest[begin - 1])) --begin;
+        Name name;
+        if (rest.size() - begin <= name.text.size()) {
+            for (const auto c : rest.substr(begin)) {
+                name.text[name.size++] = c > 0 && c < 128 ? static_cast<char>(c) : '?';
+            }
+        }
+        while (begin > 0 && separator(rest[begin - 1])) --begin;
+        rest = rest.substr(0, begin);
+        return name;
+    };
+    const Name file = takeLast();
+    const Name folder = takeLast();
+    if (folder.view() != "puzzles") {
+        const auto l = numberedNameIndex(folder.view(), "level");
+        const auto s = numberedNameIndex(file.view(), "screen", ".scr");
         return l && s ? std::optional {legacyPuzzleId(*l, *s)} : std::nullopt;
     }
-    const auto id = numberedNameIndex(pathText(path.filename()), "puzzle", ".scr");
-    if (!id || path.filename() != puzzleFilePath({}, {*id}).filename()) return std::nullopt;
+    constexpr std::string_view prefix = "puzzle";
+    const auto id = numberedNameIndex(file.view(), prefix, ".scr");
+    if (!id) return std::nullopt;
+    // Only the name puzzleFilePath gives: no sign and no leading zeros.
+    const std::string_view digits = file.view().substr(prefix.size());
+    if (digits[0] == '-' || (digits[0] == '0' && digits[1] != '.')) return std::nullopt;
     return PuzzleId {*id};
 }
 

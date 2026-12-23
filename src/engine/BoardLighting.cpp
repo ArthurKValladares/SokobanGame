@@ -89,7 +89,7 @@ void to_json(Json& object, const NamedLightingMood& mood)
     validateMood(mood);
     const auto color = [](Vec3 value) { return std::array { value.x, value.y, value.z }; };
     object = {
-        { "name", mood.name },
+        { "name", mood.name.view() },
         { "palette", {
             { "sunColor", color(mood.palette.sunColor) },
             { "sunIntensity", mood.palette.sunIntensity },

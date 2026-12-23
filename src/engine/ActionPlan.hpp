@@ -4,6 +4,7 @@
 #include "engine/GameplayConfig.hpp"
 #include "engine/Puzzle.hpp"
 #include "engine/Rules.hpp"
+#include "engine/TileTypes.hpp"
 
 #include <optional>
 #include <vector>
@@ -201,6 +202,25 @@ inline constexpr int maxChainedSteps = 512;
     float secondsPerTile);
 
 [[nodiscard]] std::vector<EntityId> patrollingRobots(const GameState& state);
+
+[[nodiscard]] constexpr bool isPatrollingRobot(const GameState::Movable& movable)
+{
+    return tileTypeIsRobot(movable.type) && !movable.fallen && !movable.dead && !movable.sliding;
+}
+
+// Whether any of them satisfies `accepts`, without collecting them.
+template <class Accepts>
+[[nodiscard]] bool anyPatrollingRobot(const GameState& state, Accepts accepts)
+{
+    for (std::size_t i = 0; i < state.movables.size(); ++i) {
+        const auto& movable = state.movables[i];
+        if (isPatrollingRobot(movable) &&
+            accepts(resolvedEntityId(EntityKind::Movable, movable.id, i))) {
+            return true;
+        }
+    }
+    return false;
+}
 
 // Entities carrying slide momentum, and entities standing on a belt. What the
 // session needs in order to know which motion actions to plan; the split

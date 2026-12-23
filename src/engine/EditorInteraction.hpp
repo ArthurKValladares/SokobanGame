@@ -56,6 +56,9 @@ public:
         Vec2 windowSize,
         Vec2 pixelSize);
 
+    // Where a selector's label is centred, if it is in view.
+    [[nodiscard]] static std::optional<Vec2> selectorLabelAnchor(
+        const Puzzle::PuzzleSelector& selector, const ProjectToPixels& project);
     [[nodiscard]] static std::vector<SelectorLabel> selectorLabels(
         const std::vector<Puzzle::PuzzleSelector>& selectors,
         const ProjectToPixels& project,

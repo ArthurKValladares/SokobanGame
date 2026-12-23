@@ -2,6 +2,7 @@
 
 #include "engine/render/LightingConfig.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -51,10 +52,44 @@ struct LightingPalette {
 [[nodiscard]] LightingPalette paletteFor(LightingMood mood);
 [[nodiscard]] bool sameLightingMoodName(std::string_view left, std::string_view right);
 
-struct NamedLightingMood {
-    static constexpr std::size_t maxNameBytes = 64;
+// A mood's name, held in place. Lighting then owns no storage, so the Maker
+// can put one in every row of a menu without allocating. It keeps one byte
+// more than a name may have: a longer name stays too long to be valid.
+class LightingMoodName {
+public:
+    static constexpr std::size_t maxBytes = 64;
 
-    std::string name;
+    constexpr LightingMoodName() = default;
+    constexpr LightingMoodName(std::string_view text)
+        : size_(static_cast<uint8_t>(std::min(text.size(), bytes_.size())))
+    {
+        std::copy_n(text.data(), size_, bytes_.data());
+    }
+    constexpr LightingMoodName(const char* text)
+        : LightingMoodName(std::string_view(text))
+    {
+    }
+    LightingMoodName(const std::string& text)
+        : LightingMoodName(std::string_view(text))
+    {
+    }
+
+    [[nodiscard]] constexpr std::string_view view() const { return { bytes_.data(), size_ }; }
+    constexpr operator std::string_view() const { return view(); }
+    [[nodiscard]] constexpr bool operator==(const LightingMoodName& other) const
+    {
+        return view() == other.view();
+    }
+
+private:
+    std::array<char, maxBytes + 1> bytes_ {};
+    uint8_t size_ = 0;
+};
+
+struct NamedLightingMood {
+    static constexpr std::size_t maxNameBytes = LightingMoodName::maxBytes;
+
+    LightingMoodName name;
     LightingPalette palette;
 
     [[nodiscard]] static bool validName(std::string_view name);

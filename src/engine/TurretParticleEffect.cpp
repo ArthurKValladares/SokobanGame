@@ -1,5 +1,7 @@
 #include "engine/TurretParticleEffect.hpp"
 
+#include "engine/ArenaArray.hpp"
+#include "engine/ArenaVector.hpp"
 #include "engine/AssetManifest.hpp"
 #include "engine/GameplayPresentation.hpp"
 #include "engine/ParticleConfig.hpp"
@@ -234,7 +236,9 @@ void TurretFlameSystem::update(const Puzzle& puzzle, const GameState& state, flo
     }
     // Collision follows the same interpolated positions as the objects on
     // screen. Gameplay cells remain at an action boundary while they move.
-    std::vector<FlameBlocker> blockers;
+    scratch_->reset();
+    ArenaArray<FlameBlocker> blockers(*scratch_,
+        state.movables.size() + state.players.size() + state.enemies.size());
     int minimumX = 0;
     int minimumY = 0;
     int maximumX = static_cast<int>(puzzle.width()) - 1;
@@ -315,8 +319,8 @@ void TurretFlameSystem::update(const Puzzle& puzzle, const GameState& state, flo
             config::turretMuzzleElevation };
         const float elevation = muzzle.z - static_cast<float>(origin.z);
         bool targetFound = false;
-        std::vector<rules::TurretRaySegment> segments;
-        rules::traceTurretRay(origin, *direction, std::nullopt,
+        ArenaVector<rules::TurretRaySegment> segments(*scratch_);
+        rules::traceTurretRayWithSegments(origin, *direction, std::nullopt,
             [&](GridPosition3 cell) {
                 if (cell.x < rayMinimumX || cell.y < rayMinimumY ||
                     cell.x > rayMaximumX || cell.y > rayMaximumY ||
@@ -329,7 +333,7 @@ void TurretFlameSystem::update(const Puzzle& puzzle, const GameState& state, flo
             },
             [&](GridPosition3 cell, MoveDirection ray) {
                 return puzzle.portalCrossing(cell, rules::directionOffset(ray));
-            }, &segments);
+            }, [&](const rules::TurretRaySegment& segment) { segments.push_back(segment); });
         std::optional<Vec3> impactPosition;
         std::optional<EntityTarget> impactTarget;
         for (std::size_t index = 0; index < segments.size(); ++index) {
@@ -354,7 +358,7 @@ void TurretFlameSystem::update(const Puzzle& puzzle, const GameState& state, flo
                 }
             }
             if (hit) {
-                segments.resize(index + 1);
+                segments.truncate(index + 1);
                 segments.back().to = hit->cell;
                 segments.back().toEdge = {};
                 impactPosition = hit->center;
@@ -371,7 +375,7 @@ void TurretFlameSystem::update(const Puzzle& puzzle, const GameState& state, flo
         }
         if (found == streams_.end()) {
             streams_.push_back({ .turret = turretId, .origin = origin,
-                .direction = *direction, .segments = std::move(segments),
+                .direction = *direction, .segments = { segments.begin(), segments.end() },
                 .muzzleFallbackPosition = muzzle,
                 .impactPosition = impactPosition, .impactTarget = impactTarget, .visible = true });
         } else {
@@ -380,7 +384,8 @@ void TurretFlameSystem::update(const Puzzle& puzzle, const GameState& state, flo
             // front on each moving cell made continuous fire visibly lag.
             found->origin = origin;
             found->direction = *direction;
-            found->segments = std::move(segments);
+            // A jet keeps its own list between frames, and its storage.
+            found->segments.assign(segments.begin(), segments.end());
             found->muzzleFallbackPosition = muzzle;
             found->impactPosition = impactPosition;
             found->impactTarget = impactTarget;

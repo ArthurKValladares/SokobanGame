@@ -1,4 +1,6 @@
 #include "engine/ui/UiSearchPicker.hpp"
+
+#include "engine/ArenaArray.hpp"
 #include "engine/FrameArray.hpp"
 #include "engine/ui/UiTheme.hpp"
 
@@ -185,12 +187,12 @@ UiSearchPickerResult UiSearchPicker::draw(
             tab_ = options.entries.front().tab;
         }
     }
-    std::vector<UiSearchPickerEntry> matches;
-    matches.reserve(options.entries.size() + options.choices.size() + 1);
+    ArenaArray<UiSearchPickerEntry> matches(
+        ui.frameArena(), options.entries.size() + options.choices.size() + 1);
     const bool showEmptyChoice = !filtered &&
         !options.emptyChoiceLabel.empty() &&
         query.find_first_not_of(" \t") == std::string::npos;
-    if (showEmptyChoice) matches.emplace_back();
+    if (showEmptyChoice) matches.push_back({});
     if (tabbed || !options.entries.empty()) {
         for (const auto& entry : options.entries) {
             if ((!tabbed || entry.tab == tab_) && matchesSearchTerms(entry.label, query))

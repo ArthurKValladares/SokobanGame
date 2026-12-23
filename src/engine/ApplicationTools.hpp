@@ -193,6 +193,8 @@ public:
     AssetManifestEditor assetManifestEditor;
     AssetManifestDebugUi assetManifestDebugUi;
     PuzzleEditor puzzleEditor;
+    // Written again for each label, and kept for its storage.
+    mutable std::string selectorLabelText;
     OverworldMapEditor overworldMapEditor;
     PuzzleEditorDebugUi puzzleEditorDebugUi;
     AnimationPreviewDebugUi animationPreviewDebugUi;

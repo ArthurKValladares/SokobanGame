@@ -1,6 +1,8 @@
 #include "TestHarness.hpp"
 
 #include "engine/ArenaArray.hpp"
+#include "engine/ArenaText.hpp"
+#include "engine/ArenaVector.hpp"
 #include "engine/FrameArena.hpp"
 #include "engine/FrameArray.hpp"
 #include "engine/Log.hpp"
@@ -505,6 +507,76 @@ void testRenderFrameTakesAllCollectionStorageInOneArena()
     CHECK(frame.particles.front().flameWisp->control.x == 2.0f);
 }
 
+void testExtendLengthensOnlyTheLastAllocation()
+{
+    TEST("extendLengthensOnlyTheLastAllocation");
+    sokoban::FrameArena arena("extend", 64);
+    void* const first = arena.allocate(16, 1);
+    CHECK(arena.extend(first, 16, 24));
+    CHECK(arena.bytesUsed() == 24);
+    void* const second = arena.allocate(8, 1);
+    CHECK(second == static_cast<std::byte*>(first) + 24);
+    CHECK(!arena.extend(first, 24, 32));
+    CHECK(!arena.extend(nullptr, 0, 8));
+    // Too long: refused without counting as a failed allocation.
+    CHECK(!arena.extend(second, 8, 64));
+    CHECK(!arena.exhausted());
+    CHECK(arena.bytesUsed() == 32);
+    CHECK(arena.extend(second, 8, 40));
+    CHECK(arena.bytesRemaining() == 0);
+}
+
+void testArenaVectorGrowsInPlaceOrMoves()
+{
+    TEST("arenaVectorGrowsInPlaceOrMoves");
+    sokoban::FrameArena arena("vector", 4096);
+    sokoban::ArenaVector<int> values(arena);
+    CHECK(values.empty());
+    for (int value = 0; value < 20; ++value) CHECK(values.push_back(value));
+    const int* const start = values.data();
+    CHECK(values.capacity() == 32);
+    // Nothing came after it, so it grows where it is.
+    for (int value = 20; value < 33; ++value) CHECK(values.push_back(value));
+    CHECK(values.data() == start);
+    CHECK(arena.bytesUsed() == values.capacity() * sizeof(int));
+    // Something does now, so it moves; an element of its own survives that.
+    CHECK(arena.allocate(1, 1) != nullptr);
+    while (values.size() < values.capacity()) values.push_back(static_cast<int>(values.size()));
+    values.push_back(values.front());
+    CHECK(values.data() != start);
+    CHECK(values.back() == 0);
+    values.truncate(values.size() - 1);
+    for (std::size_t index = 0; index < values.size(); ++index) {
+        CHECK(values[index] == static_cast<int>(index));
+    }
+}
+
+void testArenaVectorDropsWhenTheArenaIsFull()
+{
+    TEST("arenaVectorDropsWhenTheArenaIsFull");
+    sokoban::FrameArena arena("full vector", 48);
+    sokoban::ArenaVector<int> values(arena);
+    for (int value = 0; value < 8; ++value) CHECK(values.push_back(value));
+    CHECK(!values.push_back(8));
+    CHECK(values.droppedCount() == 1);
+    CHECK(values.size() == 8 && values.back() == 7);
+    CHECK(arena.exhausted());
+}
+
+void testArenaTextJoinsPieces()
+{
+    TEST("arenaTextJoinsPieces");
+    sokoban::FrameArena arena("text", 256);
+    const std::string name = "Layer";
+    CHECK(sokoban::joinText(arena, { name, " ", 12, "/", -3 }) == "Layer 12/-3");
+    CHECK(sokoban::joinText(arena, {}).empty());
+    const auto kept = sokoban::joinText(arena, { "a", "b" });
+    CHECK(sokoban::joinText(arena, { "cd" }) == "cd");
+    CHECK(kept == "ab");
+    sokoban::FrameArena tiny("tiny text", 4);
+    CHECK(sokoban::joinText(tiny, { "too long for it" }).empty());
+}
+
 } // namespace
 
 int main()
@@ -525,6 +597,10 @@ int main()
     testFailedFirstFrameArrayWriteLeavesUsableStorage();
     testFailedFrameArrayCopyPreservesDestination();
     testRenderFrameTakesAllCollectionStorageInOneArena();
+    testExtendLengthensOnlyTheLastAllocation();
+    testArenaVectorGrowsInPlaceOrMoves();
+    testArenaVectorDropsWhenTheArenaIsFull();
+    testArenaTextJoinsPieces();
 
     if (failures > 0) {
         std::cerr << "FrameArenaTests: " << failures << " failure(s) of "

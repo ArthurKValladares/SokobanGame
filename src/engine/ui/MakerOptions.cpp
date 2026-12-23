@@ -1,5 +1,7 @@
 #include "engine/ui/MakerOptions.hpp"
 
+#include "engine/ArenaText.hpp"
+
 #include "engine/UserSettingsConfig.hpp"
 #include "engine/text/CommonText.hpp"
 #include "engine/text/ShellText.hpp"
@@ -86,14 +88,13 @@ void MakerOptions::draw(UiContext& ui, float maximumScale) const
     ui.text(caption.position + Vec2 { 10 * s, (caption.size.y - ui.measureText(label, size).y) * 0.5f },
         label, ink, size);
     ui.centeredText({ caption.position + Vec2 { 232, 0 } * s, Vec2 { 64, 31 } * s },
-        std::to_string(percent_) + "%", ink, 18 * s);
+        joinText(ui.frameArena(), { percent_, "%" }), ink, 18 * s);
     const float fraction = static_cast<float>(percent_ - minimum) / (maximum - minimum);
     uiControls::drawSlider(ui, track_, fraction, focused, true, dragging(), s);
     if (percent_ > maximumScale * 100.0f + 0.01f) {
-        TextBuffer<96> limit;
-        const auto value = std::to_string(static_cast<int>(std::floor(maximumScale * 100.0f + 0.01f)));
+        const int value = static_cast<int>(std::floor(maximumScale * 100.0f + 0.01f));
         ui.centeredText({ panel_.position + Vec2 { 20, 125 } * s, Vec2 { 296, 20 } * s },
-            limit.format(ShellText::MakerScaleLimit, { { "value", value } }), uiTheme::mutedInk, 14 * s);
+            trf(ui.frameArena(), ShellText::MakerScaleLimit, { { "value", value } }), uiTheme::mutedInk, 14 * s);
     }
     (void)uiControls::button(ui, interaction_, resetId, reset_, tr(ShellText::OptionsResetToDefaults),
         uiControls::ButtonTone::Normal, 0.70f * s);

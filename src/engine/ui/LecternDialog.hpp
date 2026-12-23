@@ -27,7 +27,7 @@ public:
         pageCount_ = 1;
     }
     void turnPage(bool previous, bool next);
-    [[nodiscard]] std::vector<UiSound> takeSounds()
+    [[nodiscard]] UiSoundQueue::Sounds takeSounds()
     {
         return sounds_.takeSounds();
     }

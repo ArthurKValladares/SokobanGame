@@ -1,5 +1,7 @@
 #pragma once
 
+#include "engine/ArenaVector.hpp"
+#include "engine/FrameArray.hpp"
 #include "engine/PuzzleEditor.hpp"
 #include "engine/SplatCanvas.hpp"
 
@@ -74,16 +76,16 @@ public:
         bool selector = false;
         bool lectern = false;
         // The selector is a separate record, represented by Air in the stack.
-        std::vector<TileType> stack;
+        FrameArray<TileType> stack;
         std::size_t focus = 0;
-        std::vector<TileType> variants;
+        FrameArray<TileType> variants;
         std::optional<uint32_t> rotationQuarterTurns;
         std::optional<bool> gateStartOpen;
         std::optional<bool> lockPlateStartEnabled;
         std::optional<uint8_t> minecartDirection;
         uint8_t minecartDirectionsMask = 0;
         std::optional<MinecartRouteInfo> minecartRoute;
-        std::vector<int> elevatorStops;
+        FrameArray<int> elevatorStops;
     };
 
     enum class ProblemKind : uint8_t {
@@ -125,6 +127,11 @@ public:
             editor_.selectedDecorationTransformChanged();
     }
     [[nodiscard]] uint64_t editRevision() const { return editRevision_; }
+    // Another whenever the board may be, a stroke not yet ended included.
+    [[nodiscard]] std::pair<uint64_t, uint64_t> boardRevision() const
+    {
+        return { editRevision_, strokeEdits_ };
+    }
     [[nodiscard]] bool newDraft(uint32_t width, uint32_t height);
     [[nodiscard]] bool overworld() const { return overworld_.has_value(); }
     [[nodiscard]] bool newOverworldDraft(
@@ -171,6 +178,9 @@ public:
     void clearPuzzleSelectorSource();
     [[nodiscard]] std::vector<SelectorConnection> puzzleSelectorConnections(
         bool visibleOnly = true) const;
+    // For a caller that asks every frame.
+    void appendPuzzleSelectorConnections(
+        bool visibleOnly, ArenaVector<SelectorConnection>& connections) const;
     [[nodiscard]] const Puzzle::Lectern* lecternAt(GridPosition3 cell) const;
     bool editLectern(GridPosition3 cell, std::string text);
     using GroundMaskLoader = PuzzleEditor::GroundMaskLoader;
@@ -281,6 +291,11 @@ public:
     // coordinates relative to the active screen, like the board cursor.
     [[nodiscard]] std::vector<Puzzle::Decoration> decorationPlacementPreviews(
         GridPosition3 surfaceCell) const;
+    // The same, worked out again only when the board, the brush or the cell is
+    // another: the pointer rests on a cell for many frames. Valid until the
+    // next call.
+    [[nodiscard]] const std::vector<Puzzle::Decoration>& decorationPlacementPreviewsView(
+        GridPosition3 surfaceCell) const;
     bool selectRecentTile(std::size_t slot);
     bool pickTile(GridPosition3 cell);
     void rotateTile();
@@ -294,7 +309,7 @@ public:
     bool deleteLayer(bool allowLoss = false);
     bool setWaterLayer(bool enabled);
     bool inspectTile(GridPosition3 cell);
-    [[nodiscard]] std::optional<TileProperties> tileProperties() const;
+    [[nodiscard]] std::optional<TileProperties> tileProperties(FrameArena* arena = nullptr) const;
     void clearTileInspection();
     bool setInspectionFocus(std::size_t focus);
     bool setInspectedTileVariant(TileType tile);
@@ -334,6 +349,7 @@ public:
         GridPosition3 cell) const;
     [[nodiscard]] std::vector<GridPosition3> overworldPortalPeers(
         GridPosition3 cell) const;
+    void appendOverworldPortalPeers(GridPosition3 cell, ArenaVector<GridPosition3>& peers) const;
     [[nodiscard]] bool linkLayerIsolated() const { return linkLayerIsolated_; }
     void toggleLinkLayer();
     bool connectCell(GridPosition3 cell);
@@ -454,7 +470,11 @@ private:
         uint32_t layer,
         std::optional<uint32_t> water);
     [[nodiscard]] std::optional<TileProperties> tilePropertiesAt(
-        GridPosition3 cell) const;
+        GridPosition3 cell, FrameArena* arena) const;
+    template <class Connections>
+    void collectPuzzleSelectorConnections(bool visibleOnly, Connections& connections) const;
+    template <class Cells>
+    void collectOverworldPortalPeers(GridPosition3 cell, Cells& peers) const;
     [[nodiscard]] bool hasOverworldPortal(GridPosition3 cell) const;
     [[nodiscard]] Vec3 unusedOverworldPortalColor(
         std::optional<Vec3> reserved = std::nullopt) const;
@@ -504,12 +524,35 @@ private:
     static std::size_t changedMaskBytes(const OverworldState& before, const OverworldState& after);
     std::optional<GroundMaskStroke> maskStroke_;
 
+    struct DecorationPreviewKey {
+        uint64_t revision = 0;
+        uint64_t strokeEdits = 0;
+        GridPosition3 cell;
+        OverworldScreenId screen = 0;
+        Tool tool = Tool::Paint;
+        bool placingTile = false;
+        bool placingMesh = false;
+        bool layerLocked = false;
+        uint32_t activeLayer = 0;
+        TileDecorations::Brush brush;
+
+        bool operator==(const DecorationPreviewKey&) const = default;
+    };
+    struct DecorationPreviewCache {
+        std::optional<DecorationPreviewKey> key;
+        std::string model;
+        std::vector<Puzzle::Decoration> previews;
+    };
+    mutable DecorationPreviewCache decorationPreviewCache_;
+
     PuzzleEditor editor_;
     Tool tool_ = Tool::Paint;
     std::string status_;
     std::string draftName_;
     std::optional<std::string> draftId_;
     uint64_t editRevision_ = 0;
+    // Cells changed by strokes, which count as one edit once they end.
+    uint64_t strokeEdits_ = 0;
     bool unsavedChanges_ = false;
     bool needsSave_ = false;
     bool strokeChanged_ = false;

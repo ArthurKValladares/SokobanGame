@@ -35,7 +35,7 @@ std::vector<NamedLightingMood> readMoods(const std::filesystem::path& path)
     for (const auto& record : document.at("moods")) {
         auto mood = record.get<NamedLightingMood>();
         if (findMood(entries, mood.name) != entries.end()) {
-            throw std::runtime_error("Duplicate mood name in library: " + mood.name);
+            throw std::runtime_error("Duplicate mood name in library: " + std::string(mood.name));
         }
         entries.push_back(std::move(mood));
     }

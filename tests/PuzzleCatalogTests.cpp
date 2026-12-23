@@ -29,6 +29,15 @@ void testIndependentPuzzles()
     CHECK(catalog.find({2})->name.empty());
     CHECK(catalog.find({3}) == nullptr);
     CHECK(puzzleIdFromPath(second) == PuzzleId{42});
+    CHECK(puzzleIdFromPath("a/puzzles/puzzle0.scr") == PuzzleId{0});
+    CHECK(puzzleIdFromPath("a/puzzles//puzzle7.scr") == PuzzleId{7});
+    CHECK(puzzleIdFromPath("puzzles/puzzle7.scr") == PuzzleId{7});
+    CHECK(puzzleIdFromPath("a/level1/screen2.scr") == legacyPuzzleId(1, 2));
+    for (const char* other : { "", "puzzle7.scr", "a/puzzle7.scr", "a/puzzles/puzzle07.scr",
+             "a/puzzles/puzzle-1.scr", "a/puzzles/puzzle.scr", "a/puzzles/puzzle7.json",
+             "a/puzzles/puzzle7.scr/", "a/puzzles/puzzle99999999999.scr",
+             "a/puzzles/puzzle0000000000000000000000000000000000000000001.scr" })
+        CHECK(!puzzleIdFromPath(other));
     fs::remove(first);
     CHECK(loadPuzzleCatalog(root).find({42})->path == second);
     fs::rename(second, second.parent_path() / "puzzle042.scr");

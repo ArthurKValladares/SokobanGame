@@ -468,21 +468,22 @@ void testHelpDialog(const FontAtlas& font)
 
     // The board cursor's four directions share one row, and it names the
     // keys once any of them has been rebound.
+    FrameArena labels("test", 4096);
     const auto directionsRow = std::ranges::find(
         makerHelp::viewportRows, true, &makerHelp::Row::usesBoardCursorDirections);
     CHECK(directionsRow != std::end(makerHelp::viewportRows));
     if (directionsRow == std::end(makerHelp::viewportRows)) return;
     auto directions = defaultInputBindings();
-    CHECK(makerHelp::shortcutLabel(*directionsRow, directions) == "Arrow keys / D-pad or left stick");
+    CHECK(makerHelp::shortcutLabel(labels, *directionsRow, directions) == "Arrow keys / D-pad or left stick");
     assignBinding(directions, InputAction::MakerBoardUp, KeyboardBinding { "I" });
-    CHECK(makerHelp::boardCursorDirectionsLabel(directions, BindingDeviceClass::Keyboard) ==
+    CHECK(makerHelp::boardCursorDirectionsLabel(labels, directions, BindingDeviceClass::Keyboard) ==
         "I, Down, Left, Right");
-    CHECK(makerHelp::boardCursorDirectionsLabel(directions, BindingDeviceClass::Gamepad) ==
+    CHECK(makerHelp::boardCursorDirectionsLabel(labels, directions, BindingDeviceClass::Gamepad) ==
         "D-pad or left stick");
-    CHECK(makerHelp::shortcutLabel(*directionsRow, directions) ==
+    CHECK(makerHelp::shortcutLabel(labels, *directionsRow, directions) ==
         "I, Down, Left, Right / D-pad or left stick");
     assignBinding(directions, InputAction::MakerBoardLeft, GamepadButtonBinding { "west" });
-    CHECK(makerHelp::boardCursorDirectionsLabel(directions, BindingDeviceClass::Gamepad) ==
+    CHECK(makerHelp::boardCursorDirectionsLabel(labels, directions, BindingDeviceClass::Gamepad) ==
         "Pad dpup / Pad lefty-, Pad dpdown / Pad lefty+, Pad leftx- / Pad west, Pad dpright / Pad leftx+");
 }
 
@@ -2327,8 +2328,8 @@ void testLinkInspectorNativeControls(const FontAtlas& font)
             ui.contains(*command.clip, connectButton);
     }) == 7);
 
-    const std::array groups { std::string("Entrance"), std::string("Exit") };
-    const std::array members { std::string("Lever"), std::string("Gate") };
+    const std::array groups { std::string_view("Entrance"), std::string_view("Exit") };
+    const std::array members { std::string_view("Lever"), std::string_view("Gate") };
     const UiRect scene { layout.board.position + Vec2 { 16.0f, 14.0f },
         layout.board.size - Vec2 { 32.0f, 28.0f } };
     constexpr Vec4 linkColor { 0.25f, 0.85f, 0.93f, 1.0f };
@@ -2861,7 +2862,7 @@ void testTilePropertyChoices(const FontAtlas& font)
 
     // A long list scrolls as part of the inspector. A new tile and a new
     // focus within the same cell both bring the controls back into view.
-    const std::vector<std::string> connections(80, "Gate on layer 2");
+    const std::vector<std::string_view> connections(80, "Gate on layer 2");
     panel = { .cell = cell, .tile = TileType::PressurePlate, .rotationQuarterTurns = 0,
               .canEditConnections = true, .connections = connections };
     CHECK(click(100, 184).command == MakerCommand::EditConnections);

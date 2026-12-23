@@ -47,8 +47,8 @@ struct MakerLinkInspector {
     std::optional<Kind> kind;
     std::string_view title;
     std::string_view detail;
-    std::span<const std::string> members;
-    std::span<const std::string> groups;
+    std::span<const std::string_view> members;
+    std::span<const std::string_view> groups;
     std::optional<std::size_t> activeGroup;
     bool canDisconnect = false;
     bool canClear = false;
@@ -167,7 +167,7 @@ struct MakerTilePropertyPanel {
     std::string_view selectorTarget;
     std::string_view lecternText;
     bool canEditConnections = false;
-    std::span<const std::string> connections;
+    std::span<const std::string_view> connections;
 };
 
 struct MakerLevelPropertyPanel {

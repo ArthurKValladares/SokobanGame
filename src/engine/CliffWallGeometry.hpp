@@ -98,7 +98,8 @@ using CliffWallModule = TileModule;
 // Authored rotation is retained wherever the connection shape is symmetric;
 // asymmetric modules keep their exposed faces and hidden joins in place.
 void processCliffWallGeometry(
-    std::span<RenderFrameData::Tile> tiles, const AssetManifest& manifest);
+    std::span<RenderFrameData::Tile> tiles, const AssetManifest& manifest,
+    FrameArena* arena = nullptr);
 
 // Hedge wall modules, one row per shape in tileModuleCanonicalMasks order and
 // one column per Hedge Wall brush. The island is the brush's own model.
@@ -266,6 +267,7 @@ inline constexpr std::array<JoinedWall, 9> joinedWallFamilies {
 // Join same-height walls of one family, of any version, into one continuous
 // body: each picks the module whose flat, open sides face its neighbours.
 void processJoinedWallGeometry(
-    std::span<RenderFrameData::Tile> tiles, const AssetManifest& manifest);
+    std::span<RenderFrameData::Tile> tiles, const AssetManifest& manifest,
+    FrameArena* arena = nullptr);
 
 } // namespace sokoban

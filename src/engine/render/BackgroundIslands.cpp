@@ -300,7 +300,7 @@ void addTrees(
     const BackgroundIslandSettings& settings,
     Vec4 sphere,
     std::optional<WaterfallPlace> waterfall,
-    std::vector<BackgroundIslandDraw>& draws)
+    FrameArray<BackgroundIslandDraw>& draws)
 {
     const catalog::Island& source = catalog::islands[island.kind];
     // One island is thinly wooded and the next thickly, and the trees of
@@ -481,7 +481,34 @@ bool inView(const BackgroundIslandView& view, Vec3 centre, float radius)
     return true;
 }
 
+// The most islands a field is filled with: a level's baked ones, or the
+// world grid's.
+constexpr std::size_t mostIslands = std::max(
+    backgroundIslandBakeCapacity, backgroundIslandLayers.size() * mostIslandsPerLayer);
+
+// The most draws there are for one: its body, its rocks, its pond and a tree
+// on each of its columns.
+constexpr std::size_t mostDrawsPerIsland = [] {
+    std::size_t anchors = 0;
+    for (const catalog::Island& island : catalog::islands) {
+        anchors = std::max<std::size_t>(anchors, island.anchorCount);
+    }
+    return anchors + 3;
+}();
+
 } // namespace
+
+BackgroundIslandField::BackgroundIslandField(FrameArena& arena)
+    : draws(arena, mostIslands * mostDrawsPerIsland)
+    , waterfalls(arena, mostIslands)
+{
+}
+
+std::size_t backgroundIslandFieldArenaBytes()
+{
+    return arenaBytesFor<BackgroundIslandDraw>(mostIslands * mostDrawsPerIsland) +
+        arenaBytesFor<BackgroundIslandWaterfall>(mostIslands);
+}
 
 const std::array<std::string_view, backgroundIslandModelCount>&
 backgroundIslandModelNames(IslandBiome biome)

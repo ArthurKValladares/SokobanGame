@@ -1,12 +1,16 @@
 #pragma once
 
+#include "engine/ArenaVector.hpp"
 #include "engine/BoardResize.hpp"
+#include "engine/FrameArray.hpp"
 #include "engine/Puzzle.hpp"
 #include "engine/PuzzleProjectStore.hpp"
 #include "engine/PuzzleCatalog.hpp"
+#include "engine/SourceWatcher.hpp"
 #include "engine/OverworldMap.hpp"
 #include "engine/TileDecorations.hpp"
 
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -261,6 +265,8 @@ public:
     bool setCell(GridPosition3 position, TileType tile);
     // In-place property edits preserve the stack, wiring and brush settings.
     [[nodiscard]] std::vector<TileType> tileVariants(TileType tile) const;
+    // The same, in the arena if there is one.
+    [[nodiscard]] FrameArray<TileType> tileVariants(TileType tile, FrameArena* arena) const;
     bool setTileVariant(GridPosition3 cell, TileType current, TileType replacement);
     bool setAuthoredTileRotation(GridPosition3 cell, uint32_t quarterTurns);
     struct RegionClipboard {
@@ -393,6 +399,10 @@ public:
     [[nodiscard]] static std::string selectorTargetLabel(
         const Puzzle::PuzzleSelector& selector,
         const std::vector<PuzzleFile>& puzzles);
+    // Adds it to `label`, for text that is written again every frame.
+    static void appendSelectorTargetLabel(std::string& label,
+        const Puzzle::PuzzleSelector& selector,
+        const std::vector<PuzzleFile>& puzzles);
 
     [[nodiscard]] uint32_t documentWidth() const;
     [[nodiscard]] uint32_t documentHeight() const;
@@ -501,6 +511,9 @@ public:
     [[nodiscard]] std::optional<Vec3> linkEndpointColor(LinkEndpoint endpoint) const;
     [[nodiscard]] std::vector<GridPosition3> linkSourcesForDevice(GridPosition3 cell) const;
     [[nodiscard]] std::vector<GridPosition3> devicesDrivenBy(GridPosition3 source) const;
+    // The same two for a caller that asks every frame.
+    void appendLinkSourcesForDevice(GridPosition3 cell, ArenaVector<GridPosition3>& sources) const;
+    void appendDevicesDrivenBy(GridPosition3 source, ArenaVector<GridPosition3>& devices) const;
     [[nodiscard]] const std::vector<Puzzle::LinkGroupName>& linkGroupNames() const;
     [[nodiscard]] std::string_view linkGroupName(Puzzle::LinkGroupKind kind, Vec3 color) const;
     void enableExplicitLinkEditing();
@@ -563,6 +576,10 @@ public:
     [[nodiscard]] const std::string& status() const;
 
 private:
+    template <class Cells>
+    void collectLinkSources(GridPosition3 cell, Cells& sources) const;
+    template <class Cells>
+    void collectDevicesDrivenBy(GridPosition3 source, Cells& devices) const;
     // During editing, linkColors covers every signal source and device
     // pressurePlates lists are derived on export by linkedDefinition().
     struct DocumentVersion : Puzzle::Definition {
@@ -695,10 +712,34 @@ private:
     void bakeBackgroundIslands(Puzzle::Definition& definition);
     struct BrowserSnapshot {
         std::vector<PuzzleFile> puzzles;
+        // What the folder held when it was read, so that a refresh that finds
+        // it unchanged keeps the puzzles.
+        std::filesystem::path browserRoot;
+        std::optional<FolderListing> listing;
+        std::uint64_t contents = 0;
         std::chrono::steady_clock::time_point refreshedAt;
         bool valid = false;
     };
     void invalidateBrowserSnapshots() const;
+    // Whether the snapshot must be read again.
+    [[nodiscard]] bool browserSnapshotStale(BrowserSnapshot& snapshot,
+        bool deleted, std::chrono::steady_clock::time_point now) const;
+
+    // The screen the loaded document is. The editor asks several times in a
+    // frame, and finding it parses the layout.
+    struct LoadedScreen {
+        std::filesystem::path document;
+        std::filesystem::path browserRoot;
+        std::filesystem::path sourceRoot;
+        std::array<std::filesystem::path, 2> layouts;
+        std::array<std::filesystem::file_time_type, 2> layoutTimes {};
+        std::optional<OverworldScreenId> screen;
+        // An overworld.scr, which is no one screen.
+        bool composedOverworld = false;
+        bool valid = false;
+    };
+    [[nodiscard]] std::optional<OverworldScreenId> loadedOverworldScreen() const;
+    mutable LoadedScreen loadedScreen_;
     mutable BrowserSnapshot activeBrowserSnapshot_;
     mutable BrowserSnapshot deletedBrowserSnapshot_;
     EditHistory editHistory_;

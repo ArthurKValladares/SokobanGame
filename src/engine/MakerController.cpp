@@ -1,7 +1,10 @@
 #include "engine/MakerController.hpp"
 
+#include "engine/ArenaText.hpp"
+#include "engine/ArenaVector.hpp"
 #include "engine/CampaignSession.hpp"
 #include "engine/EditorTilePalette.hpp"
+#include "engine/Localization.hpp"
 #include "engine/Log.hpp"
 #include "engine/RenderFrameBuilder.hpp"
 #include "engine/Rules.hpp"
@@ -311,19 +314,21 @@ TileType makerLinkTile(const MakerSession& maker, LinkEndpoint endpoint)
     return makerLinkTile(maker.editor(), endpoint);
 }
 
-std::string makerConnectionLocation(const MakerSession& maker, GridPosition3 cell)
+std::string_view makerConnectionLocation(
+    FrameArena& arena, const MakerSession& maker, GridPosition3 cell)
 {
-    std::string location;
+    std::string_view screen;
     if (maker.overworld()) {
         if (const auto address = makerOverworldCellAt(maker, cell)) {
-            location = trf(MakerText::ScreenNumber, { { "number", address->screen } });
-            location += "  \xc2\xb7  ";
+            screen = joinText(arena,
+                { trf(arena, MakerText::ScreenNumber, { { "number", address->screen } }), "  \xc2\xb7  " });
             cell = address->local;
         }
     }
-    location += trf(MakerText::CellLocation,
-        { { "layer", cell.z + 1 }, { "x", cell.x }, { "y", cell.y } });
-    return location;
+    return joinText(arena,
+        { screen,
+          trf(arena, MakerText::CellLocation,
+              { { "layer", cell.z + 1 }, { "x", cell.x }, { "y", cell.y } }) });
 }
 
 Vec3 makerLinkAnchor(
@@ -365,16 +370,29 @@ std::optional<LinkEndpoint> otherMakerLinkEndpoint(
     return std::nullopt;
 }
 
+// Lives in the UI's frame arena with the text it names.
 struct MakerLinkPresentation {
+    explicit MakerLinkPresentation(FrameArena& frameArena)
+        : arena(frameArena)
+        , groupNames(frameArena)
+        , groupColors(frameArena)
+        , members(frameArena)
+        , peers(frameArena)
+        , lines(frameArena)
+        , markers(frameArena)
+    {
+    }
+
+    FrameArena& arena;
     MakerLinkInspector inspector;
-    std::string title;
-    std::string connectionLabel;
-    std::vector<std::string> groupNames;
-    std::vector<Vec3> groupColors;
-    std::vector<std::string> members;
-    std::vector<LinkEndpoint> peers;
-    std::vector<MakerLinkLine> lines;
-    std::vector<MakerLinkMarker> markers;
+    std::string_view title;
+    std::string_view connectionLabel;
+    ArenaVector<std::string_view> groupNames;
+    ArenaVector<Vec3> groupColors;
+    ArenaVector<std::string_view> members;
+    ArenaVector<LinkEndpoint> peers;
+    ArenaVector<MakerLinkLine> lines;
+    ArenaVector<MakerLinkMarker> markers;
 };
 
 void populateMakerLinkInspector(
@@ -409,7 +427,7 @@ void populateMakerLinkInspector(
             addPeers(group.portals, LinkKind::Portal);
             if (group.portals.size() == 2) {
                 view.connectionLabel = trf(
-                    MakerText::PortalPairNumber, { { "number", pairNumber } });
+                    view.arena, MakerText::PortalPairNumber, { { "number", pairNumber } });
                 view.title = view.connectionLabel;
                 view.inspector.groupColor = color;
             }
@@ -426,19 +444,22 @@ void populateMakerLinkInspector(
 
     const bool object = endpoint.kind == LinkKind::Object;
     const bool source = endpoint.kind == LinkKind::Source;
-    const auto linkedCells = object ? std::vector<GridPosition3> {}
-        : source                    ? editor.devicesDrivenBy(endpoint.cell)
-                 : editor.linkSourcesForDevice(endpoint.cell);
+    ArenaVector<GridPosition3> linkedCells(view.arena);
+    if (source) {
+        editor.appendDevicesDrivenBy(endpoint.cell, linkedCells);
+    } else if (!object) {
+        editor.appendLinkSourcesForDevice(endpoint.cell, linkedCells);
+    }
     view.inspector.kind = object ? Kind::Object : Kind::Device;
     view.inspector.canCreate = true;
     const auto groupKind = makerGroupKind(endpoint.kind);
     const auto addGroup = [&](Vec3 groupColor, std::string_view name) {
         view.groupColors.push_back(groupColor);
         view.groupNames.push_back(
-            name.empty() ? trf(object ? MakerText::ExistingSyncGroup
+            name.empty() ? trf(view.arena, object ? MakerText::ExistingSyncGroup
                                       : MakerText::ExistingDeviceGroup,
                                { { "number", view.groupColors.size() } })
-                         : std::string(name));
+                         : name);
     };
     for (const auto& group : groups) {
         const auto name = editor.linkGroupName(groupKind, group.color);
@@ -495,7 +516,9 @@ void populateMakerOverworldPortalInspector(
     view.inspector.canClear = true;
     view.inspector.canSelectOther =
         otherMakerLinkEndpoint(maker.editor(), endpoint).has_value();
-    for (const auto peer : maker.overworldPortalPeers(endpoint.cell)) {
+    ArenaVector<GridPosition3> peers(view.arena);
+    maker.appendOverworldPortalPeers(endpoint.cell, peers);
+    for (const auto peer : peers) {
         view.peers.push_back({ peer, LinkKind::Portal });
     }
     view.inspector.canDisconnect = !view.peers.empty();
@@ -539,7 +562,8 @@ CameraAngles makerPlaytestAngles(
 // What one workspace frame works out before it draws and acts on the result.
 //
 // The steps of drawWorkspace fill this in order. The view state borrows the
-// strings and spans kept here, so it has to live for the whole frame.
+// spans kept here, so it has to live for the whole frame. Its text and arrays
+// are in the UI's frame arena.
 struct MakerController::WorkspaceFrame {
     const InputRouter::Frame& input;
     Vec2 viewport;
@@ -582,19 +606,19 @@ struct MakerController::WorkspaceFrame {
     std::optional<LinkEndpoint> selectedLink;
 
     MakerLinkPresentation wiring;
-    std::string coveredLinkHint;
+    std::string_view coveredLinkHint;
     const Puzzle::PuzzleSelector* hoveredSelector = nullptr;
 
     TileType brush = TileType::Air;
     bool showPlacementHint = false;
     bool newOverworldScreen = false;
     std::string_view placementError;
-    std::string selectorHint;
+    std::string_view selectorHint;
 
     MakerTilePropertyPanel tilePanel {};
     MakerLevelPropertyPanel levelPanel {};
     std::array<uint8_t, 4> minecartDirections {};
-    std::string minecartRoute;
+    std::string_view minecartRoute;
 
     std::optional<MakerSession::Region> frameRegion;
     MakerViewInput viewInput {};
@@ -1024,7 +1048,8 @@ void MakerController::drawEditingWorkspace(
     WorkspaceFrame frame { .input = input,
                            .viewport = viewport,
                            .scale = scale,
-                           .wheelPosition = wheelPosition };
+                           .wheelPosition = wheelPosition,
+                           .wiring = MakerLinkPresentation(ui_.frameArena()) };
     if (!beginWorkspaceFrame(frame)) return;
     if (elevatorPlacement_) {
         drawElevatorPlacement(frame);
@@ -1081,9 +1106,9 @@ void MakerController::drawElevatorPlacement(const WorkspaceFrame& frame)
 {
     const auto& placement = *elevatorPlacement_;
     const auto depth = session_->editor().documentDepth();
-    std::vector<std::optional<Vec2>> layers;
+    std::span<const std::optional<Vec2>> layers;
     if (frame.projectionReady) {
-        layers = projectMakerElevatorShaft(placement.cell, depth, frame.scene,
+        layers = projectMakerElevatorShaft(ui_.frameArena(), placement.cell, depth, frame.scene,
             [this, &frame](Vec3 point) { return host_.projectToScene(point, frame.scene); },
             makerNearPlane(host_, detachedCamera_));
     }
@@ -1294,8 +1319,8 @@ RenderFrameData MakerController::buildEditFrame(
     }
     const auto decorationPreviews =
         hoverCell && (maker.placingTileDecoration() || maker.placingMeshDecoration()) && !erasing && !moving
-        ? maker.decorationPlacementPreviews(*hoverCell)
-        : std::vector<Puzzle::Decoration> {};
+        ? std::span<const Puzzle::Decoration>(maker.decorationPlacementPreviewsView(*hoverCell))
+        : std::span<const Puzzle::Decoration> {};
     auto decorationPickFilter = DecorationPickFilter::All;
     if (!resizePreview) {
         if (panel_ == MakerPanel::MeshDecorations)
@@ -2893,19 +2918,19 @@ bool MakerController::tryEnterPlaytestSelector()
     return true;
 }
 
-std::string MakerController::playtestSelectorHint(
+std::string_view MakerController::playtestSelectorHint(
     const OverworldSelectorRuntime& selector) const
 {
     const auto& playtest = *playtest_;
     if (!selector.draftName && !selector.draftId)
-        return std::string(tr(MakerText::AttachASavedPuzzleToThis));
+        return tr(MakerText::AttachASavedPuzzleToThis);
     const auto* target = playtestTarget(selector);
     if (!target)
         return trf(
-            MakerText::SavedPuzzleMissing,
+            ui_.frameArena(), MakerText::SavedPuzzleMissing,
             { { "name",
-                selector.draftName.value_or(
-                    std::string(tr(MakerText::PuzzleSelectorTarget))) } });
+                selector.draftName ? std::string_view(*selector.draftName)
+                                   : tr(MakerText::PuzzleSelectorTarget) } });
     if (const auto error = playtest.invalidPuzzles.find(target->id);
         error != playtest.invalidPuzzles.end()) {
         return error->second;
@@ -2917,10 +2942,10 @@ std::string MakerController::playtestSelectorHint(
         const auto* required =
             prerequisite ? playtestTarget(*prerequisite) : nullptr;
         return required
-            ? trf(MakerText::CompleteToUnlock,
+            ? trf(ui_.frameArena(), MakerText::CompleteToUnlock,
                   { { "required", required->name },
                     { "target", target->name } })
-            : std::string(tr(MakerText::ThePrerequisiteSelectorNeedsASaved));
+            : tr(MakerText::ThePrerequisiteSelectorNeedsASaved);
     }
     return target->name;
 }
@@ -3127,7 +3152,7 @@ std::string_view MakerController::boardCursorHint()
             gamepad ? MakerText::BoardCursorHintGamepad
                     : MakerText::BoardCursorHintKeyboard,
             { { "keys",
-                makerHelp::boardCursorDirectionsLabel(bindings, device) } });
+                makerHelp::boardCursorDirectionsLabel(ui_.frameArena(), bindings, device) } });
     }
     return boardCursorHint_.text;
 }
@@ -3441,8 +3466,22 @@ void MakerController::refreshProblems(bool force)
     // visible.
     if (!force && now - problemsCheckedAt_ < std::chrono::milliseconds(250))
         return;
+    // The same board has the same problems, but for the saved puzzles it
+    // names; problemTargetPlayable() looks at their files once a second.
+    const bool known = problemsCheckedAt_ != std::chrono::steady_clock::time_point {} &&
+        problemsSession_ == session_ && problemsRevision_ == session_->boardRevision() &&
+        problemsLanguage_ == localization::activeLanguage();
+    if (!force && known &&
+        (!problemsUseSaves_ || now - problemsCheckedAt_ < std::chrono::seconds(1))) {
+        return;
+    }
+    problemsSession_ = session_;
+    problemsRevision_ = session_->boardRevision();
+    problemsLanguage_ = localization::activeLanguage();
+    problemsUseSaves_ = false;
     problems_ = session_->problems(
         [this](std::string_view name) {
+            problemsUseSaves_ = true;
             // The catalog is refreshed when the Maker opens and after every
             // save or rename, and resolves legacy names the way the selector
             // labels and Test Play do. Asking the store instead scanned the
@@ -3454,7 +3493,10 @@ void MakerController::refreshProblems(bool force)
                 retiredPuzzleNames_);
             return saved && problemTargetPlayable(saved->id);
         },
-        [this](std::string_view id) { return problemTargetPlayable(id); });
+        [this](std::string_view id) {
+            problemsUseSaves_ = true;
+            return problemTargetPlayable(id);
+        });
     problemsCheckedAt_ = now;
     if (problemFocus_ &&
         std::ranges::find(problems_, *problemFocus_) == problems_.end()) {
@@ -3506,8 +3548,8 @@ void MakerController::drawPlaytestWorkspace(
         auto& playtest = *playtest_;
         auto& board = playtest.activeBoard();
         const auto* selector = currentPlaytestSelector();
-        const std::string hint =
-            selector ? playtestSelectorHint(*selector) : std::string {};
+        const std::string_view hint =
+            selector ? playtestSelectorHint(*selector) : std::string_view {};
         if (input.toggleMakerPlaytestPressed ||
             view_.drawPlaytest(
                 ui_,
@@ -3660,7 +3702,7 @@ void MakerController::resolveBoardCells(WorkspaceFrame& frame)
                 presentationSettings_);
         frame.problemMarker = host_.projectToScene(anchor, frame.scene);
     }
-    if (panel_ == MakerPanel::TileProperties) frame.properties = maker.tileProperties();
+    if (panel_ == MakerPanel::TileProperties) frame.properties = maker.tileProperties(&ui_.frameArena());
 }
 
 std::optional<GridPosition3> MakerController::pickAreaCell(
@@ -3874,10 +3916,9 @@ void MakerController::buildLinkOverlay(WorkspaceFrame& frame)
                 frame.wiring.members.push_back(frame.wiring.connectionLabel);
             for (const auto peer : frame.wiring.peers) {
                 const auto cell = peer.cell;
-                std::string member(
-                    makerTileGuide::name(makerLinkTile(maker, peer)));
-                member += "  " + makerConnectionLocation(maker, cell);
-                frame.wiring.members.push_back(std::move(member));
+                frame.wiring.members.push_back(joinText(ui_.frameArena(),
+                    { makerTileGuide::name(makerLinkTile(maker, peer)), "  ",
+                      makerConnectionLocation(ui_.frameArena(), maker, cell) }));
                 const auto to = project(peer);
                 if (!to) continue;
                 frame.wiring.markers.push_back({ *to, color, false });
@@ -3906,7 +3947,7 @@ void MakerController::buildLinkOverlay(WorkspaceFrame& frame)
                 target != frame.boardTile &&
                 makerScreenContains(editor, endpoint->cell)) {
                 frame.coveredLinkHint =
-                    trf(MakerText::ConnectToUnderTile,
+                    trf(ui_.frameArena(), MakerText::ConnectToUnderTile,
                         { { "tile", makerTileGuide::name(target) } });
             }
         }
@@ -3936,7 +3977,7 @@ void MakerController::buildSelectorOverlay(WorkspaceFrame& frame)
             : tr(MakerText::ClickAPuzzleSelectorToChoose);
         if (source) {
             if (const auto* selector = maker.puzzleSelectorAt(*source)) {
-                frame.wiring.title = std::string(selectorLabel(selector));
+                frame.wiring.title = selectorLabel(selector);
             } else {
                 frame.wiring.title = tr(MakerText::PrerequisiteSelected);
             }
@@ -3955,7 +3996,9 @@ void MakerController::buildSelectorOverlay(WorkspaceFrame& frame)
         };
         constexpr Vec4 connected { 0.54f, 0.86f, 0.77f, 1.0f };
         constexpr Vec4 selected { 1.0f, 0.77f, 0.43f, 1.0f };
-        for (const auto& connection : maker.puzzleSelectorConnections(!inspectingSelector)) {
+        ArenaVector<MakerSession::SelectorConnection> connections(ui_.frameArena());
+        maker.appendPuzzleSelectorConnections(!inspectingSelector, connections);
+        for (const auto& connection : connections) {
             const bool highlight =
                 connection.source == source || connection.destination == source;
             if (inspectingSelector && !highlight) continue;
@@ -3974,10 +4017,13 @@ void MakerController::buildSelectorOverlay(WorkspaceFrame& frame)
             if (const auto marker = unlocks ? to : from)
                 frame.wiring.markers.push_back({ *marker, color, false });
             const auto peer = unlocks ? connection.destination : connection.source;
-            auto label = trf(unlocks ? MakerText::UnlocksName : MakerText::RequiresName,
+            auto label = trf(ui_.frameArena(), unlocks ? MakerText::UnlocksName : MakerText::RequiresName,
                 { { "name", selectorLabel(maker.puzzleSelectorAt(peer, false)) } });
-            if (inspectingSelector) label += "  " + makerConnectionLocation(maker, peer);
-            frame.wiring.members.push_back(std::move(label));
+            if (inspectingSelector) {
+                label = joinText(ui_.frameArena(),
+                    { label, "  ", makerConnectionLocation(ui_.frameArena(), maker, peer) });
+            }
+            frame.wiring.members.push_back(label);
         }
         if (source) {
             if (const auto from = projectSelector(*source))
@@ -4050,7 +4096,7 @@ void MakerController::resolvePlacementHint(WorkspaceFrame& frame)
         ? editor.tilePlacementError(*hover_, frame.brush)
         : std::string_view {};
     if (frame.showPlacementHint && maker.placingTileDecoration() &&
-        maker.decorationPlacementPreviews(*hover_).empty()) {
+        maker.decorationPlacementPreviewsView(*hover_).empty()) {
         frame.placementError =
             editor.tileDecorationBrush().style == TileDecorations::Style::Fence
             ? tr(MakerText::ChooseAnExposedStoneOrCliff)
@@ -4060,8 +4106,8 @@ void MakerController::resolvePlacementHint(WorkspaceFrame& frame)
         !maker.placingTileDecoration() && !keys.pickModifier &&
         !maker.strokeActive() &&
         hoverStrokeMode == MakerSession::StrokeMode::Brush) {
-        frame.selectorHint = std::string(selectorLabel(frame.hoveredSelector)) +
-            "  \xc2\xb7  Click to attach a puzzle";
+        frame.selectorHint = joinText(ui_.frameArena(),
+            { selectorLabel(frame.hoveredSelector), "  \xc2\xb7  Click to attach a puzzle" });
     }
 }
 
@@ -4125,15 +4171,15 @@ void MakerController::buildPropertyPanel(WorkspaceFrame& frame)
             }
         }
         if (const auto& route = frame.properties->minecartRoute) {
-            frame.minecartRoute = trf(
+            frame.minecartRoute = trf(ui_.frameArena(),
                 MakerText::MinecartRouteSummary,
                 { { "kind",
                     tr(route->loop ? MakerText::Loop : MakerText::OutAndBack) },
                   { "cells",
-                    trn(MakerText::RouteCells,
+                    trn(ui_.frameArena(), MakerText::RouteCells,
                         static_cast<long long>(route->cells)) },
                   { "stops",
-                    trn(MakerText::RouteStops,
+                    trn(ui_.frameArena(), MakerText::RouteStops,
                         static_cast<long long>(route->stops)) } });
         }
         const auto& stops = frame.properties->elevatorStops;

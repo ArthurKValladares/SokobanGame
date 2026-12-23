@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/FrameArray.hpp"
 #include "engine/LevelBackground.hpp"
 #include "engine/Math.hpp"
 #include "engine/render/RenderHandles.hpp"
@@ -125,15 +126,23 @@ inline constexpr uint32_t backgroundIslandWaterfallParticles = 80;
 inline constexpr std::size_t backgroundIslandMistSphereCount = 7;
 
 struct BackgroundIslandField {
-    std::vector<BackgroundIslandDraw> draws;
+    BackgroundIslandField() = default;
+    // Holds its arrays in `arena`, with room for as many islands as either
+    // function below fills a field with.
+    explicit BackgroundIslandField(FrameArena& arena);
+
+    FrameArray<BackgroundIslandDraw> draws;
     // At most one for an island, and for most none. An island that has one
     // has its pond among the draws.
-    std::vector<BackgroundIslandWaterfall> waterfalls;
+    FrameArray<BackgroundIslandWaterfall> waterfalls;
     // The islands nearest the middle of the view, for the mist.
     std::array<Vec4, backgroundIslandMistSphereCount> mistSpheres {};
     uint32_t mistSphereCount = 0;
     uint32_t islandCount = 0;
 };
+
+// What the arena of one BackgroundIslandField needs.
+[[nodiscard]] std::size_t backgroundIslandFieldArenaBytes();
 
 // The heights islands' rims lie between, for whoever needs the range.
 inline constexpr float backgroundIslandNearestHeight = -30.0f;

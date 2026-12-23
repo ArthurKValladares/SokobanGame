@@ -239,12 +239,14 @@ std::span<const GameplayFeedbackCue> FootfallTracker::update(
                 skinning.toTimeSeconds,
                 skinning.blend,
                 skinning.fromPlaybackMode,
-                skinning.toPlaybackMode)
+                skinning.toPlaybackMode,
+                &arena)
             : sampleGltfSkinPose(
                 hero->skeleton,
                 *skinning.toClip,
                 skinning.toTimeSeconds,
-                skinning.toPlaybackMode);
+                skinning.toPlaybackMode,
+                &arena);
         // And the tile's place in the world, by the renderer's own sums:
         // where the hero stands, how it is turned and leaning, and its size.
         const ModelTransformPoints points = IsoScenePreparer::modelTransformPoints(tile);

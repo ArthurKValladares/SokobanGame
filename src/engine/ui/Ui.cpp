@@ -268,8 +268,8 @@ UiContext::UiContext(const FontAtlas& font)
     , frameArena_(
           "UI",
           arenaBytesFor<UiDrawCommand>(config::uiFrameCommandBudget) +
-              std::size_t { 128 } *
-                  1024U) // Layout nodes, row geometry and binding labels.
+              std::size_t { 4 } * 1024U *
+                  1024U) // Layout nodes, row geometry, labels and the Maker's panels.
     , drawData_(frameArena_)
 {
 }

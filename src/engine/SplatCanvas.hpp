@@ -127,7 +127,7 @@ public:
     bool resizeToBoard(
         uint32_t boardTilesWide,
         uint32_t boardTilesHigh,
-        std::optional<uint8_t> fill = 0,
+        std::optional<uint8_t> fill = uint8_t { 0 },
         GridPosition origin = {});
 
     // Whole-canvas snapshot/restore, used for stroke-level undo.

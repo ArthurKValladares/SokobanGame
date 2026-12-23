@@ -284,7 +284,7 @@ public:
         return state_.capturingAction;
     }
     [[nodiscard]] const OptionsMenuState& state() const { return state_; }
-    [[nodiscard]] std::vector<UiSound> takeSounds()
+    [[nodiscard]] UiSoundQueue::Sounds takeSounds()
     {
         return sounds_.takeSounds();
     }

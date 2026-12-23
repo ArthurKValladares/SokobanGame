@@ -180,6 +180,16 @@ Vec2 EditorInteraction::pointerPixels(
     };
 }
 
+std::optional<Vec2> EditorInteraction::selectorLabelAnchor(
+    const Puzzle::PuzzleSelector& selector, const ProjectToPixels& project)
+{
+    return project({
+        static_cast<float>(selector.cell.x) + 0.5f,
+        static_cast<float>(selector.cell.y) + 0.5f,
+        static_cast<float>(selector.cell.z) + 1.25f,
+    });
+}
+
 std::vector<EditorInteraction::SelectorLabel>
 EditorInteraction::selectorLabels(
     const std::vector<Puzzle::PuzzleSelector>& selectors,
@@ -189,11 +199,7 @@ EditorInteraction::selectorLabels(
     std::vector<SelectorLabel> labels;
     labels.reserve(selectors.size());
     for (const Puzzle::PuzzleSelector& selector : selectors) {
-        const std::optional<Vec2> anchor = project({
-            static_cast<float>(selector.cell.x) + 0.5f,
-            static_cast<float>(selector.cell.y) + 0.5f,
-            static_cast<float>(selector.cell.z) + 1.25f,
-        });
+        const std::optional<Vec2> anchor = selectorLabelAnchor(selector, project);
         if (!anchor) {
             continue;
         }

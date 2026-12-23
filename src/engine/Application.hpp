@@ -343,7 +343,7 @@ private:
     void updateGameplayAudio(float dt, const Puzzle& puzzle, const GameplaySession& session,
         const GameplayPresentation& presentation);
     void playGameplaySounds(std::span<const GameplaySoundEvent> events);
-    void playUiSounds(std::span<const UiSound> sounds);
+    void playUiSounds(std::span<const UiSoundQueue::Sounds> queues);
     [[nodiscard]] bool handleNativeTextInputEvent(const SDL_Event& event);
     [[nodiscard]] bool titleCampaignRenameOpen() const;
     [[nodiscard]] bool nativeTextFocused() const;

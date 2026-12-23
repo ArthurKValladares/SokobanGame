@@ -191,11 +191,12 @@ void appendReadyFeedback(
 {
     session.appendReadyFeedback(result.feedback);
     if (session.hasBlockedSteps()) {
-        for (const GameplaySession::BlockedStep& blocked : session.takeBlockedSteps()) {
+        for (const GameplaySession::BlockedStep& blocked : session.blockedSteps()) {
             presentation.noteBlockedStep(
                 session.state(), blocked.controller, blocked.direction, blocked.pressed,
                 blocked.player, blocked.teleportDestination);
         }
+        session.clearBlockedSteps();
     }
     if (!presentation.hasPendingStepBumps()) return;
     const auto bumps = presentation.startDueStepBumps(puzzle, session.state(), session.inFlight());

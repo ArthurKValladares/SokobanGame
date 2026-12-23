@@ -18,13 +18,11 @@
 namespace sokoban {
 namespace {
 
-bool isWithin(
-    const std::filesystem::path& root,
-    const std::filesystem::path& candidate)
+std::optional<std::filesystem::file_time_type> writtenTime(const std::filesystem::path& path)
 {
-    const std::filesystem::path relative =
-        candidate.lexically_normal().lexically_relative(root.lexically_normal());
-    return !relative.empty() && *relative.begin() != "..";
+    std::error_code error;
+    const auto written = std::filesystem::last_write_time(path, error);
+    return error ? std::nullopt : std::optional(written);
 }
 
 std::string readBytes(const std::filesystem::path& path)
@@ -56,6 +54,7 @@ void appendModuleDiagnostics(
 
 ShaderHotReload::ShaderHotReload(Config config)
     : config_(std::move(config))
+    , includeFolder_(config_.includeDirectory, false)
 {
     if (!config_.compiler) {
         throw std::invalid_argument("ShaderHotReload requires a compiler");
@@ -66,8 +65,9 @@ ShaderHotReload::ShaderHotReload(Config config)
             .name = name,
             .source = config_.sourceDirectory / name,
         });
+        moduleTimes_.push_back(writtenTime(modules_.back().source));
     }
-    timestamps_ = sampleTimestamps();
+    (void)sampleIncludes();
 }
 
 ShaderHotReload::~ShaderHotReload()
@@ -82,31 +82,26 @@ ShaderHotReload::~ShaderHotReload()
     }
 }
 
-ShaderHotReload::Timestamps ShaderHotReload::sampleTimestamps() const
+bool ShaderHotReload::sampleIncludes()
 {
-    Timestamps result;
-    std::error_code error;
-    for (const Module& module : modules_) {
-        const auto written =
-            std::filesystem::last_write_time(module.source, error);
-        if (!error) {
-            result.emplace(module.source, written);
+    bool changed = false;
+    if (includeFolder_.refresh()) {
+        const std::vector<std::filesystem::path>& files = includeFolder_.files();
+        changed = std::erase_if(includes_, [&](const Source& include) {
+            return std::ranges::find(files, include.path) == files.end();
+        }) != 0;
+        for (const std::filesystem::path& file : files) {
+            if (std::ranges::find(includes_, file, &Source::path) == includes_.end()) {
+                includes_.push_back({ .path = file, .written = std::nullopt });
+            }
         }
     }
-    for (std::filesystem::directory_iterator it(
-             config_.includeDirectory, error), end;
-         !error && it != end;
-         it.increment(error)) {
-        std::error_code entryError;
-        if (!it->is_regular_file(entryError) || entryError) {
-            continue;
-        }
-        const auto written = it->last_write_time(entryError);
-        if (!entryError) {
-            result.emplace(it->path(), written);
-        }
+    for (Source& include : includes_) {
+        const auto written = writtenTime(include.path);
+        changed = changed || written != include.written;
+        include.written = written;
     }
-    return result;
+    return changed;
 }
 
 void ShaderHotReload::requestFullRecompile()
@@ -134,32 +129,15 @@ void ShaderHotReload::poll()
         pending_.reset();
     }
 
-    const Timestamps current = sampleTimestamps();
-    bool includeChanged = false;
-    const auto noteChange = [&](const std::filesystem::path& path) {
-        if (isWithin(config_.includeDirectory, path)) {
-            includeChanged = true;
-            return;
-        }
-        const auto module = std::ranges::find(modules_, path, &Module::source);
-        if (module != modules_.end() &&
-            std::ranges::find(dirty_, module->name, &Module::name) ==
-                dirty_.end()) {
-            dirty_.push_back(*module);
-        }
-    };
-    for (const auto& [path, written] : current) {
-        const auto previous = timestamps_.find(path);
-        if (previous == timestamps_.end() || previous->second != written) {
-            noteChange(path);
+    for (std::size_t index = 0; index < modules_.size(); ++index) {
+        const auto written = writtenTime(modules_[index].source);
+        if (written == moduleTimes_[index]) continue;
+        moduleTimes_[index] = written;
+        if (std::ranges::find(dirty_, modules_[index].name, &Module::name) == dirty_.end()) {
+            dirty_.push_back(modules_[index]);
         }
     }
-    for (const auto& [path, written] : timestamps_) {
-        if (!current.contains(path)) {
-            noteChange(path);
-        }
-    }
-    timestamps_ = current;
+    const bool includeChanged = sampleIncludes();
     if (includeChanged || fullRecompileRequested_) {
         dirty_ = modules_;
         fullRecompileRequested_ = false;

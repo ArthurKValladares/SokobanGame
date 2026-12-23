@@ -2,6 +2,9 @@
 #include "engine/text/MakerText.hpp"
 #include "engine/ui/MakerView.hpp"
 
+#include "engine/ArenaArray.hpp"
+#include "engine/ArenaText.hpp"
+
 #include "engine/ui/MakerElevatorShaft.hpp"
 #include "engine/ui/UiControls.hpp"
 #include "engine/ui/UiTheme.hpp"
@@ -84,8 +87,8 @@ MakerElevatorPlacementAction MakerView::drawElevatorPlacement(
     using Command = MakerElevatorPlacementAction::Command;
     const float s = layout.scale;
     const int count = static_cast<int>(state.layerCount);
-    const auto layerLabel = [](int layer) {
-        return trf(MakerText::LayerNumber, { { "number", layer + 1 } });
+    const auto layerLabel = [&](int layer) {
+        return trf(ui.frameArena(), MakerText::LayerNumber, { { "number", layer + 1 } });
     };
 
     drawChrome(ui, layout);
@@ -108,7 +111,8 @@ MakerElevatorPlacementAction MakerView::drawElevatorPlacement(
     if (elevatorPage_ < 0) elevatorPage_ = state.selectedLayer / pageSize;
     elevatorPage_ = std::clamp(elevatorPage_, 0, lastPage);
     const int first = elevation ? elevatorPage_ * pageSize : 0;
-    std::vector<std::optional<Vec2>> elevationPoints;
+    ArenaArray<std::optional<Vec2>> elevationPoints(
+        ui.frameArena(), elevation ? static_cast<std::size_t>(pageSize) : 0);
     std::span<const std::optional<Vec2>> points = state.projectedLayers;
     const float railX =
         shaft.position.x + std::min(shaft.size.x * 0.38f, 100.0f * s);
@@ -118,7 +122,7 @@ MakerElevatorPlacementAction MakerView::drawElevatorPlacement(
     if (elevation) {
         for (int layer = first; layer < std::min(count, first + pageSize);
              ++layer) {
-            elevationPoints.emplace_back(
+            elevationPoints.push_back(
                 Vec2 { railX, bottom - 20.0f * s - (layer - first) * pitch });
         }
         points = elevationPoints;
@@ -138,8 +142,8 @@ MakerElevatorPlacementAction MakerView::drawElevatorPlacement(
         return { palette.position + Vec2 { inset, (30.0f + row * 34.0f) * s },
                  { std::max(0.0f, palette.size.x - inset * 2.0f), buttonH } };
     };
-    const std::string startLabel = trf(MakerText::LayerNumberStart, { { "number", state.cell.z + 1 } });
-    const std::string destinationLabel = trf(MakerText::OtherStopLayer, { { "number", state.selectedLayer + 1 } });
+    const auto startLabel = trf(ui.frameArena(), MakerText::LayerNumberStart, { { "number", state.cell.z + 1 } });
+    const auto destinationLabel = trf(ui.frameArena(), MakerText::OtherStopLayer, { { "number", state.selectedLayer + 1 } });
 
     const float headerWidth = layout.toolbar.size.x;
     const float headerButtonW = std::min(72.0f * s, headerWidth * 0.23f);
@@ -174,7 +178,7 @@ MakerElevatorPlacementAction MakerView::drawElevatorPlacement(
         PlacementButton { Apply, headerButton(0), tr(CommonText::Apply) },
     };
 
-    std::vector<UiControlRegion> regions;
+    ArenaArray<UiControlRegion> regions(ui.frameArena(), points.size() + buttons.size());
     ui.pushClip(shaft);
     for (std::size_t i = 0; i < points.size(); ++i) {
         const int layer = first + static_cast<int>(i);
@@ -263,7 +267,7 @@ MakerElevatorPlacementAction MakerView::drawElevatorPlacement(
         else
             ui.rect(around(center, 2.5f * s), dark);
         if (!elevation && !start && !selected && !active) continue;
-        const std::string label = start ? startLabel : layerLabel(layer);
+        const auto label = start ? startLabel : layerLabel(layer);
         const float labelWidth = ui.measureText(label, 13.0f * s).x + 8.0f * s;
         const bool fitsRight = center.x + 12.0f * s + labelWidth <=
             shaft.position.x + shaft.size.x;

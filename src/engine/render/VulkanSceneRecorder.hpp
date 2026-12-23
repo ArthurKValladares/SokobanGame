@@ -143,6 +143,8 @@ private:
     mutable std::array<std::vector<PointShadowModelState>,
         RenderFrameData::pointLightCapacity> pointShadowModelStateScratch_;
     mutable std::unique_ptr<Scratch> scratch_;
+    // What recording one frame needs for that frame only.
+    std::unique_ptr<FrameArena> recordingArena_;
     mutable FrameTimeTelemetry setupTimeTelemetry_ {};
     mutable FrameTimeTelemetry gameTimeTelemetry_ {};
     mutable FrameTimeTelemetry shadowTimeTelemetry_ {};

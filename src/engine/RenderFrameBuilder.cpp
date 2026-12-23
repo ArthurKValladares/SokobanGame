@@ -2733,8 +2733,8 @@ RenderFrameData buildGameplayFrame(const RenderFrameBuilder::GameplayInput& inpu
     }
     const std::span tiles(frame.tiles.data(), frame.tiles.size());
     processGroundBodyGeometry(tiles, arena);
-    processCliffWallGeometry(tiles, input.manifest);
-    processJoinedWallGeometry(tiles, input.manifest);
+    processCliffWallGeometry(tiles, input.manifest, arena);
+    processJoinedWallGeometry(tiles, input.manifest, arena);
     processGroundTileGeometry(tiles, input.manifest, arena);
     if (input.settings.geometry.processGroundGeometry) {
         processGroundGeometry(tiles, input.manifest, arena, input.groundGeometryCache);

@@ -678,8 +678,7 @@ std::vector<EntityId> patrollingRobots(const GameState& state)
     std::vector<EntityId> ids;
     for (std::size_t i = 0; i < state.movables.size(); ++i) {
         const auto& movable = state.movables[i];
-        if (tileTypeIsRobot(movable.type) && !movable.fallen &&
-            !movable.dead && !movable.sliding) {
+        if (isPatrollingRobot(movable)) {
             ids.push_back(resolvedEntityId(EntityKind::Movable, movable.id, i));
         }
     }

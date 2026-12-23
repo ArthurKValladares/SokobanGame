@@ -78,6 +78,7 @@ private:
     std::array<UiRect, fieldCount> fieldBounds_ {};
     std::optional<std::size_t> activeField_;
     std::string parsedText_;
+    std::string formatted_;
     std::string title_;
     std::string error_;
     std::optional<Vec2> panelPosition_;

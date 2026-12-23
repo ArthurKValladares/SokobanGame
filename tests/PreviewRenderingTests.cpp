@@ -1556,7 +1556,8 @@ void verifyMakerWiringProjection(SDL_Window* window, const std::filesystem::path
     renderer.waitForAssets(renderAssetRequirementsForFrame(shaftFrame));
     const auto shaftScene = renderer.prepareFrame(shaftFrame);
     const auto project = [&](Vec3 top) { return renderer.projectToPixels(shaftScene, top, shaftViewport); };
-    const auto layers = projectMakerElevatorShaft(elevator, editor.documentDepth(), shaftViewport, project);
+    FrameArena shaftArena("test", 4096);
+    const auto layers = projectMakerElevatorShaft(shaftArena, elevator, editor.documentDepth(), shaftViewport, project);
     verify(!makerElevatorShaftNeedsElevation(layers, layout.scale), "The fixture shaft is not selectable");
     verify(renderer.pickIsoGridCell(shaftScene, *layers[elevator.z], shaftViewport) == elevator,
         "The shaft marker misses the rendered elevator");

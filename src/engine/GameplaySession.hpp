@@ -14,6 +14,7 @@
 #include <functional>
 #include <optional>
 #include <utility>
+#include <span>
 #include <vector>
 
 namespace sokoban {
@@ -126,6 +127,10 @@ public:
     // direction. Presentation decides which of them the hero shows; a
     // session nobody asks holds at most that handful.
     [[nodiscard]] std::vector<BlockedStep> takeBlockedSteps();
+    // The same in two steps, keeping their storage: a held direction can be
+    // refused every frame.
+    [[nodiscard]] std::span<const BlockedStep> blockedSteps() const { return blockedSteps_; }
+    void clearBlockedSteps() { blockedSteps_.clear(); }
     [[nodiscard]] bool hasBlockedSteps() const { return !blockedSteps_.empty(); }
 
     [[nodiscard]] const GameState& state() const { return scheduler_.state(); }

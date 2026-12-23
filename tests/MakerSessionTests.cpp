@@ -162,7 +162,8 @@ void testElevatorShaftProjectionAndPicking()
     const auto project = [](Vec3 top) -> std::optional<Vec2> {
         return Vec2 { 10 * top.x, 120 + 2 * top.y - 25 * top.z };
     };
-    const auto shaft = projectMakerElevatorShaft(cell, 4, scene, project);
+    FrameArena arena("test", 4096);
+    const auto shaft = projectMakerElevatorShaft(arena, cell, 4, scene, project);
     CHECK(shaft.size() == 4);
     CHECK(shaft.front() == project({ 2.5f, 3.5f, config::elevatorPlatformHeight }));
     CHECK(shaft.back() == project({ 2.5f, 3.5f, 3.0f + config::elevatorPlatformHeight }));
@@ -173,17 +174,17 @@ void testElevatorShaftProjectionAndPicking()
     CHECK(!pickMakerElevatorLayer(shaft, scene, { 25, 19 }, 1.0f));
 
     const auto nearPlane = planeFromPointNormal({ 0, 0, 2 }, { 0, 0, 1 });
-    const auto clipped = projectMakerElevatorShaft(cell, 6, scene, project, nearPlane);
+    const auto clipped = projectMakerElevatorShaft(arena, cell, 6, scene, project, nearPlane);
     CHECK(!clipped.front() && !clipped[1] && !clipped.back());
     CHECK(clipped[2] == shaft[2]);
     CHECK(makerElevatorShaftNeedsElevation(clipped, 1.0f));
     CHECK(!pickMakerElevatorLayer(clipped, scene, *shaft[0], 1.0f));
 
-    const auto topDown = projectMakerElevatorShaft(cell, 3, scene, [](Vec3 top) {
+    const auto topDown = projectMakerElevatorShaft(arena, cell, 3, scene, [](Vec3 top) {
         return std::optional { Vec2 { top.x * 10, top.y * 10 } };
     });
     CHECK(makerElevatorShaftNeedsElevation(topDown, 1.0f));
-    const auto missing = projectMakerElevatorShaft(cell, 2, scene, [](Vec3 top) -> std::optional<Vec2> {
+    const auto missing = projectMakerElevatorShaft(arena, cell, 2, scene, [](Vec3 top) -> std::optional<Vec2> {
         if (top.z == config::elevatorPlatformHeight) return std::nullopt;
         return Vec2 { 25, std::numeric_limits<float>::quiet_NaN() };
     });

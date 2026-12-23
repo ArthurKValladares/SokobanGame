@@ -1,0 +1,232 @@
+#include "MakerTestFixture.hpp"
+
+#include "engine/AllocationTracker.hpp"
+
+#include <chrono>
+#include <thread>
+
+// Holds the Maker's frames to no heap allocation once they are warm: the
+// workspace a player edits in, drawn and built the way Application does it.
+// A failure prints the call stacks that allocated.
+
+namespace {
+
+void checkFrames(const char* name, Fixture& fixture, const InputRouter::Frame& input = {},
+    UiPointerInput pointer = {})
+{
+    static FrameArena arena("maker frame allocations", renderFrameArenaBytes());
+    static GroundGeometryCache geometry;
+    const auto run = [&] {
+        fixture.frame(input, pointer);
+        if (fixture.maker.playing()) return;
+        arena.reset();
+        const auto frame = fixture.maker.buildEditFrame(input, arena, { .groundGeometryCache = &geometry });
+        CHECK(frame.tiles.arenaBacked());
+        CHECK(!arena.exhausted());
+        CHECK(!fixture.ui.frameArena().exhausted());
+    };
+    for (int index = 0; index < 8; ++index) run();
+    allocationTracker::reset();
+    for (std::uint64_t index = 1; index <= 32; ++index) {
+        allocationTracker::beginFrame(index);
+        run();
+        allocationTracker::endFrame();
+    }
+    const auto totals = allocationTracker::totals();
+    std::cout << name << " count=" << totals.count << " bytes=" << totals.bytes << '\n';
+    CHECK_MESSAGE(totals.count == 0, name);
+    if (totals.count != 0) allocationTracker::writeReport(stdout);
+}
+
+void paint(MakerSession& session, GridPosition cell, TileType tile)
+{
+    session.selectTile(tile);
+    CHECK(session.beginStroke(cell));
+    CHECK(session.endStroke());
+}
+
+void furnish(MakerSession& session)
+{
+    paint(session, { 2, 2 }, TileType::PressurePlate);
+    paint(session, { 4, 2 }, TileType::Gate);
+    paint(session, { 6, 2 }, TileType::TurretEast);
+    paint(session, { 2, 4 }, TileType::Wall);
+    paint(session, { 4, 4 }, TileType::Rock);
+    paint(session, { 2, 6 }, TileType::BeamEmitterRedEast);
+}
+
+void testPuzzleWorkspace(const FontAtlas& font)
+{
+    Fixture fixture(font);
+    fixture.manifest = AssetManifest::loadFromFile(fs::path(SOKOBAN_TEST_ASSET_DIR) / "manifest.json");
+    auto& session = fixture.maker.session();
+    furnish(session);
+    const Vec2 overBoard = FakeHost::cellCenter(fixture.scene(), { 5, 5 });
+    const auto tool = [&](MakerCommand command) { fixture.clickUi(toolbarButton(font, command)); };
+
+    session.selectTile(TileType::Wall);
+    checkFrames("maker_paint", fixture);
+    checkFrames("maker_paint_hover", fixture, {}, { .position = overBoard });
+    session.selectTileDecoration({ .style = TileDecorations::Style::Leaves });
+    checkFrames("maker_tile_decoration_hover", fixture, {}, { .position = overBoard });
+    session.selectTile(TileType::Wall);
+
+    session.setTool(MakerSession::Tool::Connect);
+    checkFrames("maker_connect", fixture);
+    fixture.click({ 2, 2 });
+    CHECK(session.selectedLinkEndpoint().has_value());
+    checkFrames("maker_connect_selected", fixture, {}, { .position = FakeHost::cellCenter(fixture.scene(), { 4, 2 }) });
+    session.clearLinkSelection();
+    session.setTool(MakerSession::Tool::Paint);
+
+    fixture.maker.session().setTool(MakerSession::Tool::SelectArea);
+    checkFrames("maker_select_area", fixture, {}, { .position = overBoard });
+    session.setTool(MakerSession::Tool::Paint);
+
+    fixture.rightClick({ 4, 2 });
+    CHECK(session.tileProperties().has_value());
+    checkFrames("maker_tile_properties", fixture);
+    fixture.rightClick({ 2, 4 });
+    checkFrames("maker_wall_properties", fixture);
+
+    // The four tabs of the side panel.
+    const auto panel = MakerView::layout(viewportSize).palette;
+    std::vector<MakerCommand> tabs { MakerCommand::ShowLayers, MakerCommand::ShowLevelProperties,
+        MakerCommand::ShowProblems, MakerCommand::ShowPalette };
+    for (const auto tab : tabs) {
+        UiContext ui(font);
+        MakerView view;
+        bool found = false;
+        for (float y = 4.0f; y < panel.size.y && !found; y += 10.0f) {
+            for (float x = 8.0f; x < panel.size.x && !found; x += 12.0f) {
+                const Vec2 position = panel.position + Vec2 { x, y };
+                ui.beginFrame(viewportSize, { .position = position, .pressedAt = position, .releasedAt = position });
+                found = view.draw(ui, MakerView::layout(viewportSize), {}).command == tab;
+                ui.endFrame();
+                if (found) fixture.clickUi(position);
+            }
+        }
+        if (!found) fixture.clickUi(toolbarButton(font, tab));
+        const std::string name = "maker_tab_" + std::to_string(static_cast<int>(tab));
+        checkFrames(name.c_str(), fixture);
+        if (tab != MakerCommand::ShowProblems) continue;
+        // The panel keeps its list while the board stays the same, and follows
+        // it when it does not.
+        const auto drawn = [&] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(300));
+            fixture.frame({});
+            return fixture.ui.drawData().commands.size();
+        };
+        const auto before = drawn();
+        CHECK(drawn() == before);
+        paint(session, { 7, 7 }, TileType::LeverNorth);
+        const auto withProblem = drawn();
+        CHECK(session.undo());
+        const auto undone = drawn();
+        CHECK(withProblem > before);
+        CHECK(undone < withProblem);
+        // The board is back; only Redo in the toolbar is drawn differently.
+        CHECK(session.redo());
+        CHECK(drawn() == withProblem);
+        CHECK(session.undo());
+        CHECK(drawn() == undone);
+    }
+
+    for (const auto command : { MakerCommand::ResizeBoard, MakerCommand::Camera, MakerCommand::Load,
+             MakerCommand::NewDraft, MakerCommand::Help, MakerCommand::Options }) {
+        tool(command);
+        CHECK(fixture.maker.dialogOpen());
+        const std::string name = "maker_dialog_" + std::to_string(static_cast<int>(command));
+        checkFrames(name.c_str(), fixture);
+        CHECK(fixture.maker.handleBack());
+        fixture.frame({});
+        fixture.frame({});
+    }
+}
+
+void testMeshAndGroundPanels(const FontAtlas& font)
+{
+    Fixture fixture(font);
+    fixture.manifest = AssetManifest::loadFromFile(fs::path(SOKOBAN_TEST_ASSET_DIR) / "manifest.json");
+    auto& maker = fixture.maker;
+    furnish(maker.session());
+    const auto panel = MakerView::layout(viewportSize).palette;
+    const auto open = [&](const char* search) {
+        CHECK(maker.focusSearch());
+        if (!maker.activeTextEdit()) return;
+        maker.activeTextEdit()->setText(search);
+        fixture.frame({});
+        fixture.clickUi(panel.position + Vec2 { 86.0f, 132.0f });
+    };
+    const Vec2 overBoard = FakeHost::cellCenter(fixture.scene(), { 5, 5 });
+    CHECK(maker.focusSearch());
+    maker.activeTextEdit()->setText("wall");
+    checkFrames("maker_palette_search", fixture);
+    open("mesh gizmo");
+    checkFrames("maker_mesh_panel", fixture, {}, { .position = overBoard });
+    fixture.clickUi(panel.position + Vec2 { 100, 54 });
+    CHECK(maker.dialogOpen());
+    checkFrames("maker_browse_meshes", fixture);
+    CHECK(maker.handleBack());
+
+    Fixture ground(font);
+    ground.manifest = fixture.manifest;
+    furnish(ground.maker.session());
+    CHECK(ground.maker.focusSearch());
+    ground.maker.activeTextEdit()->setText("splat mask");
+    ground.frame({});
+    ground.clickUi(panel.position + Vec2 { 86.0f, 132.0f });
+    checkFrames("maker_ground_panel", ground, {}, { .position = overBoard });
+    ground.clickUi(panel.position + Vec2 { 86.0f, 89.0f });
+    ground.click({ 4, 4 });
+    checkFrames("maker_ground_mask", ground, {}, { .position = overBoard });
+}
+
+void testOverworldWorkspace(const FontAtlas& font)
+{
+    Fixture fixture(font);
+    fixture.manifest = AssetManifest::loadFromFile(fs::path(SOKOBAN_TEST_ASSET_DIR) / "manifest.json");
+    const auto palette = MakerView::layout(viewportSize).palette;
+    fixture.clickUi(palette.position + Vec2 { palette.size.x - 40, 22 });
+    auto& world = fixture.maker.session();
+    CHECK(world.overworld());
+    CHECK(world.newOverworldDraft(5, 5));
+    CHECK(world.showFullOverworld());
+    world.selectTile(TileType::Wall);
+    for (int screen = 0; screen < 4; ++screen) {
+        CHECK(world.beginStroke({ 5 * screen, 1 }));
+        CHECK(world.endStroke());
+    }
+    const Vec2 overBoard = FakeHost::cellCenter(fixture.scene(), { 2, 2 });
+    checkFrames("maker_overworld", fixture, {}, { .position = overBoard });
+    fixture.clickUi({ 215, viewportSize.y - 17 });
+    checkFrames("maker_overworld_boundaries", fixture, {}, { .position = overBoard });
+    world.setTool(MakerSession::Tool::ConnectSelectors);
+    checkFrames("maker_overworld_order", fixture, {}, { .position = overBoard });
+}
+
+void testPlaytest(const FontAtlas& font)
+{
+    Fixture fixture(font);
+    fixture.manifest = AssetManifest::loadFromFile(fs::path(SOKOBAN_TEST_ASSET_DIR) / "manifest.json");
+    InputRouter::Frame play;
+    play.toggleMakerPlaytestPressed = true;
+    fixture.frame(play);
+    fixture.frame({});
+    CHECK(fixture.maker.playing());
+    checkFrames("maker_playtest", fixture);
+}
+
+} // namespace
+
+int main()
+{
+    allocationTracker::setWarmup(0);
+    const auto font = sokoban::FontAtlas::loadDefault(std::filesystem::path(SOKOBAN_TEST_ASSET_DIR));
+    testPuzzleWorkspace(font);
+    testMeshAndGroundPanels(font);
+    testOverworldWorkspace(font);
+    testPlaytest(font);
+    std::cout << "MakerFrameAllocationTests: " << checks - failures << " of " << checks << " checks passed\n";
+    return failures != 0 ? 1 : 0;
+}

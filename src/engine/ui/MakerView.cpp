@@ -3,6 +3,8 @@
 #include "engine/text/CommonText.hpp"
 #include "engine/text/MakerText.hpp"
 
+#include "engine/ArenaText.hpp"
+#include "engine/ArenaVector.hpp"
 #include "engine/CampaignLibrary.hpp"
 #include "engine/EditorTilePalette.hpp"
 #include "engine/text/ShellText.hpp"
@@ -22,6 +24,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <functional>
 #include <limits>
 #include <span>
 #include <string>
@@ -805,7 +808,7 @@ MakerCommand drawToolbar(
         ui.centeredText(
             { { left, lower->bounds.position.y },
               { upper->bounds.position.x - left, lower->bounds.size.y } },
-            trf(MakerText::LayerNumber, { { "number", state.layer + 1 } }),
+            trf(ui.frameArena(), MakerText::LayerNumber, { { "number", state.layer + 1 } }),
             state.layerLocked ? accentInk : ink,
             15.0f * layout.scale);
     }
@@ -1888,11 +1891,14 @@ std::string_view variantLabel(TileType tile)
     return tileTypeLocalizedName(tile);
 }
 
+// What each of a panel's controls does when it is activated.
+using PanelActions = ArenaVector<std::pair<UiControlId, MakerViewAction>>;
+
 void appendTileProperties(
     UiPropertyInspector& inspector,
     const MakerViewState& state,
     const MakerViewInput& input,
-    std::vector<std::pair<UiControlId, MakerViewAction>>& actions)
+    PanelActions& actions)
 {
     const auto& properties = state.tilePanel;
     if (!properties.cell || !properties.tile) {
@@ -1916,10 +1922,10 @@ void appendTileProperties(
 
     inspector.heading(properties.selector ? makerTileGuide::puzzleSelectorName()
                                           : makerTileGuide::brushName(tile, state.overworld));
-    inspector.note(trf(properties.elevatorOtherLayer ? MakerText::ElevatorLocation : MakerText::CellLocation,
+    inspector.note(trf(inspector.frameArena(), properties.elevatorOtherLayer ? MakerText::ElevatorLocation : MakerText::CellLocation,
         { { "layer", cell.z + 1 }, { "x", cell.x }, { "y", cell.y } }));
     if (properties.stack.size() > 1) {
-        std::vector<Control> stack;
+        ArenaVector<Control> stack(inspector.frameArena(), properties.stack.size());
         for (const TileType item : properties.stack) {
             const auto name = item == TileType::Air ? makerTileGuide::puzzleSelectorName()
                 : makerTileGuide::brushName(item, state.overworld);
@@ -1941,7 +1947,7 @@ void appendTileProperties(
             auto end = std::min<std::size_t>(text.find_first_of("\r\n"), 64);
             if (end < text.size()) {
                 while (end > 0 && (text[end] & 0xc0) == 0x80) --end;
-                inspector.note(std::string(text.substr(0, end)) + "...");
+                inspector.note(joinText(inspector.frameArena(), { text.substr(0, end), "..." }));
             } else {
                 inspector.note(text);
             }
@@ -1979,7 +1985,7 @@ void appendTileProperties(
                 false, valid);
         };
         inspector.stepperRow(step(-1),
-            control(trf(MakerText::LayerNumber, { { "number", destination + 1 } }),
+            control(trf(inspector.frameArena(), MakerText::LayerNumber, { { "number", destination + 1 } }),
                 { .command = MakerCommand::SetElevatorStop }, true), step(1));
         inspector.action(control(tr(MakerText::SetOtherStop), { .command = MakerCommand::SetElevatorStop }));
     } else if (properties.variants.size() < 2 && !properties.rotationQuarterTurns &&
@@ -1998,8 +2004,9 @@ void appendTileProperties(
             inspector.heading(tr(MakerText::Color));
             constexpr std::array labels { MakerText::Green, MakerText::Orange, MakerText::Pink,
                                           MakerText::Blue, MakerText::Yellow, MakerText::Red };
-            std::vector<Control> colors;
-            for (const TileType type : makerPaletteVariants::beamSwatches(tile)) {
+            const auto swatches = makerPaletteVariants::beamSwatches(tile);
+            ArenaVector<Control> colors(inspector.frameArena(), swatches.size());
+            for (const TileType type : swatches) {
                 const Vec4 swatch = tileColor(type);
                 auto option = control(tr(labels[colors.size()]),
                     { .tile = type, .command = MakerCommand::SetTileVariant }, type == tile);
@@ -2013,14 +2020,11 @@ void appendTileProperties(
         const bool direction = (family && family->rotationOnly) || tileTypeIsWater(tile) || tileTypeIsRotator(tile);
         inspector.heading(tr(models ? MakerText::Model : direction ? MakerText::Direction
             : tileTypeIsPlayerStart(tile) || tileTypeIsWardrobe(tile) ? MakerText::Characters : MakerText::Variant));
-        std::vector<Control> choices;
-        std::vector<std::string> numbers;
-        if (models) numbers.reserve(properties.variants.size());
+        ArenaVector<Control> choices(inspector.frameArena(), properties.variants.size());
         for (const TileType type : properties.variants) {
             if (color && beamColorForTile(type) != color) continue;
             if (models) {
-                numbers.push_back(std::to_string(numbers.size() + 1));
-                choices.push_back(variant(type, numbers.back()));
+                choices.push_back(variant(type, joinText(inspector.frameArena(), { choices.size() + 1 })));
             } else {
                 choices.push_back(variant(type, variantLabel(type)));
             }
@@ -2053,7 +2057,7 @@ void appendTileProperties(
 void appendLevelTypeControls(
     UiPropertyInspector& inspector,
     const MakerLevelPropertyPanel& properties,
-    std::vector<std::pair<UiControlId, MakerViewAction>>& actions)
+    PanelActions& actions)
 {
     using Tone = uiControls::ButtonTone;
     constexpr UiControlId firstLevelTypeId = 198;
@@ -2105,7 +2109,7 @@ std::string_view islandBiomeLabel(IslandBiome biome)
 void appendIslandBiomeControls(
     UiPropertyInspector& inspector,
     const MakerLevelPropertyPanel& properties,
-    std::vector<std::pair<UiControlId, MakerViewAction>>& actions)
+    PanelActions& actions)
 {
     UiControlId nextId = 195;
     constexpr std::size_t count = islandBiomeNames.size();
@@ -2137,7 +2141,7 @@ void appendBoardLightingControls(
     UiPropertyInspector& inspector,
     const MakerLevelPropertyPanel& properties,
     BoardLighting& sliderLighting,
-    std::vector<std::pair<UiControlId, MakerViewAction>>& actions)
+    PanelActions& actions)
 {
     UiControlId nextId = 200;
     using Tone = uiControls::ButtonTone;
@@ -2156,7 +2160,7 @@ void appendBoardLightingControls(
     inspector.heading(tr(MakerText::Lighting));
     if (properties.lighting.customMood)
         inspector.note(
-            trf(MakerText::MoodNamed,
+            trf(inspector.frameArena(), MakerText::MoodNamed,
                 { { "name",
                     properties.linkedMood
                         ? properties.linkedMood->name
@@ -2248,7 +2252,7 @@ void appendBoardWaterControls(
     UiPropertyInspector& inspector,
     const MakerLevelPropertyPanel& properties,
     BoardWater& sliderWater,
-    std::vector<std::pair<UiControlId, MakerViewAction>>& actions)
+    PanelActions& actions)
 {
     UiControlId nextId = 180;
     const auto control = [&](std::string_view label,
@@ -2308,7 +2312,7 @@ void appendGroundPaintControls(
     UiPropertyInspector& inspector,
     const MakerViewState& state,
     SplatCanvas::Brush& sliderBrush,
-    std::vector<std::pair<UiControlId, MakerViewAction>>& actions)
+    PanelActions& actions)
 {
     using Command = MakerGroundPaintAction::Command;
     using Tone = uiControls::ButtonTone;
@@ -2326,8 +2330,8 @@ void appendGroundPaintControls(
     for (std::size_t i = 0; i < panel.maps.size(); ++i) {
         const auto& map = panel.maps[i];
         const auto name = i == 0
-            ? trf(MakerText::NameDefault, { { "name", map.name } })
-            : map.name;
+            ? trf(inspector.frameArena(), MakerText::NameDefault, { { "name", map.name } })
+            : std::string_view(map.name);
         inspector.action(control(name, { Command::SelectMap, i }, true,
             panel.selected == i ? Tone::Accent : Tone::Normal, map.color));
     }
@@ -2363,7 +2367,7 @@ void appendGroundPaintControls(
         for (std::size_t i = 0; i < textures.size(); ++i) {
             auto brush = panel.brush;
             brush.color = static_cast<SplatCanvas::BrushColor>(i);
-            const auto label = std::string(channelNames[i]) + "   " + std::string(textures[i]);
+            const auto label = joinText(inspector.frameArena(), { channelNames[i], "   ", textures[i] });
             inspector.action(control(label, { .command = Command::SetBrush, .brush = brush }, true,
                 panel.brush.color == brush.color ? Tone::Accent : Tone::Normal));
         }
@@ -2446,7 +2450,7 @@ void appendGroundPaintControls(
             map->color),
     });
     for (std::size_t i = 0; i < textures.size(); ++i) {
-        const auto label = std::string(channelNames[i]) + "   " + std::string(textures[i]);
+        const auto label = joinText(inspector.frameArena(), { channelNames[i], "   ", textures[i] });
         inspector.action(control(label, { Command::ChooseTexture, i }));
     }
     inspector.action(
@@ -2463,7 +2467,7 @@ void appendGroundPaintControls(
 
 void appendDecorationControls(
     UiPropertyInspector& inspector, const MakerViewState& state,
-    std::vector<std::pair<UiControlId, MakerViewAction>>& actions)
+    PanelActions& actions)
 {
     using Command = MakerMeshDecorationAction::Command;
     using Mode = DecorationGizmo::Mode;
@@ -2484,8 +2488,8 @@ void appendDecorationControls(
             control(tr(MakerText::BrowseMeshes), { Command::BrowseModels }));
         if (!panel.model.empty()) {
             const auto label = panel.placing
-                ? std::string(tr(MakerText::StopPlacing))
-                : trf(MakerText::PlaceModel, { { "name", panel.model } });
+                ? tr(MakerText::StopPlacing)
+                : trf(inspector.frameArena(), MakerText::PlaceModel, { { "name", panel.model } });
             inspector.action(control(label, { Command::TogglePlacement }, panel.placing ? Tone::Accent : Tone::Normal));
             if (panel.placing) inspector.note(panel.model);
         }
@@ -2522,7 +2526,7 @@ void appendDecorationControls(
             const float value = makerMeshFieldValue(*selected, field);
             char formatted[32];
             std::snprintf(formatted, sizeof(formatted), "%.5g", static_cast<double>(value));
-            const auto caption = std::string(label) + "  " + formatted;
+            const auto caption = joinText(inspector.frameArena(), { label, "  ", formatted });
             inspector.stepperRow(
                 control("-", { .command = Command::SetValue, .field = field, .value = std::clamp(value - step, info.minimum, info.maximum) },
                     Tone::Normal, value > info.minimum),
@@ -2582,7 +2586,7 @@ void appendDecorationControls(
                 fieldRow(tr(MakerText::Opacity), Field::ShadowOpacity, 0.05f);
             }
             inspector.note(
-                trf(MakerText::PointLightLimit,
+                trf(inspector.frameArena(), MakerText::PointLightLimit,
                     { { "count", RenderFrameData::pointLightCapacity } }));
         }
     }
@@ -2596,14 +2600,13 @@ void appendDecorationControls(
         if (!label) continue;
         hasEntries = true;
         nextId = 512 + static_cast<UiControlId>(i);
-        auto name = std::to_string(i + 1) + ". " + std::string(*label);
+        char position[64] = "";
         if (tilePieces) {
-            char position[64];
             std::snprintf(position, sizeof(position), "  (%.4g, %.4g, %.4g)",
                 static_cast<double>(decoration.position.x), static_cast<double>(decoration.position.y),
                 static_cast<double>(decoration.position.z));
-            name += position;
         }
+        const auto name = joinText(inspector.frameArena(), { i + 1, ". ", *label, position });
         inspector.action(control(name, { Command::Select, i }, panel.selected == i ? Tone::Accent : Tone::Normal,
             true, decoration.pointLight ? std::optional { decoration.pointLight->color } : std::nullopt));
     }
@@ -2662,7 +2665,7 @@ MakerViewAction drawMakerDetailsPanel(
     ui.popClip();
 
     UiPropertyInspector inspector(ui, viewport, scale, scroll);
-    std::vector<std::pair<UiControlId, MakerViewAction>> actions;
+    PanelActions actions(ui.frameArena());
     auto sliderBrush = state.groundPaint.brush;
     auto sliderLighting = state.levelPanel.lighting;
     auto sliderWater = state.levelPanel.water.value_or(BoardWater {});
@@ -2726,7 +2729,7 @@ MakerViewAction drawMakerDetailsPanel(
             Tone::Danger);
         for (uint32_t layer = state.layerCount; layer > 0; --layer) {
             const auto label =
-                trf(state.layerPanel.waterLayer == layer - 1
+                trf(ui.frameArena(), state.layerPanel.waterLayer == layer - 1
                         ? MakerText::LayerNumberWater
                         : MakerText::LayerNumber,
                     { { "number", layer } });
@@ -2749,8 +2752,7 @@ MakerViewAction drawMakerDetailsPanel(
         appendTileProperties(inspector, state, input, actions);
     }
 
-    std::vector<UiControlRegion> regions;
-    regions.reserve(toolbar.size());
+    ArenaArray<UiControlRegion> regions(ui.frameArena(), toolbar.size());
     for (const auto& control : toolbar)
         regions.push_back(
             { commandId(control.command), control.bounds, control.enabled });
@@ -2841,9 +2843,9 @@ MakerViewAction drawMakerProblemsPanel(
     const float headerWidth =
         std::max(0.0f, mode->bounds.position.x - start.x - 6.0f * scale);
     const auto count = state.problems.size();
-    const std::string title = count == 0
-        ? std::string(tr(MakerText::Problems))
-        : trf(MakerText::ProblemsCount, { { "count", count } });
+    const auto title = count == 0
+        ? tr(MakerText::Problems)
+        : trf(ui.frameArena(), MakerText::ProblemsCount, { { "count", count } });
     ui.pushClip(layout.palette);
     drawFittedHeading(
         ui,
@@ -2920,8 +2922,7 @@ MakerViewAction drawMakerProblemsPanel(
     };
     UiInteraction interaction;
     if (input.interactive) {
-        std::vector<UiControlRegion> regions;
-        regions.reserve(toolbar.size() + endVisible - firstVisible);
+        ArenaArray<UiControlRegion> regions(ui.frameArena(), toolbar.size() + endVisible - firstVisible);
         for (const auto& control : toolbar) {
             regions.push_back({ commandId(control.command),
                                 control.bounds,
@@ -2960,9 +2961,9 @@ MakerViewAction drawMakerProblemsPanel(
         for (std::size_t line = 0;
              line < std::min<std::size_t>(2, lines.size());
              ++line) {
-            const std::string label = line == 1 && lines.size() > 2
-                ? lines[line] + "\xe2\x80\xa6"
-                : lines[line];
+            const std::string_view label = line == 1 && lines.size() > 2
+                ? joinText(ui.frameArena(), { lines[line], "\xe2\x80\xa6" })
+                : std::string_view(lines[line]);
             ui.text(
                 row.position +
                     Vec2 { 8.0f, 7.0f + static_cast<float>(line) * 17.0f } *
@@ -2974,12 +2975,12 @@ MakerViewAction drawMakerProblemsPanel(
                     : errorInk,
                 fitLabel(ui, label, textSize, textWidth));
         }
-        std::string location = problem.screen
-            ? trf(MakerText::ScreenNumber, { { "number", *problem.screen } })
-            : std::string(tr(MakerText::Board));
+        std::string_view location = problem.screen
+            ? trf(ui.frameArena(), MakerText::ScreenNumber, { { "number", *problem.screen } })
+            : tr(MakerText::Board);
         if (problem.cell) {
             location =
-                trf(MakerText::ProblemLocation,
+                trf(ui.frameArena(), MakerText::ProblemLocation,
                     { { "place", location },
                       { "x", problem.cell->x },
                       { "y", problem.cell->y },
@@ -3205,7 +3206,7 @@ MakerViewAction MakerView::drawVariationMenu(
         std::optional<TileDecorations::Brush> decoration;
         std::optional<bool> randomVariation;
         std::optional<Vec4> color;
-        std::string label;
+        std::string_view label;
         bool selected = false;
         bool orientation = false;
         std::optional<GroundRock> rock {};
@@ -3239,7 +3240,7 @@ MakerViewAction MakerView::drawVariationMenu(
     const float inset = 16.0f * scale;
     const float width = wantedWidth * scale;
     const auto variants = decorating
-        ? std::vector<TileType> {}
+        ? std::span<const TileType> {}
         : makerPaletteVariants::tileVariants(current);
     const bool randomMeshes = !decorating &&
         makerPaletteVariants::supportsRandomTileVariation(current);
@@ -3304,9 +3305,8 @@ MakerViewAction MakerView::drawVariationMenu(
     const UiRect content { panel.position + Vec2 { 8, 42 } * scale,
                            { width - 16.0f * scale,
                              std::max(0.0f, height - 68.0f * scale) } };
-    std::vector<std::pair<float, std::string_view>> sectionLabels;
-    std::vector<Option> options;
-    options.reserve(24);
+    ArenaVector<std::pair<float, std::string_view>> sectionLabels(ui.frameArena(), 4);
+    ArenaVector<Option> options(ui.frameArena(), std::max<std::size_t>(24, variants.size() + 2));
     const auto bounds = [&](float y, std::size_t column) {
         return UiRect { panel.position +
                             Vec2 { inset + static_cast<float>(column) * pitch,
@@ -3326,8 +3326,7 @@ MakerViewAction MakerView::drawVariationMenu(
                 options.push_back(
                     { .bounds = bounds(60.0f * scale, layoutIndex),
                       .decoration = choice,
-                      .label = std::string(
-                          TileDecorations::layoutLabel(choice.layout)),
+                      .label = TileDecorations::layoutLabel(choice.layout),
                       .selected = choice.layout == brush.layout,
                       .orientation = true });
             }
@@ -3348,8 +3347,8 @@ MakerViewAction MakerView::drawVariationMenu(
                               Vec2 { 40, 40 } * scale },
                   .decoration = choice,
                   .label = choice.randomVariation
-                      ? std::string(tr(MakerText::Random))
-                      : trf(MakerText::VariationNumber,
+                      ? tr(MakerText::Random)
+                      : trf(ui.frameArena(), MakerText::VariationNumber,
                             { { "number", variant + 1 } }),
                   .selected = choice.randomVariation
                       ? brush.randomVariation
@@ -3368,8 +3367,7 @@ MakerViewAction MakerView::drawVariationMenu(
                               Vec2 { 40, 40 } * scale },
                   .tile = tile,
                   .color = makerPaletteVariants::tileSwatchColor(tile),
-                  .label =
-                      std::string(makerPaletteVariants::tileVariantLabel(tile)),
+                  .label = makerPaletteVariants::tileVariantLabel(tile),
                   .selected = tile == current });
         }
     } else {
@@ -3381,7 +3379,7 @@ MakerViewAction MakerView::drawVariationMenu(
             for (std::size_t index = 0; index < groundBodySets.size(); ++index) {
                 const GroundRock rock { groundBodySets[index], state.groundRock.color };
                 options.push_back({ .bounds = bounds(60.0f * scale, index), .tile = current,
-                    .label = std::string(tr(rockNames[index])),
+                    .label = tr(rockNames[index]),
                     .selected = rock.body == state.groundRock.body, .rock = rock });
             }
             sectionLabels.emplace_back(112.0f * scale, tr(MakerText::RockTint));
@@ -3408,13 +3406,13 @@ MakerViewAction MakerView::drawVariationMenu(
                 preset = preset || selected;
                 options.push_back({ .bounds = tintBounds(index), .tile = current,
                     .color = Vec4 { shown.x, shown.y, shown.z, 1.0f },
-                    .label = std::string(tr(tintNames[index])), .selected = selected,
+                    .label = tr(tintNames[index]), .selected = selected,
                     .rock = GroundRock { state.groundRock.body, tint }, .tint = true });
             }
             const Vec3 own = ui::color::displayLinear(state.groundRock.color);
             options.push_back({ .bounds = tintBounds(groundRockColors.size()), .tile = current,
                 .color = preset ? std::nullopt : std::optional(Vec4 { own.x, own.y, own.z, 1.0f }),
-                .label = std::string(tr(MakerText::TintYourOwn)), .selected = !preset,
+                .label = tr(MakerText::TintYourOwn), .selected = !preset,
                 .tint = true, .mixTint = true });
         }
         if (!rocky || classicRock) sectionLabels.emplace_back(
@@ -3430,8 +3428,7 @@ MakerViewAction MakerView::drawVariationMenu(
                   .tile = tile,
                   .randomVariation =
                       randomMeshes ? std::optional { false } : std::nullopt,
-                  .label =
-                      std::string(makerPaletteVariants::tileVariantLabel(tile)),
+                  .label = makerPaletteVariants::tileVariantLabel(tile),
                   .selected = tile == current &&
                       !(randomMeshes && state.randomTileVariation) });
         }
@@ -3444,14 +3441,14 @@ MakerViewAction MakerView::drawVariationMenu(
                       variants.size() % 4),
                   .tile = current,
                   .randomVariation = true,
-                  .label = std::string(tr(MakerText::Random)),
+                  .label = tr(MakerText::Random),
                   .selected = state.randomTileVariation });
         }
         if (rocky) {
             options.push_back({ .bounds = { panel.position + Vec2 { inset, everywhereTop * scale },
                     { width - inset * 2, 28.0f * scale } },
                 .tile = current,
-                .label = trf(MakerText::UseRockOnAllPlaced,
+                .label = trf(ui.frameArena(), MakerText::UseRockOnAllPlaced,
                     { { "tile", makerPaletteVariants::tileFamilyLabel(current) } }),
                 .everywhere = true });
         }
@@ -3493,8 +3490,7 @@ MakerViewAction MakerView::drawVariationMenu(
         "maker.variation.scroll",
         { { panel.position.x + width - 8.0f * scale, content.position.y },
           { 4.0f * scale, content.size.y } });
-    std::vector<UiControlRegion> regions;
-    regions.reserve(options.size() + 2);
+    ArenaArray<UiControlRegion> regions(ui.frameArena(), options.size() + 2);
     regions.push_back({ 1, { {}, ui.drawData().viewportSize }, false, false });
     regions.push_back({ 2, close });
     ui.pushClip(content);
@@ -3557,7 +3553,7 @@ MakerViewAction MakerView::drawVariationMenu(
                 icon,
                 option.decoration->randomVariation
                     ? tr(MakerText::Random)
-                    : std::to_string(option.decoration->variant + 1),
+                    : joinText(ui.frameArena(), { option.decoration->variant + 1 }),
                 face.ink,
                 (option.decoration->randomVariation ? 11.0f : 21.0f) * scale);
         } else if (option.tile) {
@@ -3777,8 +3773,8 @@ MakerViewAction MakerView::draw(
         const float boundariesSpace = layout.toolbar.size.x >= toolbarOverflowWidth * scale
             ? (screenBoundariesWidth + 6.0f) * scale : 0.0f;
         const float screenLeft = (margin + 121.0f) * scale + boundariesSpace;
-        const std::string screenLabel =
-            trf(MakerText::ScreenCoordinates,
+        const auto screenLabel =
+            trf(ui.frameArena(), MakerText::ScreenCoordinates,
                 { { "x", state.overworldScreen.x },
                   { "y", state.overworldScreen.y } });
         leftWidth = std::min(screenLeft + ui.measureText(screenLabel, footerText).x + footerInset,
@@ -3794,43 +3790,42 @@ MakerViewAction MakerView::draw(
         ui.popClip();
     } else if (state.status.empty() && !inspecting && state.panel != MakerPanel::GroundPaint &&
                !isMakerDecorationPanel(state.panel)) {
-        std::string toolLabel = state.linkInspector
-            ? std::string(tr(MakerText::Connect))
+        std::string_view toolLabel = state.linkInspector
+            ? tr(MakerText::Connect)
             : state.erasing
             ? (state.tileDecoration
-                   ? std::string(tr(MakerText::EraseDecorations))
-                   : std::string(tr(MakerText::Erase)))
+                   ? tr(MakerText::EraseDecorations)
+                   : tr(MakerText::Erase))
             : state.tileDecoration
-            ? std::string(
-                  TileDecorations::styleLabel(state.tileDecoration->style))
-            : std::string(makerTileGuide::brushName(state.brush, state.overworld));
+            ? TileDecorations::styleLabel(state.tileDecoration->style)
+            : makerTileGuide::brushName(state.brush, state.overworld);
         const uint32_t quarterTurns = state.tileDecoration
             ? state.tileDecoration->quarterTurns
             : state.quarterTurns;
         if (!state.linkInspector && !state.erasing && quarterTurns != 0) {
-            toolLabel += "  " + std::to_string(quarterTurns * 90) + "\xc2\xb0";
+            toolLabel = joinText(ui.frameArena(), { toolLabel, "  ", quarterTurns * 90, "\xc2\xb0" });
         }
         if (state.randomTileVariation && !state.tileDecoration &&
             !state.linkInspector && !state.erasing)
-            toolLabel = trf(MakerText::ToolRandom, { { "tool", toolLabel } });
+            toolLabel = trf(ui.frameArena(), MakerText::ToolRandom, { { "tool", toolLabel } });
         leftWidth = std::min(210.0f * scale, layout.footer.size.x * 0.32f);
         ui.pushClip(
             { layout.footer.position, { leftWidth, layout.footer.size.y } });
         ui.text({ footerInset, footerY }, toolLabel, accentInk, footerText);
         ui.popClip();
     }
-    std::string sessionLabel = state.draftName.empty()
-        ? std::string(tr(MakerText::Untitled))
-        : std::string(state.draftName);
+    std::string_view sessionLabel = state.draftName.empty()
+        ? tr(MakerText::Untitled)
+        : state.draftName;
     if (!state.campaignName.empty())
-        sessionLabel = std::string(state.campaignName) + " / " + sessionLabel;
+        sessionLabel = joinText(ui.frameArena(), { state.campaignName, " / ", sessionLabel });
     if (state.unsavedChanges) {
         sessionLabel =
-            trf(MakerText::SessionUnsaved, { { "name", sessionLabel } });
+            trf(ui.frameArena(), MakerText::SessionUnsaved, { { "name", sessionLabel } });
     }
     if (state.hovered) {
-        sessionLabel = "X " + std::to_string(state.hovered->x) + "  Y " +
-            std::to_string(state.hovered->y) + "  \xc2\xb7  " + sessionLabel;
+        sessionLabel = joinText(ui.frameArena(), { "X ", state.hovered->x, "  Y ",
+            state.hovered->y, "  \xc2\xb7  ", sessionLabel });
     }
     const float sessionWidth = ui.measureText(sessionLabel, footerText).x;
     const float rightWidth = std::min({ sessionWidth + footerInset * 2.0f,
@@ -4730,15 +4725,18 @@ MakerOverworldMapAction MakerView::drawOverworldMap(
             { pitch, pitch },
         };
     };
-    std::vector<OverworldScreenId> occupants(
-        static_cast<std::size_t>(columns * rows));
+    ArenaArray<OverworldScreenId> occupants(
+        ui.frameArena(), static_cast<std::size_t>(columns * rows));
+    // Without room for the grid there is nothing to index into.
+    if (occupants.capacity() == 0) return {};
+    for (std::size_t index = 0; index < occupants.capacity(); ++index) occupants.push_back(0);
     for (const auto& screen : state.screens)
         occupants[slotIndex(screen.slot)] = screen.id;
 
-    std::vector<UiControlRegion> regions;
     UiInteraction interaction;
     if (!deleting && input.interactive) {
-        regions.reserve(6 + (placing ? occupants.size() : state.screens.size()));
+        ArenaArray<UiControlRegion> regions(
+            ui.frameArena(), 6 + (placing ? occupants.size() : state.screens.size()));
         regions.push_back({ closeId, closeButton });
         regions.push_back({ moveId, actionButton(0), canMove && !restoring });
         regions.push_back({ deleteId, actionButton(1), canDelete });
@@ -4774,12 +4772,12 @@ MakerOverworldMapAction MakerView::drawOverworldMap(
         24.0f * scale);
     ui.divider({ panel.position + Vec2 { inset, 53.0f * scale },
                  { contentWidth, scale } });
-    const std::string description = restoring
-        ? trf(MakerText::MapRestoreHint,
+    const auto description = restoring
+        ? trf(ui.frameArena(), MakerText::MapRestoreHint,
               { { "screen", *overworldMapRestore_ } })
-        : moving  ? trf(MakerText::MapMoveHint, { { "screen", active->id } })
-        : canMove ? trf(MakerText::MapOpenHint, { { "screen", active->id } })
-                  : std::string(tr(MakerText::ThereAreNoScreensToBrowse));
+        : moving  ? trf(ui.frameArena(), MakerText::MapMoveHint, { { "screen", active->id } })
+        : canMove ? trf(ui.frameArena(), MakerText::MapOpenHint, { { "screen", active->id } })
+                  : tr(MakerText::ThereAreNoScreensToBrowse);
     ui.text(
         panel.position + Vec2 { inset, 61.0f * scale },
         description,
@@ -4852,7 +4850,7 @@ MakerOverworldMapAction MakerView::drawOverworldMap(
         const auto face = makerControls::choiceTile(
             ui, interaction, id, bounds, selected, highlight, scale);
         if (occupant != 0) {
-            const auto label = std::to_string(occupant);
+            const auto label = joinText(ui.frameArena(), { occupant });
             const auto labelBounds = uiControls::buttonLabelBounds(bounds, scale);
             ui.centeredText(
                 labelBounds,
@@ -4862,7 +4860,7 @@ MakerOverworldMapAction MakerView::drawOverworldMap(
         }
     }
     ui.popClip();
-    std::string coordinates;
+    std::string_view coordinates;
     const UiControlId pointed = interaction.hovered >= firstSlotId
         ? interaction.hovered
         : interaction.focused;
@@ -4870,14 +4868,14 @@ MakerOverworldMapAction MakerView::drawOverworldMap(
         const auto index = static_cast<std::size_t>(pointed - firstSlotId);
         const auto slot = slotAt(index);
         coordinates = occupants[index] == 0
-            ? trf(MakerText::EmptySlotAt, { { "x", slot.x }, { "y", slot.y } })
-            : trf(MakerText::ScreenAt,
+            ? trf(ui.frameArena(), MakerText::EmptySlotAt, { { "x", slot.x }, { "y", slot.y } })
+            : trf(ui.frameArena(), MakerText::ScreenAt,
                   { { "number", occupants[index] },
                     { "x", slot.x },
                     { "y", slot.y } });
     } else if (canMove) {
         coordinates =
-            trf(MakerText::SlotCoordinates,
+            trf(ui.frameArena(), MakerText::SlotCoordinates,
                 { { "x", active->slot.x }, { "y", active->slot.y } });
     }
     const UiRect status { { map.position.x, map.position.y + map.size.y + gap },
@@ -4964,7 +4962,7 @@ MakerOverworldMapAction MakerView::drawOverworldMap(
         ui.panel(confirm, UiPanelPattern::Diamonds);
         ui.pushClip(confirm);
         const auto title =
-            trf(MakerText::DeleteScreenQuestion,
+            trf(ui.frameArena(), MakerText::DeleteScreenQuestion,
                 { { "screen", *overworldMapDelete_ } });
         drawFittedHeading(
             ui,
@@ -5104,22 +5102,22 @@ bool MakerView::drawHelp(
     ui.popClip();
 
     struct Line {
-        std::string text;
+        std::string_view text;
         Vec2 offset;
         float size;
         Vec4 color;
         TextLayoutPurpose purpose = TextLayoutPurpose::Display;
     };
-    std::vector<Line> lines;
+    ArenaVector<Line> lines(ui.frameArena(), 256);
     float y = 3.0f * scale;
     const auto addWrapped = [&](std::string_view text, float size, Vec4 color,
                                 TextLayoutPurpose purpose = TextLayoutPurpose::Display) {
-        const auto addLine = [&](std::string line) {
-            lines.push_back({ std::move(line), { 0.0f, y }, size, color, purpose });
+        const auto addLine = [&](std::string_view line) {
+            lines.push_back({ line, { 0.0f, y }, size, color, purpose });
             y += size * 1.25f;
         };
         if (ui.layoutText(text, size, purpose).extent.x <= body.size.x) {
-            addLine(std::string(text));
+            addLine(text);
             return;
         }
         for (const auto& line : ui.wrapText(text, body.size.x, size, purpose))
@@ -5134,7 +5132,7 @@ bool MakerView::drawHelp(
                 TextLayoutPurpose::Heading);
             y += 8.0f * scale;
             for (const auto& row : section.rows) {
-                auto shortcut = makerHelp::shortcutLabel(row, bindings);
+                auto shortcut = makerHelp::shortcutLabel(ui.frameArena(), row, bindings);
                 const float startY = y;
                 addWrapped(row.action, actionSize, ink);
                 if (!shortcut.empty()) {
@@ -5144,7 +5142,7 @@ bool MakerView::drawHelp(
                             16.0f * scale <=
                         body.size.x) {
                         lines.push_back(
-                            { std::move(shortcut),
+                            { shortcut,
                               { body.size.x - keyWidth, startY + scale },
                               detailSize,
                               accentInk });
@@ -5454,13 +5452,13 @@ MakerCameraDialogAction MakerView::drawCameraDialog(
     ui.divider({ position(190.0f), { width, scale } });
     if (state.canZoom) {
         const BoardZoom framed = action.zoom.value_or(state.automaticZoom);
-        const auto tiles = [](float value) {
+        const auto tiles = [&](float value) {
             char number[16];
             std::snprintf(number, sizeof(number), "%.4g",
                 std::round(static_cast<double>(value) * 10.0) / 10.0);
-            return std::string(number);
+            return joinText(ui.frameArena(), { number });
         };
-        drawValue(199.0f, tr(MakerText::BoardZoom), trf(MakerText::BoardZoomTiles,
+        drawValue(199.0f, tr(MakerText::BoardZoom), trf(ui.frameArena(), MakerText::BoardZoomTiles,
             { { "width", tiles(framed.framedWidth()) }, { "height", tiles(framed.framedHeight()) } }));
         ui.divider({ position(190.0f + zoomHeight), { width, scale } });
     }
@@ -5553,12 +5551,12 @@ std::string_view puzzleTileLabel(TileType tile)
     return makerTileGuide::name(tile);
 }
 
-std::string puzzleTileSummary(
+std::string_view puzzleTileSummary(
     UiContext& ui,
     const UiDialogLayout& layout,
     const MakerPuzzleTiles& filter)
 {
-    std::string summary;
+    std::string_view summary;
     auto remaining = filter.count();
     for (const auto& tile : tileTypeDefinitions()) {
         if (remaining == 0) break;
@@ -5568,13 +5566,10 @@ std::string puzzleTileSummary(
             const auto width = ui.measureText(summary, 15.0f * layout.scale).x +
                 ui.measureText(label, 15.0f * layout.scale).x;
             if (width + 44.0f * layout.scale > layout.content.size.x) {
-                summary += " +";
-                summary += std::to_string(remaining);
-                break;
+                return joinText(ui.frameArena(), { summary, " +", remaining });
             }
-            summary += ", ";
         }
-        summary += label;
+        summary = joinText(ui.frameArena(), { summary, summary.empty() ? "" : ", ", label });
         --remaining;
     }
     return summary;
@@ -5594,8 +5589,7 @@ void MakerView::drawPuzzleTileFilter(
     MakerPuzzleTiles available;
     for (const auto& puzzle : puzzles)
         available |= puzzle.tiles;
-    std::vector<UiSearchPickerEntry> entries;
-    entries.reserve(available.count());
+    ArenaArray<UiSearchPickerEntry> entries(ui.frameArena(), available.count());
     for (const auto& tile : tileTypeDefinitions()) {
         if (available.test(static_cast<std::size_t>(tile.type)))
             entries.push_back(
@@ -5642,7 +5636,7 @@ void MakerView::drawPuzzleTileFilter(
             .entries = entries,
             .secondaryLabel = tr(MakerText::Clear),
             .filterSummary = summary,
-            .drawToggle = drawTile,
+            .drawToggle = std::ref(drawTile),
         },
         pickerInput);
     using Command = UiSearchPickerResult::Command;
@@ -5776,10 +5770,10 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
         dialog.draw(ui, copy.title);
         const auto& bounds = dialog.content;
         const float unit = dialog.scale;
-        const std::string location = inCampaign
-            ? trf(MakerText::EditingCampaign,
+        const auto location = inCampaign
+            ? trf(ui.frameArena(), MakerText::EditingCampaign,
                   { { "name", state.campaignName } })
-            : std::string(tr(MakerText::EditingStandaloneDrafts));
+            : tr(MakerText::EditingStandaloneDrafts);
         ui.text(
             bounds.position,
             location,
@@ -5884,8 +5878,8 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
             drawPuzzleTileFilter(ui, dialog, state.puzzles, input, pickerInput);
             return { };
         }
-        std::vector<UiSearchPickerEntry> entries;
-        entries.reserve(state.puzzles.size());
+        ArenaArray<UiSearchPickerEntry> entries(
+            ui.frameArena(), state.puzzles.size() + state.archivedPuzzles.size());
         for (const auto& puzzle : state.puzzles) {
             if ((puzzle.tiles & puzzleTileFilter_) != puzzleTileFilter_) continue;
             entries.push_back({ .label = puzzle.name, .key = puzzle.id,
@@ -5895,7 +5889,7 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
         for (const auto& puzzle : state.archivedPuzzles) {
             entries.push_back({ .label = puzzle.name, .key = puzzle.key, .tab = puzzle.repositoryId ? 1U : 0U });
         }
-        std::string description;
+        std::string_view description;
         if (chooseTarget) {
             if (state.missingSelectorTarget)
                 description = tr(MakerText::AttachedSavedPuzzleMissingProblem);
@@ -5905,7 +5899,7 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
                 description = tr(MakerText::NoPuzzleAttached);
             else
                 description = trf(
-                    MakerText::AttachedTo, { { "name", state.pendingName } });
+                    ui.frameArena(), MakerText::AttachedTo, { { "name", state.pendingName } });
         }
         const auto summary = puzzleTileSummary(ui, dialog, puzzleTileFilter_);
         const auto result = draftPicker_.draw(
@@ -6146,52 +6140,50 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
                 15.0f * scale);
         }
     } else if (confirmation) {
-        std::string message;
+        FrameArena& arena = ui.frameArena();
+        std::string_view message;
         if (recovering) {
             message = state.canRecoverAutosave
-                ? trf(MakerText::RecoverAutosaveBody,
+                ? trf(arena, MakerText::RecoverAutosaveBody,
                       { { "name", state.pendingName } })
-                : std::string(tr(MakerText::MakerFoundAnAutosaveItCould));
+                : tr(MakerText::MakerFoundAnAutosaveItCould);
             if (state.otherAutosaveAvailable) {
-                message += ' ';
-                message +=
-                    tr(state.overworld
+                message = joinText(arena, { message, " ", tr(state.overworld
                            ? MakerText::PuzzleAutosaveAlsoAvailable
-                           : MakerText::OverworldAutosaveAlsoAvailable);
+                           : MakerText::OverworldAutosaveAlsoAvailable) });
             }
         } else if (discardingAutosave) {
             message =
-                trf(MakerText::RemoveAutosaveQuestion,
+                trf(arena, MakerText::RemoveAutosaveQuestion,
                     { { "name", state.pendingName } });
         } else if (removeCampaign) {
             message =
-                trf(state.bundledCampaign ? MakerText::RestoreCampaignBody
+                trf(arena, state.bundledCampaign ? MakerText::RestoreCampaignBody
                                           : MakerText::DeleteCampaignBody,
                     { { "name", state.pendingName } });
         } else if (publishToRepository) {
             message = tr(MakerText::UpdateTheOfficialCampaignSDisplay);
         } else if (purgePuzzle) {
-            message = trf(
-                state.repositoryArchive ? MakerText::PurgeFromRepositoryArchive
+            message = trf(arena, state.repositoryArchive ? MakerText::PurgeFromRepositoryArchive
                                         : MakerText::PurgeFromDraftArchive,
                 { { "name", state.pendingName } });
         } else if (deleteDraft) {
             message =
-                trf(state.overworld ? MakerText::DeleteSavedOverworldQuestion
+                trf(arena, state.overworld ? MakerText::DeleteSavedOverworldQuestion
                                     : MakerText::DeleteSavedPuzzleQuestion,
                     { { "name", state.pendingName } });
         } else if (discardForNew) {
             message =
-                trf(MakerText::DiscardForNewQuestion,
+                trf(arena, MakerText::DiscardForNewQuestion,
                     { { "width", draftWidth_ }, { "height", draftHeight_ } });
         } else if (crop) {
             message =
-                trn(MakerText::CropRemovesTiles,
+                trn(arena, MakerText::CropRemovesTiles,
                     static_cast<long long>(state.removedTileCount),
                     { { "width", draftWidth_ }, { "height", draftHeight_ } });
         } else if (deleteLayer) {
             message =
-                trf(state.overworld ? MakerText::DeleteLayerOverworldQuestion
+                trf(arena, state.overworld ? MakerText::DeleteLayerOverworldQuestion
                                     : MakerText::DeleteLayerQuestion,
                     { { "layer", state.layer + 1 } });
             struct Loss {
@@ -6206,28 +6198,25 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
                 Loss { state.removedElevatorStopCount,
                        MakerText::LossElevatorStops },
             };
-            std::string removed;
+            std::string_view removed;
             for (const auto& loss : losses) {
                 if (!loss.count) continue;
-                if (!removed.empty()) removed += tr(MakerText::ListSeparator);
-                removed += trn(loss.text, static_cast<long long>(loss.count));
+                removed = joinText(arena, { removed, removed.empty() ? std::string_view() : tr(MakerText::ListSeparator),
+                    trn(arena, loss.text, static_cast<long long>(loss.count)) });
             }
             if (!removed.empty()) {
-                message += ' ';
-                message +=
-                    trf(MakerText::ThisRemoves, { { "items", removed } });
+                message = joinText(arena, { message, " ", trf(arena, MakerText::ThisRemoves, { { "items", removed } }) });
             }
             if (state.removesWaterLayer) {
-                message += ' ';
-                message += tr(MakerText::WaterLayerWillBeCleared);
+                message = joinText(arena, { message, " ", tr(MakerText::WaterLayerWillBeCleared) });
             }
         } else if (state.mode == MakerDraftDialogMode::Overwrite) {
             message =
-                trf(MakerText::ReplaceSavedDraftQuestion,
+                trf(arena, MakerText::ReplaceSavedDraftQuestion,
                     { { "name", state.pendingName } });
         } else {
             message =
-                trf(MakerText::LoadAndDiscardQuestion,
+                trf(arena, MakerText::LoadAndDiscardQuestion,
                     { { "name", state.pendingName } });
         }
         drawWrappedText(
@@ -6457,7 +6446,7 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
                 { numberPosition,
                   { increase.bounds.position.x - numberPosition.x,
                     decrease.bounds.size.y } },
-                std::to_string(dimension.length),
+                joinText(ui.frameArena(), { dimension.length }),
                 ink,
                 20.0f * scale);
         }

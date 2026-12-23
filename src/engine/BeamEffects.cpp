@@ -1,5 +1,7 @@
 #include "engine/BeamEffects.hpp"
 
+#include "engine/ArenaArray.hpp"
+#include "engine/ArenaVector.hpp"
 #include "engine/AssetManifest.hpp"
 #include "engine/BeamConfig.hpp"
 #include "engine/GameplayPresentation.hpp"
@@ -433,8 +435,9 @@ void BeamEffectSystem::update(const Puzzle& puzzle, const GameState& state, floa
 {
     SOKOBAN_PROFILE_SCOPE("Effects.Beam update");
     ageSeconds_ = std::fmod(ageSeconds_ + std::max(dt, 0.0f), clockWrapSeconds);
-    runs_.clear();
-    touches_.clear();
+    runs_ = {};
+    touches_ = {};
+    arena_->reset();
     if (!rules::hasLiveBeamEmitter(state)) {
         return;
     }
@@ -442,10 +445,14 @@ void BeamEffectSystem::update(const Puzzle& puzzle, const GameState& state, floa
     // The board as it is seen: each unit in the cell its picture is nearest
     // to. The rules' own state stands at an action's start until it commits,
     // which would leave a beam pointing at where a pushed rock used to be.
-    GameState seen = state;
-    std::vector<Vec3> movableDrawn(state.movables.size());
-    std::vector<Vec3> playerDrawn(state.players.size());
-    std::vector<Vec3> enemyDrawn(state.enemies.size());
+    seen_ = state;
+    GameState& seen = seen_;
+    Vec3* const drawn = arena_->allocateUninitialized<Vec3>(
+        state.movables.size() + state.players.size() + state.enemies.size());
+    if (drawn == nullptr) return;
+    const std::span movableDrawn(drawn, state.movables.size());
+    const std::span playerDrawn(movableDrawn.data() + movableDrawn.size(), state.players.size());
+    const std::span enemyDrawn(playerDrawn.data() + playerDrawn.size(), state.enemies.size());
     for (std::size_t index = 0; index < state.movables.size(); ++index) {
         const GameState::Movable& movable = state.movables[index];
         movableDrawn[index] = drawnPosition(presentation, { EntityKind::Movable,
@@ -472,8 +479,11 @@ void BeamEffectSystem::update(const Puzzle& puzzle, const GameState& state, floa
         }
     }
 
-    const rules::BeamTrace trace = rules::traceBeams(puzzle, seen);
-    runs_.reserve(trace.segments.size());
+    rules::traceBeams(puzzle, seen, trace_);
+    const rules::BeamTrace& trace = trace_;
+    ArenaArray<Run> runs(*arena_, trace.segments.size());
+    // A stretch covers at least one lit cell, and is in one run only.
+    ArenaArray<Vec2> stretches(*arena_, trace.cells.size());
     float pathOffset = 0.0f;
     // Where the run before this one ended, when this one carries on from it.
     std::optional<Vec3> carried;
@@ -519,6 +529,7 @@ void BeamEffectSystem::update(const Puzzle& puzzle, const GameState& state, floa
             .fromEmitter = !continues,
             .end = segment.end,
         };
+        const std::size_t firstStretch = stretches.size();
         for (const rules::BeamCell& lit : trace.cells) {
             if (lit.segment != index || !lit.terrain) {
                 continue;
@@ -529,15 +540,18 @@ void BeamEffectSystem::update(const Puzzle& puzzle, const GameState& state, floa
             if (far - near < 0.001f) {
                 continue;
             }
-            if (!run.terrain.empty() && near <= run.terrain.back().y + 0.001f) {
-                run.terrain.back().y = std::max(run.terrain.back().y, far);
+            if (stretches.size() != firstStretch && near <= stretches.back().y + 0.001f) {
+                stretches.back().y = std::max(stretches.back().y, far);
             } else {
-                run.terrain.push_back({ near, far });
+                stretches.push_back({ near, far });
             }
         }
+        run.terrain = std::span<const Vec2>(stretches).subspan(firstStretch);
         pathOffset += runLength;
-        runs_.push_back(std::move(run));
+        runs.push_back(run);
     }
+    runs_ = runs;
+    ArenaVector<Touch> touches(*arena_);
 
     // Whatever lives and stands in a beam. The light takes no notice of it,
     // and it is where the light shows most.
@@ -560,7 +574,7 @@ void BeamEffectSystem::update(const Puzzle& puzzle, const GameState& state, floa
                 continue;
             }
             const float inside = std::clamp(along, 0.0f, runLength);
-            touches_.push_back({
+            touches.push_back({
                 .color = run.color,
                 .position = onAxis,
                 .centre = centre,
@@ -596,6 +610,7 @@ void BeamEffectSystem::update(const Puzzle& puzzle, const GameState& state, floa
                 resolvedEntityId(EntityKind::Movable, movable.id, index) }, movableDrawn[index]);
         }
     }
+    touches_ = touches;
 }
 
 void BeamEffectSystem::appendRenderData(RenderFrameData& frame,
@@ -677,8 +692,8 @@ void BeamEffectSystem::appendRenderData(RenderFrameData& frame,
 
 void BeamEffectSystem::reset()
 {
-    runs_.clear();
-    touches_.clear();
+    runs_ = {};
+    touches_ = {};
 }
 
 } // namespace sokoban

@@ -2,8 +2,10 @@
 
 #include "engine/Rules.hpp"
 #include "engine/EffectMetrics.hpp"
+#include "engine/FrameArena.hpp"
 #include "engine/render/RenderTypes.hpp"
 
+#include <memory>
 #include <vector>
 
 namespace sokoban {
@@ -50,6 +52,9 @@ private:
     };
 
     std::vector<Stream> streams_;
+    // What one update works out and leaves behind.
+    std::unique_ptr<FrameArena> scratch_ = std::make_unique<FrameArena>(
+        "turret flames", std::size_t { 256 } * 1024U);
     mutable EffectMetrics frameMetrics_ {};
 };
 

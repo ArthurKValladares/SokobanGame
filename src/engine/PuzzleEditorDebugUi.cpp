@@ -182,8 +182,9 @@ bool selectLibraryMood(const NamedLightingMood& mood, bool selected)
     ImGui::PushID(&mood);
     const bool chosen = ImGui::Selectable("##libraryMood", selected);
     if (selected) ImGui::SetItemDefaultFocus();
+    const std::string_view name = mood.name;
     ImGui::GetWindowDrawList()->AddText(labelPosition, ImGui::GetColorU32(ImGuiCol_Text),
-        mood.name.c_str());
+        name.data(), name.data() + name.size());
     ImGui::PopID();
     return chosen;
 }
@@ -276,7 +277,7 @@ void PuzzleEditorDebugUi::drawBoardLighting(PuzzleEditor& editor, const BoardLig
             drawMoodEditor(editor, *library);
         } else if (ImGui::Button("Customize Mood")) {
             const LightingPalette palette = authored ? lighting.palette() : defaultPalette;
-            const std::string name = lighting.customMood ? lighting.customMood->name : std::string {};
+            const std::string name(lighting.customMood ? lighting.customMood->name.view() : std::string_view {});
             lighting.customMood = NamedLightingMood { "Preview", palette };
             moodDraft_.emplace(MoodDraft { .documentIdentity = editor.documentIdentity(),
                 .original = authored, .preview = lighting, .name = name,

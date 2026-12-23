@@ -10,8 +10,9 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string_view>
-#include <vector>
+#include <utility>
 
 namespace sokoban::makerPaletteVariants {
 
@@ -48,22 +49,28 @@ inline constexpr std::array beamColors { BeamColor::Green,
         (tileTypeIsGround(tile) || tileTypeIsWall(tile));
 }
 
-[[nodiscard]] inline std::vector<TileType> tileVariants(TileType tile)
+inline constexpr auto beamEmitterVariants = [] {
+    std::array<TileType, beamColors.size() * 4> result {};
+    for (std::size_t index = 0; index < result.size(); ++index)
+        result[index] = beamEmitterTile(beamColors[index / 4], static_cast<uint32_t>(index % 4));
+    return result;
+}();
+
+// Every tile by its own value, so that a tile outside any family has one
+// variant to point at.
+inline constexpr auto lonelyVariants = [] {
+    std::array<TileType, tileTypeCount> result {};
+    for (std::size_t index = 0; index < result.size(); ++index)
+        result[index] = static_cast<TileType>(index);
+    return result;
+}();
+
+// The palette asks for these many times a frame, so they are views of tables.
+[[nodiscard]] constexpr std::span<const TileType> tileVariants(TileType tile)
 {
-    if (tileTypeIsBeamEmitter(tile)) {
-        std::vector<TileType> result;
-        result.reserve(beamColors.size() * 4);
-        for (const auto color : beamColors) {
-            for (uint32_t turns = 0; turns < 4; ++turns)
-                result.push_back(beamEmitterTile(color, turns));
-        }
-        return result;
-    }
-    if (const auto* group = editorTilePalette::groupFor(tile)) {
-        const auto variants = group->variants();
-        return { variants.begin(), variants.end() };
-    }
-    return { tile };
+    if (tileTypeIsBeamEmitter(tile)) return beamEmitterVariants;
+    if (const auto* group = editorTilePalette::groupFor(tile)) return group->variants();
+    return std::span(lonelyVariants).subspan(static_cast<std::size_t>(tile), 1);
 }
 
 [[nodiscard]] inline std::string_view tileFamilyLabel(TileType tile)

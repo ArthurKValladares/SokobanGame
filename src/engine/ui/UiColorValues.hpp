@@ -135,10 +135,11 @@ inline constexpr std::string_view degrees = "\xc2\xb0";
         detail::hueChroma(hsv.hue, chroma) + Vec3 { base, base, base });
 }
 
-[[nodiscard]] inline std::string format(Vec3 rgb, Format mode)
+// Writes over `result`, which keeps its storage from one value to the next.
+inline void format(Vec3 rgb, Format mode, std::string& result)
 {
     rgb = detail::unitRgb(rgb);
-    std::string result;
+    result.clear();
     switch (mode) {
     case Format::Hex: {
         constexpr std::string_view hex = "0123456789ABCDEF";
@@ -188,6 +189,12 @@ inline constexpr std::string_view degrees = "\xc2\xb0";
         break;
     }
     }
+}
+
+[[nodiscard]] inline std::string format(Vec3 rgb, Format mode)
+{
+    std::string result;
+    format(rgb, mode, result);
     return result;
 }
 

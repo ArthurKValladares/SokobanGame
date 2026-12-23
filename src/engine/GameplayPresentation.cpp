@@ -601,15 +601,24 @@ float robotSignedTravel(
     if (!direction) return 0.0f;
     const auto axis = rules::directionOffset(*direction);
     Vec2 heading { static_cast<float>(axis.x), static_cast<float>(axis.y) };
-    std::vector<const ActionMotionTrack*> tracks;
-    for (const auto& track : action.presentation.motions) {
-        if (track.target == target && !track.teleport) tracks.push_back(&track);
-    }
-    std::ranges::stable_sort(tracks, {}, [](const auto* track) { return track->startSeconds; });
+    // Its tracks in the order they start, and in their own order where two
+    // start together. This is sampled every frame of the action and a robot
+    // has few, so each is looked for rather than all of them sorted.
+    const auto& motions = action.presentation.motions;
+    const auto trackAfter = [&](const ActionMotionTrack* last) {
+        const ActionMotionTrack* next = nullptr;
+        for (const auto& track : motions) {
+            if (track.target != target || track.teleport) continue;
+            if (last && (track.startSeconds < last->startSeconds ||
+                    (track.startSeconds == last->startSeconds && &track <= last))) continue;
+            if (!next || track.startSeconds < next->startSeconds) next = &track;
+        }
+        return next;
+    };
     std::optional<Vec3> previousEnd;
     float previousSign = 1.0f;
     float travel = 0.0f;
-    for (const auto* track : tracks) {
+    for (const auto* track = trackAfter(nullptr); track; track = trackAfter(track)) {
         const Vec3 delta = track->to - track->from;
         const float horizontal = std::abs(delta.x) + std::abs(delta.y);
         if (horizontal > 0.0001f && track->durationSeconds > 0.0f) {
@@ -1081,24 +1090,28 @@ void GameplayPresentation::noteBlockedStep(
     if (!config::actionFeedbackEnabled) {
         return;
     }
-    bool armed = false;
-    std::vector<EntityId> heroes;
-    for (std::size_t index = 0; index < state.players.size(); ++index) {
-        if (state.players[index].dead ||
-            rules::playerControllerId(state, index) != controller) {
-            continue;
+    // A direction held against a wall comes through here every frame, so the
+    // heroes are visited where they are.
+    const auto anyHero = [&](const auto& matches) {
+        for (std::size_t index = 0; index < state.players.size(); ++index) {
+            if (state.players[index].dead ||
+                rules::playerControllerId(state, index) != controller) {
+                continue;
+            }
+            const EntityId id =
+                resolvedEntityId(EntityKind::Player, state.players[index].id, index);
+            if ((player == invalidEntityId || id == player) && matches(id)) return true;
         }
-        const EntityId id =
-            resolvedEntityId(EntityKind::Player, state.players[index].id, index);
-        if (player != invalidEntityId && id != player) continue;
-        heroes.push_back(id);
-        armed |= std::ranges::find(stepBumpArmed_, id) != stepBumpArmed_.end();
-    }
-    if (heroes.empty() || (!pressed && !armed)) {
+        return false;
+    };
+    const bool armed = anyHero([&](EntityId id) {
+        return std::ranges::find(stepBumpArmed_, id) != stepBumpArmed_.end();
+    });
+    if (!armed && (!pressed || !anyHero([](EntityId) { return true; }))) {
         return;
     }
-    std::erase_if(stepBumpArmed_, [&](EntityId id) {
-        return std::ranges::find(heroes, id) != heroes.end();
+    std::erase_if(stepBumpArmed_, [&](EntityId armedId) {
+        return anyHero([&](EntityId id) { return id == armedId; });
     });
     const BlockedStepReport report { controller, direction, player, teleportDestination };
     const auto pending = std::ranges::find_if(pendingBlockedSteps_, [&](const auto& candidate) {

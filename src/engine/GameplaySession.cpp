@@ -1672,12 +1672,17 @@ GameplaySession::StartOutcome GameplaySession::planAmbientMotion(const Puzzle& p
         }
     }
 
-    auto robotActors = withoutEntitiesInFlight(plans::patrollingRobots(current));
-    std::erase_if(robotActors, [&](EntityId id) {
+    const auto waits = [&](EntityId id) {
         return robotHasRiderInFlight(id) || std::ranges::any_of(robotPatrolPauses_, [id](const auto& pause) {
             return pause.robot == id && pause.remainingSeconds > 0.0f;
         });
-    });
+    };
+    // Asked again whenever anything moves, mostly while every robot waits.
+    if (!plans::anyPatrollingRobot(current, [&](EntityId id) { return !waits(id); })) {
+        return StartOutcome::Impossible;
+    }
+    auto robotActors = withoutEntitiesInFlight(plans::patrollingRobots(current));
+    std::erase_if(robotActors, waits);
     if (std::optional<plans::PlannedAction> patrol = plans::planRobotPatrols(
             puzzle,
             current,

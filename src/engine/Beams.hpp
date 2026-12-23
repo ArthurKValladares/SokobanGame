@@ -110,6 +110,8 @@ struct BeamTrace {
 [[nodiscard]] bool hasLiveBeamEmitter(const GameState& state);
 
 [[nodiscard]] BeamTrace traceBeams(const Puzzle& puzzle, const GameState& state);
+// Into a trace the caller keeps, for one that traces every frame.
+void traceBeams(const Puzzle& puzzle, const GameState& state, BeamTrace& trace);
 
 [[nodiscard]] bool beamLights(
     const BeamTrace& trace, GridPosition3 cell, BeamColor color);

@@ -1352,7 +1352,7 @@ bool MakerSession::inspectTile(GridPosition3 cell)
     endStroke();
     if (editor_.layerLocked()) cell.z = static_cast<int>(editor_.activeLayer());
     clearTileInspection();
-    if (!tilePropertiesAt(cell)) {
+    if (!tilePropertiesAt(cell, nullptr)) {
         const auto address = overworldCell(cell);
         status_ =
             address && address->screen != 0 && address->screen != currentScreen_
@@ -1365,18 +1365,20 @@ bool MakerSession::inspectTile(GridPosition3 cell)
     return true;
 }
 
-std::optional<MakerSession::TileProperties> MakerSession::tileProperties() const
+std::optional<MakerSession::TileProperties> MakerSession::tileProperties(FrameArena* arena) const
 {
-    return inspectedCell_ ? tilePropertiesAt(*inspectedCell_) : std::nullopt;
+    return inspectedCell_ ? tilePropertiesAt(*inspectedCell_, arena) : std::nullopt;
 }
 
 std::optional<MakerSession::TileProperties> MakerSession::tilePropertiesAt(
-    GridPosition3 cell) const
+    GridPosition3 cell, FrameArena* arena) const
 {
     if (!regionContains(cell)) return std::nullopt;
     const auto glyph = editor_.documentLayers()[cell.z][cell.y][cell.x];
     const auto top = charToTileType(glyph).value_or(TileType::Air);
     TileProperties properties { .cell = cell, .tile = top };
+    // At most a selector, a plate, the tile, four fences and water.
+    if (arena) properties.stack = FrameArray<TileType>(*arena, 8);
     auto& stack = properties.stack;
     if (recordIndex(editor_.selectors(), cell)) stack.push_back(TileType::Air);
 
@@ -1418,10 +1420,10 @@ std::optional<MakerSession::TileProperties> MakerSession::tilePropertiesAt(
     properties.lectern = tileTypeIsLectern(tile);
     if (properties.selector) return properties;
 
-    properties.variants = editor_.tileVariants(tile);
+    properties.variants = editor_.tileVariants(tile, arena);
     if (tileTypeIsFence(tile)) {
         // The opposite side of a shared edge may belong to a different screen.
-        std::erase_if(properties.variants, [&](TileType side) {
+        const auto removed = std::ranges::remove_if(properties.variants, [&](TileType side) {
             if (side == tile) return false;
             const Puzzle::Fence edge { cell, side };
             if (std::ranges::binary_search(fences, edge.edgeKey(), {}, &Puzzle::Fence::edgeKey))
@@ -1434,6 +1436,7 @@ std::optional<MakerSession::TileProperties> MakerSession::tilePropertiesAt(
             const Puzzle::Fence opposite { neighbor->local, rotateTileType(side, 2) };
             return std::ranges::find(other, opposite) != other.end();
         });
+        properties.variants.erase(removed.begin(), removed.end());
     }
     if (tile == top && rotateTileType(tile, 1) == tile)
         properties.rotationQuarterTurns = editor_.tileRotationQuarterTurns(cell);
@@ -1458,7 +1461,9 @@ std::optional<MakerSession::TileProperties> MakerSession::tilePropertiesAt(
         }
     }
     if (const auto elevator = recordIndex(editor_.elevators(), cell); elevator && tileTypeIsElevator(tile)) {
-        properties.elevatorStops = editor_.elevators()[*elevator].levels;
+        const auto& levels = editor_.elevators()[*elevator].levels;
+        if (arena) properties.elevatorStops = FrameArray<int>(*arena, levels.size());
+        for (const int level : levels) (void)properties.elevatorStops.push_back(level);
     }
     return properties;
 }
@@ -2056,7 +2061,21 @@ std::vector<MakerSession::SelectorConnection> MakerSession::
     puzzleSelectorConnections(bool visibleOnly) const
 {
     std::vector<SelectorConnection> connections;
-    if (!overworld_) return connections;
+    collectPuzzleSelectorConnections(visibleOnly, connections);
+    return connections;
+}
+
+void MakerSession::appendPuzzleSelectorConnections(
+    bool visibleOnly, ArenaVector<SelectorConnection>& connections) const
+{
+    collectPuzzleSelectorConnections(visibleOnly, connections);
+}
+
+template <class Connections>
+void MakerSession::collectPuzzleSelectorConnections(
+    bool visibleOnly, Connections& connections) const
+{
+    if (!overworld_) return;
     for (const auto& component : overworld_->components) {
         for (const auto& selector : component.definition->selectors) {
             if (selector.prerequisites.empty()) continue;
@@ -2071,7 +2090,6 @@ std::vector<MakerSession::SelectorConnection> MakerSession::
             }
         }
     }
-    return connections;
 }
 
 bool MakerSession::dependsOnSelector(
@@ -2219,9 +2237,22 @@ std::vector<GridPosition3> MakerSession::overworldPortalPeers(
     GridPosition3 cell) const
 {
     std::vector<GridPosition3> peers;
+    collectOverworldPortalPeers(cell, peers);
+    return peers;
+}
+
+void MakerSession::appendOverworldPortalPeers(
+    GridPosition3 cell, ArenaVector<GridPosition3>& peers) const
+{
+    collectOverworldPortalPeers(cell, peers);
+}
+
+template <class Cells>
+void MakerSession::collectOverworldPortalPeers(GridPosition3 cell, Cells& peers) const
+{
     const auto address = overworldCell(cell, false);
     const auto* portal = overworldPortalAt(cell);
-    if (!portal) return peers;
+    if (!portal) return;
     const auto& layout = overworldLayout();
     const OverworldSlot origin = currentScreenSlot();
     for (const auto& screen : layout.screens) {
@@ -2243,7 +2274,6 @@ std::vector<GridPosition3> MakerSession::overworldPortalPeers(
             if (position != cell) peers.push_back(position);
         }
     }
-    return peers;
 }
 
 Vec3 MakerSession::unusedOverworldPortalColor(
@@ -3486,6 +3516,30 @@ std::vector<Puzzle::Decoration> MakerSession::decorationPlacementPreviews(
     return previews;
 }
 
+const std::vector<Puzzle::Decoration>& MakerSession::decorationPlacementPreviewsView(
+    GridPosition3 surfaceCell) const
+{
+    auto& cache = decorationPreviewCache_;
+    const DecorationPreviewKey key {
+        .revision = editRevision_,
+        .strokeEdits = strokeEdits_,
+        .cell = surfaceCell,
+        .screen = currentScreen_,
+        .tool = tool_,
+        .placingTile = placingTileDecoration_,
+        .placingMesh = placingMeshDecoration(),
+        .layerLocked = editor_.layerLocked(),
+        .activeLayer = static_cast<uint32_t>(editor_.activeLayer()),
+        .brush = editor_.tileDecorationBrush(),
+    };
+    if (cache.key != key || cache.model != editor_.selectedDecorationModel()) {
+        cache.previews = decorationPlacementPreviews(surfaceCell);
+        cache.key = key;
+        cache.model = editor_.selectedDecorationModel();
+    }
+    return cache.previews;
+}
+
 bool MakerSession::beginStroke(GridPosition3 cell, StrokeMode mode)
 {
     if ((mode == StrokeMode::Brush && tool_ != Tool::Paint &&
@@ -3612,6 +3666,7 @@ void MakerSession::commitRegionEdit()
 
 bool MakerSession::visitCell(GridPosition3 cell)
 {
+    ++strokeEdits_;
     if (overworld_) return visitOverworldCell(cell);
     const std::size_t index =
         static_cast<std::size_t>(cell.y) * editor_.documentWidth() +

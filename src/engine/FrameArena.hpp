@@ -80,6 +80,21 @@ public:
         return static_cast<T*>(allocate(count * sizeof(T), alignof(T)));
     }
 
+    // Lengthens the most recent allocation where it lies. False when anything
+    // was allocated after it or the longer one does not fit; the caller then
+    // allocates afresh, so running out is reported there.
+    [[nodiscard]] bool extend(const void* start, std::size_t oldBytes, std::size_t newBytes) noexcept
+    {
+        const auto* const first = static_cast<const std::byte*>(start);
+        if (first == nullptr || first + oldBytes != head_ || newBytes < oldBytes ||
+            newBytes - oldBytes > bytesRemaining()) {
+            return false;
+        }
+        head_ += newBytes - oldBytes;
+        if (const std::size_t used = bytesUsed(); used > highWaterBytes_) highWaterBytes_ = used;
+        return true;
+    }
+
     // The frame boundary. Every pointer handed out before this call is dead.
     void reset() noexcept
     {

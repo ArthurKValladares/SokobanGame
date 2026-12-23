@@ -1,5 +1,6 @@
 #include "engine/Application.hpp"
 
+#include "engine/AllocationTracker.hpp"
 #include "engine/Profiler.hpp"
 #include "engine/EffectLights.hpp"
 #include "engine/AtomicFile.hpp"
@@ -1406,7 +1407,8 @@ void Application::drawLecternDialog(
                 ? BindingDeviceClass::Gamepad : BindingDeviceClass::Keyboard,
             .gamepad = input_.activeGamepadPresentation(),
         }, settingsCoordinator_.userSettings().video.uiScale());
-        playUiSounds(dialog.takeSounds());
+        const UiSoundQueue::Sounds sounds = dialog.takeSounds();
+        playUiSounds({ &sounds, 1 });
     }
 }
 
@@ -1573,12 +1575,9 @@ bool Application::drawUiFrame(
     tools_->animationPreviewDebugUi.update(dt, renderer_);
 #endif
     ui_.endFrame();
-    auto uiSounds = titleScreen_.takeSounds();
-    const auto appendUiSounds = [&](const auto& sounds) {
-        uiSounds.insert(uiSounds.end(), sounds.begin(), sounds.end());
+    const std::array uiSounds {
+        titleScreen_.takeSounds(), optionsMenu_.takeSounds(), maker_.takeSounds()
     };
-    appendUiSounds(optionsMenu_.takeSounds());
-    appendUiSounds(maker_.takeSounds());
     playUiSounds(uiSounds);
     if (!startupReported_) {
         const auto elapsedUs = [](auto start, auto end) {
@@ -1939,6 +1938,7 @@ bool Application::run()
         }
         previousFrameStart = applicationFrameStart;
         CpuProfiler::instance().beginFrame(renderedFrames + 1);
+        allocationTracker::beginFrame(renderedFrames + 1);
         framePacer_.beginFrame();
 #if SOKOBAN_ENABLE_DEBUG_UI
         serviceDeveloperTools(renderedFrames);
@@ -2143,6 +2143,11 @@ bool Application::run()
         }
         if (running_) {
             serviceUpcomingAssetPrefetch();
+            allocationTracker::endFrame();
+            if (allocationTracker::frameLimit() != 0 &&
+                renderedFrames >= allocationTracker::frameLimit()) {
+                running_ = false;
+            }
             const auto pacingStart = std::chrono::steady_clock::now();
             if (sessionFrame) {
                 sessionFrame->postRenderMilliseconds =
@@ -2170,6 +2175,7 @@ bool Application::run()
             recordPerformanceFrame(std::move(*sessionFrame));
         }
     }
+    allocationTracker::writeReport();
     finishGameplayRoute();
     stopPerformanceSession(routeFailure_.empty());
     audioSystem_.reset();
@@ -2528,14 +2534,16 @@ void Application::playGameplaySounds(std::span<const GameplaySoundEvent> events)
     }
 }
 
-void Application::playUiSounds(std::span<const UiSound> sounds)
+void Application::playUiSounds(std::span<const UiSoundQueue::Sounds> queues)
 {
     std::array<bool, 256> played {};
-    for (const auto sound : sounds) {
-        const auto index = static_cast<std::size_t>(sound);
-        if (played[index]) continue;
-        played[index] = true;
-        audioSystem_->playOneShot(uiSoundSetName(sound));
+    for (const auto& sounds : queues) {
+        for (const auto sound : sounds) {
+            const auto index = static_cast<std::size_t>(sound);
+            if (played[index]) continue;
+            played[index] = true;
+            audioSystem_->playOneShot(uiSoundSetName(sound));
+        }
     }
 }
 
@@ -3932,8 +3940,8 @@ void Application::serviceSourceWatcher()
         tools_->requestSolutionReconcile();
         return;
     }
-    const std::filesystem::path sourceCampaign = SOKOBAN_SOURCE_CAMPAIGN_DIR;
-    const std::filesystem::path sourceAssets = SOKOBAN_SOURCE_ASSET_DIR;
+    static const std::filesystem::path sourceCampaign = SOKOBAN_SOURCE_CAMPAIGN_DIR;
+    static const std::filesystem::path sourceAssets = SOKOBAN_SOURCE_ASSET_DIR;
     std::vector<std::filesystem::path> changedPuzzles;
     for (const std::filesystem::path& changed : tools_->sourceWatcher.poll()) {
         try {
@@ -4389,7 +4397,7 @@ RenderFrameData Application::buildMakerPlaytestFrame(FrameArena& arena)
     const auto& puzzleBoard = board.puzzle;
     const auto& session = board.session;
     const auto& presentation = board.presentation;
-    const GameState projectedState = session.projectedState();
+    const GameState& projectedState = session.projectedStateView();
     const auto* world = !playtest.puzzle && playtest.overworld ? &*playtest.overworld : nullptr;
     std::optional<OverworldView> worldView;
     if (world && !presentation.players().empty()) {

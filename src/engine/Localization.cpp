@@ -1,5 +1,6 @@
 #include "engine/Localization.hpp"
 
+#include "engine/ArenaText.hpp"
 #include "engine/Character.hpp"
 #include "engine/Log.hpp"
 #include "engine/TileTypes.hpp"
@@ -732,6 +733,45 @@ std::string_view trnTo(
     FixedSink sink(storage);
     formatPattern(countedPattern(id, count), arguments, &counted, sink);
     return sink.view();
+}
+
+namespace {
+
+// Measures, then writes, so the arena gives up exactly what the text needs.
+template <typename Format>
+[[nodiscard]] std::string_view writeText(FrameArena& arena, Format&& format)
+{
+    std::size_t length = 0;
+    format([&length](std::string_view piece) { length += piece.size(); });
+    if (length == 0) return {};
+    char* const text = arena.allocateUninitialized<char>(length);
+    if (text == nullptr) return {};
+    char* end = text;
+    format([&end](std::string_view piece) { end = std::copy_n(piece.data(), piece.size(), end); });
+    return { text, length };
+}
+
+} // namespace
+
+std::string_view trf(FrameArena& arena, TextId id, std::initializer_list<TextArg> arguments)
+{
+    return writeText(arena, [&](auto&& append) { formatPattern(tr(id), arguments, nullptr, append); });
+}
+
+std::string_view trn(
+    FrameArena& arena, TextId id, long long count, std::initializer_list<TextArg> arguments)
+{
+    const TextArg counted { "count", count };
+    return writeText(arena, [&](auto&& append) {
+        formatPattern(countedPattern(id, count), arguments, &counted, append);
+    });
+}
+
+std::string_view joinText(FrameArena& arena, std::initializer_list<TextPiece> pieces)
+{
+    return writeText(arena, [&](auto&& append) {
+        for (const TextPiece& piece : pieces) append(piece.view());
+    });
 }
 
 std::string_view tileTypeLocalizedName(TileType type)

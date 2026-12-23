@@ -234,9 +234,9 @@ void UiColorPicker::syncFields()
     static_assert(fieldCount == fieldInfo.size());
     for (std::size_t i = 0; i < edits_.size(); ++i) {
         if (activeField_ == i) continue;
-        const std::string text =
-            colorValues::format(color_, fieldInfo[i].format);
-        if (edits_[i].text() != text) edits_[i].setText(text);
+        // Every frame of a drag comes through here.
+        colorValues::format(color_, fieldInfo[i].format, formatted_);
+        if (edits_[i].text() != formatted_) edits_[i].setText(formatted_);
     }
 }
 

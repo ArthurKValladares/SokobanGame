@@ -110,6 +110,11 @@ enum class BindingDeviceClass : uint8_t {
     InputAction action,
     BindingDeviceClass deviceClass,
     FrameArena& arena);
+// Every device's.
+[[nodiscard]] std::string_view actionBindingsDisplay(
+    const InputBindings& bindings,
+    InputAction action,
+    FrameArena& arena);
 // Whether two actions run in overlapping contexts and therefore cannot share
 // an identical binding. Tile and decoration-gizmo rotation are exclusive.
 [[nodiscard]] bool inputActionsConflict(InputAction left, InputAction right);

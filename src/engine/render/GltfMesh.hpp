@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/FrameArray.hpp"
 #include "engine/Math.hpp"
 #include "engine/TextureSource.hpp"
 
@@ -176,8 +177,8 @@ struct GpuSkinnedVertex {
 };
 
 struct SkinnedPoseMatrices {
-    std::vector<Mat4> jointMatrices;
-    std::vector<Mat4> nodeMatrices;
+    FrameArray<Mat4> jointMatrices;
+    FrameArray<Mat4> nodeMatrices;
 };
 
 // How a channel reads between its keyframes. The loader ignored glTF's
@@ -415,12 +416,15 @@ void addSkinnedAttachment(
     AnimationPlaybackMode playbackMode = AnimationPlaybackMode::Loop);
 
 // Samples the skeleton without transforming vertices. GPU skinning uploads
-// these palettes instead of rebuilding every vertex on the CPU.
+// these palettes instead of rebuilding every vertex on the CPU. With an arena
+// the pose and everything it is worked out in lie there, for a caller that
+// samples each frame; an arena without room for it throws.
 [[nodiscard]] SkinnedPoseMatrices sampleGltfSkinPose(
     const SkinnedMeshData& mesh,
     const GltfAnimationClip& animation,
     float timeSeconds,
-    AnimationPlaybackMode playbackMode = AnimationPlaybackMode::Loop);
+    AnimationPlaybackMode playbackMode = AnimationPlaybackMode::Loop,
+    FrameArena* arena = nullptr);
 [[nodiscard]] SkinnedPoseMatrices sampleGltfSkinPoseBlended(
     const SkinnedMeshData& mesh,
     const GltfAnimationClip& fromAnimation,
@@ -429,6 +433,16 @@ void addSkinnedAttachment(
     float toTimeSeconds,
     float blend,
     AnimationPlaybackMode fromPlaybackMode = AnimationPlaybackMode::Loop,
-    AnimationPlaybackMode toPlaybackMode = AnimationPlaybackMode::Loop);
+    AnimationPlaybackMode toPlaybackMode = AnimationPlaybackMode::Loop,
+    FrameArena* arena = nullptr);
+
+// What an arena needs for one pose, blended or not, of a skeleton this large.
+[[nodiscard]] constexpr std::size_t skinPoseArenaBytes(std::size_t nodes, std::size_t joints)
+{
+    // Two sampled poses of a translation, a rotation and a scale, the local
+    // and global matrices and a flag for each node, and the joints' matrices.
+    return arenaBytesFor<Vec4>(2 * 3 * nodes) + arenaBytesFor<Mat4>(2 * nodes + joints) +
+        arenaBytesFor<Mat4>(1) + nodes;
+}
 
 } // namespace sokoban

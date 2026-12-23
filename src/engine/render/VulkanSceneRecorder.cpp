@@ -452,6 +452,8 @@ void VulkanSceneRecorder::setDebugLabelFont(const FontAtlas& font)
 
 VulkanSceneRecorder::VulkanSceneRecorder()
     : scratch_(std::make_unique<Scratch>())
+    , recordingArena_(std::make_unique<FrameArena>(
+          "scene recording", backgroundIslandFieldArenaBytes()))
 {
 }
 
@@ -472,6 +474,12 @@ void renderDebugUi(VkCommandBuffer commandBuffer)
 } // namespace
 
 class SceneRecordingSession {
+    static FrameArena& freshArena(FrameArena& arena)
+    {
+        arena.reset();
+        return arena;
+    }
+
 public:
     SceneRecordingSession(
         VulkanSceneRecorder::Resources resources,
@@ -509,6 +517,7 @@ public:
         , atmosphereTimeTelemetry_(recorder.atmosphereTimeTelemetry_)
         , previewTimeTelemetry_(recorder.previewTimeTelemetry_)
         , outputTimeTelemetry_(recorder.outputTimeTelemetry_)
+        , backgroundIslandField_(freshArena(*recorder.recordingArena_))
     {
     }
 
@@ -5703,8 +5712,8 @@ private:
     FrameTimeTelemetry& previewTimeTelemetry_;
     FrameTimeTelemetry& outputTimeTelemetry_;
     RenderStats stats_ {};
-    // Reused between passes so placing the islands allocates only at first.
-    BackgroundIslandField backgroundIslandField_ {};
+    // Filled afresh by every pass that draws the sky, in the frame's arena.
+    BackgroundIslandField backgroundIslandField_;
 };
 
 RenderStats VulkanSceneRecorder::record(

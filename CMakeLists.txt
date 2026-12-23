@@ -731,6 +731,18 @@ add_library(sokoban_core STATIC
     src/engine/render/BackgroundIslandBake.cpp
 )
 add_library(Sokoban::core ALIAS sokoban_core)
+
+# Replaces the global allocation operators of whatever executable links it, so
+# only the allocation suites and SOKOBAN_TRACK_ALLOCATIONS builds may.
+add_library(sokoban_allocation_tracker OBJECT EXCLUDE_FROM_ALL
+    src/engine/AllocationTracker.cpp
+)
+target_include_directories(sokoban_allocation_tracker PUBLIC src)
+target_compile_definitions(sokoban_allocation_tracker PUBLIC SOKOBAN_TRACK_ALLOCATIONS=1)
+target_compile_features(sokoban_allocation_tracker PUBLIC cxx_std_20)
+if(WIN32)
+    target_link_libraries(sokoban_allocation_tracker PUBLIC dbghelp)
+endif()
 target_include_directories(sokoban_content_pipeline PUBLIC src)
 target_include_directories(sokoban_core PUBLIC src)
 target_include_directories(sokoban_core SYSTEM PRIVATE third_party/miniaudio)
@@ -964,6 +976,13 @@ endif()
 add_library(sokoban_application OBJECT ${SOKOBAN_APPLICATION_SOURCES})
 add_executable(sokoban)
 target_link_libraries(sokoban PRIVATE sokoban_application)
+
+option(SOKOBAN_TRACK_ALLOCATIONS
+    "Record the call stack of every heap allocation the game makes while a frame runs" OFF)
+if(SOKOBAN_TRACK_ALLOCATIONS)
+    target_link_libraries(sokoban_application PRIVATE sokoban_allocation_tracker)
+    target_link_libraries(sokoban PRIVATE sokoban_allocation_tracker)
+endif()
 
 if(WIN32)
     # Keep Explorer properties, the executable icon, and high-DPI behavior in
@@ -1797,6 +1816,12 @@ if(SOKOBAN_BUILD_TESTS)
         LIBS sokoban_ui
         ASSET_DIR
         SOURCES tests/ScenePreparationAllocationTests.cpp
+    )
+    sokoban_add_test(NAME maker_frame_allocations
+        STANDALONE TARGET sokoban_maker_frame_allocation_tests
+        LIBS sokoban_ui sokoban_allocation_tracker
+        ASSET_DIR
+        SOURCES tests/MakerFrameAllocationTests.cpp
     )
     sokoban_add_test(NAME renderer_reconfiguration
         LIBS sokoban_core

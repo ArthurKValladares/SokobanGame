@@ -1,12 +1,13 @@
 #pragma once
 
+#include "engine/FrameArena.hpp"
 #include "engine/Beams.hpp"
 #include "engine/EntityId.hpp"
 #include "engine/render/RenderTypes.hpp"
 
 #include <array>
 #include <span>
-#include <vector>
+#include <memory>
 
 namespace sokoban {
 
@@ -48,7 +49,7 @@ public:
         rules::BeamEnd end = rules::BeamEnd::Open;
         // Stretches of the run inside terrain, as distances from `from`,
         // nearest first.
-        std::vector<Vec2> terrain;
+        std::span<const Vec2> terrain;
     };
 
     // Something organic in a beam: a hero, enemy, crystal or turret.
@@ -81,8 +82,16 @@ public:
     [[nodiscard]] std::span<const Touch> touches() const { return touches_; }
 
 private:
-    std::vector<Run> runs_;
-    std::vector<Touch> touches_;
+    // Everything one update works out, until the next: the two spans below
+    // are of arrays in it.
+    std::unique_ptr<FrameArena> arena_ = std::make_unique<FrameArena>(
+        "beam effects", std::size_t { 512 } * 1024U);
+    std::span<const Run> runs_;
+    std::span<const Touch> touches_;
+    // Kept for their storage alone. The rules read and fill vectors, and
+    // these are given a new board and a new trace every frame.
+    GameState seen_;
+    rules::BeamTrace trace_;
     float ageSeconds_ = 0.0f;
 };
 

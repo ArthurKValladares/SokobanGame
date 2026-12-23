@@ -3,10 +3,42 @@
 #include <cstdint>
 #include <filesystem>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
 namespace sokoban {
+
+// The regular files of a folder, listed again only when one of the folders
+// they came from changed. Creating, deleting or renaming a file changes its
+// folder's modification time, so between such changes a refresh is a stat for
+// each folder and allocates nothing, where walking the folder makes a path for
+// everything in it.
+class FolderListing {
+public:
+    FolderListing(std::filesystem::path root, bool recursive);
+
+    // Returns whether the folder was listed again.
+    bool refresh();
+    [[nodiscard]] const std::filesystem::path& root() const { return root_; }
+    // Normalized, in no particular order.
+    [[nodiscard]] const std::vector<std::filesystem::path>& files() const { return files_; }
+
+private:
+    struct Folder {
+        std::filesystem::path path;
+        // Empty while there is no such folder.
+        std::optional<std::filesystem::file_time_type> modified;
+    };
+
+    std::filesystem::path root_;
+    bool recursive_;
+    std::vector<Folder> folders_;
+    std::vector<std::filesystem::path> files_;
+    // A folder that changed just before it was listed can change again
+    // without its time showing it.
+    bool unsettled_ = true;
+};
 
 // Polls source files for edits made outside the game: a board saved from a
 // text editor, a texture re-exported from an image editor, a manifest field
@@ -15,7 +47,8 @@ namespace sokoban {
 //
 // Polling rather than OS notifications: it is portable, the watched set is a
 // few hundred files, and a stat every half second is cheap. A file counts as
-// changed when its size or modification time differs from the last poll.
+// changed when its size or modification time differs from the last poll. A
+// poll that finds nothing new allocates nothing.
 class SourceWatcher {
 public:
     // Watches one file (it may not exist yet).
@@ -45,16 +78,20 @@ private:
         bool operator==(const Stamp&) const = default;
     };
     struct Tree {
-        std::filesystem::path root;
+        FolderListing listing;
         std::vector<std::string> extensions;
         bool reportRemovals = false;
     };
 
     [[nodiscard]] static Stamp stampOf(const std::filesystem::path& path);
-    [[nodiscard]] std::vector<std::filesystem::path> currentPaths() const;
+    // Brings paths_ up to date with the files and trees watched.
+    void refreshPaths();
 
     std::vector<std::filesystem::path> files_;
     std::vector<Tree> trees_;
+    // Every path watched, sorted and each once.
+    std::vector<std::filesystem::path> paths_;
+    bool pathsStale_ = true;
     std::map<std::filesystem::path, Stamp> stamps_;
     bool primed_ = false;
 };

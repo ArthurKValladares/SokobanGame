@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/ArenaText.hpp"
 #include "engine/InputBindings.hpp"
 #include "engine/text/CommonText.hpp"
 #include "engine/text/MakerHelpText.hpp"
@@ -279,7 +280,8 @@ inline constexpr Section sections[] {
 // The four board-cursor directions on one device as a single label: a short
 // name while they are the defaults, otherwise each direction's bindings in
 // the order up, down, left, right.
-[[nodiscard]] inline std::string boardCursorDirectionsLabel(
+[[nodiscard]] inline std::string_view boardCursorDirectionsLabel(
+    FrameArena& arena,
     const InputBindings& bindings,
     BindingDeviceClass device)
 {
@@ -290,48 +292,45 @@ inline constexpr Section sections[] {
         InputAction::MakerBoardRight,
     };
     static const InputBindings defaults = defaultInputBindings();
-    std::string labels;
+    std::array<std::string_view, directions.size()> labels;
     bool usesDefaults = true;
-    for (const InputAction direction : directions) {
-        const auto label = actionBindingsDisplay(bindings, direction, device);
+    for (std::size_t index = 0; index < directions.size(); ++index) {
+        labels[index] = actionBindingsDisplay(bindings, directions[index], device, arena);
         usesDefaults = usesDefaults &&
-            label == actionBindingsDisplay(defaults, direction, device);
-        if (!labels.empty()) labels += ", ";
-        labels += label;
+            labels[index] == actionBindingsDisplay(defaults, directions[index], device, arena);
     }
-    if (!usesDefaults) return labels;
-    return device == BindingDeviceClass::Keyboard
-        ? std::string(tr(MakerHelpText::ArrowKeys))
-        : std::string(tr(MakerHelpText::DPadOrLeftStick));
+    if (usesDefaults) {
+        return device == BindingDeviceClass::Keyboard ? tr(MakerHelpText::ArrowKeys)
+                                                      : tr(MakerHelpText::DPadOrLeftStick);
+    }
+    return joinText(arena, { labels[0], ", ", labels[1], ", ", labels[2], ", ", labels[3] });
 }
 
-[[nodiscard]] inline std::string shortcutLabel(
+[[nodiscard]] inline std::string_view shortcutLabel(
+    FrameArena& arena,
     const Row& row,
     const InputBindings& bindings)
 {
     if (row.usesBoardCursorDirections) {
-        return boardCursorDirectionsLabel(
-                   bindings, BindingDeviceClass::Keyboard) +
-            " / " +
-            boardCursorDirectionsLabel(bindings, BindingDeviceClass::Gamepad);
+        return joinText(arena,
+            { boardCursorDirectionsLabel(arena, bindings, BindingDeviceClass::Keyboard),
+              " / ",
+              boardCursorDirectionsLabel(arena, bindings, BindingDeviceClass::Gamepad) });
     }
     if (row.usesRecentSlots) {
-        std::string labels;
+        std::string_view labels;
         bool usesDefaultKeys = true;
         for (int slot = 0; slot < editorRecentTileActionCount; ++slot) {
-            const auto label =
-                actionBindingsDisplay(bindings, editorRecentTileAction(slot));
-            usesDefaultKeys =
-                usesDefaultKeys && label == std::to_string(slot + 1);
-            if (slot != 0) labels += ", ";
-            labels += label;
+            const auto label = actionBindingsDisplay(bindings, editorRecentTileAction(slot), arena);
+            usesDefaultKeys = usesDefaultKeys && label == joinText(arena, { slot + 1 });
+            labels = joinText(arena, { labels, slot == 0 ? "" : ", ", label });
         }
         return usesDefaultKeys ? "1\xe2\x80\x93"
                                  "9"
                                : labels;
     }
-    return row.shortcut ? actionBindingsDisplay(bindings, *row.shortcut)
-                        : std::string(row.fixedShortcut);
+    return row.shortcut ? actionBindingsDisplay(bindings, *row.shortcut, arena)
+                        : std::string_view(row.fixedShortcut);
 }
 
 } // namespace sokoban::makerHelp

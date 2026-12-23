@@ -1,17 +1,17 @@
 #pragma once
 
+#include "engine/ArenaVector.hpp"
 #include "engine/ui/UiControls.hpp"
 #include "engine/ui/UiScroll.hpp"
 
 #include <optional>
 #include <span>
-#include <string>
 #include <string_view>
-#include <vector>
 
 namespace sokoban {
 
-// Build inspector rows each frame. The view owns its scroll state and maps the
+// Build inspector rows each frame. They live in the UI's frame arena, labels
+// included, so a caller may pass text of its own that ends sooner. The view owns its scroll state and maps the
 // inspector's stable control IDs to edits in its own model.
 class UiPropertyInspector {
 public:
@@ -37,6 +37,9 @@ public:
         float scale,
         UiScroll& scroll);
 
+    // For the labels of the rows that are being added.
+    [[nodiscard]] FrameArena& frameArena() { return ui_.frameArena(); }
+
     void heading(std::string_view text);
     void note(std::string_view text);
     void action(Action action);
@@ -59,7 +62,7 @@ public:
 private:
     struct Row {
         UiRect rect;
-        std::string label;
+        std::string_view label;
         UiControlId id = 0;
         uiControls::ButtonTone tone = uiControls::ButtonTone::Normal;
         bool enabled = true;
@@ -84,7 +87,7 @@ private:
     UiScroll& scroll_;
     float height_ = 0.0f;
     bool interactive_ = false;
-    std::vector<Row> rows_;
+    ArenaVector<Row> rows_;
 };
 
 } // namespace sokoban

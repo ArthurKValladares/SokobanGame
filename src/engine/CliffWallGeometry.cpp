@@ -1,7 +1,9 @@
 #include "engine/CliffWallGeometry.hpp"
 
+#include "engine/FrameArray.hpp"
+
 #include <algorithm>
-#include <vector>
+#include <cassert>
 
 namespace sokoban {
 namespace {
@@ -31,6 +33,25 @@ bool compatibleJoinedWall(const RenderFrameData::Tile& tile)
         (tile.isEditorPreview || tile.baseElevation == static_cast<float>(tile.cell.z));
 }
 
+// The cells of the tiles `counts` picks, in order and each once. Their number
+// is known before any are kept, so an arena gives exactly what they need.
+template <class Counts>
+FrameArray<GridPosition3> occupiedCells(
+    std::span<const RenderFrameData::Tile> tiles, FrameArena* arena, Counts counts)
+{
+    FrameArray<GridPosition3> cells;
+    if (arena) {
+        cells = FrameArray<GridPosition3>(
+            *arena, static_cast<std::size_t>(std::ranges::count_if(tiles, counts)));
+    }
+    for (const auto& tile : tiles) {
+        if (counts(tile)) (void)cells.push_back(tile.cell);
+    }
+    std::ranges::sort(cells, tileModuleCellLess);
+    cells.erase(std::unique(cells.begin(), cells.end()), cells.end());
+    return cells;
+}
+
 } // namespace
 
 std::array<std::array<Vec3, 4>, cliffWallTopPatchCount> cliffWallTopPatches(
@@ -54,15 +75,12 @@ std::array<std::array<Vec3, 4>, cliffWallTopPatchCount> cliffWallTopPatches(
 }
 
 void processCliffWallGeometry(
-    std::span<RenderFrameData::Tile> tiles, const AssetManifest& manifest)
+    std::span<RenderFrameData::Tile> tiles, const AssetManifest& manifest, FrameArena* arena)
 {
     if (std::ranges::none_of(tiles, [](const auto& tile) { return tile.cliffWall; })) return;
-    std::vector<GridPosition3> occupied;
-    for (const auto& tile : tiles) {
-        if (compatibleCliff(tile) && !tile.isEditorPreview) occupied.push_back(tile.cell);
-    }
-    std::ranges::sort(occupied, tileModuleCellLess);
-    occupied.erase(std::unique(occupied.begin(), occupied.end()), occupied.end());
+    const auto occupied = occupiedCells(tiles, arena, [](const auto& tile) {
+        return compatibleCliff(tile) && !tile.isEditorPreview;
+    });
     std::array<std::array<std::optional<RenderModel>, 2>, 6> models;
     for (std::size_t shape = 0; shape < models.size(); ++shape) {
         for (std::size_t variant = 0; variant < 2; ++variant) {
@@ -90,23 +108,21 @@ void processCliffWallGeometry(
 }
 
 void processJoinedWallGeometry(
-    std::span<RenderFrameData::Tile> tiles, const AssetManifest& manifest)
+    std::span<RenderFrameData::Tile> tiles, const AssetManifest& manifest, FrameArena* arena)
 {
     for (const JoinedWall family : joinedWallFamilies) {
         if (std::ranges::none_of(tiles, [&](const auto& tile) { return tile.joinedWall == family; }))
             continue;
         // Only walls of the same family join.
-        std::vector<GridPosition3> occupied;
-        for (const auto& tile : tiles) {
-            if (tile.joinedWall == family && compatibleJoinedWall(tile) && !tile.isEditorPreview)
-                occupied.push_back(tile.cell);
-        }
-        std::ranges::sort(occupied, tileModuleCellLess);
-        occupied.erase(std::unique(occupied.begin(), occupied.end()), occupied.end());
+        const auto occupied = occupiedCells(tiles, arena, [&](const auto& tile) {
+            return tile.joinedWall == family && compatibleJoinedWall(tile) && !tile.isEditorPreview;
+        });
         const auto& names = joinedWallModelNames(family);
         constexpr std::size_t variants = hedgeWallModelNames[0].size();
-        std::vector<std::array<std::optional<RenderModel>, variants>> models(names.size());
-        for (std::size_t shape = 0; shape < models.size(); ++shape) {
+        // A module for each mask of the four sides is as many as any family has.
+        std::array<std::array<std::optional<RenderModel>, variants>, 16> models;
+        assert(names.size() <= models.size());
+        for (std::size_t shape = 0; shape < names.size(); ++shape) {
             for (std::size_t variant = 0; variant < variants; ++variant) {
                 models[shape][variant] = manifest.findModelIdByName(names[shape][variant]);
             }

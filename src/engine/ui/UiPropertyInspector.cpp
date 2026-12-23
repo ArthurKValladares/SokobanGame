@@ -1,6 +1,8 @@
 #include "engine/ui/UiPropertyInspector.hpp"
 #include "engine/ui/UiTheme.hpp"
 
+#include "engine/ArenaArray.hpp"
+#include "engine/ArenaText.hpp"
 #include "engine/ui/TextLayout.hpp"
 #include "engine/ui/UiColorValues.hpp"
 
@@ -29,6 +31,7 @@ UiPropertyInspector::UiPropertyInspector(
     , viewport_(viewport)
     , scale_(scale)
     , scroll_(scroll)
+    , rows_(ui.frameArena(), 32)
 {
 }
 
@@ -51,7 +54,7 @@ void UiPropertyInspector::addText(std::string_view text, bool heading)
         rows_.push_back({
             .rect = { { 0.0f, height_ },
                       { viewport_.size.x / scale_, lineHeight } },
-            .label = line,
+            .label = joinText(frameArena(), { line }),
             .heading = heading,
         });
         height_ += lineHeight;
@@ -82,7 +85,7 @@ void UiPropertyInspector::actionRow(std::span<const Action> actions, float minim
                 static_cast<float>(column) * (actionWidth + rowGap);
             rows_.push_back(
                 { { { left, height_ }, { actionWidth, actionHeight } },
-                  std::string(action.label),
+                  joinText(frameArena(), { action.label }),
                   action.id,
                   action.tone,
                   action.enabled,
@@ -103,7 +106,7 @@ void UiPropertyInspector::stepperRow(Action decrease, Action editValue, Action i
     const float inset = buttonWidth + rowGap;
     const auto add = [&](Action action, float x, float w) {
         rows_.push_back({ .rect = { {x, height_}, {w, actionHeight} },
-            .label = std::string(action.label), .id = action.id, .tone = action.tone,
+            .label = joinText(frameArena(), { action.label }), .id = action.id, .tone = action.tone,
             .enabled = action.enabled });
     };
     add(decrease, 0, buttonWidth);
@@ -120,12 +123,12 @@ void UiPropertyInspector::sliderRow(Action decrease, std::string_view dragKey,
     const float buttonWidth = std::min(actionHeight, width * 0.22f);
     const float inset = buttonWidth + rowGap;
     rows_.push_back({ .rect = { { 0, height_ }, { buttonWidth, actionHeight } },
-        .label = std::string(decrease.label), .id = decrease.id, .tone = decrease.tone,
+        .label = joinText(frameArena(), { decrease.label }), .id = decrease.id, .tone = decrease.tone,
         .enabled = decrease.enabled });
     rows_.push_back({ .rect = { { inset, height_ }, { std::max(0.0f, width - 2 * inset), actionHeight } },
         .slider = Row::Slider { dragKey, &value, minimum, maximum } });
     rows_.push_back({ .rect = { { width - buttonWidth, height_ }, { buttonWidth, actionHeight } },
-        .label = std::string(increase.label), .id = increase.id, .tone = increase.tone,
+        .label = joinText(frameArena(), { increase.label }), .id = increase.id, .tone = increase.tone,
         .enabled = increase.enabled });
     height_ += actionHeight + rowGap;
 }
@@ -146,8 +149,7 @@ UiInteraction UiPropertyInspector::resolve(
     auto navigation = input.navigation;
     if (navigation.previous != navigation.next && !ui_.mousePressPosition() &&
         !ui_.mouseDown()) {
-        std::vector<UiControlId> order;
-        order.reserve(precedingControls.size() + rows_.size());
+        ArenaArray<UiControlId> order(frameArena(), precedingControls.size() + rows_.size());
         for (const auto& control : precedingControls) {
             const auto visible = ui_.visibleRect(control.bounds);
             if (control.id && control.enabled && control.focusable &&
@@ -184,9 +186,8 @@ UiInteraction UiPropertyInspector::resolve(
             { 6.0f * scale_, viewport_.size.y },
         });
 
-    std::vector<UiControlRegion> regions(
-        precedingControls.begin(), precedingControls.end());
-    regions.reserve(precedingControls.size() + rows_.size());
+    ArenaArray<UiControlRegion> regions(frameArena(), precedingControls.size() + rows_.size());
+    for (const auto& control : precedingControls) regions.push_back(control);
     ui_.pushClip(viewport_);
     for (const auto& row : rows_) {
         if (row.id)

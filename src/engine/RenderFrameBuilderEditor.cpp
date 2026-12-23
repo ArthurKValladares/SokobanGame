@@ -145,8 +145,8 @@ public:
             }
         }
         processGroundBodyGeometry({ frame.tiles.data(), frame.tiles.size() }, arena_);
-        processCliffWallGeometry({ frame.tiles.data(), frame.tiles.size() }, input_.manifest);
-        processJoinedWallGeometry({ frame.tiles.data(), frame.tiles.size() }, input_.manifest);
+        processCliffWallGeometry({ frame.tiles.data(), frame.tiles.size() }, input_.manifest, arena_);
+        processJoinedWallGeometry({ frame.tiles.data(), frame.tiles.size() }, input_.manifest, arena_);
         processGroundTileGeometry({ frame.tiles.data(), frame.tiles.size() }, input_.manifest, arena_);
         if (input_.settings.geometry.processGroundGeometry) {
             processGroundGeometry({ frame.tiles.data(), frame.tiles.size() }, input_.manifest,

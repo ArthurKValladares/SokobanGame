@@ -1,6 +1,11 @@
 #include "TestHarness.hpp"
 
+#include "engine/BeamEffects.hpp"
+#include "engine/SourceWatcher.hpp"
 #include "engine/TaskSystem.hpp"
+#include "engine/TurretParticleEffect.hpp"
+#include "engine/render/BackgroundIslands.hpp"
+#include "engine/render/GltfMesh.hpp"
 #include "engine/FrameArray.hpp"
 #include "engine/TileTypes.hpp"
 #include "engine/render/IsoScenePreparer.hpp"
@@ -26,10 +31,12 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <filesystem>
 #include <functional>
 #include <iostream>
 #include <limits>
@@ -461,6 +468,18 @@ void testGameplayFrameAllocations()
         (void)GameplayLoop::update(puzzle, session, presentation, input, 0.0001f, false);
     }, [] { emptyGameplayResultBookkeeping(2); });
 
+    GameplaySession walled;
+    walled.reset(puzzle);
+    GameplayPresentation walledPresentation;
+    walledPresentation.resetEntities(walled.state());
+    checkNoFrameAllocations("held_against_an_edge_update", [&] {
+        GameplayLoop::InputFrame input;
+        input.left.down = true;
+        (void)GameplayLoop::update(puzzle, walled, walledPresentation, input, 0.05f, false);
+    }, [] { emptyGameplayResultBookkeeping(1); });
+    // The first presses may still move something; by now nothing can.
+    CHECK(!walled.moving());
+
     const auto previewModel = manifest.playerModel();
     checkNoFrameAllocations("animation_preview_scene", [&] {
         arena.reset();
@@ -590,6 +609,11 @@ void testEditorFrameAllocations()
     CHECK(editor.setCell({ 1, 1, 1 }, TileType::TurretEast));
     CHECK(editor.setCell({ 2, 1, 1 }, TileType::PressurePlate));
     CHECK(editor.setCell({ 3, 1, 1 }, TileType::Gate));
+    // Walls that choose their modules by their neighbours.
+    CHECK(editor.setCell({ 4, 1, 1 }, TileType::CliffWall));
+    CHECK(editor.setCell({ 4, 2, 1 }, TileType::CliffWall02));
+    CHECK(editor.setCell({ 2, 2, 1 }, TileType::HedgeWall));
+    CHECK(editor.setCell({ 3, 2, 1 }, TileType::HedgeWall02));
     CHECK(editor.setCell({ 1, 0, 1 }, TileType::RailStopEastWest));
     CHECK(editor.setCell({ 1, 0, 1 }, TileType::Minecart));
     CHECK(editor.setCell({ 2, 0, 1 }, TileType::RailStraightEastWest));
@@ -659,6 +683,90 @@ void testTurretQueryAllocations()
     checkNoFrameAllocations("turret_pending_motion", [&] {
         CHECK(rules::hasPendingMotion(puzzle, state));
     });
+}
+
+void testEffectAllocations()
+{
+    using namespace sokoban;
+    const auto board = [](TileType near, TileType far) {
+        const std::string row = std::string("C ") + tileTypeToChar(near) + "   " +
+            tileTypeToChar(far);
+        return Puzzle::loadFromLayers({ { "......." }, { row } }, "effects");
+    };
+    const Puzzle beamBoard = board(TileType::BeamEmitterGreenEast, TileType::Crystal);
+    const GameState beamState = rules::initialState(beamBoard);
+    BeamEffectSystem beams;
+    checkNoFrameAllocations("beam_effects_update", [&] {
+        beams.update(beamBoard, beamState, 1.0f / 60.0f);
+        CHECK(!beams.runs().empty());
+        CHECK(!beams.touches().empty());
+    });
+
+    const Puzzle flameBoard = board(TileType::TurretEast, TileType::Rock);
+    const GameState flameState = rules::initialState(flameBoard);
+    TurretFlameSystem flames;
+    checkNoFrameAllocations("turret_flames_update", [&] {
+        flames.update(flameBoard, flameState, 1.0f / 60.0f);
+    });
+}
+
+void testRendererFrameAllocations()
+{
+    using namespace sokoban;
+    SkinnedMeshData mesh;
+    mesh.nodes = { { .name = "a root with a long name" }, { .name = "a tip with a long name", .parent = 0 } };
+    mesh.jointNodeIndices = { 0, 1 };
+    mesh.inverseBindMatrices = { mat4Identity, mat4Identity };
+    GltfAnimationClip clip;
+    clip.durationSeconds = 1.0f;
+    AnimationChannel channel;
+    channel.targetNodeName = mesh.nodes[1].name;
+    channel.path = AnimationChannelPath::Translation;
+    channel.keyframes.times = { 0.0f, 1.0f };
+    channel.keyframes.values = { {}, { 1.0f, 0.0f, 0.0f, 0.0f } };
+    clip.channels.push_back(channel);
+    FrameArena poseArena("pose test", skinPoseArenaBytes(2, 2));
+    checkNoFrameAllocations("skin_pose", [&] {
+        poseArena.reset();
+        const auto pose = sampleGltfSkinPoseBlended(mesh, clip, 0.25f, clip, 0.5f, 0.5f,
+            AnimationPlaybackMode::Loop, AnimationPlaybackMode::Loop, &poseArena);
+        CHECK(pose.nodeMatrices.arenaBacked() && pose.jointMatrices.size() == 2);
+        CHECK(!poseArena.exhausted());
+    });
+
+    BackgroundIslandView view;
+    view.eye = { 3.0f, 10.0f, 14.0f };
+    view.cornerRays = { normalizeOr(Vec3 { -0.5f, -0.8f, -1.0f }, {}),
+        normalizeOr(Vec3 { 0.5f, -0.8f, -1.0f }, {}), normalizeOr(Vec3 { 0.5f, -0.2f, -1.0f }, {}),
+        normalizeOr(Vec3 { -0.5f, -0.2f, -1.0f }, {}) };
+    FrameArena islandArena("island test", backgroundIslandFieldArenaBytes());
+    checkNoFrameAllocations("background_islands", [&] {
+        islandArena.reset();
+        BackgroundIslandField field(islandArena);
+        placeBackgroundIslands(7, view, 12.5f, {}, field);
+        CHECK(!field.draws.empty());
+        CHECK(field.draws.droppedCount() == 0 && !islandArena.exhausted());
+    });
+}
+
+void testQuietWatcherAllocations()
+{
+    using namespace sokoban;
+    const std::filesystem::path assets(SOKOBAN_TEST_ASSET_DIR);
+    // Files written long ago, so that the folder reads as settled.
+    const auto folder = std::filesystem::temp_directory_path() / "sokoban-quiet-watcher-test";
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder);
+    std::filesystem::copy_file(assets / "manifest.json", folder / "a file with a long name.json");
+    std::filesystem::last_write_time(
+        folder, std::filesystem::file_time_type::clock::now() - std::chrono::hours(1));
+    SourceWatcher watcher;
+    watcher.watchTree(folder, { ".json" });
+    watcher.watchFile(assets / "manifest.json");
+    checkNoFrameAllocations("quiet_source_watcher", [&] {
+        CHECK(watcher.poll().empty());
+    }, [] { const std::vector<std::filesystem::path> none; });
+    std::filesystem::remove_all(folder);
 }
 
 void testAnimationRequestAllocations()
@@ -1161,6 +1269,9 @@ int main()
     testGameplayFrameAllocations();
     testClericGameplayFrameAllocations();
     testTurretQueryAllocations();
+    testEffectAllocations();
+    testRendererFrameAllocations();
+    testQuietWatcherAllocations();
     testEditorFrameAllocations();
     testDualSceneFrameAllocations();
     testAnimationRequestAllocations();

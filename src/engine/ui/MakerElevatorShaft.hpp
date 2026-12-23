@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/ArenaArray.hpp"
 #include "engine/ElevatorVisuals.hpp"
 #include "engine/Geometry.hpp"
 #include "engine/ui/Ui.hpp"
@@ -8,19 +9,20 @@
 #include <cstdint>
 #include <optional>
 #include <span>
-#include <vector>
 
 namespace sokoban {
 
+// One point for each layer, in the arena; none where the layer is out of view.
 // The platform sits on the rider's layer. Coordinates are local to the
 // puzzle or active overworld screen, just as they are in the editor frame.
 template<class Project>
-[[nodiscard]] std::vector<std::optional<Vec2>> projectMakerElevatorShaft(
-    GridPosition3 cell, std::uint32_t layerCount, UiRect scene, Project project,
+[[nodiscard]] std::span<const std::optional<Vec2>> projectMakerElevatorShaft(
+    FrameArena& arena, GridPosition3 cell, std::uint32_t layerCount, UiRect scene, Project project,
     std::optional<Plane> nearPlane = {})
 {
-    std::vector<std::optional<Vec2>> layers(layerCount);
+    ArenaArray<std::optional<Vec2>> layers(arena, layerCount);
     for (std::uint32_t layer = 0; layer < layerCount; ++layer) {
+        if (!layers.push_back(std::nullopt)) break;
         const Vec3 top {
             static_cast<float>(cell.x) + 0.5f, static_cast<float>(cell.y) + 0.5f,
             static_cast<float>(layer) + config::elevatorPlatformHeight,

@@ -3016,12 +3016,21 @@ bool PuzzleEditor::setCell(GridPosition3 position, TileType tile)
 
 std::vector<TileType> PuzzleEditor::tileVariants(TileType tile) const
 {
-    std::vector<TileType> choices;
+    const FrameArray<TileType> choices = tileVariants(tile, nullptr);
+    return { choices.begin(), choices.end() };
+}
+
+FrameArray<TileType> PuzzleEditor::tileVariants(TileType tile, FrameArena* arena) const
+{
+    FrameArray<TileType> choices;
+    if (arena) choices = FrameArray<TileType>(*arena, tileTypeCount);
+    const auto add = [&](std::span<const TileType> tiles) {
+        for (const TileType choice : tiles) (void)choices.push_back(choice);
+    };
     if (tileTypeIsBeamEmitter(tile)) {
         for (const auto& group : editorTilePalette::groups) {
             if (!tileTypeIsBeamEmitter(group.tiles.front())) continue;
-            const auto variants = group.variants();
-            choices.insert(choices.end(), variants.begin(), variants.end());
+            add(group.variants());
         }
     } else if (tileTypeIsPlayerStart(tile)) {
         if (!editingOverworld()) {
@@ -3030,17 +3039,16 @@ std::vector<TileType> PuzzleEditor::tileVariants(TileType tile) const
             }
         }
     } else if (tileTypeIsWater(tile)) {
-        choices = { TileType::Water, TileType::StreamUp, TileType::StreamRight,
-            TileType::StreamDown, TileType::StreamLeft };
+        add(std::array { TileType::Water, TileType::StreamUp, TileType::StreamRight,
+            TileType::StreamDown, TileType::StreamLeft });
     } else if (tileTypeIsCrystal(tile)) {
-        choices = { TileType::Crystal, TileType::SkippingCrystal };
+        add(std::array { TileType::Crystal, TileType::SkippingCrystal });
     } else if (tile == TileType::Rock || tile == TileType::RoundRock) {
-        choices = { TileType::Rock, TileType::RoundRock };
+        add(std::array { TileType::Rock, TileType::RoundRock });
     } else if (tileTypeIsPowerup(tile)) {
         for (const auto& powerup : powerupDefinitions) choices.push_back(powerup.tile);
     } else if (const auto* group = editorTilePalette::groupFor(tile)) {
-        const auto variants = group->variants();
-        choices.assign(variants.begin(), variants.end());
+        add(group->variants());
     }
     return choices;
 }
@@ -4191,22 +4199,53 @@ std::optional<Vec3> PuzzleEditor::linkEndpointColor(LinkEndpoint endpoint) const
     return std::nullopt;
 }
 
-std::vector<GridPosition3> PuzzleEditor::linkSourcesForDevice(GridPosition3 cell) const
+template <class Cells>
+void PuzzleEditor::collectLinkSources(GridPosition3 cell, Cells& sources) const
 {
     if (!explicitLinkEditing_) {
-        const auto color = linkEndpointColor({ cell, LinkEndpointKind::Device });
-        return color ? linkedPressurePlates(*color) : std::vector<GridPosition3> {};
+        if (const auto color = linkEndpointColor({ cell, LinkEndpointKind::Device })) {
+            for (const Puzzle::LinkColor& plate : document_.linkColors) {
+                if (sameColor(plate.color, *color)) sources.push_back(plate.cell);
+            }
+        }
+        return;
     }
-    std::vector<GridPosition3> sources;
     forEachLinkedDevice(document_, [&](const auto& device) {
-        if (device.cell == cell) sources = device.pressurePlates;
+        if (device.cell != cell) return;
+        sources.clear();
+        for (const GridPosition3 plate : device.pressurePlates) sources.push_back(plate);
     });
+}
+
+std::vector<GridPosition3> PuzzleEditor::linkSourcesForDevice(GridPosition3 cell) const
+{
+    std::vector<GridPosition3> sources;
+    collectLinkSources(cell, sources);
     return sources;
+}
+
+void PuzzleEditor::appendLinkSourcesForDevice(
+    GridPosition3 cell, ArenaVector<GridPosition3>& sources) const
+{
+    collectLinkSources(cell, sources);
 }
 
 std::vector<GridPosition3> PuzzleEditor::devicesDrivenBy(GridPosition3 source) const
 {
     std::vector<GridPosition3> devices;
+    collectDevicesDrivenBy(source, devices);
+    return devices;
+}
+
+void PuzzleEditor::appendDevicesDrivenBy(
+    GridPosition3 source, ArenaVector<GridPosition3>& devices) const
+{
+    collectDevicesDrivenBy(source, devices);
+}
+
+template <class Cells>
+void PuzzleEditor::collectDevicesDrivenBy(GridPosition3 source, Cells& devices) const
+{
     const auto color = linkEndpointColor({ source, LinkEndpointKind::Source });
     forEachLinkedDevice(document_, [&](const auto& device) {
         const bool driven = explicitLinkEditing_
@@ -4214,7 +4253,6 @@ std::vector<GridPosition3> PuzzleEditor::devicesDrivenBy(GridPosition3 source) c
             : color && sameColor(device.color, *color);
         if (driven) devices.push_back(device.cell);
     });
-    return devices;
 }
 
 const std::vector<Puzzle::LinkGroupName>& PuzzleEditor::linkGroupNames() const
@@ -5046,16 +5084,13 @@ bool PuzzleEditor::editingOverworld() const
     if (document_.loadedPath.empty()) {
         return false;
     }
-    if (document_.loadedPath.filename() == "overworld.scr") {
-        return true;
-    }
-    return overworldScreenIdForPath(document_.loadedPath).has_value();
+    return loadedOverworldScreen().has_value() || loadedScreen_.composedOverworld;
 }
 
 std::optional<OverworldScreenId> PuzzleEditor::overworldScreenId() const
 {
     return document_.draftOverworldScreen
-        ? document_.draftOverworldScreen : overworldScreenIdForPath(document_.loadedPath);
+        ? document_.draftOverworldScreen : loadedOverworldScreen();
 }
 
 bool PuzzleEditor::dirty() const
@@ -5117,6 +5152,37 @@ void PuzzleEditor::clearStatus()
 const std::string& PuzzleEditor::status() const
 {
     return document_.status;
+}
+
+std::optional<OverworldScreenId> PuzzleEditor::loadedOverworldScreen() const
+{
+    LoadedScreen& known = loadedScreen_;
+    const auto layoutTime = [](const std::filesystem::path& layout) {
+        std::error_code error;
+        const auto time = std::filesystem::last_write_time(layout, error);
+        return error ? std::filesystem::file_time_type::min() : time;
+    };
+    const bool samePaths = known.valid &&
+        known.document.native() == document_.loadedPath.native() &&
+        known.browserRoot.native() == document_.browserRoot.native() &&
+        known.sourceRoot.native() == document_.sourceCampaignRoot.native();
+    if (samePaths && layoutTime(known.layouts[0]) == known.layoutTimes[0] &&
+        layoutTime(known.layouts[1]) == known.layoutTimes[1]) {
+        return known.screen;
+    }
+    known.valid = false;
+    known.document = document_.loadedPath;
+    known.browserRoot = document_.browserRoot;
+    known.sourceRoot = document_.sourceCampaignRoot;
+    known.layouts = { known.browserRoot / "overworld/layout.json",
+        known.sourceRoot / "overworld/layout.json" };
+    // The times are read before the layouts, so a write in between shows as a
+    // change on the next call.
+    known.layoutTimes = { layoutTime(known.layouts[0]), layoutTime(known.layouts[1]) };
+    known.screen = overworldScreenIdForPath(known.document);
+    known.composedOverworld = known.document.filename() == "overworld.scr";
+    known.valid = true;
+    return known.screen;
 }
 
 std::optional<OverworldScreenId> PuzzleEditor::overworldScreenIdForPath(
@@ -6164,8 +6230,6 @@ std::size_t PuzzleEditor::snapshotStorageBytes(const DocumentVersion& snapshot)
         add(value.capacity(), sizeof(value[0]));
         add(1, sizeof(value[0]));
     };
-    if (snapshot.lighting && snapshot.lighting->customMood)
-        string(snapshot.lighting->customMood->name);
     vector(snapshot.layers);
     for (const auto& layer : snapshot.layers) {
         vector(layer);
@@ -6631,13 +6695,41 @@ void PuzzleEditor::invalidateBrowserSnapshots() const
     deletedBrowserSnapshot_.valid = false;
 }
 
+bool PuzzleEditor::browserSnapshotStale(BrowserSnapshot& snapshot,
+    bool deleted, std::chrono::steady_clock::time_point now) const
+{
+    if (snapshot.valid && now - snapshot.refreshedAt < browserRefreshInterval) return false;
+    snapshot.refreshedAt = now;
+    if (!snapshot.listing || snapshot.browserRoot.native() != document_.browserRoot.native()) {
+        snapshot.browserRoot = document_.browserRoot;
+        snapshot.listing.emplace(deleted ? deletedPuzzleRoot() : snapshot.browserRoot, true);
+        snapshot.valid = false;
+    }
+    if (snapshot.listing->refresh()) snapshot.valid = false;
+    // A renamed puzzle is an edit of its metadata, which its folder's time
+    // does not show.
+    std::uint64_t contents = snapshot.listing->files().size();
+    for (const auto& file : snapshot.listing->files()) {
+        std::error_code error;
+        const auto time = std::filesystem::last_write_time(file, error);
+        const auto size = std::filesystem::file_size(file, error);
+        for (const std::uint64_t value : {
+                 static_cast<std::uint64_t>(time.time_since_epoch().count()),
+                 static_cast<std::uint64_t>(size) }) {
+            contents = (contents ^ value) * 1099511628211ULL;
+        }
+    }
+    if (contents != snapshot.contents) snapshot.valid = false;
+    snapshot.contents = contents;
+    return !snapshot.valid;
+}
+
 const std::vector<PuzzleEditor::PuzzleFile>& PuzzleEditor::puzzleBrowserSnapshot(
     std::chrono::steady_clock::time_point now) const
 {
     auto& snapshot = activeBrowserSnapshot_;
-    if (!snapshot.valid || now - snapshot.refreshedAt >= browserRefreshInterval) {
+    if (browserSnapshotStale(snapshot, false, now)) {
         snapshot.puzzles = collectPuzzles();
-        snapshot.refreshedAt = now;
         snapshot.valid = true;
     }
     return snapshot.puzzles;
@@ -6647,10 +6739,9 @@ const std::vector<PuzzleEditor::PuzzleFile>& PuzzleEditor::deletedPuzzleBrowserS
     std::chrono::steady_clock::time_point now) const
 {
     auto& snapshot = deletedBrowserSnapshot_;
-    if (!snapshot.valid || now - snapshot.refreshedAt >= browserRefreshInterval) {
+    if (browserSnapshotStale(snapshot, true, now)) {
         SOKOBAN_PROFILE_SCOPE("Editor.Scan deleted directories");
         snapshot.puzzles = collectDeletedPuzzles();
-        snapshot.refreshedAt = now;
         snapshot.valid = true;
     }
     return snapshot.puzzles;
@@ -6660,13 +6751,30 @@ std::string PuzzleEditor::selectorTargetLabel(
     const Puzzle::PuzzleSelector& selector,
     const std::vector<PuzzleFile>& puzzles)
 {
-    if (selector.draftName) return *selector.draftName;
-    if (selector.draftId) return "Saved Maker puzzle";
-    if (!selector.target) return "Unassigned";
-    const auto puzzle = std::ranges::find(puzzles, *selector.target, &PuzzleFile::id);
-    if (puzzle != puzzles.end() && !puzzle->name.empty()) return puzzle->name;
-    return std::string(puzzle == puzzles.end() ? "Missing Puzzle " : "Puzzle ") +
-        std::to_string(selector.target->value);
+    std::string label;
+    appendSelectorTargetLabel(label, selector, puzzles);
+    return label;
+}
+
+void PuzzleEditor::appendSelectorTargetLabel(std::string& label,
+    const Puzzle::PuzzleSelector& selector,
+    const std::vector<PuzzleFile>& puzzles)
+{
+    if (selector.draftName) {
+        label += *selector.draftName;
+    } else if (selector.draftId) {
+        label += "Saved Maker puzzle";
+    } else if (!selector.target) {
+        label += "Unassigned";
+    } else {
+        const auto puzzle = std::ranges::find(puzzles, *selector.target, &PuzzleFile::id);
+        if (puzzle != puzzles.end() && !puzzle->name.empty()) {
+            label += puzzle->name;
+            return;
+        }
+        label += puzzle == puzzles.end() ? "Missing Puzzle " : "Puzzle ";
+        label += std::to_string(selector.target->value);
+    }
 }
 
 std::vector<std::string> PuzzleEditor::defaultPuzzleRows() const
