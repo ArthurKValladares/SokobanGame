@@ -1013,13 +1013,19 @@ void verifyMakerVariationMenus(SDL_Window* window, const std::filesystem::path& 
             for (const auto cell : cells) (void)rocks.paintCell(cell);
         };
         const auto tint = [](std::size_t index) { return groundRockColors[index].color; };
-        place(TileType::Ground, { GroundBodySet::Ledges, tint(4) }, { { 1, 4, 0 }, { 1, 3, 0 } });
-        place(TileType::Ground, { GroundBodySet::Crags, tint(2) }, { { 2, 4, 0 }, { 2, 3, 0 } });
-        place(TileType::Ground, { GroundBodySet::Crags, tint(9) }, { { 3, 4, 0 }, { 3, 3, 0 } });
-        place(TileType::Ground, { GroundBodySet::Boulders, tint(8) }, { { 4, 4, 0 }, { 4, 3, 0 } });
-        place(TileType::Ground, { GroundBodySet::Earth, tint(1) }, { { 5, 4, 0 }, { 5, 3, 0 } });
-        place(TileType::CliffWall, { GroundBodySet::Boulders, tint(7) }, { { 1, 1, 1 }, { 2, 1, 1 } });
-        place(TileType::CliffWall, { GroundBodySet::Ledges, tint(4) }, { { 3, 1, 1 }, { 4, 1, 1 } });
+        // Paint the same columns across both cliff variants and the ground.
+        // Adjacent Crags share maps but must keep independent tints.
+        const std::array<GroundRock, 5> columns {{
+            { GroundBodySet::Crags, tint(9) }, { GroundBodySet::Crags, tint(2) },
+            { GroundBodySet::Ledges, tint(4) }, { GroundBodySet::Boulders, tint(8) },
+            { GroundBodySet::Earth, tint(1) },
+        }};
+        for (int column = 1; column <= static_cast<int>(columns.size()); ++column) {
+            const auto rock = columns[column - 1];
+            place(TileType::Ground, rock, { { column, 4, 0 }, { column, 3, 0 } });
+            place(TileType::CliffWall, rock, { { column, 1, 1 } });
+            place(TileType::CliffWall02, rock, { { column, 2, 1 } });
+        }
         sceneFrame = RenderFrameBuilder::buildEditor({
             .manifest = manifest, .editor = rocks, .settings = settings, .allowBoardExpansion = false,
         });
@@ -1029,8 +1035,21 @@ void verifyMakerVariationMenus(SDL_Window* window, const std::filesystem::path& 
             .sun = { .direction = normalize(Vec3 { -0.35f, 0.65f, 0.9f }), .color = { 1, 1, 1 }, .intensity = 1.4f },
             .ambient = { .color = { 1, 1, 1 }, .intensity = 0.7f },
         };
-        verify(std::ranges::count_if(sceneFrame.tiles, [](const auto& tile) { return tile.groundBody; }) == 14,
-            "Tiles did not take the rock they were painted with");
+        for (const auto& tile : sceneFrame.tiles) {
+            if (!tile.groundBody) continue;
+            const auto rock = columns.at(tile.cell.x - 1);
+            const std::string name(groundBodyTextureNames[static_cast<std::size_t>(rock.body)]);
+            const auto& maps = tile.groundSplat;
+            verify(tile.groundBodyCliff == (tile.cell.z == 1) && maps &&
+                    maps->body == rock.body && maps->rockColor == rock.color &&
+                    maps->rock == manifest.textureIdByName(name) &&
+                    maps->rockNormal == manifest.textureIdByName(name + "Normal") &&
+                    maps->rockOrm == manifest.textureIdByName(name + "Orm") &&
+                    maps->rockHeight == manifest.textureIdByName(name + "Height"),
+                "Maker rendered a different rock, tint or map set than was painted");
+        }
+        verify(std::ranges::count_if(sceneFrame.tiles, &RenderFrameData::Tile::groundBody) == 4 * std::ssize(columns),
+            "A painted ground or cliff tile fell back to Classic");
         renderer.waitForAssets(renderAssetRequirementsForFrame(sceneFrame));
         state.tileDecoration.reset();
         state.brush = TileType::Ground;
@@ -1052,8 +1071,16 @@ void verifyMakerVariationMenus(SDL_Window* window, const std::filesystem::path& 
         (void)click(rockMenu + Vec2 { 116, 146 });
         verify((state.groundRock == GroundRock { GroundBodySet::Crags, tint(2) }), "Slate could not be chosen");
         save("rock-crags-slate.png", capture());
+        verify(view.closeVariationMenu(), "Ground variation popup could not close");
+        state.brush = TileType::CliffWall;
+        search("cliff wall");
+        (void)click(dot);
+        verify(view.variationMenuOpen(), "Cliff Wall variation dot did not open its popup");
+        for (const TileType tile : makerPaletteVariants::tileVariants(TileType::CliffWall)) waitForThumbnail(tile);
+        save("rock-cliffs.png", capture());
+        verify(view.closeVariationMenu(), "Cliff Wall variation popup could not close");
+        state.brush = TileType::Ground;
         state.groundRock = {};
-        verify(view.closeVariationMenu(), "Fence variation popup could not close");
 
         state.tileDecoration = TileDecorations::Brush { .style = TileDecorations::Style::Kelp };
         search("underwater");

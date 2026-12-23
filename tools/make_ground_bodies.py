@@ -5,7 +5,7 @@ mesh of its own: the game wraps these maps around the board's outline
 (shaders/ground_body.vert.glsl moves the surface, ground_splat.frag's body
 variant shades it), so a set is
 
-  <Set>        neutral albedo; the board's rock colour multiplies it
+  <Set>        locally varied albedo with a neutral mean, multiplied by rock colour
   <Set>Normal  tangent-space normal, +U along the wall and +V up it
   <Set>Orm     ambient occlusion, roughness, zero metal
   <Set>Height  R: how far the rock stands out (1 = the cell's face, 0 =
@@ -16,8 +16,8 @@ variant shades it), so a set is
 A map covers 4 tiles of wall by 2 layers and wraps on both axes. The image's
 top row is the top of the upper layer.
 
-The four panels in custom/source/biome/ground_bodies.png supply the brush
-strokes in SETS order. Only their luminance goes into the tintable rock.
+The panels of custom/source/biome/ground_body_gouache.png supply the brush
+strokes in SETS order. Their value and local colour changes follow each stone.
 
 python tools/make_ground_bodies.py [--only ledges] [--check]
 """
@@ -100,7 +100,8 @@ def cells(rng, nu, nv, jitter=.8, warp=None, mz=1.0, round_=0):
 
 
 # Each set returns inset in tiles, block shade -1..1, crack depth 0..1,
-# stone mask 0..1 and a light worn edge 0..1.
+# stone mask 0..1, light worn edge 0..1 and a stable ID per piece. Keep
+# paint randomness separate from the layout so rebaking keeps every join.
 def ledges(rng):
     """Uneven beds that swell, thin and break back as they run along the wall."""
     tops = np.array([0, .13, .40, .55, .90, 1.07, 1.38, 1.52, 1.80])
@@ -145,14 +146,15 @@ def ledges(rng):
     inset = .022 + depth * .046 + broken * .015 + off * (r[1][ident] - .5) * .022 + r[0][ident] * .012 \
         + (above / .3) * .012 + worn * .050 + (1 - ss(0, .035, split)) ** 1.5 * .026 \
         + fbm(rng, .30, .12, 4) * .0065 + parting * .007
-    crack = np.maximum(1 - ss(0, .024, bedding), (1 - ss(0, .016, split)) * .6)
-    crack = np.maximum(crack, parting * .22)
-    # A broken pale lip, thin deposits across the bed and a darker foot.
-    light = ss(.066, .024, above) * ss(.004, .022, bedding)
+    # The chipped profile shapes the silhouette, but its noise would
+    # interrupt the narrow joint. Follow the actual bed and block edges.
+    gap = np.minimum(above, below)
+    crack = np.maximum(1 - ss(.004, .015, gap), (1 - ss(.003, .014, joint)) * .90)
+    light = ss(.035, .016, above) * ss(.007, .015, above) * ss(.008, .025, joint)
     shade = (r[2][ident] - .5) * .55 + (depth - .5) * -.75
     band = (above + .006 * lines[bed, column]) / (above + below)
-    shade += .26 * ss(.38, .28, band) - .24 * ss(.70, .76, band) - .19 * parting
-    return inset, shade, crack, np.zeros_like(U), light
+    shade += .22 * ss(.36, .32, band) - .20 * ss(.70, .75, band)
+    return inset, shade, crack, np.zeros_like(U), light, ident
 
 
 def facets(rng, ident, ou, ov, n, su, sv, planes=3):
@@ -174,13 +176,13 @@ def crags(rng):
         + (1 - ss(0, .05, e)) ** 1.5 * .055 \
         + (rng.random(65)[split] - .5) * .015 * ss(0, .03, se) \
         + fbm(rng, .13, .55, 4) * .0055
-    crack = 1 - ss(0, .024, e)
+    crack = 1 - ss(.003, .014, edge)
     # A narrow broken bevel on the split, and broad cut planes on either side.
-    light = ss(.046, .019, e) * ss(.004, .02, e) * (.45 + .55 * ss(.06, -.1, ou))
+    light = ss(.033, .016, edge) * ss(.006, .015, edge) * (.45 + .55 * ss(.06, -.1, ou))
     shade = (r[1][ident] - .5) * 1.1 + (rng.random(65)[split] - .5) * .55 * ss(0, .03, se)
     plane = ou + ov * (r[2][ident] - .5) * .38 + .008 * chip
     shade += (.30 * ss(-.04, -.08, plane) - .22 * ss(.05, .075, plane)) * ss(.008, .04, e)
-    return inset, shade, crack, np.zeros_like(U), light
+    return inset, shade, crack, np.zeros_like(U), light, ident
 
 
 def boulders(rng):
@@ -192,12 +194,12 @@ def boulders(rng):
     dome = 1 - np.sqrt(np.clip(1 - (1 - np.clip(e / .17, 0, 1)) ** 2, 0, 1))
     inset = .006 + r[0][ident] * .036 + dome * .095 + facets(rng, ident, ou, ov, 45, .16, .16) * .35 * ss(0, .12, e) \
         + fbm(rng, .2, .2, 4) * .0045
-    crack = 1 - ss(.0, .030, e)
+    crack = 1 - ss(.004, .018, edge)
     # Worn crescents follow the upper edges of the individual stones.
     crown = ov - .55 * ou
     light = ss(.014, .037, e) * ss(.075, .045, e) * ss(.035, .17, crown)
     shade = (r[1][ident] - .5) * 1.05 + .32 * ss(-.015, .035, crown) - .28 * dome
-    return inset, shade, crack, np.zeros_like(U), light
+    return inset, shade, crack, np.zeros_like(U), light, ident
 
 
 def earth(rng):
@@ -208,7 +210,9 @@ def earth(rng):
     inset = .092 + soft * .012 + line * .009 + fbm(rng, .09, .07, 3) * .0035
     # Each soft bank turns from pale to dark through its thickness.
     shade = soft * .19 + .32 * np.sin(2 * np.pi * (band - .5)) - .18 * line
-    mask, crack, light = np.zeros_like(U), line * .18, np.zeros_like(U)
+    mask, crack, light = np.zeros_like(U), line * .08, np.zeros_like(U)
+    pieces = np.zeros_like(U, dtype=np.int32)  # Soil is piece zero.
+    start = 1
     for nu, nv, share, size, out in ((8, 4, .34, .150, .088), (17, 9, .24, .075, .045)):
         warp = (fbm(rng, .3, .3, 2) * .012, fbm(rng, .3, .3, 2) * .012)
         ident, edge, ou, ov = cells(rng, nu, nv, .7, warp, round_=.016)
@@ -223,12 +227,14 @@ def earth(rng):
         dome = np.sqrt(np.clip(1 - (1 - np.clip(e / (size * .62), 0, 1)) ** 2, 0, 1))
         s = ss(0, .007, e)
         inset = np.where(s > 0, inset * (1 - s) + s * (.090 - out * (.45 + .55 * dome) + fbm(rng, .12, .12, 3) * .002), inset)
-        ring = np.exp(-(np.clip(-e, 0, 1) / .016) ** 2) * (e > -.5)
-        crack = np.maximum(crack * (1 - s), ring * (1 - s) * .75)
+        ring = 1 - ss(.002, .018, -e)
+        crack = np.maximum(crack, ring * .92) * (1 - s)
         shade = shade * (1 - s) + s * (r[1][ident] - .5) * .9
         light = np.maximum(light * (1 - s), s * ss(0, size * .8, ov) * .8)
         mask = np.maximum(mask, s)
-    return inset, shade, crack, mask, light
+        pieces = np.where(s > .5, start + ident, pieces)
+        start += n
+    return inset, shade, crack, mask, light, pieces
 
 
 def srgb(x):
@@ -249,76 +255,128 @@ def overlap_ends(a):
     return np.concatenate((a[-n:] * (1 - w) + a[:n] * w, a[n:-n]))
 
 
-def brush_field(name, shade, patch):
-    """Wrap the painted panel and offset the strokes from rock to rock."""
+def painted_marks(name, u, v):
+    """Read the swatch as two wrapping fields, brush value and warm/cool pigment."""
     row, col = divmod(SETS.index(name), 2)
-    with Image.open(ASSETS / 'custom/source/biome/ground_bodies.png') as sheet:
+    with Image.open(ASSETS / 'custom/source/biome/ground_body_gouache.png') as sheet:
         w, h = sheet.width // 2, sheet.height // 2
         panel = sheet.crop((col*w + 8, row*h + 8, (col+1)*w - 8, (row+1)*h - 8))
-        paint = np.asarray(panel.convert('L'), dtype=np.float32)
-    paint = overlap_ends(overlap_ends(paint).T).T
-    # Integer repeat counts over the full 4 x 2 surface. The offsets come
-    # from the wrapping relief fields and are continuous across its borders.
-    repeats = {'ledges': (2, 2), 'crags': (3, 1), 'boulders': (3, 2), 'earth': (2, 2)}
-    nx, ny = repeats[name]
-    u = (U * (nx / 4) + .22 * shade + .020 * patch) * paint.shape[1]
-    v = (-V * (ny / 2) - .13 * shade + .012 * patch) * paint.shape[0]
-    x, y = np.floor(u).astype(int), np.floor(v).astype(int)
-    du, dv = u - x, v - y
+        rgb = np.asarray(panel.convert('RGB'), dtype=np.float32)
 
-    def scan(i):
-        r = i % paint.shape[0]
-        return paint[r, x % paint.shape[1]] * (1 - du) + paint[r, (x + 1) % paint.shape[1]] * du
+    def sample(channel, underpaint=False):
+        paint = overlap_ends(overlap_ends(channel).T).T
+        if underpaint:
+            # A faint second application of the same pigment breaks up the
+            # large planes. Offset it on the wrapped swatch so each piece
+            # keeps the same brush direction right across a repeat.
+            offset = (paint.shape[0] // 7, paint.shape[1] // 5)
+            paint = .80 * paint + .20 * np.roll(paint, offset, axis=(0, 1))
+        x, y = u * paint.shape[1], v * paint.shape[0]
+        i, j = np.floor(x).astype(int), np.floor(y).astype(int)
+        dx, dy = x - i, y - j
 
-    value = scan(y) * (1 - dv) + scan(y + 1) * dv
-    marks = value - blur(value, .16)
-    return np.clip(marks / max(marks.std(), 1.), -2.2, 3.2)
+        def scan(line):
+            k = line % paint.shape[0]
+            return paint[k, i % paint.shape[1]] * (1 - dx) + paint[k, (i + 1) % paint.shape[1]] * dx
+
+        return scan(j) * (1 - dy) + scan(j + 1) * dy
+
+    red, green, blue = np.moveaxis(rgb, -1, 0)
+    marks = sample(.2126 * red + .7152 * green + .0722 * blue, underpaint=True)
+    # Keep the visible dabs and suppress hairline grain. Joint shading is
+    # applied separately, so this filter never softens the cracks.
+    marks = blur(marks, .002) - blur(marks, .16)
+    brush = np.clip(marks / max(marks.std(), 1.), -2.1, 2.8)
+    pigment = sample(red - blue)
+    pigment = np.clip((pigment - pigment.mean()) / max(pigment.std(), 1.), -2., 2.)
+    return brush, pigment
+
+
+def brush_field(name, pieces, patch):
+    """Sample a different part of the painting on each wrapping stone."""
+    rng = np.random.default_rng(2350 + SETS.index(name))
+    phase_u, phase_v, value, warmth, rose = rng.random((5, pieces.max() + 1), dtype=np.float32)
+    # Integer repeats ensure a piece cut by a texture edge keeps its stroke
+    # direction and phase on the other side.
+    nx, ny = {'ledges': (5, 3), 'crags': (4, 2), 'boulders': (5, 3), 'earth': (3, 2)}[name]
+    u = U * (nx / 4) + phase_u[pieces] + .018 * patch
+    v = -V * (ny / 2) + phase_v[pieces] + .014 * patch
+    brush, pigment = painted_marks(name, u, v)
+    if name == 'earth':
+        # Keep the warm horizontal deposits on the bank. Give its embedded
+        # stones their own smaller, angled limestone marks.
+        value[0] = warmth[0] = rose[0] = .5
+        mineral, flecks = painted_marks('boulders', np.where(pieces % 2, -2 * u, 2 * u), 2 * v)
+        brush = np.where(pieces, mineral, .82 * brush)
+        pigment = np.where(pieces, flecks, pigment)
+    temperature = (warmth[pieces] - .5) * 2 + .32 * pigment
+    return brush, value[pieces] - .5, temperature, rose[pieces] - .5
+
+
+def tintable_colour(tone, warmth, rose):
+    """Vary local hues without imposing the painting's palette on a board."""
+    # Remove broad colour casts with a wrapping filter. Correcting individual
+    # tiles independently would create a straight line across a continuous bed.
+    warmth = warmth - blur(warmth, .28)
+    rose = rose - blur(rose, .28)
+    gain = np.stack((.158 * warmth + .11 * rose, -.16 * rose,
+                     -.195 * warmth + .10 * rose), -1)
+    colour = tone[..., None] * (1 + gain)
+    colour *= MEAN / colour.mean(axis=(0, 1))
+    return np.clip(colour, 0, 1)
 
 
 def bake(name):
     rng = np.random.default_rng(7100 + SETS.index(name))
-    inset, shade, crack, stones, light = globals()[name](rng)
+    inset, shade, crack, stones, light, pieces = globals()[name](rng)
     inset = np.clip(inset, 0, INSET)
-    # Keep the relief RNG sequence stable through the packed edge mask.
     grain, patch = fbm(rng, .05, .04, 3), fbm(rng, .8, .6, 3)
     wash = fbm(rng, .6, .5, 2)
     ragged = np.clip(.5 + fbm(rng, .26, .30, 4, .55) * .23, 0, 1)
-    brush = brush_field(name, shade, patch) * (1 - .60 * crack)
-    # Broad, quiet planes with raised chips. Leave displacement, the ragged
-    # lip and the Earth pebble mask at their authored positions.
-    glint = light * (.50 + .50 * ss(-.65, .45, grain + .6 * brush))
-    out = -blur(inset, .009) + .00058 * blur(brush, .003) + .0017 * glint
+
+    # A grid step is 1/24 tile. Round the relief over about half a step
+    # before the vertex shader samples it. The overhanging foot samples
+    # G at v=.71, away from the band used for the painted lip (v=.13–.35).
+    relief = blur(inset, .020)
+    foot = ss(.12, .04, abs(V / 2 - (1 - .71)))
+    ragged = blur(ragged, .031) * (1 - foot) + blur(ragged, .068) * foot
+
+    brush, value, warmth, rose = brush_field(name, pieces, patch)
+    brush *= 1 - .65 * crack
+    glint = light * (.60 + .40 * ss(-.45, .65, blur(grain, .025) + .75 * brush))
+    # Model a small bevel in the normal map at the very same joint as
+    # the pigment and occlusion. Keep the interiors and the grid quiet.
+    out = -.80 * blur(inset, .016) - .006 * blur(crack, .003)
+    out += .00043 * blur(brush, .006) + .0015 * blur(glint, .003)
     # Row 0 is the top, so up the wall is minus the row.
     du = (np.roll(out, -1, 1) - np.roll(out, 1, 1)) * TILE / 2
     dv = (np.roll(out, 1, 0) - np.roll(out, -1, 0)) * TILE / 2
-    limit = .86
+    limit = .80
     slope = np.sqrt(du * du + dv * dv)
     soft = np.tanh(slope / limit) * limit / np.maximum(slope, 1e-6)
     normal = np.stack((-du * soft, -dv * soft, np.ones_like(du)), -1)
     normal /= np.linalg.norm(normal, axis=-1, keepdims=True)
     hollow = np.clip((blur(out, .07) - out) / .035, 0, 1)
-    ao = np.clip(1 - hollow * .32 - crack * .20 + .015 * np.minimum(brush, 0), .25, 1)
-    tone = 1 + shade * .37 + wash * .025 + brush * .105 + glint * .31
-    tone *= (1 - .43 * crack) * (1 - .12 * hollow)
-    # Keep every texel achromatic. Normalise in linear light before sRGB
-    # encoding so all sets respond equally to the same board colour.
-    tone = np.clip(tone, .20, 1.50)
-    colour = np.repeat((tone * (MEAN / tone.mean()))[..., None], 3, axis=2)
-    rough = np.clip((.91 if name == 'earth' else .86) - brush * .020
-                    - glint * .06 + crack * .065, .6, 1)
+    ao = np.clip(1 - hollow * .28 - crack * .29 + .010 * np.minimum(brush, 0), .25, 1)
+    tone = 1 + shade * .39 + value * (.43 if name == 'earth' else .24)
+    tone += wash * .018 + brush * .125 + glint * .31
+    tone *= (1 - .62 * crack) * (1 - .09 * hollow)
+    colour = tintable_colour(np.clip(tone, .15, 1.52), warmth, rose)
+    rough = np.clip((.92 if name == 'earth' else .86) - stones * .075
+                    - brush * .020 - glint * .065 + crack * .08, .6, 1)
     byte = lambda x: np.round(np.clip(x, 0, 1) * 255).astype(np.uint8)
     return {
         '': byte(srgb(colour)),
         '_normal': byte(normal * .5 + .5),
         '_orm': byte(np.stack((ao, rough, np.zeros_like(ao)), -1)),
-        '_height': byte(np.stack((1 - inset / INSET, ragged, stones), -1)),
+        '_height': byte(np.stack((1 - relief / INSET, ragged, stones), -1)),
     }
 
 
 def thumbnail(maps):
     """One tile of the wall, cut out ragged at the foot, for the Maker's menu.
 
-    Neutral like the wall itself: the menu multiplies it by a tint.
+    The menu multiplies the balanced rock colours by the selected tint.
     """
     size = 160
     part = lambda kind: np.asarray(Image.fromarray(maps[kind][H // 2 - TILE:H // 2, :TILE]).resize(

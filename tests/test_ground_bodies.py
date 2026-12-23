@@ -53,7 +53,7 @@ class GroundBodyTests(unittest.TestCase):
                     with self.subTest(name=name, kind=kind, axis=axis):
                         np.testing.assert_array_less(steps[3], local * 1.6 + .25)
 
-    def test_albedo_is_neutral_at_the_shared_mean(self):
+    def test_albedo_varies_locally_but_is_neutral_at_the_shared_mean(self):
         value = np.arange(256) / 255
         linear = np.where(value <= .04045, value / 12.92, ((value + .055) / 1.055) ** 2.4)
         for name in bodies.SETS:
@@ -65,6 +65,20 @@ class GroundBodyTests(unittest.TestCase):
             # and a cool one can cancel in the global mean but still shift it.
             gain = means / bodies.MEAN
             self.assertLess(np.ptp(gain, axis=-1).max(), .10, name)
+            # Average over 1/16 of a tile before checking the warm/cool
+            # spread. Pixel noise or a global tint cannot stand in for paint.
+            blocks = tiles.reshape(2, 16, 32, 4, 16, 32, 3).mean(axis=(2, 5))
+            temperature = (blocks[..., 0] - blocks[..., 2]) / bodies.MEAN
+            self.assertGreater(temperature.std(), .05, name)
+
+    def test_earth_stones_have_their_own_colour_variation(self):
+        mask = shipped("earth", "_height")[..., 2] > 240
+        rgb = shipped("earth", "").astype(np.float32)
+        temperature = rgb[..., 0] - rgb[..., 2]
+        self.assertTrue(mask.any())
+        self.assertGreater(temperature[mask].std(), temperature[~mask].std())
+        for name in ("ledges", "crags", "boulders"):
+            self.assertFalse(shipped(name, "_height")[..., 2].any(), name)
 
     def test_rock_normals_and_orm(self):
         for name in bodies.SETS:

@@ -1,5 +1,15 @@
 # Mesh cleanup audit
 
+## Verify a game build
+
+The game loads the `assets` folder beside its executable. After building, pass one or more game folders to the verifier. It checks the paths and triangle counts in [completed.csv](completed.csv), then compares each build’s model registrations and GLB files with the source exports byte for byte.
+
+```powershell
+python -B tools/mesh_audit/verify_runtime.py out/dev/Debug out/dev-fast/RelWithDebInfo out/release/Release
+```
+
+Rebuild any stale folder with its matching CMake preset. When approving another geometry edit, update the corresponding count in the completion table.
+
 ## Cleanup progress
 
 **All 289 optimization-only candidates now use fewer triangles.** Counting each exported model once, the group went from 2,012,659 to 933,514 triangles, down 53.6%. Of these, 270 are below their original family threshold. The other 19 are distant island assemblies where reducing the canopy further made individual clusters look spiky.
