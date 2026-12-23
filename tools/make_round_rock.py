@@ -183,6 +183,10 @@ def main():
     rock.select_set(True)
     bpy.context.view_layer.objects.active = rock
     # Verify actual topology before publishing; the underside remains closed.
+    import sys
+    sys.path.insert(0, str(ROOT / "tools"))
+    from rock_topology import lighten
+    lighten(rock, 1540)
     bm = bmesh.new()
     bm.from_mesh(rock.data)
     if any(not edge.is_manifold for edge in bm.edges):

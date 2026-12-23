@@ -1,7 +1,7 @@
 {
   "asset": "assets/custom/models/chunky_boulder.glb",
   "validation": "passed",
-  "glb_bytes": 656216,
+  "glb_bytes": 618144,
   "scenes": 1,
   "meshes": 1,
   "nodes": 1,
@@ -19,8 +19,8 @@
       }
     }
   ],
-  "triangles": 3798,
-  "exported_vertices": 2677,
+  "triangles": 2056,
+  "exported_vertices": 1814,
   "gltf_position_min": [
     -0.5001341104507446,
     0.0,
@@ -54,15 +54,15 @@
   "primitive_checks": [
     {
       "primitive": 0,
-      "vertices": 2677,
-      "triangles": 3798,
+      "vertices": 1814,
+      "triangles": 2056,
       "attributes": [
         "POSITION",
         "NORMAL",
         "TEXCOORD_0"
       ],
       "normal_length_range": [
-        0.9999998807907104,
+        0.9999999403953552,
         1.0000001192092896
       ],
       "uv_min": [

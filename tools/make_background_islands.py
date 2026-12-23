@@ -58,12 +58,16 @@ import json
 import math
 import os
 import random
+import sys
 import bpy
 import bmesh
 import numpy as np
 from mathutils import Matrix, Vector, noise as noise3
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / 'tools'))
+from optimize_background_islands import optimize_export
+
 MODELS = ROOT / 'assets/custom/models/background_islands'
 KIT = ROOT / 'assets/custom/source/background_islands'
 PREVIEWS = KIT / 'previews'
@@ -1347,7 +1351,19 @@ def export(obj):
     obj.parent, obj.matrix_parent_inverse, obj.matrix_basis = kept
     # Leave the editable source layer selected for the artist.
     obj.data.color_attributes.active_color = obj.data.color_attributes['Col']
-    return path
+    return optimize_export(path)
+
+
+def export_kit(objects, catalog):
+    """Record exported costs, leaving the editable meshes and tree placements alone."""
+    counts = {obj.name: export(obj) for obj in objects}
+    for entry in catalog['trees'] + [catalog['pond']]:
+        if entry['model'] in counts:
+            entry['triangles'] = counts[entry['model']]
+    for island in catalog['islands']:
+        for part, key in (('body', 'model'), ('far', 'far'), ('rocks', 'rocks')):
+            if island[key] in counts:
+                island['triangles'][part] = counts[island[key]]
 
 
 def render_preview(name, location, target, lens):
@@ -1394,8 +1410,7 @@ def rebuild_trees_only():
         record['triangles']['far'] = count(far.data)
         exports.append(far)
     bpy.context.view_layer.update()
-    for obj in exports:
-        export(obj)
+    export_kit(exports, catalog)
     catalog_path.write_text(json.dumps(catalog, indent=1) + '\n', encoding='utf-8')
     print('Background island trees rebuilt:', json.dumps({t['model']: t['triangles'] for t in catalog['trees']}))
 
@@ -1456,8 +1471,7 @@ def build_everything():
             'trees': placed})
 
     bpy.context.view_layer.update()
-    for obj in exports:
-        export(obj)
+    export_kit(exports, catalog)
     (KIT / 'background_islands.json').write_text(json.dumps(catalog, indent=1) + '\n', encoding='utf-8')
     write_game_catalog(catalog)
     next(n for n in paint_material().node_tree.nodes if n.type == 'VERTEX_COLOR').layer_name = 'BiomePaint'
@@ -1503,8 +1517,8 @@ def export_only():
     for island in catalog['islands']:
         names += [island['model'], island['rocks'], island['far']]
     bpy.context.view_layer.update()
-    for name in names:
-        export(bpy.data.objects[name])
+    export_kit([bpy.data.objects[name] for name in names], catalog)
+    (KIT / 'background_islands.json').write_text(json.dumps(catalog, indent=1) + '\n', encoding='utf-8')
     print('Background islands exported:', len(names), 'models')
 
 

@@ -1,7 +1,7 @@
 """Snow: a village deep in winter."""
 import math
 
-from .kit import TAU, UP, V, polar, step
+from .kit import TAU, UP, V, polar, rings, step
 from .parts import conifer, door, gable, icicles, registry, roof, wheel, window
 
 MODELS, model = registry()
@@ -11,14 +11,58 @@ PINES = ('pine_blue', 'pine_green')
 @model('tall_fir')
 def snowy_fir(k):
     k.sway = k.tree(3.4, .6, .3)
-    conifer(k, (0, 0, 0), 3.4, 1.95, PINES, tiers=9, snow=.85, boughs=12)
+    k.limb([(0, 0, -.03), (0, 0, .46), (0, 0, 2.8)], [.20, .135, .06],
+           'bark_pine', sides=9, smooth=False, bark=.08)
+    for i in range(5):
+        t = i / 4
+        fir_skirt(k, .26 + 2.25 * t, 1.055 - .68 * t, 1.26 - .37 * t, PINES[i % 2],
+                  sides=24 - 2 * i, flutter=.10)
+    k.separate_flat_uvs()
 
 
 @model('young_firs')
 def young_firs(k):
     k.sway = k.tree(1.8, .6, .3)
-    for x, y, h in ((0, 0, 1.7), (.70, .22, 1.15), (-.60, .30, 1.3), (.16, -.60, .85)):
-        conifer(k, (x, y, 0), h, h * .64, PINES, tiers=6, snow=.8, boughs=9, foot=.10)
+    for x, y, h in ((0, 0, 1.7), (.73, .22, 1.15), (-.62, .30, 1.3), (.16, -.60, .85)):
+        with k.at((x, y, 0), size=h):
+            k.limb([(0, 0, -.04), (0, 0, .24), (0, 0, .73)], [.066, .043, .02], 'bark_pine', sides=7, steps=4)
+            tiers = 4 if h > 1.5 else 3
+            for i in range(tiers):
+                t = i / (tiers - 1)
+                low = .10 + .57 * t
+                radius = .36 - .20 * t
+                fir_skirt(k, low, radius, .33 + (.42 - .10 * t) / tiers * (1 - t), PINES[i % 2])
+    k.separate_flat_uvs()
+
+
+def fir_skirt(k, base, radius, high, needles, *, sides=None, flutter=0):
+    """A cone of packed snow with an uneven fringe of green underneath."""
+    sides = sides or (16 if radius > .2 else 12)
+    turn = k.rng.uniform(0, TAU)
+    rows = ((.38, .01, .10), (1, -.06, .47), (.92, .08, .82), (.68, .26, .40),
+            (.79, .23, .42), (.72, .37, .82), (.34, .65, .91), (.13, .91, .97))
+    ps, us, vs = [], [], []
+    for row, (r, z, v) in enumerate(rows):
+        for i in range(sides):
+            a = turn + i * TAU / sides
+            notch = .39 * (i % 2) + .30 * math.sin(3 * a) + .16 * math.sin(5 * a + turn)
+            curl = notch * (.31 if row in (1, 2) else .09 * (1 - z))
+            p = V((math.cos(a) * radius * r * (1 - curl), math.sin(a) * radius * r * (1 - curl),
+                   base + high * (z + .41 * curl)))
+            ps.append(p)
+            us.append(turn + .76 * math.sin(a) + .3 * z)
+            vs.append(v - .09 * notch)
+    end = len(ps)
+    ps.extend((V((0, 0, base)), V((0, 0, base + high))))
+    us.extend((turn, turn + .3))
+    vs.extend((.05, 1.0))
+    faces = rings(len(rows), sides)
+    cells = [needles if i < 3 * sides else 'snow' for i in range(len(faces))]
+    for i in range(sides):
+        j = (i + 1) % sides
+        faces.extend(((i, end, j), (end - sides + i, end - sides + j, end + 1)))
+        cells.extend((needles, 'snow'))
+    k.mesh(ps, faces, cells, us, vs, extra=[flutter if sides <= i < 3 * sides or i == end + 1 else 0 for i in range(len(ps))])
 
 
 @model('young_fir')

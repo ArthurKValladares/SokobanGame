@@ -2515,8 +2515,8 @@
           0
         ]
       ],
-      "triangles": 4148,
-      "source_vertex_count": 2470,
+      "triangles": 1752,
+      "source_vertex_count": 1116,
       "bounds": {
         "min": [
           -0.48165103793144226,
@@ -2529,7 +2529,7 @@
           0.24085353314876556
         ]
       },
-      "vertex_count": 2470
+      "vertex_count": 3170
     },
     {
       "id": "tile_flowers_corner_02",
@@ -2585,8 +2585,8 @@
           0
         ]
       ],
-      "triangles": 4352,
-      "source_vertex_count": 2592,
+      "triangles": 1774,
+      "source_vertex_count": 1129,
       "bounds": {
         "min": [
           -0.4868025481700897,
@@ -2599,7 +2599,7 @@
           0.24153271317481995
         ]
       },
-      "vertex_count": 2592
+      "vertex_count": 3208
     },
     {
       "id": "tile_flowers_corner_04",
@@ -2740,8 +2740,8 @@
           0
         ]
       ],
-      "triangles": 4458,
-      "source_vertex_count": 2655,
+      "triangles": 1864,
+      "source_vertex_count": 1188,
       "bounds": {
         "min": [
           -0.4634968936443329,
@@ -2754,7 +2754,7 @@
           0.24016962945461273
         ]
       },
-      "vertex_count": 2655
+      "vertex_count": 3361
     },
     {
       "id": "tile_flowers_strip_04",
@@ -2780,8 +2780,8 @@
           0
         ]
       ],
-      "triangles": 4042,
-      "source_vertex_count": 2407,
+      "triangles": 1774,
+      "source_vertex_count": 1129,
       "bounds": {
         "min": [
           -0.4996107220649719,
@@ -2794,7 +2794,7 @@
           0.24204954504966736
         ]
       },
-      "vertex_count": 2407
+      "vertex_count": 3201
     },
     {
       "id": "tile_flowers_end_01",
@@ -2815,8 +2815,8 @@
           0
         ]
       ],
-      "triangles": 5532,
-      "source_vertex_count": 3294,
+      "triangles": 2454,
+      "source_vertex_count": 1557,
       "bounds": {
         "min": [
           -0.5,
@@ -2829,7 +2829,7 @@
           0.24156586825847626
         ]
       },
-      "vertex_count": 3294
+      "vertex_count": 4403
     },
     {
       "id": "tile_flowers_end_02",
@@ -2850,8 +2850,8 @@
           0
         ]
       ],
-      "triangles": 5930,
-      "source_vertex_count": 3531,
+      "triangles": 2528,
+      "source_vertex_count": 1608,
       "bounds": {
         "min": [
           -0.5,
@@ -2864,7 +2864,7 @@
           0.24132277071475983
         ]
       },
-      "vertex_count": 3531
+      "vertex_count": 4548
     },
     {
       "id": "tile_flowers_end_03",
@@ -2885,8 +2885,8 @@
           0
         ]
       ],
-      "triangles": 5536,
-      "source_vertex_count": 3296,
+      "triangles": 2458,
+      "source_vertex_count": 1563,
       "bounds": {
         "min": [
           -0.5,
@@ -2899,7 +2899,7 @@
           0.24207204580307007
         ]
       },
-      "vertex_count": 3296
+      "vertex_count": 4420
     },
     {
       "id": "tile_flowers_end_04",
@@ -2920,8 +2920,8 @@
           0
         ]
       ],
-      "triangles": 5696,
-      "source_vertex_count": 3392,
+      "triangles": 2346,
+      "source_vertex_count": 1491,
       "bounds": {
         "min": [
           -0.5,
@@ -2934,7 +2934,7 @@
           0.2422567754983902
         ]
       },
-      "vertex_count": 3392
+      "vertex_count": 4224
     },
     {
       "id": "tile_hedge_edge_01",
@@ -3095,8 +3095,8 @@
           0
         ]
       ],
-      "triangles": 3556,
-      "source_vertex_count": 3088,
+      "triangles": 2984,
+      "source_vertex_count": 2516,
       "bounds": {
         "min": [
           -0.5,
@@ -3109,7 +3109,7 @@
           0.9945480823516846
         ]
       },
-      "vertex_count": 7712
+      "vertex_count": 6090
     },
     {
       "id": "tile_hedge_corner_02",
@@ -3130,8 +3130,8 @@
           0
         ]
       ],
-      "triangles": 3516,
-      "source_vertex_count": 3048,
+      "triangles": 2984,
+      "source_vertex_count": 2516,
       "bounds": {
         "min": [
           -0.5,
@@ -3144,7 +3144,7 @@
           0.9940602779388428
         ]
       },
-      "vertex_count": 7616
+      "vertex_count": 6150
     },
     {
       "id": "tile_hedge_corner_03",
@@ -3395,8 +3395,8 @@
           0
         ]
       ],
-      "triangles": 5168,
-      "source_vertex_count": 4466,
+      "triangles": 3480,
+      "source_vertex_count": 2778,
       "bounds": {
         "min": [
           -0.5,
@@ -3409,7 +3409,7 @@
           0.9934496879577637
         ]
       },
-      "vertex_count": 11096
+      "vertex_count": 6404
     },
     {
       "id": "tile_hedge_end_02",
@@ -3430,8 +3430,8 @@
           0
         ]
       ],
-      "triangles": 5060,
-      "source_vertex_count": 4358,
+      "triangles": 3480,
+      "source_vertex_count": 2778,
       "bounds": {
         "min": [
           -0.5,
@@ -3444,7 +3444,7 @@
           0.9936857223510742
         ]
       },
-      "vertex_count": 10864
+      "vertex_count": 6456
     },
     {
       "id": "tile_hedge_end_03",
@@ -3465,8 +3465,8 @@
           0
         ]
       ],
-      "triangles": 5232,
-      "source_vertex_count": 4530,
+      "triangles": 3480,
+      "source_vertex_count": 2778,
       "bounds": {
         "min": [
           -0.5,
@@ -3479,7 +3479,7 @@
           0.9949229955673218
         ]
       },
-      "vertex_count": 11270
+      "vertex_count": 6398
     },
     {
       "id": "tile_hedge_end_04",
@@ -3500,8 +3500,8 @@
           0
         ]
       ],
-      "triangles": 5336,
-      "source_vertex_count": 4634,
+      "triangles": 3480,
+      "source_vertex_count": 2778,
       "bounds": {
         "min": [
           -0.5,
@@ -3514,7 +3514,7 @@
           0.9938190579414368
         ]
       },
-      "vertex_count": 11584
+      "vertex_count": 6418
     },
     {
       "id": "tile_snowdrift_edge_01",
@@ -3675,8 +3675,8 @@
           0
         ]
       ],
-      "triangles": 3168,
-      "source_vertex_count": 1586,
+      "triangles": 1870,
+      "source_vertex_count": 937,
       "bounds": {
         "min": [
           -0.5,
@@ -3689,7 +3689,7 @@
           0.27900001406669617
         ]
       },
-      "vertex_count": 1984
+      "vertex_count": 1335
     },
     {
       "id": "tile_snowdrift_corner_02",
@@ -3710,8 +3710,8 @@
           0
         ]
       ],
-      "triangles": 3168,
-      "source_vertex_count": 1586,
+      "triangles": 1870,
+      "source_vertex_count": 937,
       "bounds": {
         "min": [
           -0.5,
@@ -3724,7 +3724,7 @@
           0.26110777258872986
         ]
       },
-      "vertex_count": 1986
+      "vertex_count": 1337
     },
     {
       "id": "tile_snowdrift_corner_03",
@@ -3745,8 +3745,8 @@
           0
         ]
       ],
-      "triangles": 3168,
-      "source_vertex_count": 1586,
+      "triangles": 1870,
+      "source_vertex_count": 937,
       "bounds": {
         "min": [
           -0.5,
@@ -3759,7 +3759,7 @@
           0.27900001406669617
         ]
       },
-      "vertex_count": 1984
+      "vertex_count": 1335
     },
     {
       "id": "tile_snowdrift_corner_04",
@@ -3780,8 +3780,8 @@
           0
         ]
       ],
-      "triangles": 3168,
-      "source_vertex_count": 1586,
+      "triangles": 1870,
+      "source_vertex_count": 937,
       "bounds": {
         "min": [
           -0.5,
@@ -3794,7 +3794,7 @@
           0.27900001406669617
         ]
       },
-      "vertex_count": 1986
+      "vertex_count": 1337
     },
     {
       "id": "tile_snowdrift_strip_01",
@@ -3820,8 +3820,8 @@
           0
         ]
       ],
-      "triangles": 3216,
-      "source_vertex_count": 1612,
+      "triangles": 1940,
+      "source_vertex_count": 974,
       "bounds": {
         "min": [
           -0.5,
@@ -3834,7 +3834,7 @@
           0.27900001406669617
         ]
       },
-      "vertex_count": 2062
+      "vertex_count": 1424
     },
     {
       "id": "tile_snowdrift_strip_02",
@@ -3860,8 +3860,8 @@
           0
         ]
       ],
-      "triangles": 3216,
-      "source_vertex_count": 1612,
+      "triangles": 1940,
+      "source_vertex_count": 974,
       "bounds": {
         "min": [
           -0.5,
@@ -3874,7 +3874,7 @@
           0.20228271186351776
         ]
       },
-      "vertex_count": 2072
+      "vertex_count": 1434
     },
     {
       "id": "tile_snowdrift_strip_03",
@@ -3900,8 +3900,8 @@
           0
         ]
       ],
-      "triangles": 3216,
-      "source_vertex_count": 1612,
+      "triangles": 1940,
+      "source_vertex_count": 974,
       "bounds": {
         "min": [
           -0.5,
@@ -3914,7 +3914,7 @@
           0.27900001406669617
         ]
       },
-      "vertex_count": 2054
+      "vertex_count": 1416
     },
     {
       "id": "tile_snowdrift_strip_04",
@@ -3940,8 +3940,8 @@
           0
         ]
       ],
-      "triangles": 3216,
-      "source_vertex_count": 1612,
+      "triangles": 1940,
+      "source_vertex_count": 974,
       "bounds": {
         "min": [
           -0.5,
@@ -3954,7 +3954,7 @@
           0.2703380584716797
         ]
       },
-      "vertex_count": 2070
+      "vertex_count": 1432
     },
     {
       "id": "tile_snowdrift_end_01",
@@ -3975,8 +3975,8 @@
           0
         ]
       ],
-      "triangles": 4728,
-      "source_vertex_count": 2366,
+      "triangles": 2770,
+      "source_vertex_count": 1387,
       "bounds": {
         "min": [
           -0.5,
@@ -3989,7 +3989,7 @@
           0.27900001406669617
         ]
       },
-      "vertex_count": 2952
+      "vertex_count": 1973
     },
     {
       "id": "tile_snowdrift_end_02",
@@ -4010,8 +4010,8 @@
           0
         ]
       ],
-      "triangles": 4728,
-      "source_vertex_count": 2366,
+      "triangles": 2770,
+      "source_vertex_count": 1387,
       "bounds": {
         "min": [
           -0.5,
@@ -4024,7 +4024,7 @@
           0.27900001406669617
         ]
       },
-      "vertex_count": 2952
+      "vertex_count": 1973
     },
     {
       "id": "tile_snowdrift_end_03",
@@ -4045,8 +4045,8 @@
           0
         ]
       ],
-      "triangles": 4728,
-      "source_vertex_count": 2366,
+      "triangles": 2770,
+      "source_vertex_count": 1387,
       "bounds": {
         "min": [
           -0.5,
@@ -4059,7 +4059,7 @@
           0.27900001406669617
         ]
       },
-      "vertex_count": 2934
+      "vertex_count": 1955
     },
     {
       "id": "tile_snowdrift_end_04",
@@ -4080,8 +4080,8 @@
           0
         ]
       ],
-      "triangles": 4728,
-      "source_vertex_count": 2366,
+      "triangles": 2770,
+      "source_vertex_count": 1387,
       "bounds": {
         "min": [
           -0.5,
@@ -4094,7 +4094,7 @@
           0.27900001406669617
         ]
       },
-      "vertex_count": 2936
+      "vertex_count": 1957
     },
     {
       "id": "tile_snowcap_edge_01",
@@ -4115,8 +4115,8 @@
           0
         ]
       ],
-      "triangles": 8096,
-      "source_vertex_count": 4050,
+      "triangles": 2592,
+      "source_vertex_count": 1298,
       "bounds": {
         "min": [
           -0.5,
@@ -4129,7 +4129,7 @@
           0.07408848404884338
         ]
       },
-      "vertex_count": 9428
+      "vertex_count": 3150
     },
     {
       "id": "tile_snowcap_edge_02",
@@ -4150,8 +4150,8 @@
           0
         ]
       ],
-      "triangles": 8096,
-      "source_vertex_count": 4050,
+      "triangles": 2464,
+      "source_vertex_count": 1234,
       "bounds": {
         "min": [
           -0.5,
@@ -4164,7 +4164,7 @@
           0.06379500776529312
         ]
       },
-      "vertex_count": 9408
+      "vertex_count": 3003
     },
     {
       "id": "tile_snowcap_edge_03",
@@ -4185,8 +4185,8 @@
           0
         ]
       ],
-      "triangles": 8096,
-      "source_vertex_count": 4050,
+      "triangles": 2506,
+      "source_vertex_count": 1255,
       "bounds": {
         "min": [
           -0.5,
@@ -4199,7 +4199,7 @@
           0.07688754796981812
         ]
       },
-      "vertex_count": 9273
+      "vertex_count": 3014
     },
     {
       "id": "tile_snowcap_edge_04",
@@ -4220,8 +4220,8 @@
           0
         ]
       ],
-      "triangles": 8096,
-      "source_vertex_count": 4050,
+      "triangles": 2548,
+      "source_vertex_count": 1276,
       "bounds": {
         "min": [
           -0.5,
@@ -4234,7 +4234,7 @@
           0.0654631182551384
         ]
       },
-      "vertex_count": 9312
+      "vertex_count": 3098
     },
     {
       "id": "tile_snowcap_corner_01",
@@ -4255,8 +4255,8 @@
           0
         ]
       ],
-      "triangles": 8096,
-      "source_vertex_count": 4050,
+      "triangles": 2548,
+      "source_vertex_count": 1276,
       "bounds": {
         "min": [
           -0.5,
@@ -4269,7 +4269,7 @@
           0.069048672914505
         ]
       },
-      "vertex_count": 9282
+      "vertex_count": 3068
     },
     {
       "id": "tile_snowcap_corner_02",
@@ -4290,8 +4290,8 @@
           0
         ]
       ],
-      "triangles": 8096,
-      "source_vertex_count": 4050,
+      "triangles": 2464,
+      "source_vertex_count": 1234,
       "bounds": {
         "min": [
           -0.5,
@@ -4304,7 +4304,7 @@
           0.07583559304475784
         ]
       },
-      "vertex_count": 9336
+      "vertex_count": 2957
     },
     {
       "id": "tile_snowcap_corner_03",
@@ -4325,8 +4325,8 @@
           0
         ]
       ],
-      "triangles": 8096,
-      "source_vertex_count": 4050,
+      "triangles": 2506,
+      "source_vertex_count": 1255,
       "bounds": {
         "min": [
           -0.5,
@@ -4339,7 +4339,7 @@
           0.07264845073223114
         ]
       },
-      "vertex_count": 9280
+      "vertex_count": 2992
     },
     {
       "id": "tile_snowcap_corner_04",
@@ -4360,8 +4360,8 @@
           0
         ]
       ],
-      "triangles": 8096,
-      "source_vertex_count": 4050,
+      "triangles": 2548,
+      "source_vertex_count": 1276,
       "bounds": {
         "min": [
           -0.5,
@@ -4374,7 +4374,7 @@
           0.06992878764867783
         ]
       },
-      "vertex_count": 9291
+      "vertex_count": 3050
     },
     {
       "id": "tile_snowcap_strip_01",
@@ -4400,8 +4400,8 @@
           0
         ]
       ],
-      "triangles": 8096,
-      "source_vertex_count": 4050,
+      "triangles": 2548,
+      "source_vertex_count": 1276,
       "bounds": {
         "min": [
           -0.5,
@@ -4414,7 +4414,7 @@
           0.06523493677377701
         ]
       },
-      "vertex_count": 9208
+      "vertex_count": 3054
     },
     {
       "id": "tile_snowcap_strip_02",
@@ -4440,8 +4440,8 @@
           0
         ]
       ],
-      "triangles": 8096,
-      "source_vertex_count": 4050,
+      "triangles": 2464,
+      "source_vertex_count": 1234,
       "bounds": {
         "min": [
           -0.5,
@@ -4454,7 +4454,7 @@
           0.0745515301823616
         ]
       },
-      "vertex_count": 9282
+      "vertex_count": 2997
     },
     {
       "id": "tile_snowcap_strip_03",
@@ -4480,8 +4480,8 @@
           0
         ]
       ],
-      "triangles": 8096,
-      "source_vertex_count": 4050,
+      "triangles": 2464,
+      "source_vertex_count": 1234,
       "bounds": {
         "min": [
           -0.5,
@@ -4494,7 +4494,7 @@
           0.0747588574886322
         ]
       },
-      "vertex_count": 9337
+      "vertex_count": 2963
     },
     {
       "id": "tile_snowcap_strip_04",
@@ -4520,8 +4520,8 @@
           0
         ]
       ],
-      "triangles": 8096,
-      "source_vertex_count": 4050,
+      "triangles": 2592,
+      "source_vertex_count": 1298,
       "bounds": {
         "min": [
           -0.5,
@@ -4534,7 +4534,7 @@
           0.06481614708900452
         ]
       },
-      "vertex_count": 9312
+      "vertex_count": 3122
     },
     {
       "id": "tile_snowcap_end_01",
@@ -4555,8 +4555,8 @@
           0
         ]
       ],
-      "triangles": 8096,
-      "source_vertex_count": 4050,
+      "triangles": 2548,
+      "source_vertex_count": 1276,
       "bounds": {
         "min": [
           -0.5,
@@ -4569,7 +4569,7 @@
           0.07565925270318985
         ]
       },
-      "vertex_count": 9082
+      "vertex_count": 3000
     },
     {
       "id": "tile_snowcap_end_02",
@@ -4590,8 +4590,8 @@
           0
         ]
       ],
-      "triangles": 8096,
-      "source_vertex_count": 4050,
+      "triangles": 2506,
+      "source_vertex_count": 1255,
       "bounds": {
         "min": [
           -0.5,
@@ -4604,7 +4604,7 @@
           0.07900509238243103
         ]
       },
-      "vertex_count": 9088
+      "vertex_count": 2914
     },
     {
       "id": "tile_snowcap_end_03",
@@ -4625,8 +4625,8 @@
           0
         ]
       ],
-      "triangles": 8096,
-      "source_vertex_count": 4050,
+      "triangles": 2592,
+      "source_vertex_count": 1298,
       "bounds": {
         "min": [
           -0.5,
@@ -4639,7 +4639,7 @@
           0.07515280693769455
         ]
       },
-      "vertex_count": 9004
+      "vertex_count": 3008
     },
     {
       "id": "tile_snowcap_end_04",
@@ -4660,8 +4660,8 @@
           0
         ]
       ],
-      "triangles": 8096,
-      "source_vertex_count": 4050,
+      "triangles": 2464,
+      "source_vertex_count": 1234,
       "bounds": {
         "min": [
           -0.5,
@@ -4674,7 +4674,7 @@
           0.07272372394800186
         ]
       },
-      "vertex_count": 9269
+      "vertex_count": 2913
     },
     {
       "id": "tile_reeds_edge_01",
@@ -4835,8 +4835,8 @@
           0
         ]
       ],
-      "triangles": 6166,
-      "source_vertex_count": 3589,
+      "triangles": 2418,
+      "source_vertex_count": 1503,
       "bounds": {
         "min": [
           -0.4775301218032837,
@@ -4849,7 +4849,7 @@
           0.4760569632053375
         ]
       },
-      "vertex_count": 3789
+      "vertex_count": 3065
     },
     {
       "id": "tile_reeds_corner_02",
@@ -4870,8 +4870,8 @@
           0
         ]
       ],
-      "triangles": 6146,
-      "source_vertex_count": 3575,
+      "triangles": 2408,
+      "source_vertex_count": 1500,
       "bounds": {
         "min": [
           -0.4804381728172302,
@@ -4884,7 +4884,7 @@
           0.4684560000896454
         ]
       },
-      "vertex_count": 3783
+      "vertex_count": 3102
     },
     {
       "id": "tile_reeds_corner_03",
@@ -4905,8 +4905,8 @@
           0
         ]
       ],
-      "triangles": 5548,
-      "source_vertex_count": 3226,
+      "triangles": 2224,
+      "source_vertex_count": 1384,
       "bounds": {
         "min": [
           -0.48254695534706116,
@@ -4919,7 +4919,7 @@
           0.4703001379966736
         ]
       },
-      "vertex_count": 3418
+      "vertex_count": 2847
     },
     {
       "id": "tile_reeds_corner_04",
@@ -4940,8 +4940,8 @@
           0
         ]
       ],
-      "triangles": 5610,
-      "source_vertex_count": 3267,
+      "triangles": 2152,
+      "source_vertex_count": 1340,
       "bounds": {
         "min": [
           -0.49450433254241943,
@@ -4954,7 +4954,7 @@
           0.47832947969436646
         ]
       },
-      "vertex_count": 3443
+      "vertex_count": 2787
     },
     {
       "id": "tile_reeds_strip_01",
@@ -4980,8 +4980,8 @@
           0
         ]
       ],
-      "triangles": 6454,
-      "source_vertex_count": 3757,
+      "triangles": 2184,
+      "source_vertex_count": 1364,
       "bounds": {
         "min": [
           -0.46437835693359375,
@@ -4994,7 +4994,7 @@
           0.4782964885234833
         ]
       },
-      "vertex_count": 3965
+      "vertex_count": 2912
     },
     {
       "id": "tile_reeds_strip_02",
@@ -5020,8 +5020,8 @@
           0
         ]
       ],
-      "triangles": 6660,
-      "source_vertex_count": 3870,
+      "triangles": 2262,
+      "source_vertex_count": 1413,
       "bounds": {
         "min": [
           -0.48424628376960754,
@@ -5034,7 +5034,7 @@
           0.47913604974746704
         ]
       },
-      "vertex_count": 4110
+      "vertex_count": 2964
     },
     {
       "id": "tile_reeds_strip_03",
@@ -5060,8 +5060,8 @@
           0
         ]
       ],
-      "triangles": 5852,
-      "source_vertex_count": 3410,
+      "triangles": 2084,
+      "source_vertex_count": 1302,
       "bounds": {
         "min": [
           -0.4482560157775879,
@@ -5074,7 +5074,7 @@
           0.4825209975242615
         ]
       },
-      "vertex_count": 3586
+      "vertex_count": 2811
     },
     {
       "id": "tile_reeds_strip_04",
@@ -5100,8 +5100,8 @@
           0
         ]
       ],
-      "triangles": 5896,
-      "source_vertex_count": 3436,
+      "triangles": 2270,
+      "source_vertex_count": 1417,
       "bounds": {
         "min": [
           -0.4789714813232422,
@@ -5114,7 +5114,7 @@
           0.4791601002216339
         ]
       },
-      "vertex_count": 3612
+      "vertex_count": 3001
     },
     {
       "id": "tile_reeds_end_01",
@@ -5135,8 +5135,8 @@
           0
         ]
       ],
-      "triangles": 8316,
-      "source_vertex_count": 4842,
+      "triangles": 3304,
+      "source_vertex_count": 2060,
       "bounds": {
         "min": [
           -0.5,
@@ -5149,7 +5149,7 @@
           0.468440979719162
         ]
       },
-      "vertex_count": 5106
+      "vertex_count": 4313
     },
     {
       "id": "tile_reeds_end_02",
@@ -5170,8 +5170,8 @@
           0
         ]
       ],
-      "triangles": 8340,
-      "source_vertex_count": 4854,
+      "triangles": 2962,
+      "source_vertex_count": 1847,
       "bounds": {
         "min": [
           -0.5,
@@ -5184,7 +5184,7 @@
           0.47473010420799255
         ]
       },
-      "vertex_count": 5126
+      "vertex_count": 3923
     },
     {
       "id": "tile_reeds_end_03",
@@ -5205,8 +5205,8 @@
           0
         ]
       ],
-      "triangles": 7894,
-      "source_vertex_count": 4597,
+      "triangles": 3098,
+      "source_vertex_count": 1931,
       "bounds": {
         "min": [
           -0.5,
@@ -5219,7 +5219,7 @@
           0.4643417298793793
         ]
       },
-      "vertex_count": 4845
+      "vertex_count": 4086
     },
     {
       "id": "tile_reeds_end_04",
@@ -5240,8 +5240,8 @@
           0
         ]
       ],
-      "triangles": 8590,
-      "source_vertex_count": 4993,
+      "triangles": 3136,
+      "source_vertex_count": 1952,
       "bounds": {
         "min": [
           -0.5,
@@ -5254,7 +5254,7 @@
           0.482279896736145
         ]
       },
-      "vertex_count": 5297
+      "vertex_count": 4089
     },
     {
       "id": "tile_drystone_edge_01",
@@ -5415,8 +5415,8 @@
           0
         ]
       ],
-      "triangles": 6556,
-      "source_vertex_count": 3576,
+      "triangles": 2980,
+      "source_vertex_count": 1788,
       "bounds": {
         "min": [
           -0.49775001406669617,
@@ -5429,7 +5429,7 @@
           0.9994483590126038
         ]
       },
-      "vertex_count": 14304
+      "vertex_count": 5960
     },
     {
       "id": "tile_drystone_corner_02",
@@ -5450,8 +5450,8 @@
           0
         ]
       ],
-      "triangles": 6644,
-      "source_vertex_count": 3624,
+      "triangles": 3020,
+      "source_vertex_count": 1812,
       "bounds": {
         "min": [
           -0.49775001406669617,
@@ -5464,7 +5464,7 @@
           1.0015616416931152
         ]
       },
-      "vertex_count": 14496
+      "vertex_count": 6040
     },
     {
       "id": "tile_drystone_corner_03",
@@ -5485,8 +5485,8 @@
           0
         ]
       ],
-      "triangles": 6424,
-      "source_vertex_count": 3504,
+      "triangles": 2920,
+      "source_vertex_count": 1752,
       "bounds": {
         "min": [
           -0.49775001406669617,
@@ -5499,7 +5499,7 @@
           0.9975526928901672
         ]
       },
-      "vertex_count": 14016
+      "vertex_count": 5840
     },
     {
       "id": "tile_drystone_corner_04",
@@ -5520,8 +5520,8 @@
           0
         ]
       ],
-      "triangles": 6556,
-      "source_vertex_count": 3576,
+      "triangles": 2980,
+      "source_vertex_count": 1788,
       "bounds": {
         "min": [
           -0.49775001406669617,
@@ -5534,7 +5534,7 @@
           0.9995282888412476
         ]
       },
-      "vertex_count": 14304
+      "vertex_count": 5960
     },
     {
       "id": "tile_drystone_strip_01",
@@ -5560,8 +5560,8 @@
           0
         ]
       ],
-      "triangles": 7172,
-      "source_vertex_count": 3912,
+      "triangles": 3260,
+      "source_vertex_count": 1956,
       "bounds": {
         "min": [
           -0.49775001406669617,
@@ -5574,7 +5574,7 @@
           0.9991194605827332
         ]
       },
-      "vertex_count": 15648
+      "vertex_count": 6520
     },
     {
       "id": "tile_drystone_strip_02",
@@ -5600,8 +5600,8 @@
           0
         ]
       ],
-      "triangles": 6908,
-      "source_vertex_count": 3768,
+      "triangles": 3140,
+      "source_vertex_count": 1884,
       "bounds": {
         "min": [
           -0.49775001406669617,
@@ -5614,7 +5614,7 @@
           0.995523989200592
         ]
       },
-      "vertex_count": 15072
+      "vertex_count": 6280
     },
     {
       "id": "tile_drystone_strip_03",
@@ -5640,8 +5640,8 @@
           0
         ]
       ],
-      "triangles": 7216,
-      "source_vertex_count": 3936,
+      "triangles": 3280,
+      "source_vertex_count": 1968,
       "bounds": {
         "min": [
           -0.49775001406669617,
@@ -5654,7 +5654,7 @@
           1.0009472370147705
         ]
       },
-      "vertex_count": 15744
+      "vertex_count": 6560
     },
     {
       "id": "tile_drystone_strip_04",
@@ -5680,8 +5680,8 @@
           0
         ]
       ],
-      "triangles": 7348,
-      "source_vertex_count": 4008,
+      "triangles": 3340,
+      "source_vertex_count": 2004,
       "bounds": {
         "min": [
           -0.49775001406669617,
@@ -5694,7 +5694,7 @@
           0.9970709681510925
         ]
       },
-      "vertex_count": 16032
+      "vertex_count": 6680
     },
     {
       "id": "tile_drystone_end_01",
@@ -5715,8 +5715,8 @@
           0
         ]
       ],
-      "triangles": 9680,
-      "source_vertex_count": 5280,
+      "triangles": 4400,
+      "source_vertex_count": 2640,
       "bounds": {
         "min": [
           -0.5,
@@ -5729,7 +5729,7 @@
           0.9987977743148804
         ]
       },
-      "vertex_count": 21120
+      "vertex_count": 8800
     },
     {
       "id": "tile_drystone_end_02",
@@ -5750,8 +5750,8 @@
           0
         ]
       ],
-      "triangles": 9680,
-      "source_vertex_count": 5280,
+      "triangles": 4400,
+      "source_vertex_count": 2640,
       "bounds": {
         "min": [
           -0.5,
@@ -5764,7 +5764,7 @@
           0.9979978799819946
         ]
       },
-      "vertex_count": 21120
+      "vertex_count": 8800
     },
     {
       "id": "tile_drystone_end_03",
@@ -5785,8 +5785,8 @@
           0
         ]
       ],
-      "triangles": 9328,
-      "source_vertex_count": 5088,
+      "triangles": 4240,
+      "source_vertex_count": 2544,
       "bounds": {
         "min": [
           -0.5,
@@ -5799,7 +5799,7 @@
           0.9995223879814148
         ]
       },
-      "vertex_count": 20352
+      "vertex_count": 8480
     },
     {
       "id": "tile_drystone_end_04",
@@ -5820,8 +5820,8 @@
           0
         ]
       ],
-      "triangles": 9372,
-      "source_vertex_count": 5112,
+      "triangles": 4260,
+      "source_vertex_count": 2556,
       "bounds": {
         "min": [
           -0.5,
@@ -5834,7 +5834,7 @@
           0.998409628868103
         ]
       },
-      "vertex_count": 20448
+      "vertex_count": 8520
     },
     {
       "id": "tile_sanddrift_edge_01",
@@ -5855,8 +5855,8 @@
           0
         ]
       ],
-      "triangles": 2896,
-      "source_vertex_count": 1450,
+      "triangles": 1010,
+      "source_vertex_count": 507,
       "bounds": {
         "min": [
           -0.5,
@@ -5869,7 +5869,7 @@
           0.27900001406669617
         ]
       },
-      "vertex_count": 1710
+      "vertex_count": 767
     },
     {
       "id": "tile_sanddrift_edge_02",
@@ -5890,8 +5890,8 @@
           0
         ]
       ],
-      "triangles": 2896,
-      "source_vertex_count": 1450,
+      "triangles": 1010,
+      "source_vertex_count": 507,
       "bounds": {
         "min": [
           -0.5,
@@ -5904,7 +5904,7 @@
           0.21368570625782013
         ]
       },
-      "vertex_count": 1710
+      "vertex_count": 767
     },
     {
       "id": "tile_sanddrift_edge_03",
@@ -5925,8 +5925,8 @@
           0
         ]
       ],
-      "triangles": 2896,
-      "source_vertex_count": 1450,
+      "triangles": 1010,
+      "source_vertex_count": 507,
       "bounds": {
         "min": [
           -0.5,
@@ -5939,7 +5939,7 @@
           0.21632368862628937
         ]
       },
-      "vertex_count": 1706
+      "vertex_count": 763
     },
     {
       "id": "tile_sanddrift_edge_04",
@@ -5960,8 +5960,8 @@
           0
         ]
       ],
-      "triangles": 2896,
-      "source_vertex_count": 1450,
+      "triangles": 1010,
+      "source_vertex_count": 507,
       "bounds": {
         "min": [
           -0.5,
@@ -5974,7 +5974,7 @@
           0.17376646399497986
         ]
       },
-      "vertex_count": 1704
+      "vertex_count": 761
     },
     {
       "id": "tile_sanddrift_corner_01",
@@ -5995,8 +5995,8 @@
           0
         ]
       ],
-      "triangles": 5680,
-      "source_vertex_count": 2842,
+      "triangles": 1826,
+      "source_vertex_count": 915,
       "bounds": {
         "min": [
           -0.5,
@@ -6009,7 +6009,7 @@
           0.27900001406669617
         ]
       },
-      "vertex_count": 3246
+      "vertex_count": 1319
     },
     {
       "id": "tile_sanddrift_corner_02",
@@ -6030,8 +6030,8 @@
           0
         ]
       ],
-      "triangles": 5680,
-      "source_vertex_count": 2842,
+      "triangles": 1826,
+      "source_vertex_count": 915,
       "bounds": {
         "min": [
           -0.5,
@@ -6044,7 +6044,7 @@
           0.27900001406669617
         ]
       },
-      "vertex_count": 3244
+      "vertex_count": 1317
     },
     {
       "id": "tile_sanddrift_corner_03",
@@ -6065,8 +6065,8 @@
           0
         ]
       ],
-      "triangles": 5680,
-      "source_vertex_count": 2842,
+      "triangles": 1826,
+      "source_vertex_count": 915,
       "bounds": {
         "min": [
           -0.5,
@@ -6079,7 +6079,7 @@
           0.27900001406669617
         ]
       },
-      "vertex_count": 3246
+      "vertex_count": 1319
     },
     {
       "id": "tile_sanddrift_corner_04",
@@ -6100,8 +6100,8 @@
           0
         ]
       ],
-      "triangles": 5680,
-      "source_vertex_count": 2842,
+      "triangles": 1826,
+      "source_vertex_count": 915,
       "bounds": {
         "min": [
           -0.5,
@@ -6114,7 +6114,7 @@
           0.24322004616260529
         ]
       },
-      "vertex_count": 3244
+      "vertex_count": 1317
     },
     {
       "id": "tile_sanddrift_strip_01",
@@ -6140,8 +6140,8 @@
           0
         ]
       ],
-      "triangles": 5792,
-      "source_vertex_count": 2900,
+      "triangles": 2020,
+      "source_vertex_count": 1014,
       "bounds": {
         "min": [
           -0.5,
@@ -6154,7 +6154,7 @@
           0.26228955388069153
         ]
       },
-      "vertex_count": 3404
+      "vertex_count": 1518
     },
     {
       "id": "tile_sanddrift_strip_02",
@@ -6180,8 +6180,8 @@
           0
         ]
       ],
-      "triangles": 5792,
-      "source_vertex_count": 2900,
+      "triangles": 2020,
+      "source_vertex_count": 1014,
       "bounds": {
         "min": [
           -0.5,
@@ -6194,7 +6194,7 @@
           0.19194377958774567
         ]
       },
-      "vertex_count": 3408
+      "vertex_count": 1522
     },
     {
       "id": "tile_sanddrift_strip_03",
@@ -6220,8 +6220,8 @@
           0
         ]
       ],
-      "triangles": 5792,
-      "source_vertex_count": 2900,
+      "triangles": 2020,
+      "source_vertex_count": 1014,
       "bounds": {
         "min": [
           -0.5,
@@ -6234,7 +6234,7 @@
           0.26247355341911316
         ]
       },
-      "vertex_count": 3414
+      "vertex_count": 1528
     },
     {
       "id": "tile_sanddrift_strip_04",
@@ -6260,8 +6260,8 @@
           0
         ]
       ],
-      "triangles": 5792,
-      "source_vertex_count": 2900,
+      "triangles": 2020,
+      "source_vertex_count": 1014,
       "bounds": {
         "min": [
           -0.5,
@@ -6274,7 +6274,7 @@
           0.25556352734565735
         ]
       },
-      "vertex_count": 3408
+      "vertex_count": 1522
     },
     {
       "id": "tile_sanddrift_end_01",
@@ -6295,8 +6295,8 @@
           0
         ]
       ],
-      "triangles": 8464,
-      "source_vertex_count": 4234,
+      "triangles": 2642,
+      "source_vertex_count": 1323,
       "bounds": {
         "min": [
           -0.5,
@@ -6309,7 +6309,7 @@
           0.27900001406669617
         ]
       },
-      "vertex_count": 4758
+      "vertex_count": 1847
     },
     {
       "id": "tile_sanddrift_end_02",
@@ -6330,8 +6330,8 @@
           0
         ]
       ],
-      "triangles": 8464,
-      "source_vertex_count": 4234,
+      "triangles": 2642,
+      "source_vertex_count": 1323,
       "bounds": {
         "min": [
           -0.5,
@@ -6344,7 +6344,7 @@
           0.27900001406669617
         ]
       },
-      "vertex_count": 4776
+      "vertex_count": 1865
     },
     {
       "id": "tile_sanddrift_end_03",
@@ -6365,8 +6365,8 @@
           0
         ]
       ],
-      "triangles": 8464,
-      "source_vertex_count": 4234,
+      "triangles": 2642,
+      "source_vertex_count": 1323,
       "bounds": {
         "min": [
           -0.5,
@@ -6379,7 +6379,7 @@
           0.27900001406669617
         ]
       },
-      "vertex_count": 4768
+      "vertex_count": 1857
     },
     {
       "id": "tile_sanddrift_end_04",
@@ -6400,8 +6400,8 @@
           0
         ]
       ],
-      "triangles": 8464,
-      "source_vertex_count": 4234,
+      "triangles": 2642,
+      "source_vertex_count": 1323,
       "bounds": {
         "min": [
           -0.5,
@@ -6414,7 +6414,7 @@
           0.27900001406669617
         ]
       },
-      "vertex_count": 4776
+      "vertex_count": 1865
     },
     {
       "id": "tile_ferns_edge_01",
@@ -6470,8 +6470,8 @@
           0
         ]
       ],
-      "triangles": 4368,
-      "source_vertex_count": 2854,
+      "triangles": 1524,
+      "source_vertex_count": 1056,
       "bounds": {
         "min": [
           -0.5,
@@ -6484,7 +6484,7 @@
           0.20138168334960938
         ]
       },
-      "vertex_count": 2926
+      "vertex_count": 2824
     },
     {
       "id": "tile_ferns_edge_03",
@@ -6575,8 +6575,8 @@
           0
         ]
       ],
-      "triangles": 3740,
-      "source_vertex_count": 2318,
+      "triangles": 1476,
+      "source_vertex_count": 976,
       "bounds": {
         "min": [
           -0.4196045994758606,
@@ -6589,7 +6589,7 @@
           0.17528711259365082
         ]
       },
-      "vertex_count": 2438
+      "vertex_count": 2370
     },
     {
       "id": "tile_ferns_corner_02",
@@ -6610,8 +6610,8 @@
           0
         ]
       ],
-      "triangles": 4034,
-      "source_vertex_count": 2287,
+      "triangles": 1596,
+      "source_vertex_count": 988,
       "bounds": {
         "min": [
           -0.24888922274112701,
@@ -6624,7 +6624,7 @@
           0.1914479285478592
         ]
       },
-      "vertex_count": 2491
+      "vertex_count": 2060
     },
     {
       "id": "tile_ferns_corner_03",
@@ -6645,8 +6645,8 @@
           0
         ]
       ],
-      "triangles": 4514,
-      "source_vertex_count": 2753,
+      "triangles": 1488,
+      "source_vertex_count": 976,
       "bounds": {
         "min": [
           -0.41077956557273865,
@@ -6659,7 +6659,7 @@
           0.17581894993782043
         ]
       },
-      "vertex_count": 2885
+      "vertex_count": 2371
     },
     {
       "id": "tile_ferns_corner_04",
@@ -6680,8 +6680,8 @@
           0
         ]
       ],
-      "triangles": 8728,
-      "source_vertex_count": 5796,
+      "triangles": 2816,
+      "source_vertex_count": 1986,
       "bounds": {
         "min": [
           -0.4719589948654175,
@@ -6694,7 +6694,7 @@
           0.1964760273694992
         ]
       },
-      "vertex_count": 5892
+      "vertex_count": 5519
     },
     {
       "id": "tile_ferns_strip_01",
@@ -6720,8 +6720,8 @@
           0
         ]
       ],
-      "triangles": 7364,
-      "source_vertex_count": 4940,
+      "triangles": 2380,
+      "source_vertex_count": 1710,
       "bounds": {
         "min": [
           -0.41057872772216797,
@@ -6734,7 +6734,7 @@
           0.1895156055688858
         ]
       },
-      "vertex_count": 4988
+      "vertex_count": 4918
     },
     {
       "id": "tile_ferns_strip_02",
@@ -6760,8 +6760,8 @@
           0
         ]
       ],
-      "triangles": 6410,
-      "source_vertex_count": 4225,
+      "triangles": 2068,
+      "source_vertex_count": 1446,
       "bounds": {
         "min": [
           -0.5,
@@ -6774,7 +6774,7 @@
           0.210332989692688
         ]
       },
-      "vertex_count": 4309
+      "vertex_count": 3948
     },
     {
       "id": "tile_ferns_strip_03",
@@ -6800,8 +6800,8 @@
           0
         ]
       ],
-      "triangles": 7242,
-      "source_vertex_count": 4629,
+      "triangles": 2408,
+      "source_vertex_count": 1654,
       "bounds": {
         "min": [
           -0.45054465532302856,
@@ -6814,7 +6814,7 @@
           0.19690020382404327
         ]
       },
-      "vertex_count": 4761
+      "vertex_count": 4402
     },
     {
       "id": "tile_ferns_strip_04",
@@ -6840,8 +6840,8 @@
           0
         ]
       ],
-      "triangles": 5454,
-      "source_vertex_count": 3495,
+      "triangles": 1788,
+      "source_vertex_count": 1218,
       "bounds": {
         "min": [
           -0.46543726325035095,
@@ -6854,7 +6854,7 @@
           0.21087680757045746
         ]
       },
-      "vertex_count": 3603
+      "vertex_count": 3173
     },
     {
       "id": "tile_ferns_end_01",
@@ -6875,8 +6875,8 @@
           0
         ]
       ],
-      "triangles": 11012,
-      "source_vertex_count": 7298,
+      "triangles": 3600,
+      "source_vertex_count": 2542,
       "bounds": {
         "min": [
           -0.5,
@@ -6889,7 +6889,7 @@
           0.18449556827545166
         ]
       },
-      "vertex_count": 7418
+      "vertex_count": 7102
     },
     {
       "id": "tile_ferns_end_02",
@@ -6910,8 +6910,8 @@
           0
         ]
       ],
-      "triangles": 7556,
-      "source_vertex_count": 4858,
+      "triangles": 2528,
+      "source_vertex_count": 1754,
       "bounds": {
         "min": [
           -0.5,
@@ -6924,7 +6924,7 @@
           0.18534179031848907
         ]
       },
-      "vertex_count": 4978
+      "vertex_count": 4751
     },
     {
       "id": "tile_ferns_end_03",
@@ -6945,8 +6945,8 @@
           0
         ]
       ],
-      "triangles": 8276,
-      "source_vertex_count": 5268,
+      "triangles": 2820,
+      "source_vertex_count": 1900,
       "bounds": {
         "min": [
           -0.5,
@@ -6959,7 +6959,7 @@
           0.1962222307920456
         ]
       },
-      "vertex_count": 5460
+      "vertex_count": 4842
     },
     {
       "id": "tile_ferns_end_04",
@@ -6980,8 +6980,8 @@
           0
         ]
       ],
-      "triangles": 9112,
-      "source_vertex_count": 5944,
+      "triangles": 2876,
+      "source_vertex_count": 1986,
       "bounds": {
         "min": [
           -0.5,
@@ -6994,7 +6994,7 @@
           0.2147921919822693
         ]
       },
-      "vertex_count": 6088
+      "vertex_count": 5312
     },
     {
       "id": "tile_shore_edge_01",
@@ -7225,8 +7225,8 @@
           0
         ]
       ],
-      "triangles": 4670,
-      "source_vertex_count": 2367,
+      "triangles": 2114,
+      "source_vertex_count": 1089,
       "bounds": {
         "min": [
           -0.43269529938697815,
@@ -7239,7 +7239,7 @@
           0.09175263345241547
         ]
       },
-      "vertex_count": 2367
+      "vertex_count": 1676
     },
     {
       "id": "tile_shore_corner_04",
@@ -7300,8 +7300,8 @@
           0
         ]
       ],
-      "triangles": 5194,
-      "source_vertex_count": 2631,
+      "triangles": 2322,
+      "source_vertex_count": 1195,
       "bounds": {
         "min": [
           -0.48289141058921814,
@@ -7314,7 +7314,7 @@
           0.11102274805307388
         ]
       },
-      "vertex_count": 2631
+      "vertex_count": 1751
     },
     {
       "id": "tile_shore_strip_02",
@@ -7340,8 +7340,8 @@
           0
         ]
       ],
-      "triangles": 6230,
-      "source_vertex_count": 3157,
+      "triangles": 2798,
+      "source_vertex_count": 1441,
       "bounds": {
         "min": [
           -0.4440843164920807,
@@ -7354,7 +7354,7 @@
           0.1111292690038681
         ]
       },
-      "vertex_count": 3157
+      "vertex_count": 2150
     },
     {
       "id": "tile_shore_strip_03",
@@ -7380,8 +7380,8 @@
           0
         ]
       ],
-      "triangles": 5316,
-      "source_vertex_count": 2694,
+      "triangles": 2388,
+      "source_vertex_count": 1230,
       "bounds": {
         "min": [
           -0.498127818107605,
@@ -7394,7 +7394,7 @@
           0.11966017633676529
         ]
       },
-      "vertex_count": 2694
+      "vertex_count": 1821
     },
     {
       "id": "tile_shore_strip_04",
@@ -7420,8 +7420,8 @@
           0
         ]
       ],
-      "triangles": 4734,
-      "source_vertex_count": 2395,
+      "triangles": 2094,
+      "source_vertex_count": 1075,
       "bounds": {
         "min": [
           -0.43227189779281616,
@@ -7434,7 +7434,7 @@
           0.11652830243110657
         ]
       },
-      "vertex_count": 2395
+      "vertex_count": 1593
     },
     {
       "id": "tile_shore_end_01",
@@ -7455,8 +7455,8 @@
           0
         ]
       ],
-      "triangles": 7466,
-      "source_vertex_count": 3781,
+      "triangles": 3334,
+      "source_vertex_count": 1715,
       "bounds": {
         "min": [
           -0.5,
@@ -7469,7 +7469,7 @@
           0.09460250288248062
         ]
       },
-      "vertex_count": 3781
+      "vertex_count": 2543
     },
     {
       "id": "tile_shore_end_02",
@@ -7490,8 +7490,8 @@
           0
         ]
       ],
-      "triangles": 4898,
-      "source_vertex_count": 2485,
+      "triangles": 2222,
+      "source_vertex_count": 1147,
       "bounds": {
         "min": [
           -0.5,
@@ -7504,7 +7504,7 @@
           0.09537853300571442
         ]
       },
-      "vertex_count": 2485
+      "vertex_count": 1706
     },
     {
       "id": "tile_shore_end_03",
@@ -7525,8 +7525,8 @@
           0
         ]
       ],
-      "triangles": 6592,
-      "source_vertex_count": 3342,
+      "triangles": 2972,
+      "source_vertex_count": 1532,
       "bounds": {
         "min": [
           -0.5,
@@ -7539,7 +7539,7 @@
           0.1167510524392128
         ]
       },
-      "vertex_count": 3342
+      "vertex_count": 2342
     },
     {
       "id": "tile_shore_end_04",
@@ -8315,8 +8315,8 @@
           0
         ]
       ],
-      "triangles": 4790,
-      "source_vertex_count": 2819,
+      "triangles": 1710,
+      "source_vertex_count": 999,
       "bounds": {
         "min": [
           -0.3611754775047302,
@@ -8329,7 +8329,7 @@
           0.3101188540458679
         ]
       },
-      "vertex_count": 2819
+      "vertex_count": 2339
     },
     {
       "id": "tile_tufts_corner_02",
@@ -8350,8 +8350,8 @@
           0
         ]
       ],
-      "triangles": 5768,
-      "source_vertex_count": 3404,
+      "triangles": 1896,
+      "source_vertex_count": 1116,
       "bounds": {
         "min": [
           -0.27721452713012695,
@@ -8364,7 +8364,7 @@
           0.27858343720436096
         ]
       },
-      "vertex_count": 3404
+      "vertex_count": 2688
     },
     {
       "id": "tile_tufts_corner_03",
@@ -8385,8 +8385,8 @@
           0
         ]
       ],
-      "triangles": 4484,
-      "source_vertex_count": 2640,
+      "triangles": 1536,
+      "source_vertex_count": 898,
       "bounds": {
         "min": [
           -0.4376451373100281,
@@ -8399,7 +8399,7 @@
           0.29362836480140686
         ]
       },
-      "vertex_count": 2640
+      "vertex_count": 2087
     },
     {
       "id": "tile_tufts_corner_04",
@@ -8460,8 +8460,8 @@
           0
         ]
       ],
-      "triangles": 4408,
-      "source_vertex_count": 2592,
+      "triangles": 1680,
+      "source_vertex_count": 980,
       "bounds": {
         "min": [
           -0.4841794967651367,
@@ -8474,7 +8474,7 @@
           0.30579304695129395
         ]
       },
-      "vertex_count": 2592
+      "vertex_count": 2254
     },
     {
       "id": "tile_tufts_strip_02",
@@ -8500,8 +8500,8 @@
           0
         ]
       ],
-      "triangles": 6144,
-      "source_vertex_count": 3624,
+      "triangles": 2184,
+      "source_vertex_count": 1284,
       "bounds": {
         "min": [
           -0.4775818884372711,
@@ -8514,7 +8514,7 @@
           0.303831547498703
         ]
       },
-      "vertex_count": 3624
+      "vertex_count": 3083
     },
     {
       "id": "tile_tufts_strip_03",
@@ -8540,8 +8540,8 @@
           0
         ]
       ],
-      "triangles": 4982,
-      "source_vertex_count": 2921,
+      "triangles": 1968,
+      "source_vertex_count": 1140,
       "bounds": {
         "min": [
           -0.49474334716796875,
@@ -8554,7 +8554,7 @@
           0.30007362365722656
         ]
       },
-      "vertex_count": 2921
+      "vertex_count": 2525
     },
     {
       "id": "tile_tufts_strip_04",
@@ -8580,8 +8580,8 @@
           0
         ]
       ],
-      "triangles": 5592,
-      "source_vertex_count": 3296,
+      "triangles": 2094,
+      "source_vertex_count": 1229,
       "bounds": {
         "min": [
           -0.499962717294693,
@@ -8594,7 +8594,7 @@
           0.28395983576774597
         ]
       },
-      "vertex_count": 3296
+      "vertex_count": 2958
     },
     {
       "id": "tile_tufts_end_01",
@@ -8615,8 +8615,8 @@
           0
         ]
       ],
-      "triangles": 8794,
-      "source_vertex_count": 5189,
+      "triangles": 3030,
+      "source_vertex_count": 1783,
       "bounds": {
         "min": [
           -0.5,
@@ -8629,7 +8629,7 @@
           0.30078473687171936
         ]
       },
-      "vertex_count": 5189
+      "vertex_count": 4354
     },
     {
       "id": "tile_tufts_end_02",
@@ -8650,8 +8650,8 @@
           0
         ]
       ],
-      "triangles": 7974,
-      "source_vertex_count": 4697,
+      "triangles": 3024,
+      "source_vertex_count": 1772,
       "bounds": {
         "min": [
           -0.5,
@@ -8664,7 +8664,7 @@
           0.2913815975189209
         ]
       },
-      "vertex_count": 4697
+      "vertex_count": 4179
     },
     {
       "id": "tile_tufts_end_03",
@@ -8685,8 +8685,8 @@
           0
         ]
       ],
-      "triangles": 7846,
-      "source_vertex_count": 4631,
+      "triangles": 2478,
+      "source_vertex_count": 1459,
       "bounds": {
         "min": [
           -0.5,
@@ -8699,7 +8699,7 @@
           0.29641616344451904
         ]
       },
-      "vertex_count": 4631
+      "vertex_count": 3584
     },
     {
       "id": "tile_tufts_end_04",
@@ -8720,8 +8720,8 @@
           0
         ]
       ],
-      "triangles": 7936,
-      "source_vertex_count": 4682,
+      "triangles": 2568,
+      "source_vertex_count": 1510,
       "bounds": {
         "min": [
           -0.5,
@@ -8734,7 +8734,7 @@
           0.3096444308757782
         ]
       },
-      "vertex_count": 4682
+      "vertex_count": 3651
     },
     {
       "id": "tile_pine_edge_01",
@@ -8895,8 +8895,8 @@
           0
         ]
       ],
-      "triangles": 5428,
-      "source_vertex_count": 3934,
+      "triangles": 1980,
+      "source_vertex_count": 1484,
       "bounds": {
         "min": [
           -0.5,
@@ -8909,7 +8909,7 @@
           0.11819496005773544
         ]
       },
-      "vertex_count": 11292
+      "vertex_count": 4696
     },
     {
       "id": "tile_pine_corner_02",
@@ -8930,8 +8930,8 @@
           0
         ]
       ],
-      "triangles": 5924,
-      "source_vertex_count": 4364,
+      "triangles": 2152,
+      "source_vertex_count": 1626,
       "bounds": {
         "min": [
           -0.5,
@@ -8944,7 +8944,7 @@
           0.11785385757684708
         ]
       },
-      "vertex_count": 12668
+      "vertex_count": 5098
     },
     {
       "id": "tile_pine_corner_03",
@@ -8965,8 +8965,8 @@
           0
         ]
       ],
-      "triangles": 6124,
-      "source_vertex_count": 4532,
+      "triangles": 2320,
+      "source_vertex_count": 1762,
       "bounds": {
         "min": [
           -0.5,
@@ -8979,7 +8979,7 @@
           0.11913374811410904
         ]
       },
-      "vertex_count": 13216
+      "vertex_count": 5536
     },
     {
       "id": "tile_pine_corner_04",
@@ -9000,8 +9000,8 @@
           0
         ]
       ],
-      "triangles": 5972,
-      "source_vertex_count": 4400,
+      "triangles": 2182,
+      "source_vertex_count": 1651,
       "bounds": {
         "min": [
           -0.5,
@@ -9014,7 +9014,7 @@
           0.11809605360031128
         ]
       },
-      "vertex_count": 12760
+      "vertex_count": 5198
     },
     {
       "id": "tile_pine_strip_01",
@@ -9040,8 +9040,8 @@
           0
         ]
       ],
-      "triangles": 5760,
-      "source_vertex_count": 4238,
+      "triangles": 2238,
+      "source_vertex_count": 1693,
       "bounds": {
         "min": [
           -0.5,
@@ -9054,7 +9054,7 @@
           0.12141915410757065
         ]
       },
-      "vertex_count": 12280
+      "vertex_count": 5336
     },
     {
       "id": "tile_pine_strip_02",
@@ -9080,8 +9080,8 @@
           0
         ]
       ],
-      "triangles": 5908,
-      "source_vertex_count": 4342,
+      "triangles": 2316,
+      "source_vertex_count": 1756,
       "bounds": {
         "min": [
           -0.5,
@@ -9094,7 +9094,7 @@
           0.11693372577428818
         ]
       },
-      "vertex_count": 12598
+      "vertex_count": 5558
     },
     {
       "id": "tile_pine_strip_03",
@@ -9120,8 +9120,8 @@
           0
         ]
       ],
-      "triangles": 5444,
-      "source_vertex_count": 3962,
+      "triangles": 1968,
+      "source_vertex_count": 1466,
       "bounds": {
         "min": [
           -0.5,
@@ -9134,7 +9134,7 @@
           0.12196186929941177
         ]
       },
-      "vertex_count": 11414
+      "vertex_count": 4582
     },
     {
       "id": "tile_pine_strip_04",
@@ -9160,8 +9160,8 @@
           0
         ]
       ],
-      "triangles": 5824,
-      "source_vertex_count": 4286,
+      "triangles": 2232,
+      "source_vertex_count": 1688,
       "bounds": {
         "min": [
           -0.5,
@@ -9174,7 +9174,7 @@
           0.1200360432267189
         ]
       },
-      "vertex_count": 12432
+      "vertex_count": 5310
     },
     {
       "id": "tile_pine_end_01",
@@ -9195,8 +9195,8 @@
           0
         ]
       ],
-      "triangles": 8208,
-      "source_vertex_count": 5974,
+      "triangles": 3034,
+      "source_vertex_count": 2279,
       "bounds": {
         "min": [
           -0.5,
@@ -9209,7 +9209,7 @@
           0.12013628333806992
         ]
       },
-      "vertex_count": 17202
+      "vertex_count": 7172
     },
     {
       "id": "tile_pine_end_02",
@@ -9230,8 +9230,8 @@
           0
         ]
       ],
-      "triangles": 8224,
-      "source_vertex_count": 5986,
+      "triangles": 3010,
+      "source_vertex_count": 2259,
       "bounds": {
         "min": [
           -0.5,
@@ -9244,7 +9244,7 @@
           0.11982540786266327
         ]
       },
-      "vertex_count": 17252
+      "vertex_count": 7138
     },
     {
       "id": "tile_pine_end_03",
@@ -9265,8 +9265,8 @@
           0
         ]
       ],
-      "triangles": 8604,
-      "source_vertex_count": 6296,
+      "triangles": 3142,
+      "source_vertex_count": 2367,
       "bounds": {
         "min": [
           -0.5,
@@ -9279,7 +9279,7 @@
           0.12098871916532516
         ]
       },
-      "vertex_count": 18208
+      "vertex_count": 7460
     },
     {
       "id": "tile_pine_end_04",
@@ -9300,8 +9300,8 @@
           0
         ]
       ],
-      "triangles": 7892,
-      "source_vertex_count": 5744,
+      "triangles": 2932,
+      "source_vertex_count": 2196,
       "bounds": {
         "min": [
           -0.5,
@@ -9314,7 +9314,7 @@
           0.11480806767940521
         ]
       },
-      "vertex_count": 16508
+      "vertex_count": 6890
     }
   ],
   "revision": "Pebbles, grass, moss, fallen leaves, wildflowers and box hedges; wind weights on living foliage"

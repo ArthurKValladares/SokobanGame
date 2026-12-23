@@ -197,7 +197,8 @@ materials = {style: palette_material(style) for style in PALETTES}
 
 
 class MeshBuilder:
-    def __init__(self):
+    def __init__(self, *, compact=False):
+        self.compact = compact
         self.vertices, self.faces, self.swatches = [], [], []
         # Per vertex: how far along its ramp, how far the wind moves it, and
         # how far its normal leans toward straight up. Per face: whether it
@@ -206,6 +207,7 @@ class MeshBuilder:
         # Authored normals for some vertices of rounded faces, by vertex index.
         self.normal_overrides = {}
         self.focal_points = []
+        self.fern_leaflets = []
 
     def island(self, verts, faces, swatches, shades=None, winds=None, *, smooth=False, lift=0,
                normals=None):
@@ -281,6 +283,10 @@ class MeshBuilder:
                     normal = Vector(mesh.vertices[vertex].normal if smooth else face.normal)
                 lift = self.lifts[vertex]
                 normal = normal * (1 - lift) + up * lift
+                if self.compact:
+                    # Folded leaves can turn sharply enough for smooth sky
+                    # normals to cross the surface on their undersides.
+                    normal += face.normal * max(0, .25 - normal.dot(face.normal))
                 normals[loop_index] = normal.normalized() if normal.length > 1e-6 else up
         # Every normal is authored: a facet repeats its face normal, a rounded
         # surface its vertex normal, and foliage leans both toward the sky so
@@ -312,7 +318,7 @@ def edge_placement(edge, t, inset):
 
 
 def mound(builder, x, y, radius, depth, height, rng, swatch, *, sides=8, uneven=.08,
-          rotation=None, base=0, lift=.4, wind=0):
+          rotation=None, base=0, lift=.4, wind=0, button=False):
     """One smooth rounded lump with an uneven outline: a pebble, or a lump of moss.
 
     A skirt, a shoulder, a brow and a crown, from `base` up. `wind` is the
@@ -326,6 +332,14 @@ def mound(builder, x, y, radius, depth, height, rng, swatch, *, sides=8, uneven=
               for j in range(sides)]
     crown = (rng.uniform(-.15, .15) * radius, rng.uniform(-.15, .15) * depth)
     cos_r, sin_r = math.cos(rotation), math.sin(rotation)
+    if button:
+        # The tiny speckles on a mushroom need just a rim and a crown.
+        rim = [(x + radius * math.cos(rotation + j * math.tau / sides),
+                y + depth * math.sin(rotation + j * math.tau / sides), base) for j in range(sides)]
+        verts = rim + [(x, y, base + height)]
+        faces = [tuple(reversed(range(sides)))] + [(j, (j + 1) % sides, sides) for j in range(sides)]
+        builder.island(verts, faces, [swatch] * len(faces), [.65] * sides + [1], lift=.4)
+        return
     verts, shades, winds = [], [], []
     for scale, rise, drift in ((.86, 0, 0), (1, .36, .15), (.68, .84, .6)):
         for j in range(sides):
@@ -555,7 +569,7 @@ def flower_head(builder, rng, x, y, z, swatch, size=1.0):
     start = len(builder.winds)
     turn = rng.uniform(0, math.tau)
     tip = .05 * size
-    notch = tip * .42
+    notch = tip * (.56 if builder.compact else .42)
     verts = [(x, y, z + .0045), (x, y, z - .004)]
     shades = [1, .3]
     for k in range(10):
@@ -570,8 +584,9 @@ def flower_head(builder, rng, x, y, z, swatch, size=1.0):
         faces.append((0, a, b))
         faces.append((1, b, a))
     builder.island(verts, faces, [swatch] * len(faces), shades, smooth=True, lift=.75)
-    mound(builder, x, y, .013 * size, .013 * size, .009 * size, rng, 7, sides=5,
-          uneven=0, base=z + .002, lift=.7)
+    button = (.018 if builder.compact else .013) * size
+    mound(builder, x, y, button, button, .009 * size, rng, 7, sides=5,
+          uneven=0, base=z + .002, lift=.7, button=builder.compact)
     hold_wind(builder, start, 1)
 
 
@@ -579,7 +594,8 @@ def flower_stem(builder, rng, x, y, swatch, height, size=1.0):
     """A thin upright stem, slightly bent, with a head at its tip."""
     heading = rng.uniform(0, math.tau)
     lean = rng.uniform(.008, .028)
-    leaf(builder, x, y, heading, height, rng.uniform(.0085, .011), lean,
+    width = rng.uniform(.012, .015) if builder.compact else rng.uniform(.0085, .011)
+    leaf(builder, x, y, heading, height, width, lean,
          rng.choice((0, 1, 2)), rings=(0, .5), profile=(1, .8), thickness=.9,
          arch=.15, wind=1, lift=.4)
     flower_head(builder, rng, x + math.cos(heading) * lean, y + math.sin(heading) * lean,
@@ -589,6 +605,18 @@ def flower_stem(builder, rng, x, y, swatch, height, size=1.0):
 def flower_clump(builder, rng):
     """Three to six flowers of one colour rising from a tuft of leaves."""
     swatch = rng.choice((3, 4, 5, 6))
+    if builder.compact:
+        # A high bloom and a low companion share a pair of folded leaves.
+        # Offset their roots in opposite directions to separate the centres.
+        turn = rng.uniform(0, math.tau)
+        dx, dy = math.cos(turn), math.sin(turn)
+        for hand, height, size in ((-1, .21, 1.35), (1, .15, 1.16)):
+            flower_stem(builder, rng, hand * .038 * dx, hand * .038 * dy, swatch,
+                        height * rng.uniform(.92, 1.08), size)
+            leaf(builder, hand * .013 * dx, hand * .013 * dy, turn + hand * 1.47,
+                 rng.uniform(.062, .084), .056, .067, rng.choice((0, 0, 1, 2)),
+                 rings=(0, .52), profile=(.38, 1), thickness=.29, arch=.68, wind=.9)
+        return
     for _ in range(rng.choice((3, 4, 4, 5))):
         flower_stem(builder, rng, rng.uniform(-.035, .035), rng.uniform(-.028, .028),
                     swatch, rng.uniform(.13, .23), rng.uniform(.95, 1.2))
@@ -607,6 +635,12 @@ def single_flower(builder, rng):
 
 def reed_blade(builder, rng, x, y, height, swatch):
     """One tall, slim, nearly upright reed blade that bows at its tip."""
+    if builder.compact:
+        leaf(builder, x, y, math.atan2(y, x) + rng.uniform(-.32, .32), height,
+             rng.uniform(.049, .065), rng.uniform(.064, .132), swatch,
+             rings=(0, .57), profile=(.75, 1), thickness=.32, arch=.41, wind=1,
+             lift=.43, shade=(.1, 1))
+        return
     leaf(builder, x, y, rng.uniform(0, math.tau), height, rng.uniform(.028, .04),
          rng.uniform(.04, .13), swatch, rings=(0, .45, .8), profile=(.8, 1, .6),
          thickness=.4, arch=.25, wind=1, lift=.5, shade=(.1, 1))
@@ -616,7 +650,7 @@ def cattail(builder, rng, x, y, height):
     """A stiff stem carrying a brown velvet head and a thin pale spike."""
     heading = rng.uniform(0, math.tau)
     lean = rng.uniform(.02, .06)
-    leaf(builder, x, y, heading, height, .0075, lean, rng.choice((0, 1, 2)),
+    leaf(builder, x, y, heading, height, .011 if builder.compact else .0075, lean, rng.choice((0, 1, 2)),
          rings=(0, .5), profile=(1, .8), thickness=.9, arch=.1, wind=1, lift=.4)
     start = len(builder.winds)
     tip = Vector((x + math.cos(heading) * lean, y + math.sin(heading) * lean, height))
@@ -624,6 +658,10 @@ def cattail(builder, rng, x, y, height):
     sides = 6
     verts, shades, faces = [], [], []
     rings = ((-.06, .6), (0, .92), (.12, 1), (.88, 1), (1, .78), (1.05, .4))
+    if builder.compact:
+        radius *= 1.16
+        sides = 5
+        rings = ((-.05, .69), (.12, 1), (.84, 1), (1.02, .69))
     for t, scale in rings:
         z = height - .016 - length * (1 - t)
         for k in range(sides):
@@ -657,6 +695,20 @@ def cattail(builder, rng, x, y, height):
 
 def reed_clump(builder, rng):
     """A dense stand of tall reeds, often with a cattail or two among them."""
+    if builder.compact:
+        # Stagger the outer blades around a taller centre and leave windows
+        # between stands. Paired cattails sit at different heights.
+        turn = rng.uniform(0, math.tau)
+        count = rng.choice((5, 5, 6))
+        for i in range(count):
+            angle = turn + i * math.tau / count
+            height = rng.uniform(.19, .28) if i % 2 else rng.uniform(.27, .35)
+            reed_blade(builder, rng, .031 * math.cos(angle), .024 * math.sin(angle),
+                       height, rng.choice((0, 0, 1, 1, 2, 2, 4)))
+        cattail(builder, rng, -.022, 0, rng.uniform(.39, .45))
+        if rng.random() < .29:
+            cattail(builder, rng, .036, .018, rng.uniform(.32, .37))
+        return
     for _ in range(rng.choice((10, 11, 12, 13))):
         swatch = 4 if rng.random() < .1 else rng.choice((0, 0, 1, 2))
         reed_blade(builder, rng, rng.uniform(-.045, .045), rng.uniform(-.035, .035),
@@ -668,7 +720,7 @@ def reed_clump(builder, rng):
 
 def reed_sprig(builder, rng):
     """A few short young reeds among the strays."""
-    for _ in range(rng.choice((2, 3, 4))):
+    for _ in range(2 if builder.compact else rng.choice((2, 3, 4))):
         reed_blade(builder, rng, rng.uniform(-.015, .015), rng.uniform(-.012, .012),
                    rng.uniform(.1, .2), rng.choice((0, 1, 2)))
 
@@ -678,6 +730,54 @@ def ground_still(builder, start):
     for index in range(start, len(builder.vertices)):
         if builder.vertices[index][2] <= .001:
             builder.winds[index] = 0
+
+
+def folded_fern(builder, spine, side, length, swatch):
+    """Four pairs of broad swept leaflets on a single arched midrib."""
+    start = len(builder.vertices)
+    verts, shades, winds, faces = [], [], [], [(2, 1, 0)]
+    # Use the leaflet roots as stations on the triangular stalk.
+    for i, breadth in enumerate((0, .177, .227, .193, .117)):
+        station = i * 2
+        t = station / (len(spine) - 1)
+        centre = spine[station]
+        along = (spine[station + 1] - spine[max(0, station - 1)]).normalized()
+        normal = along.cross(side)
+        radius = length * (.023 - .014 * t)
+        for turn in range(3):
+            a = math.tau * turn / 3
+            verts.append(tuple(centre + (side * math.cos(a) + normal * math.sin(a)) * radius))
+            shades.append(.31 + .56 * t)
+            winds.append(.85 * t)
+        if not i:
+            continue
+        for j in range(3):
+            a, b = 3 * (i - 1) + j, 3 * (i - 1) + (j + 1) % 3
+            faces.append((a, b, b + 3, a + 3))
+        for hand in (-1, 1):
+            # A raised fold defines two facets. Keep a slight gap between
+            # the tips of neighbouring pairs so the arch reads at game zoom.
+            reach = breadth * length
+            out = (side * hand + along * .56 - normal * .16) * reach
+            crown = centre + out * .42
+            half = (along - side * (.18 * hand)) * (length * (.029 + .20 * breadth))
+            leaf_verts = [tuple(centre), tuple(crown - half), tuple(crown + normal * reach * .145),
+                          tuple(crown + half), tuple(centre + out)]
+            shade = .29 + .46 * t
+            leaf_shades = [shade - .1, shade, shade + .21, shade + .04, shade + .16]
+            sway = .85 * t
+            builder.fern_leaflets.append(slice(len(builder.vertices), len(builder.vertices) + len(leaf_verts)))
+            builder.island(leaf_verts, [(0, 1, 2), (0, 2, 3), (0, 3, 1),
+                                       (4, 2, 1), (4, 3, 2), (4, 1, 3)],
+                           [swatch] * 6, leaf_shades, [sway] * 4 + [sway + .09], lift=.4)
+    tip = len(verts)
+    verts.append(tuple(spine[-1]))
+    shades.append(.98)
+    winds.append(.9)
+    for j in range(3):
+        faces.append((tip - 3 + j, tip - 3 + (j + 1) % 3, tip))
+    builder.island(verts, faces, [swatch] * len(faces), shades, winds, smooth=True, lift=.4)
+    ground_still(builder, start)
 
 
 def fern_frond(builder, rng, x, y, heading, length, swatch, elevation):
@@ -697,6 +797,8 @@ def fern_frond(builder, rng, x, y, heading, length, swatch, elevation):
         spine.append(point.copy())
         angle = elevation * (1 - droop * i / stations)
         point = point + (forward * math.cos(angle) + up * math.sin(angle)) * step
+    if builder.compact:
+        return folded_fern(builder, spine, side, length, swatch)
     sway = .85
     # The stalk: a three-sided tube that tapers to a point.
     verts, shades, winds, faces = [], [], [], []
@@ -785,6 +887,8 @@ def fern_clump(builder, rng):
     tile and along it, the middle ones longest."""
     first = len(builder.vertices)
     count = rng.choice((3, 4, 5, 6, 6, 7, 8))
+    if builder.compact:
+        count = min(5, max(3, round(count * .62)))
     swatch = rng.choice((0, 0, 1, 2))
     size = rng.uniform(.7, 1.05)
     # The clump may fan evenly or lean to one side.
@@ -819,9 +923,11 @@ def mushroom(builder, rng, x, y, height, radius, cap, spots=0):
     heading = rng.uniform(0, math.tau)
     lean = rng.uniform(0, .25) * height
     top = Vector((x + math.cos(heading) * lean, y + math.sin(heading) * lean, height))
-    sides = 7
+    sides = 5 if builder.compact else 7
     verts, shades, faces = [], [], []
     rings = ((0, .26, -.006), (.5, .22, None), (1, .19, None))
+    if builder.compact:
+        rings = (rings[0], rings[-1])
     for t, scale, fixed in rings:
         z = fixed if fixed is not None else height * t
         centre = Vector((x, y, 0)) + (top - Vector((x, y, 0))) * t
@@ -831,11 +937,11 @@ def mushroom(builder, rng, x, y, height, radius, cap, spots=0):
                           centre.y + math.sin(angle) * radius * scale, z))
             shades.append(.35 + .5 * t)
     faces.append(tuple(reversed(range(sides))))
-    for ring in range(2):
+    for ring in range(len(rings) - 1):
         for k in range(sides):
             a, b = ring * sides + k, ring * sides + (k + 1) % sides
             faces.append((a, b, b + sides, a + sides))
-    faces.append(tuple(range(2 * sides, 3 * sides)))
+    faces.append(tuple(range(len(verts) - sides, len(verts))))
     builder.island(verts, faces, [3] * len(faces), shades, smooth=True, lift=.4)
     # The cap, from the middle of its gills out to the rim and over the dome.
     thickness = radius * rng.uniform(.5, .68)
@@ -843,6 +949,9 @@ def mushroom(builder, rng, x, y, height, radius, cap, spots=0):
     profile = ((.24, -.17, 6, .3), (.97, -.05, 6, .45), (1, .07, cap, .45), (.86, .46, cap, .7),
                (.55, .82, cap, .9))
     sides = 12
+    if builder.compact:
+        profile = ((.97, -.05, 6, .45), (1, .12, cap, .5), (.71, .62, cap, .83))
+        sides = 8
     turn = rng.uniform(0, math.tau)
     verts, shades, swatches, faces = [], [], [], []
     for scale, rise, _, shade in profile:
@@ -877,7 +986,8 @@ def mushroom(builder, rng, x, y, height, radius, cap, spots=0):
         surface = top.z + thickness * (1 - .93 * share ** 2) + tilt.x * dx + tilt.y * dy
         size = radius * rng.uniform(.09, .14)
         mound(builder, top.x + dx, top.y + dy, size, size, size * .45, rng, 6, sides=5,
-              uneven=0, base=surface - .004, lift=.6)
+              uneven=0, base=surface - (.002 if builder.compact else .004), lift=.6,
+              button=builder.compact)
 
 
 def driftwood(builder, rng):
@@ -896,7 +1006,8 @@ def driftwood(builder, rng):
         angle += rng.uniform(-.14, .14)
         p = p + Vector((math.cos(angle), math.sin(angle), 0)) * length / (stations - 1)
     radii = [radius * (1 - .45 * i / (stations - 1)) * rng.uniform(.82, 1.12) for i in range(stations)]
-    log_tube(builder, points, radii, sides, swatch, rng, lie=True)
+    step = 2 if builder.compact else 1
+    log_tube(builder, points[::step], radii[::step], sides, swatch, rng, lie=True)
     stub = points[rng.choice((3, 4, 5))]
     turn = angle + rng.choice((-1, 1)) * rng.uniform(.6, 1.0)
     reach = rng.uniform(.06, .11)
@@ -935,7 +1046,8 @@ def log_tube(builder, points, radii, sides, swatch, rng, lie=False):
 def scallop(builder, rng, x, y, radius, heading, swatch):
     """A ribbed fan shell lying open side down, hinge to one side."""
     ribs = rng.choice((7, 8, 9))
-    rings, steps = 3, ribs * 3
+    # Each ridge and trough still gets a sample on the curved rim.
+    rings, steps = (2, ribs * 2) if builder.compact else (3, ribs * 3)
     spread = rng.uniform(1.05, 1.3)
     cos_h, sin_h = math.cos(heading), math.sin(heading)
     verts, shades, faces = [], [], []
@@ -960,16 +1072,29 @@ def scallop(builder, rng, x, y, radius, heading, swatch):
            + [i * (steps + 1) + steps for i in reversed(range(rings))]
            + [j for j in reversed(range(steps))]
            + [i * (steps + 1) for i in range(1, rings)])
-    # The underside: the same fan, flat on the ground.
-    first = len(verts)
-    for vx, vy, _ in verts[:first]:
-        verts.append((vx, vy, -.004))
+    if builder.compact:
+        # A closed, flat underside needs only the rim and a central fan.
+        centre = len(verts)
+        verts.append((x + .42 * radius * cos_h, y + .42 * radius * sin_h, -.004))
         shades.append(.3)
-    for face in faces[:]:
-        faces.append(tuple(first + index for index in reversed(face)))
-    for k, index in enumerate(rim):
-        following = rim[(k + 1) % len(rim)]
-        faces.append((first + index, first + following, following, index))
+        for index in rim:
+            vx, vy, _ = verts[index]
+            verts.append((vx, vy, -.004))
+            shades.append(.3)
+        for k, index in enumerate(rim):
+            n = (k + 1) % len(rim)
+            a, b = centre + 1 + k, centre + 1 + n
+            faces.extend(((a, b, rim[n], index), (centre, b, a)))
+    else:
+        first = len(verts)
+        for vx, vy, _ in verts[:first]:
+            verts.append((vx, vy, -.004))
+            shades.append(.3)
+        for face in faces[:]:
+            faces.append(tuple(first + index for index in reversed(face)))
+        for k, index in enumerate(rim):
+            following = rim[(k + 1) % len(rim)]
+            faces.append((first + index, first + following, following, index))
     builder.island(verts, faces, [swatch] * len(faces), [min(1, max(0, v)) for v in shades],
                    [0] * len(verts), smooth=True, lift=.4)
 
@@ -977,7 +1102,7 @@ def scallop(builder, rng, x, y, radius, heading, swatch):
 def spiral_shell(builder, rng, x, y, radius, heading, swatch):
     """A small cone shell lying on its side, banded along its spiral."""
     length = radius * rng.uniform(1.9, 2.4)
-    sides, stations = 9, 7
+    sides, stations = (7, 5) if builder.compact else (9, 7)
     cos_h, sin_h = math.cos(heading), math.sin(heading)
     verts, shades, faces = [], [], []
     for i in range(stations):
@@ -1037,6 +1162,22 @@ def dry_tuft(builder, rng, size=1):
     """A bunch of dry grass: twenty-odd straw blades fanning out of one
     root, the outer ones flopping over, the middle ones taller."""
     swatch = rng.choice((0, 0, 1, 2, 3))
+    if builder.compact:
+        # Three fans share one root. Taller, brighter blades define the
+        # centre, with a shorter bent pair framing each side.
+        turn = rng.uniform(-.17, .17)
+        for fan, direction in enumerate((.08, .51, .94)):
+            for k in range(-1, 3 if size > .7 else 2):
+                heading = math.pi * direction + turn + .32 * k + rng.uniform(-.08, .08)
+                out = min(1, (.28 if fan == 1 else .58) + .2 * k + rng.uniform(-.1, .1))
+                height = size * rng.uniform(.25, .32) * (1 - .31 * out)
+                root = size * (.025 + .013 * k)
+                leaf(builder, root * math.cos(heading), abs(root * math.sin(heading)),
+                     heading, height, rng.uniform(.044, .065) * size ** .55,
+                     height * (.32 + .72 * out), swatch if k != 2 else rng.choice((0, 1, 2)),
+                     rings=(0, .52, .82), profile=(.7, 1, .52), thickness=.31,
+                     arch=.4 + .45 * out, wind=1, lift=.42, shade=(.14, .98))
+        return
     for _ in range(int(rng.uniform(32, 46) * size ** .5)):
         out = rng.random() ** .6
         # Splayed into the tile and along the border; the wall stops the rest.
@@ -1087,6 +1228,21 @@ def pine_needle(builder, rng, x, y, z, swatch):
     length = rng.uniform(.07, .1)
     dx, dy = math.cos(heading) * length / 2, math.sin(heading) * length / 2
     rise = rng.uniform(-.006, .006)
+    if builder.compact:
+        # Group fallen needles in two strokes. Sweep the shorter one
+        # across its partner and leave a few longer needles on their own.
+        strokes = ((0, 1.39), (.52 + 61 * rise, 1.01)) if swatch != 1 else ((0, 1.46),)
+        for turn, scale in strokes:
+            angle = heading + turn
+            fx, fy = math.cos(angle) * length * scale, math.sin(angle) * length * scale
+            nx, ny = -math.sin(angle) * .011, math.cos(angle) * .011
+            bx, by = x - .52 * fx + turn * dy, y - .52 * fy - turn * dx
+            cx, cy = bx + fx * .44, by + fy * .44
+            verts = [(bx, by, z), (cx - nx, cy - ny, z), (cx, cy, z + .009),
+                     (cx + nx, cy + ny, z), (bx + fx, by + fy, max(0, z + rise))]
+            faces = [(0, 1, 2), (0, 2, 3), (0, 3, 1), (4, 2, 1), (4, 3, 2), (4, 1, 3)]
+            builder.island(verts, faces, [swatch] * len(faces), [.38, .4, .9, .55, .78], lift=.4)
+        return
     nx, ny = -math.sin(heading) * .0055, math.cos(heading) * .0055
     verts = []
     for sign in (-1, 1):
@@ -1132,11 +1288,11 @@ def pine_cone(builder, rng, size=1):
 
     parts = []
     # The core.
-    sides, stations = 8, 7
+    sides, stations = (6, 5) if builder.compact else (8, 7)
     verts, faces = [], []
     for i in range(stations):
         t = i / (stations - 1)
-        ring = profile(t) * .62
+        ring = profile(t) * (.82 if builder.compact else .62)
         for k in range(sides):
             a = k * math.tau / sides
             verts.append(world((t * length, math.cos(a) * ring, math.sin(a) * ring)))
@@ -1149,18 +1305,20 @@ def pine_cone(builder, rng, size=1):
     parts.append((verts, faces, [.15] * len(verts)))
     # The scales, on a golden-angle spiral from stem to tip.
     count = int(46 * size ** .5) + 8
+    if builder.compact:
+        count = int(19 * size ** .5) + 5
     for n in range(count):
         t = .06 + .9 * n / count
         theta = n * 2.39996
-        core = profile(t) * .55
+        core = profile(t) * (.61 if builder.compact else .55)
         outward = Vector((0, math.cos(theta), math.sin(theta)))
         axis = Vector((1, 0, 0))
         tangent = axis.cross(outward)
         centre = Vector((t * length, 0, 0)) + outward * core
         reach = profile(t) * .42 + radius * .08
-        width = profile(t) * .85
-        tip = centre + outward * reach - axis * length * .05
-        apex = centre + outward * reach * .55 + axis * length * .02 + outward.cross(tangent) * 0
+        width = profile(t) * (1.1 if builder.compact else .85)
+        tip = centre + outward * reach - axis * length * (.077 if builder.compact else .05)
+        apex = centre + outward * reach * .55 + axis * length * (.065 if builder.compact else .02)
         apex = apex + outward * radius * .08
         base_l, base_r = centre - tangent * width / 2, centre + tangent * width / 2
         points = [base_l, base_r, tip, apex]
@@ -1324,7 +1482,7 @@ def keep_leaves(verts, faces, swatches, shades, inside):
     return kept
 
 
-def hedge_run(builder, edge, rng, seed, depth, height):
+def hedge_run(builder, edge, rng, seed, depth, height, edges):
     """One trimmed hedge along a border, the full width of the tile.
 
     A dark body with the shared profile carries a skin of small leaves. The
@@ -1386,16 +1544,38 @@ def hedge_run(builder, edge, rng, seed, depth, height):
     leaves, leaf_faces, swatches, leaf_shades = keep_leaves(
         leaves, leaf_faces, swatches, leaf_shades,
         lambda x, inset, z: -.5 <= x <= .5 and 0 <= inset <= depth + .05 and 0 <= z <= .995)
-    builder.island(place(leaves), leaf_faces, swatches, leaf_shades, lift=.35)
+    if builder.compact:
+        # The underlying surface, roots and seam profiles remain untouched.
+        # Cull leaves buried in the adjacent run first, then favour the
+        # larger leaves, silhouette tips and distinctive yellow flecks.
+        peaks = {max(range(len(leaves)), key=lambda i: leaves[i][axis]) // 4 * 4
+                 for axis in (1, 2)}
+
+        def coverage(i):
+            a, b, c, d = leaves[i:i + 4]
+            area = math.dist(a, c) * math.dist(b, d)
+            buried = c[2] < height - HEDGE_ROUND and any(
+                (edge + sign) % 4 in edges and .025 < .5 - sign * c[0] < depth - .01
+                for sign in (-1, 1))
+            return (i in peaks, not buried, swatches[i] == 3, area * (1.3 if c[2] > .90 else 1))
+
+        budget = 172 if len(edges) == 3 else 255
+        for i in sorted(range(0, len(leaves), 4), key=coverage, reverse=True)[:budget]:
+            indices = [tuple(j - i for j in face) for face in leaf_faces[i:i + 4]]
+            builder.island(place(leaves[i:i + 4]), indices, swatches[i:i + 4],
+                           leaf_shades[i:i + 4], lift=.35)
+    else:
+        builder.island(place(leaves), leaf_faces, swatches, leaf_shades, lift=.35)
 
 
 def make_hedge(builder, config, variation, rng):
     """Box hedge on each decorated border; runs overlap where they meet."""
+    builder.compact = config == 'end' or (config == 'corner' and variation < 2)
     edges = {'edge':(0,),'corner':(0,1),'strip':(0,2),'end':(0,1,3)}[config]
     band = BANDS['hedge']
     seed = Vector((rng.uniform(0, 50), rng.uniform(0, 50), rng.uniform(0, 50)))
     for edge in edges:
-        hedge_run(builder, edge, rng, seed + Vector((edge * 7.3, 0, 0)), band, HEDGE_HEIGHT)
+        hedge_run(builder, edge, rng, seed + Vector((edge * 7.3, 0, 0)), band, HEDGE_HEIGHT, edges)
     low, high = builder.bounds()
     reach = (-low[1], high[0], high[1], -low[0])
     assert max(reach) <= .5 + 1e-6 and all(abs(reach[edge] - .5) < 1e-6 for edge in edges), \
@@ -1430,12 +1610,23 @@ def stone_block(builder, corners, swatch, shade, bevel=DRYSTONE_BEVEL):
         bm.faces.new([verts[i] for i in face])
     bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
     if bevel:
-        bmesh.ops.bevel(bm, geom=list(bm.edges), offset=bevel, segments=1,
+        # On long runs the top rim catches the light and defines the bed
+        # joint. Keep the sides and underside flat between neighbouring stones.
+        edges = list(bm.edges)
+        if builder.compact:
+            edges = [e for e in edges if all(v in verts[4:] for v in e.verts)]
+        bmesh.ops.bevel(bm, geom=edges, offset=bevel, segments=1,
                         affect='EDGES', profile=.5)
     bm.verts.index_update()
     points = [tuple(v.co) for v in bm.verts]
     faces = [tuple(v.index for v in face.verts) for face in bm.faces]
     bm.free()
+    if builder.compact:
+        # Mitres on a sloping top can project a few microns beyond the
+        # original block. Keep the exact joint clearance at each tile seam.
+        xmin, ymin = min(p[0] for p in corners), min(p[1] for p in corners)
+        xmax, ymax = max(p[0] for p in corners), max(p[1] for p in corners)
+        points = [(max(xmin, min(xmax, x)), max(ymin, min(ymax, y)), z) for x, y, z in points]
     low = min(p[2] for p in points)
     high = max(p[2] for p in points)
     shades = [min(1, max(0, shade - .14 + .28 * (p[2] - low) / max(high - low, 1e-6)))
@@ -1514,6 +1705,7 @@ def make_drystone(builder, config, variation, rng):
     """A dry-stone wall on each decorated border. Where two borders meet,
     their runs bond at the corner: on alternate courses one runs through
     to the corner and the other butts against its back."""
+    builder.compact = config != 'edge'
     edges = {'edge':(0,),'corner':(0,1),'strip':(0,2),'end':(0,1,3)}[config]
     levels = len(DRYSTONE_COURSES) + 1
     depth = [drystone_section(sum(DRYSTONE_COURSES[:level]) + (DRYSTONE_COURSES[level] / 2
@@ -1652,7 +1844,7 @@ SAND_RIPPLE_DEPTH = .011
 SNOW_CAP_BASE = -.048
 
 
-def heightfield_box(builder, columns, rows, place, top, bottom, shade, swatch=0):
+def heightfield_box(builder, columns, rows, place, top, bottom, shade, swatch=0, *, strides=None):
     """A closed slab over a (u, v) rectangle, both 0..1: top(u, v) and
     bottom(u, v) give its two surfaces, place(u, v, z) puts a point in the
     tile and shade(u, v, z) picks the place along the palette ramp."""
@@ -1680,18 +1872,56 @@ def heightfield_box(builder, columns, rows, place, top, bottom, shade, swatch=0)
         return i * (rows + 1) + j + (layer if lower else 0)
 
     faces = []
-    for i in range(columns):
-        for j in range(rows):
-            faces.append((index(i, j), index(i + 1, j), index(i + 1, j + 1), index(i, j + 1)))
-            faces.append((index(i, j + 1, True), index(i + 1, j + 1, True),
-                          index(i + 1, j, True), index(i, j, True)))
+    if strides:
+        # Preserve every sample and its normal on all four borders. At the
+        # edge of a coarser interior cell, fan out to the fine seam vertices
+        # from a corner opposite the seam. No T-junctions or skinny end caps.
+        peak = divmod(max(range(layer), key=lambda i: verts[i][2]), rows + 1)
+        for lower, (du, dv) in enumerate(strides):
+            xs = sorted(set(range(0, columns, du)) | {columns, peak[0]})
+            ys = sorted(set(range(0, rows, dv)) | ({rows} if lower else {rows, peak[1]}))
+            for x, x1 in zip(xs, xs[1:]):
+                for y, y1 in zip(ys, ys[1:]):
+                    sides = [[index(x, y, lower)], [index(x1, y, lower)],
+                             [index(x1, y1, lower)], [index(x, y1, lower)]]
+                    if y == 0:
+                        sides[0].extend(index(i, y, lower) for i in range(x + 1, x1))
+                    if x1 == columns:
+                        sides[1].extend(index(x1, j, lower) for j in range(y + 1, y1))
+                    if y1 == rows:
+                        sides[2].extend(index(i, y1, lower) for i in range(x1 - 1, x, -1))
+                    if x == 0:
+                        sides[3].extend(index(x, j, lower) for j in range(y1 - 1, y, -1))
+                    start = next(k for k in range(4) if len(sides[k-1]) == len(sides[k]) == 1)
+                    ring = [v for side in sides[start:] + sides[:start] for v in side]
+                    if lower:
+                        ring[1:] = reversed(ring[1:])
+                    if len(ring) == 4:
+                        faces.append(tuple(ring))
+                    else:
+                        faces.extend((ring[0], a, b) for a, b in zip(ring[1:], ring[2:]))
+            if not lower:
+                top_count = len(faces)
+        smooth = [True] * top_count + [False] * (len(faces) - top_count)
+    else:
+        for i in range(columns):
+            for j in range(rows):
+                faces.append((index(i, j), index(i + 1, j), index(i + 1, j + 1), index(i, j + 1)))
+                faces.append((index(i, j + 1, True), index(i + 1, j + 1, True),
+                              index(i + 1, j, True), index(i, j, True)))
+        smooth = [True, False] * (columns * rows)
     # The four sides, joining each border of the top to the bottom's.
     border = ([(i, 0) for i in range(columns)] + [(columns, j) for j in range(rows)] +
               [(i, rows) for i in range(columns, 0, -1)] + [(0, j) for j in range(rows, 0, -1)])
     for k, (i, j) in enumerate(border):
         ni, nj = border[(k + 1) % len(border)]
         faces.append((index(i, j), index(i, j, True), index(ni, nj, True), index(ni, nj)))
-    smooth = [k % 2 == 0 for k in range(columns * rows * 2)] + [False] * len(border)
+    smooth.extend([False] * len(border))
+    if strides:
+        used = sorted({v for face in faces for v in face})
+        remap = {v: i for i, v in enumerate(used)}
+        verts, shades, normals = ([values[i] for i in used] for values in (verts, shades, normals))
+        faces = [tuple(remap[v] for v in face) for face in faces]
     builder.island(verts, faces, [swatch] * len(faces), shades, smooth=smooth, lift=0,
                    normals=normals)
 
@@ -1812,8 +2042,12 @@ def make_snowdrift(builder, config, variation, rng, style='snowdrift'):
             # Blue-shadowed at the toe, white on the crest.
             return min(1, max(0, .35 + 3.2 * z + .1 * wander(u * length, 2.3, 6 + v)))
 
-        heightfield_box(builder, (24 if sand else 30) * length, 28 if sand else 12, place, top,
-                        lambda u, v: -.012, shade, swatch=rng.choice((0, 1, 2)))
+        rows = 28 if sand else 12
+        # Respect the full run of crests and toes. Spend the interior
+        # samples on the rippled face, with a single span across the base.
+        strides = ((1, 2 if sand else 1), (1, rows)) if sand or config != 'edge' else None
+        heightfield_box(builder, (24 if sand else 30) * length, rows, place, top,
+                        lambda u, v: -.012, shade, swatch=rng.choice((0, 1, 2)), strides=strides)
     focus = [0, -.5 + band / 2, 0]
     if config == 'corner':
         focus = [.5 - band / 2, -.5 + band / 2, 0]
@@ -1940,6 +2174,7 @@ def make_pine(builder, config, variation, rng):
     density, so that neighbouring tiles join into one litter. Cones lie
     about on it, anywhere along the run."""
     from mathutils import noise
+    compact = config != 'edge'
     edges = {'edge':(0,),'corner':(0,1),'strip':(0,2),'end':(0,1,3)}[config]
     band = BANDS['pine']
     seed = Vector((rng.uniform(0, 50), rng.uniform(0, 50), rng.uniform(0, 50)))
@@ -1982,19 +2217,25 @@ def make_pine(builder, config, variation, rng):
             return .0015 + .004 * (1 - v * v)
 
         # The mat stays well inside the needles, which fray out past it.
-        heightfield_box(builder, int(16 * length), 5, lambda u, v, z: (*point(u * length, v * .72), z),
+        # Keep all five rows at the unchanged seam profile, even on the
+        # shorter strips used for the multi-edge layouts.
+        heightfield_box(builder, (10 if compact else 16) * length, 5, lambda u, v, z: (*point(u * length, v * .72), z),
                         mat_top, lambda u, v: -.004,
                         lambda u, v, z: min(1, max(0, .45 + .25 * wander(u * length, 7, 5 + 3 * v))),
-                        swatch=3)
+                        swatch=1 if compact else 3)
         # Loose needles, thick against the wall and thinning into the tile.
-        for _ in range(int(PINE_NEEDLE_DENSITY * length)):
+        for i in range(int(PINE_NEEDLE_DENSITY * length)):
             s = rng.uniform(0, length)
             v = min(1.15, abs(rng.gauss(0, .55)))
             x, y = point(s, v)
             pile = .006 * max(0, 1 - v) * rng.random()
-            needle = MeshBuilder()
-            pine_needle(needle, rng, x, y, mat_top(0, min(v, 1)) + .001 + pile, rng.choice((0, 0, 1, 2, 2)))
-            if inside(needle.vertices):
+            # Keep the seed sequence of the entire scatter field so that
+            # each variant retains its cone groups and positions.
+            spray = compact and i % 4 == 0
+            needle = MeshBuilder(compact=spray)
+            z = mat_top(0, min(v, 1)) + (.0005 if spray else .001 + pile)
+            pine_needle(needle, rng, x, y, z, rng.choice((0, 0, 1, 2, 2)))
+            if (spray or not compact) and inside(needle.vertices):
                 builder.add(needle, lambda px, py, pz: (px, py, pz))
         # Cones, alone or in a pair, anywhere along the run.
         for _ in range(rng.choice((1, 1, 2, 2, 3)) + (length - 1)):
@@ -2002,8 +2243,8 @@ def make_pine(builder, config, variation, rng):
             s, v = rng.uniform(0, length), rng.uniform(.1, .7)
             for member in range(group):
                 for _attempt in range(25):
-                    cone = MeshBuilder()
-                    pine_cone(cone, rng, 1 if member == 0 else rng.uniform(.6, .8))
+                    size = 1 if member == 0 else rng.uniform(.6, .8)
+                    cone = make_patch(lambda patch, seed: pine_cone(patch, seed, size), rng, compact)
                     cx, cy = point(min(length, max(0, s + rng.uniform(-.12, .12) * member)), v)
                     moved = [(px + cx, py + cy, pz + .003) for px, py, pz in cone.vertices]
                     if inside(moved, .006):
@@ -2095,7 +2336,7 @@ def make_snowcap(builder, config, variation, rng):
     heightfield_box(builder, 44, 44, lambda u, v, z: (u - .5, v - .5, z), top,
                     lambda u, v: max(top(u, v) - .04, SNOW_CAP_BASE - SNOW_CAP_DIVE - .003),
                     shade,
-                    swatch=rng.choice((0, 1, 2)))
+                    swatch=rng.choice((0, 1, 2)), strides=((2, 2), (2, 2)))
     # The biggest mound.
     if mounds:
         mx, my, _, _ = max(mounds, key=lambda m: m[2] * m[3])
@@ -2109,10 +2350,54 @@ def make_snowcap(builder, config, variation, rng):
     return focus
 
 
-def make_patch(maker, rng):
+def enlarge_fern_leaflets(patch, low, high, scale):
+    """Grow each folded blade from its midrib after the clump is fitted."""
+    for span in patch.fern_leaflets:
+        root, *blade = patch.vertices[span]
+        # Limit a whole fold together on axes where it meets the patch edge.
+        factors = [scale] * 3
+        for point in blade:
+            for i, x in enumerate(point):
+                delta = x - root[i]
+                if delta:
+                    edge = high[i] if delta > 0 else low[i]
+                    factors[i] = min(factors[i], (edge - root[i]) / delta)
+        patch.vertices[span] = [root] + [
+            tuple(x if factors[i] <= 1 else max(low[i], min(high[i], root[i] + (x - root[i]) * factors[i]))
+                  for i, x in enumerate(point)) for point in blade]
+
+
+def make_patch(maker, rng, compact=False):
+    """Use the original patch as a placement envelope.
+
+    Rejection sampling depends on exact bounds and RNG state. Replaying
+    accepted shapes on a separate stream keeps neighbouring plants, twigs
+    and mushrooms at their authored positions when we simplify a canopy.
+    """
+    if compact:
+        detail = random.Random(0)
+        detail.setstate(rng.getstate())
     patch = MeshBuilder()
     maker(patch, rng)
-    return patch
+    if not compact:
+        return patch
+    simple = MeshBuilder(compact=True)
+    maker(simple, detail)
+    low, high = patch.bounds()
+    source_min, source_max = simple.bounds()
+
+    def fit(value, axis):
+        if value == source_min[axis]:
+            return low[axis]
+        if value == source_max[axis]:
+            return high[axis]
+        fraction = (value - source_min[axis]) / (source_max[axis] - source_min[axis])
+        return low[axis] + fraction * (high[axis] - low[axis])
+
+    simple.vertices = [tuple(fit(v, i) for i, v in enumerate(point)) for point in simple.vertices]
+    enlarge_fern_leaflets(simple, low, high, 1.18)
+    ground_still(simple, 0)
+    return simple
 
 
 def style_pieces(style, rng):
@@ -2179,7 +2464,7 @@ def plant_corner(builder, style, edge, rng, placed, reserved):
     """One piece in the corner two decorated borders share, reaching both."""
     for _ in range(20):
         large, _ = style_pieces(style, rng)
-        patch = make_patch(large[0], rng)
+        patch = make_patch(large[0], rng, builder.compact)
         low, high = patch.bounds()
         # It reaches along the other border as far as it reaches along this.
         if high[0] - low[0] <= .6:
@@ -2216,7 +2501,7 @@ def scatter_edge(builder, style, edge, edges, rng, placed, reserved):
         count = len(makers)
         for index, maker in enumerate(makers):
             for attempt in range(400):
-                patch = make_patch(maker, rng)
+                patch = make_patch(maker, rng, builder.compact)
                 low, high = patch.bounds()
                 radius = max(high[0] - low[0], high[1] - low[1]) / 2
                 t_low, t_high = -.5 - low[0], .5 - high[0]
@@ -2253,6 +2538,18 @@ def scatter_edge(builder, style, edge, edges, rng, placed, reserved):
 
 
 def make_uniform_decoration(builder, style, config, variation, rng):
+    # Only dense variants need the grouped shapes. Catalog variants start at 1.
+    variant = variation + 1
+    builder.compact = (
+        (style == 'ferns' and (config != 'edge' or variant == 2))
+        or (style == 'tufts' and (config in ('end', 'strip') or
+                                  (config == 'corner' and variant <= 3)))
+        or (style == 'reeds' and config != 'edge')
+        or (style == 'shore' and (config == 'strip' or (config == 'end' and variant <= 3)
+                                 or (config == 'corner' and variant == 3)))
+        or (style == 'flowers' and (config == 'end' or
+                                   (config == 'corner' and variant in (1, 3)) or
+                                   (config == 'strip' and variant in (3, 4)))))
     band, _ = decoration_distribution(style)
     edges = {'edge':(0,),'corner':(0,1),'strip':(0,2),'end':(0,1,3)}[config]
     placed = []

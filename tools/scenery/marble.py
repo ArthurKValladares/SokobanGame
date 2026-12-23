@@ -223,43 +223,90 @@ def clipped(k, at, size, n=None, leaf=.046):
     k.leaves(items, blend=.7, flutter=.2)
 
 
-def topiary_ball(k):
+def box_leaves(k, p, normal, size):
+    """A few paired tips along a clipped edge."""
+    across = normal.cross(UP)
+    across = across.normalized() if across.length > .05 else V((1, 0, 0))
+    down = across.cross(normal)
+    k.leaves([(p - normal * size * .11, across * j + down * .64 + normal * .5, normal,
+               size * (1 if j == 1 else .82), size * .64, 'leaf_green', .68 + .13 * normal.z, normal)
+              for j in (-1, 1)], blend=.56)
+
+
+def trimmed(k, at, size, n=None):
+    """In the three-pot group keep the small forms as clean rounded volumes."""
+    c = V(at)
+    ps, _ = k.ball(c, size, 'leaf_green', detail=2, rough=.05, light=(.08, .86))
+    if n is not None or min(size) < .12:
+        return
+    for p in ps[::5]:
+        normal = (p - c).normalized()
+        if normal.z > -.42 and normal.y > -.72:
+            box_leaves(k, p, normal, min(size) * .35)
+
+
+def topiary_ball(k, foliage=clipped):
     planter(k)
     k.limb([(0, 0, .25), (.01, 0, .72)], [.034, .028], 'bark', sides=7, bark=.08)
-    clipped(k, (0, 0, .88), (.27, .27, .26))
-    clipped(k, (0, 0, .33), (.17, .17, .09))
+    foliage(k, (0, 0, .88), (.27, .27, .26))
+    foliage(k, (0, 0, .33), (.17, .17, .09))
 
 
 def topiary_spiral(k):
     planter(k)
-    k.limb([(0, 0, .25), (0, 0, 1.30)], [.034, .018], 'bark', sides=7, bark=.08)
-    n = 24
-    for i in range(n):
-        t = i / (n - 1)
-        r = .175 * (1 - t) + .015
-        s = .135 * (1 - .66 * t)
-        clipped(k, polar(r, i * 45, .42 + .98 * t), (s, s, s * .72), n=int(130 - 60 * t))
+    k.limb([(0, 0, .25), (0, 0, 1.23)], [.034, .018], 'bark', sides=7, steps=4, bark=.06)
+    k.limb([(0, 0, .32), polar(.18, 8, .47)], [.024, .015], 'bark', sides=6)
+    # A single continuous coil, rounded at each end and narrower near the tip.
+    segments, sides = 48, 10
+    ps, us, vs = [], [], []
+    for i in range(segments + 1):
+        t = i / segments
+        a = -25 + 930 * t
+        out = polar(1, a)
+        r = .207 - .181 * t
+        c = out * r + UP * (.44 + .995 * t)
+        tangent = (polar(r * math.radians(930), a + 90, .995) - out * .164).normalized()
+        side = tangent.cross(out).normalized()
+        edge = side.cross(tangent)
+        w = (.116 - .067 * t) * min(1, .32 + .4 * i, .15 + .43 * (segments - i))
+        for j in range(sides):
+            q = TAU * j / sides
+            n = edge * math.cos(q) + side * math.sin(q)
+            p = c + n * w * (1 + .045 * math.sin(i * 1.4 + 3 * q))
+            ps.append(p)
+            us.append(t * 6 + math.cos(q) * .42)
+            vs.append(.45 + .37 * n.z + .08 * t + .06 * math.sin(i + q))
+            if i % 3 == 1 and j == (9 if i % 2 else 0):
+                box_leaves(k, p, n, .081 - .035 * t)
+    faces = rings(segments + 1, sides)
+    faces.extend((tuple(reversed(range(sides))), tuple(range(segments * sides, len(ps)))))
+    k.mesh(ps, faces, 'leaf_green', us, vs)
+    k.separate_flat_uvs()
 
 
-def topiary_rabbit(k):
+def topiary_rabbit(k, *, compact=False):
+    foliage = trimmed if compact else clipped
     planter(k)
-    clipped(k, (0, .02, .52), (.235, .22, .25))
-    clipped(k, (0, -.06, .86), (.165, .165, .150))
+    foliage(k, (0, .02, .52), (.235, .22, .25))
+    foliage(k, (0, -.06, .86), (.165, .165, .150))
     for s in (-1, 1):
         with k.at((s * .075, -.03, 1.00), (6, s * 9, 0)):
-            clipped(k, (0, 0, .13), (.050, .040, .185), n=110)
-        clipped(k, (s * .12, -.18, .36), (.085, .11, .070), n=90)
-        clipped(k, (s * .10, -.19, .58), (.055, .06, .085), n=60)
-        k.ball((s * .068, -.205, .90), .017, 'dark', detail=1)
-    clipped(k, (0, .245, .42), (.085, .075, .08), n=70)
-    k.ball((0, -.235, .850), .018, 'petal_pink', detail=1)
+            foliage(k, (0, 0, .13), (.058 if compact else .050, .040, .185), n=110)
+        foliage(k, (s * .12, -.18, .36), (.085, .11, .070), n=90)
+        foliage(k, (s * .10, -.19, .58), (.055, .06, .085), n=60)
+        k.ball((s * .068, -.205, .90), .025 if compact else .017, 'dark', detail=1)
+    foliage(k, (0, .245, .42), (.085, .075, .08), n=70)
+    k.ball((0, -.235, .850), .029 if compact else .018, 'petal_pink', detail=1)
 
 
 @model('topiary_set')
 def topiary_set(k):
-    for x, y, f in ((-.70, .10, topiary_ball), (0, 0, topiary_spiral), (.70, .06, topiary_rabbit)):
-        with k.at((x, y, 0)):
-            f(k)
+    with k.at((-.70, .10, 0)):
+        topiary_ball(k, trimmed)
+    topiary_spiral(k)
+    with k.at((.70, .06, 0)):
+        topiary_rabbit(k, compact=True)
+    k.separate_flat_uvs()
 
 
 MODELS['topiary_ball'], MODELS['topiary_spiral'], MODELS['topiary_rabbit'] = topiary_ball, topiary_spiral, topiary_rabbit
@@ -273,19 +320,41 @@ def flower_urn(k):
         with k.at(rot=(0, 0, i * 90)):
             k.block((0, -.275, .25), (.36, .02, .20), 'marble', bevel=.008)
     k.block((0, 0, .435), (.64, .64, .07), 'marble', bevel=.018)
-    k.turned([(.20, .46), (.21, .49), (.10, .54), (.075, .60), (.12, .64), (.27, .72), (.34, .86), (.33, .95), (.40, 1.0), (.42, 1.03), (.39, 1.05), (.33, 1.03), (.31, .98)], 'marble', sides=30, light=(.25, .98), crisp=60, caps=False, bump=lambda i, q: 1 + (.035 * math.cos(q * 14) if 3 < i < 7 else 0))
+    k.turned([(.20, .46), (.21, .49), (.10, .54), (.075, .60), (.12, .64), (.27, .72),
+              (.34, .86), (.33, .95), (.42, 1.01), (.39, 1.05), (.31, 1.02)],
+             'marble', sides=18, light=(.25, .98), crisp=60, caps=False)
     for s in (-1, 1):
-        k.limb([(s * .33, 0, .80), (s * .46, 0, .84), (s * .47, 0, .95), (s * .37, 0, .98)], .024, 'marble', sides=7, steps=11)
+        k.limb([(s * .31, 0, .80), (s * .46, 0, .84), (s * .47, 0, .95), (s * .35, 0, .98)],
+               .029, 'marble', sides=6, steps=7, caps=(False, False))
+
+    # Layer a central bloom and two whorls over a single mound of greenery.
     k.sway = lambda p: .5 * step(1.0, 1.5, p.z)
-    k.crown((0, 0, 1.12), (.78, .78, .50), ('leaf_green', 'leaf_deep', 'leaf_green'), bunches=10, leaves=360, leaf=.11, low=0, core='leaf_green', bunch=.60)
-    for i in range(58):
-        z = 1 - .92 * (i + .5) / 58
-        a, r = i * 137.5, math.sqrt(1 - z * z)
-        n = polar(r, a, z)
-        k.flower(V((0, 0, 1.12)) + V((n.x * .53, n.y * .53, n.z * .44)), k.rng.uniform(.085, .12), ('petal_pink', 'petal_white', 'petal_violet', 'petal_white', 'petal_pink')[i % 5], face=n, petals=6)
+    k.ball((0, 0, 1.16), (.49, .49, .35), 'leaf_green', rough=.06)
+    items = []
+    for i in range(9):
+        a = 40 * i + 6
+        k.ball(polar(.34, a, 1.17), (.22, .22, .17), ('leaf_deep', 'leaf_green')[i % 2], detail=1)
+        for j in (-1, 1):
+            items.append((polar(.32, a, 1.26), polar(1, a + 16 * j, -.28 + .30 * j),
+                          UP, .31, .215, 'leaf_green', k.rng.uniform(.40, .75), UP))
+    def blossom(p, size, tint, normal):
+        k.limb([p - normal.normalized() * .16, p], [.028, .018], 'vine', sides=5, caps=(False, True))
+        k.flower(p, size, tint, face=normal, petals=6)
+
+    blossom(V((0, 0, 1.53)), .19, 'petal_pink', UP)
+    for count, offset, radius, z, rise, size in ((5, 18, .295, 1.44, 1.25, .165), (8, 44, .492, 1.285, .57, .14)):
+        for i in range(count):
+            a = offset + i * 360 / count
+            tint = ('petal_white', 'petal_pink', 'petal_violet', 'petal_pink')[i % 4]
+            blossom(polar(radius, a, z), size, tint, polar(1, a, rise))
+    k.leaves(items, blend=.5)
     k.sway = None
-    ivy(k, [(.26, -.28, 1.06), (.34, -.34, .92), (.32, -.33, .66), (.33, -.34, .40), (.30, -.36, .14)], per=60, size=.095)
-    ivy(k, [(-.30, -.24, 1.06), (-.38, -.28, .90), (-.35, -.28, .66)], per=60, size=.095)
+    stem = k.limb([(.20, -.28, 1.15), (.31, -.36, .93), (.26, -.37, .69),
+                   (.30, -.36, .45), (.24, -.35, .20)], [.018, .010], 'vine', sides=5, steps=9)
+    front = V((.36, -1, .20))
+    k.leaves([(p, V((.95 * (-1) ** i, -.36, -.76)), front, .18, .14,
+               ('leaf_green', 'leaf_ivy')[i % 2], .65, front) for i, p in enumerate(stem)], blend=.5)
+    k.separate_flat_uvs()
 
 
 @model('garden_statue')

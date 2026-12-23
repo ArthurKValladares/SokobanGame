@@ -41,7 +41,7 @@ LOGS = 5                # logs along each side of a cell
 PITCH = 1 / LOGS
 RADIUS = .084           # a log's radius; the outer ones stand just inside the cell
 SIDES = 11              # facets round a log
-STATIONS = 5            # rings up a log's barked shaft
+STATIONS = 2            # base, gentle mid-shaft swell, and the full tip ring
 ROPE_HEIGHTS = (.3, .76)
 ROPE_RADIUS = .012
 TEXTURE = 512
@@ -220,10 +220,15 @@ def rope(module, rng, side, joined, z):
     # log rather than running out past it.
     t0 = PITCH * .45 if (side - 1) % 4 not in joined else 0
     t1 = 1 - PITCH * .45 if (side + 1) % 4 not in joined else 1
-    steps = 40
+    # Keep the original end rings, supports and sag extrema. On short
+    # runs sample the old path, so the rope still sits against each log.
+    samples = (0, 1, 3, 5, 8, 11, 13, 16, 20, 24, 27, 29, 32, 35, 37, 39, 40)
+    if t0 == 0 or t1 == 1:
+        samples = tuple(range(0, 41, 2))
+    steps = len(samples) - 1
     path = []
-    for i in range(steps + 1):
-        t = t0 + (t1 - t0) * i / steps
+    for i in samples:
+        t = t0 + (t1 - t0) * i / 40
         # Drawn taut against each log, sagging a little between them.
         between = abs(math.sin(t * LOGS * math.pi))
         depth = front - ROPE_RADIUS * .4 + .01 * between
@@ -241,7 +246,7 @@ def rope(module, rng, side, joined, z):
         for k in range(segments):
             q = i * (segments + 1) + k
             faces.append((q, q + segments + 1, q + segments + 2, q + 1))
-            u0, u1 = i / steps, (i + 1) / steps
+            u0, u1 = samples[i] / 40, samples[i + 1] / 40
             v0, v1 = k / segments, (k + 1) / segments
             uvs.append([region(ROPE_REGION, v0, u0), region(ROPE_REGION, v0, u1),
                         region(ROPE_REGION, v1, u1), region(ROPE_REGION, v1, u0)])

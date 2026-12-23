@@ -204,7 +204,15 @@ class Module:
             bm.faces.new([verts[i] for i in face])
         bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
         if bevel:
-            bmesh.ops.bevel(bm, geom=list(bm.edges), offset=bevel, segments=1,
+            edges = list(bm.edges)
+            if kind == 'stone' and self.trim_backs:
+                # The rear rectangle faces the rubble. Retain the entire
+                # front chamfer and the two upper returns along the depth.
+                back = {verts[i] for i in (2, 3, 6, 7)}
+                front = {verts[i] for i in (0, 1, 4, 5)}
+                edges = [e for e in edges if front.issuperset(e.verts) or
+                         (not back.issuperset(e.verts) and all(v in verts[4:] for v in e.verts))]
+            bmesh.ops.bevel(bm, geom=edges, offset=bevel, segments=1,
                             affect='EDGES', profile=.5)
         bm.verts.index_update()
         start = len(self.points)
@@ -273,6 +281,7 @@ def side_line(box, side):
 def ruin_block(name, rng, heights, joined, material):
     """One cell of ruin, origin at its north-west corner, base at Z=0."""
     module = Module()
+    module.trim_backs = not joined or (joined == (SOUTH,) and name[-2:] != '04')
     cells = quarters(heights)
     # Which quarter neighbours which across each of its sides, inside the cell.
     inner = {0: {EAST: 1, SOUTH: 3}, 1: {WEST: 0, SOUTH: 2}, 2: {NORTH: 1, WEST: 3},

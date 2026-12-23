@@ -1,0 +1,1371 @@
+model,method,placements,boards,peak,peak_board,board_counts,triangles,weighted_triangles
+AdobeWall01,joined wall,0,0,0,,,6848,0
+AdobeWall02,joined wall,1,1,1,puzzle30,puzzle30=1,6848,6848
+AdobeWall03,joined wall,1,1,1,puzzle30,puzzle30=1,6898,6898
+AdobeWall04,joined wall,0,0,0,,,6748,0
+AdobeWallCorner01,joined wall,2,1,2,puzzle8,puzzle8=2,4482,8964
+AdobeWallCorner02,joined wall,2,1,2,puzzle8,puzzle8=2,4432,8864
+AdobeWallCorner03,joined wall,1,1,1,puzzle8,puzzle8=1,4482,4482
+AdobeWallCorner04,joined wall,3,1,3,puzzle8,puzzle8=3,4532,13596
+AdobeWallEdge01,joined wall,6,1,6,puzzle8,puzzle8=6,3274,19644
+AdobeWallEdge02,joined wall,1,1,1,puzzle8,puzzle8=1,3274,3274
+AdobeWallEdge03,joined wall,2,1,2,puzzle8,puzzle8=2,3274,6548
+AdobeWallEdge04,joined wall,1,1,1,puzzle8,puzzle8=1,3324,3324
+AdobeWallEnd01,joined wall,4,1,4,puzzle8,puzzle8=4,5690,22760
+AdobeWallEnd02,joined wall,2,1,2,puzzle8,puzzle8=2,5640,11280
+AdobeWallEnd03,joined wall,1,1,1,puzzle8,puzzle8=1,5690,5690
+AdobeWallEnd04,joined wall,3,2,2,puzzle30,puzzle8=1 puzzle30=2,5640,16920
+AdobeWallInterior01,joined wall,0,0,0,,,2116,0
+AdobeWallInterior02,joined wall,0,0,0,,,2116,0
+AdobeWallInterior03,joined wall,0,0,0,,,2116,0
+AdobeWallInterior04,joined wall,0,0,0,,,2116,0
+AdobeWallStrip01,joined wall,8,2,6,puzzle8,puzzle8=6 puzzle30=2,4482,35856
+AdobeWallStrip02,joined wall,4,2,2,puzzle8,puzzle8=2 puzzle30=2,4432,17728
+AdobeWallStrip03,joined wall,9,2,8,puzzle8,puzzle8=8 puzzle30=1,4482,40338
+AdobeWallStrip04,joined wall,7,2,5,puzzle8,puzzle8=5 puzzle30=2,4532,31724
+AutumnBackgroundIsland01,baked near,0,0,0,,,2871,0
+AutumnBackgroundIsland01_far,baked far,0,0,0,,,13993,0
+AutumnBackgroundIsland01_rocks,baked near,0,0,0,,,188,0
+AutumnBackgroundIsland02,baked near,0,0,0,,,1928,0
+AutumnBackgroundIsland02_far,baked far,0,0,0,,,13993,0
+AutumnBackgroundIsland02_rocks,baked near,0,0,0,,,210,0
+AutumnBackgroundIsland03,baked near,0,0,0,,,2124,0
+AutumnBackgroundIsland03_far,baked far,0,0,0,,,13995,0
+AutumnBackgroundIsland03_rocks,baked near,0,0,0,,,198,0
+AutumnBackgroundPond,procedural,,,,,,400,
+AutumnBackgroundTree01,procedural,,,,,,3584,
+AutumnBackgroundTree02,procedural,,,,,,4333,
+AutumnBackgroundTree03,procedural,,,,,,3500,
+AutumnBackgroundTree04,procedural,,,,,,3835,
+AutumnBackgroundTree05,procedural,,,,,,232,
+AutumnBackgroundTree06,procedural,,,,,,968,
+BackgroundIsland01,baked near,1,1,1,puzzle28,puzzle28=1,1126,1126
+BackgroundIsland01_far,baked far,3,2,2,puzzle37,puzzle28=1 puzzle37=2,16852,50556
+BackgroundIsland01_rocks,baked near,1,1,1,puzzle28,puzzle28=1,188,188
+BackgroundIsland02,baked near,4,3,2,puzzle1,puzzle1=2 puzzle28=1 puzzle49=1,800,3200
+BackgroundIsland02_far,baked far,3,3,1,puzzle1,puzzle1=1 puzzle28=1 puzzle29=1,15461,46383
+BackgroundIsland02_rocks,baked near,4,3,2,puzzle1,puzzle1=2 puzzle28=1 puzzle49=1,210,840
+BackgroundIsland03,baked near,4,3,2,puzzle37,puzzle29=1 puzzle37=2 puzzle49=1,800,3200
+BackgroundIsland03_far,baked far,3,3,1,puzzle28,puzzle28=1 puzzle29=1 puzzle37=1,16909,50727
+BackgroundIsland03_rocks,baked near,4,3,2,puzzle37,puzzle29=1 puzzle37=2 puzzle49=1,198,792
+BackgroundPond,procedural,,,,,,400,
+BackgroundTree01,procedural,,,,,,3584,
+BackgroundTree02,procedural,,,,,,4333,
+BackgroundTree03,procedural,,,,,,3488,
+BackgroundTree04,procedural,,,,,,3827,
+BackgroundTree05,procedural,,,,,,3572,
+BackgroundTree06,procedural,,,,,,4280,
+Barbarian,gameplay,1,1,1,puzzle24,puzzle24=1,7123,7123
+Bard,gameplay,1,1,1,puzzle40,puzzle40=1,8548,8548
+BasaltWall00_01,joined wall,0,0,0,,,840,0
+BasaltWall00_02,joined wall,0,0,0,,,840,0
+BasaltWall00_03,joined wall,0,0,0,,,840,0
+BasaltWall00_04,joined wall,0,0,0,,,840,0
+BasaltWall01_01,joined wall,0,0,0,,,756,0
+BasaltWall01_02,joined wall,0,0,0,,,756,0
+BasaltWall01_03,joined wall,0,0,0,,,756,0
+BasaltWall01_04,joined wall,0,0,0,,,756,0
+BasaltWall02_01,joined wall,0,0,0,,,840,0
+BasaltWall02_02,joined wall,0,0,0,,,840,0
+BasaltWall02_03,joined wall,0,0,0,,,840,0
+BasaltWall02_04,joined wall,0,0,0,,,840,0
+BasaltWall03_01,joined wall,0,0,0,,,756,0
+BasaltWall03_02,joined wall,0,0,0,,,756,0
+BasaltWall03_03,joined wall,0,0,0,,,756,0
+BasaltWall03_04,joined wall,0,0,0,,,756,0
+BasaltWall04_01,joined wall,0,0,0,,,840,0
+BasaltWall04_02,joined wall,0,0,0,,,840,0
+BasaltWall04_03,joined wall,0,0,0,,,840,0
+BasaltWall04_04,joined wall,0,0,0,,,840,0
+BasaltWall05_01,joined wall,0,0,0,,,756,0
+BasaltWall05_02,joined wall,0,0,0,,,756,0
+BasaltWall05_03,joined wall,0,0,0,,,756,0
+BasaltWall05_04,joined wall,0,0,0,,,756,0
+BasaltWall06_01,joined wall,0,0,0,,,840,0
+BasaltWall06_02,joined wall,0,0,0,,,840,0
+BasaltWall06_03,joined wall,0,0,0,,,840,0
+BasaltWall06_04,joined wall,0,0,0,,,840,0
+BasaltWall07_01,joined wall,0,0,0,,,756,0
+BasaltWall07_02,joined wall,0,0,0,,,756,0
+BasaltWall07_03,joined wall,0,0,0,,,756,0
+BasaltWall07_04,joined wall,0,0,0,,,756,0
+BasaltWall08_01,joined wall,0,0,0,,,840,0
+BasaltWall08_02,joined wall,0,0,0,,,840,0
+BasaltWall08_03,joined wall,0,0,0,,,840,0
+BasaltWall08_04,joined wall,0,0,0,,,840,0
+BasaltWall09_01,joined wall,0,0,0,,,756,0
+BasaltWall09_02,joined wall,0,0,0,,,756,0
+BasaltWall09_03,joined wall,0,0,0,,,756,0
+BasaltWall09_04,joined wall,0,0,0,,,756,0
+BasaltWall10_01,joined wall,2,1,2,puzzle10,puzzle10=2,840,1680
+BasaltWall10_02,joined wall,2,1,2,puzzle22,puzzle22=2,840,1680
+BasaltWall10_03,joined wall,0,0,0,,,840,0
+BasaltWall10_04,joined wall,0,0,0,,,840,0
+BasaltWall11_01,joined wall,2,2,1,puzzle10,puzzle10=1 puzzle22=1,756,1512
+BasaltWall11_02,joined wall,1,1,1,puzzle22,puzzle22=1,756,756
+BasaltWall11_03,joined wall,1,1,1,puzzle10,puzzle10=1,756,756
+BasaltWall11_04,joined wall,0,0,0,,,756,0
+BasaltWall12_01,joined wall,0,0,0,,,840,0
+BasaltWall12_02,joined wall,0,0,0,,,840,0
+BasaltWall12_03,joined wall,0,0,0,,,840,0
+BasaltWall12_04,joined wall,0,0,0,,,840,0
+BasaltWall13_01,joined wall,0,0,0,,,756,0
+BasaltWall13_02,joined wall,0,0,0,,,756,0
+BasaltWall13_03,joined wall,0,0,0,,,756,0
+BasaltWall13_04,joined wall,0,0,0,,,756,0
+BasaltWall14_01,joined wall,1,1,1,puzzle22,puzzle22=1,840,840
+BasaltWall14_02,joined wall,1,1,1,puzzle10,puzzle10=1,840,840
+BasaltWall14_03,joined wall,2,2,1,puzzle10,puzzle10=1 puzzle22=1,840,1680
+BasaltWall14_04,joined wall,0,0,0,,,840,0
+BasaltWall15_01,joined wall,2,1,2,puzzle40,puzzle40=2,756,1512
+BasaltWall15_02,joined wall,0,0,0,,,756,0
+BasaltWall15_03,joined wall,1,1,1,puzzle40,puzzle40=1,756,756
+BasaltWall15_04,joined wall,0,0,0,,,756,0
+BeachBackgroundIsland01,baked near,1,1,1,puzzle2,puzzle2=1,15836,15836
+BeachBackgroundIsland01_far,baked far,0,0,0,,,10339,0
+BeachBackgroundIsland01_rocks,baked near,1,1,1,puzzle2,puzzle2=1,188,188
+BeachBackgroundIsland02,baked near,0,0,0,,,10569,0
+BeachBackgroundIsland02_far,baked far,1,1,1,puzzle2,puzzle2=1,7954,7954
+BeachBackgroundIsland02_rocks,baked near,0,0,0,,,210,0
+BeachBackgroundIsland03,baked near,1,1,1,puzzle2,puzzle2=1,11218,11218
+BeachBackgroundIsland03_far,baked far,0,0,0,,,8461,0
+BeachBackgroundIsland03_rocks,baked near,1,1,1,puzzle2,puzzle2=1,198,198
+BeachBackgroundPond,procedural,,,,,,400,
+BeachBackgroundTree01,procedural,,,,,,814,
+BeachBackgroundTree02,procedural,,,,,,1580,
+BeachBackgroundTree03,procedural,,,,,,814,
+BeachBackgroundTree04,procedural,,,,,,814,
+BeachBackgroundTree05,procedural,,,,,,1018,
+BeachBackgroundTree06,procedural,,,,,,47,
+BeamEmitterBlue,gameplay,,,,,,599,
+BeamEmitterBlueOff,gameplay,,,,,,599,
+BeamEmitterGreen,gameplay,,,,,,599,
+BeamEmitterGreenOff,gameplay,,,,,,599,
+BeamEmitterOrange,gameplay,,,,,,599,
+BeamEmitterOrangeOff,gameplay,,,,,,599,
+BeamEmitterPink,gameplay,,,,,,599,
+BeamEmitterPinkOff,gameplay,,,,,,599,
+BeamEmitterRed,gameplay,,,,,,599,
+BeamEmitterRedOff,gameplay,,,,,,599,
+BeamEmitterYellow,gameplay,,,,,,599,
+BeamEmitterYellowOff,gameplay,,,,,,599,
+BogBackgroundIsland01,baked near,1,1,1,puzzle16,puzzle16=1,15543,15543
+BogBackgroundIsland01_far,baked far,0,0,0,,,13679,0
+BogBackgroundIsland01_rocks,baked near,1,1,1,puzzle16,puzzle16=1,188,188
+BogBackgroundIsland02,baked near,0,0,0,,,13191,0
+BogBackgroundIsland02_far,baked far,0,0,0,,,13776,0
+BogBackgroundIsland02_rocks,baked near,0,0,0,,,210,0
+BogBackgroundIsland03,baked near,1,1,1,puzzle16,puzzle16=1,11116,11116
+BogBackgroundIsland03_far,baked far,0,0,0,,,13817,0
+BogBackgroundIsland03_rocks,baked near,1,1,1,puzzle16,puzzle16=1,198,198
+BogBackgroundPond,procedural,,,,,,400,
+BogBackgroundTree01,procedural,,,,,,6944,
+BogBackgroundTree02,procedural,,,,,,7685,
+BogBackgroundTree03,procedural,,,,,,1548,
+BogBackgroundTree04,procedural,,,,,,7181,
+BogBackgroundTree05,procedural,,,,,,1200,
+BogBackgroundTree06,procedural,,,,,,235,
+BricksA,gameplay,,,,,,844,
+CanyonBackgroundIsland01,baked near,0,0,0,,,12516,0
+CanyonBackgroundIsland01_far,baked far,0,0,0,,,8456,0
+CanyonBackgroundIsland01_rocks,baked near,0,0,0,,,188,0
+CanyonBackgroundIsland02,baked near,1,1,1,puzzle8,puzzle8=1,8205,8205
+CanyonBackgroundIsland02_far,baked far,0,0,0,,,6389,0
+CanyonBackgroundIsland02_rocks,baked near,1,1,1,puzzle8,puzzle8=1,210,210
+CanyonBackgroundIsland03,baked near,1,1,1,puzzle8,puzzle8=1,6623,6623
+CanyonBackgroundIsland03_far,baked far,0,0,0,,,5968,0
+CanyonBackgroundIsland03_rocks,baked near,1,1,1,puzzle8,puzzle8=1,198,198
+CanyonBackgroundPond,procedural,,,,,,475,
+CanyonBackgroundTree01,procedural,,,,,,968,
+CanyonBackgroundTree02,procedural,,,,,,56,
+CanyonBackgroundTree03,procedural,,,,,,1964,
+CanyonBackgroundTree04,procedural,,,,,,1180,
+CanyonBackgroundTree05,procedural,,,,,,1308,
+CanyonBackgroundTree06,procedural,,,,,,74,
+Cleric,gameplay,2,2,1,puzzle28,puzzle28=1 puzzle29=1,8217,16434
+CliffWallCornerA,classic cliff,4,3,2,screen7,screen4=1 screen5=1 screen7=2,2348,9392
+CliffWallCornerB,classic cliff,3,2,2,screen4,screen4=2 screen7=1,2164,6492
+CliffWallEdgeA,classic cliff,0,0,0,,,1270,0
+CliffWallEdgeB,classic cliff,1,1,1,screen4,screen4=1,1160,1160
+CliffWallEndA,classic cliff,9,3,6,screen5,screen5=6 screen7=1 puzzle1=2,3312,29808
+CliffWallEndB,classic cliff,10,3,4,screen4,screen4=4 screen5=4 puzzle1=2,3000,30000
+CliffWallInteriorA,classic cliff,0,0,0,,,288,0
+CliffWallInteriorB,classic cliff,0,0,0,,,288,0
+CliffWallIslandA,classic cliff,1,1,1,screen5,screen5=1,4132,4132
+CliffWallIslandB,classic cliff,1,1,1,screen5,screen5=1,4106,4106
+CliffWallStripA,classic cliff,8,3,4,screen4,screen4=4 screen5=1 screen7=3,2090,16720
+CliffWallStripB,classic cliff,5,3,3,screen4,screen4=3 screen5=1 screen7=1,2266,11330
+Conveyor,gameplay,16,1,16,puzzle11,puzzle11=16,1076,17216
+CrumblingFloor,gameplay,,,,,,732,
+CrumblingFloorShards,gameplay,,,,,,732,
+Crystal,gameplay,6,3,3,puzzle17,screen1=1 puzzle15=2 puzzle17=3,308,1848
+Decoration_Rig_Large_General,prop,0,0,0,,,9148,0
+Decoration_Rig_Large_MovementBasic,prop,0,0,0,,,9148,0
+Decoration_Rig_Medium_General,prop,0,0,0,,,6916,0
+Decoration_arrow_crossbow,prop,0,0,0,,,52,0
+Decoration_barrier_3x1x1_blue,prop,0,0,0,,,212,0
+Decoration_cactus_small_A,prop,0,0,0,,,252,0
+Decoration_chair_A,prop,0,0,0,,,308,0
+Decoration_chair_B,prop,0,0,0,,,384,0
+Decoration_chair_C,prop,0,0,0,,,288,0
+Decoration_chair_desk_A,prop,0,0,0,,,626,0
+Decoration_coin_2_copper,prop,1,1,1,puzzle0,puzzle0=1,616,616
+Decoration_coin_2_gold,prop,0,0,0,,,616,0
+Decoration_desk,prop,0,0,0,,,330,0
+Decoration_gameconsole_handheld,prop,0,0,0,,,278,0
+Decoration_keyboard,prop,0,0,0,,,168,0
+Decoration_metal,prop,0,0,0,,,672,0
+Decoration_monitor,prop,0,0,0,,,168,0
+Decoration_mousepad_A,prop,0,0,0,,,60,0
+Decoration_rug_rectangle_stripes_B,prop,0,0,0,,,68,0
+Decoration_spring_pad_yellow,prop,0,0,0,,,712,0
+Decoration_star_yellow,prop,0,0,0,,,60,0
+Decoration_striped_block_blue,prop,0,0,0,,,156,0
+Decoration_swiper_yellow,prop,0,0,0,,,918,0
+DesertBackgroundIsland01,baked near,0,0,0,,,12880,0
+DesertBackgroundIsland01_far,baked far,0,0,0,,,11769,0
+DesertBackgroundIsland01_rocks,baked near,0,0,0,,,188,0
+DesertBackgroundIsland02,baked near,0,0,0,,,8485,0
+DesertBackgroundIsland02_far,baked far,1,1,1,puzzle4,puzzle4=1,9683,9683
+DesertBackgroundIsland02_rocks,baked near,0,0,0,,,210,0
+DesertBackgroundIsland03,baked near,1,1,1,puzzle4,puzzle4=1,6879,6879
+DesertBackgroundIsland03_far,baked far,1,1,1,puzzle4,puzzle4=1,9765,9765
+DesertBackgroundIsland03_rocks,baked near,1,1,1,puzzle4,puzzle4=1,198,198
+DesertBackgroundPond,procedural,,,,,,481,
+DesertBackgroundTree01,procedural,,,,,,1528,
+DesertBackgroundTree02,procedural,,,,,,1472,
+DesertBackgroundTree03,procedural,,,,,,1964,
+DesertBackgroundTree04,procedural,,,,,,1908,
+DesertBackgroundTree05,procedural,,,,,,1308,
+DesertBackgroundTree06,procedural,,,,,,74,
+Druid,gameplay,2,1,2,puzzle38,puzzle38=2,7784,15568
+EdgeFence,gameplay,,,,,,1088,
+ElevatorPlatform,gameplay,2,1,2,puzzle22,puzzle22=2,84,168
+EndPlate,gameplay,45,30,4,puzzle28,puzzle0=1 puzzle1=1 puzzle2=1 puzzle3=1 puzzle4=1 puzzle6=1 puzzle7=1 puzzle8=1 puzzle10=1 puzzle11=1 puzzle12=1 puzzle15=1 puzzle16=2 puzzle17=1 puzzle21=1 puzzle22=2 puzzle23=1 puzzle24=2 puzzle28=4 puzzle29=2 puzzle30=2 puzzle31=1 puzzle32=1 puzzle37=2 puzzle38=4 puzzle39=2 puzzle40=1 puzzle49=1 puzzle60=2 puzzle72=2,6976,313920
+Engineer,gameplay,,,,,,7500,
+FrozenBackgroundIsland01,baked near,1,1,1,puzzle22,puzzle22=1,12612,12612
+FrozenBackgroundIsland01_far,baked far,0,0,0,,,7028,0
+FrozenBackgroundIsland01_rocks,baked near,1,1,1,puzzle22,puzzle22=1,188,188
+FrozenBackgroundIsland02,baked near,1,1,1,puzzle22,puzzle22=1,16322,16322
+FrozenBackgroundIsland02_far,baked far,0,0,0,,,8244,0
+FrozenBackgroundIsland02_rocks,baked near,1,1,1,puzzle22,puzzle22=1,210,210
+FrozenBackgroundIsland03,baked near,0,0,0,,,11626,0
+FrozenBackgroundIsland03_far,baked far,1,1,1,puzzle22,puzzle22=1,6935,6935
+FrozenBackgroundIsland03_rocks,baked near,0,0,0,,,198,0
+FrozenBackgroundPond,procedural,,,,,,1463,
+FrozenBackgroundTree01,procedural,,,,,,192,
+FrozenBackgroundTree02,procedural,,,,,,256,
+FrozenBackgroundTree03,procedural,,,,,,968,
+FrozenBackgroundTree04,procedural,,,,,,968,
+FrozenBackgroundTree05,procedural,,,,,,160,
+FrozenBackgroundTree06,procedural,,,,,,128,
+Gem,gameplay,,,,,,128,
+GemReceiver,gameplay,,,,,,464,
+GemReceiverActive,gameplay,,,,,,464,
+Glass,gameplay,5,3,3,puzzle12,puzzle7=1 puzzle12=3 puzzle49=1,216,1080
+GroundRock01,classic ground,2,2,1,puzzle28,puzzle28=1 puzzle37=1,572,1144
+GroundRock02,classic ground,0,0,0,,,612,0
+GroundRock03,classic ground,0,0,0,,,600,0
+GroundRock04,classic ground,0,0,0,,,594,0
+GroundRock05,classic ground,0,0,0,,,598,0
+GroundRock06,classic ground,0,0,0,,,578,0
+GroundRock07,classic ground,0,0,0,,,576,0
+GroundRock08,classic ground,0,0,0,,,596,0
+GroundRock09,classic ground,0,0,0,,,594,0
+GroundRock10,classic ground,0,0,0,,,594,0
+GroundRockBottom01,classic ground,0,0,0,,,2905,0
+GroundRockBottom02,classic ground,0,0,0,,,2609,0
+GroundRockBottom03,classic ground,0,0,0,,,2585,0
+GroundRockBottom04,classic ground,0,0,0,,,2897,0
+GroundRockBottom05,classic ground,0,0,0,,,2699,0
+GroundRockBottom06,classic ground,0,0,0,,,2591,0
+GroundRockBottom07,classic ground,0,0,0,,,2787,0
+GroundRockBottom08,classic ground,0,0,0,,,2833,0
+GroundRockBottom09,classic ground,0,0,0,,,2631,0
+GroundRockBottom10,classic ground,0,0,0,,,2674,0
+GroundRockBottomCorner01,classic ground,9,2,8,puzzle29,puzzle29=8 puzzle49=1,1533,13797
+GroundRockBottomCorner02,classic ground,4,3,2,screen9,screen9=2 puzzle1=1 puzzle49=1,1490,5960
+GroundRockBottomCorner03,classic ground,3,2,2,puzzle1,screen2=1 puzzle1=2,1523,4569
+GroundRockBottomCorner04,classic ground,1,1,1,screen3,screen3=1,1653,1653
+GroundRockBottomCorner05,classic ground,4,4,1,screen2,screen2=1 screen7=1 puzzle1=1 puzzle49=1,1530,6120
+GroundRockBottomCorner06,classic ground,1,1,1,screen1,screen1=1,1510,1510
+GroundRockBottomCorner07,classic ground,3,3,1,screen1,screen1=1 screen7=1 puzzle49=1,1685,5055
+GroundRockBottomCorner08,classic ground,2,2,1,screen7,screen7=1 screen8=1,1533,3066
+GroundRockBottomCorner09,classic ground,1,1,1,puzzle49,puzzle49=1,1524,1524
+GroundRockBottomCorner10,classic ground,0,0,0,,,1545,0
+GroundRockBottomEdge01,classic ground,39,8,18,puzzle29,screen1=2 screen2=3 screen7=4 screen8=2 screen9=4 puzzle1=4 puzzle29=18 puzzle49=2,866,33774
+GroundRockBottomEdge02,classic ground,17,8,4,puzzle49,screen1=2 screen2=2 screen3=2 screen7=2 screen8=3 screen9=1 puzzle1=1 puzzle49=4,886,15062
+GroundRockBottomEdge03,classic ground,17,7,4,screen3,screen1=1 screen3=4 screen7=1 screen8=2 screen9=3 puzzle1=3 puzzle49=3,924,15708
+GroundRockBottomEdge04,classic ground,11,5,4,puzzle1,screen1=1 screen7=2 screen9=2 puzzle1=4 puzzle49=2,925,10175
+GroundRockBottomEdge05,classic ground,12,7,3,screen3,screen1=1 screen2=2 screen3=3 screen7=1 screen8=1 puzzle1=3 puzzle49=1,896,10752
+GroundRockBottomEdge06,classic ground,13,7,3,screen8,screen1=2 screen3=1 screen7=2 screen8=3 screen9=1 puzzle1=2 puzzle49=2,915,11895
+GroundRockBottomEdge07,classic ground,17,7,5,puzzle1,screen2=3 screen3=2 screen7=2 screen8=1 screen9=2 puzzle1=5 puzzle49=2,976,16592
+GroundRockBottomEdge08,classic ground,11,8,2,screen2,screen1=1 screen2=2 screen3=2 screen7=1 screen8=1 screen9=2 puzzle1=1 puzzle49=1,908,9988
+GroundRockBottomEdge09,classic ground,17,7,5,screen1,screen1=5 screen2=1 screen3=2 screen7=2 screen8=2 puzzle1=2 puzzle49=3,931,15827
+GroundRockBottomEdge10,classic ground,15,7,4,screen2,screen1=1 screen2=4 screen3=1 screen7=1 screen9=3 puzzle1=3 puzzle49=2,964,14460
+GroundRockBottomEnd01,classic ground,0,0,0,,,2249,0
+GroundRockBottomEnd02,classic ground,1,1,1,puzzle49,puzzle49=1,2071,2071
+GroundRockBottomEnd03,classic ground,0,0,0,,,2060,0
+GroundRockBottomEnd04,classic ground,0,0,0,,,2248,0
+GroundRockBottomEnd05,classic ground,1,1,1,puzzle49,puzzle49=1,2179,2179
+GroundRockBottomEnd06,classic ground,0,0,0,,,2084,0
+GroundRockBottomEnd07,classic ground,0,0,0,,,2294,0
+GroundRockBottomEnd08,classic ground,0,0,0,,,2223,0
+GroundRockBottomEnd09,classic ground,0,0,0,,,2109,0
+GroundRockBottomEnd10,classic ground,0,0,0,,,2151,0
+GroundRockBottomInterior01,classic ground,39,9,11,puzzle29,screen1=5 screen2=3 screen3=3 screen7=4 screen8=6 screen9=3 puzzle1=3 puzzle29=11 puzzle49=1,152,5928
+GroundRockBottomInterior02,classic ground,27,8,5,screen2,screen1=2 screen2=5 screen3=5 screen7=4 screen8=3 screen9=2 puzzle1=3 puzzle49=3,152,4104
+GroundRockBottomInterior03,classic ground,22,8,6,screen8,screen1=2 screen2=1 screen3=1 screen7=1 screen8=6 screen9=3 puzzle1=4 puzzle49=4,150,3300
+GroundRockBottomInterior04,classic ground,25,8,5,screen3,screen1=2 screen2=4 screen3=5 screen7=4 screen8=2 screen9=2 puzzle1=4 puzzle49=2,150,3750
+GroundRockBottomInterior05,classic ground,21,8,4,puzzle1,screen1=3 screen2=3 screen3=3 screen7=2 screen8=2 screen9=2 puzzle1=4 puzzle49=2,152,3192
+GroundRockBottomInterior06,classic ground,36,8,7,screen7,screen1=2 screen2=6 screen3=5 screen7=7 screen8=6 screen9=3 puzzle1=3 puzzle49=4,150,5400
+GroundRockBottomInterior07,classic ground,39,8,8,screen7,screen1=5 screen2=1 screen3=4 screen7=8 screen8=7 screen9=8 puzzle1=1 puzzle49=5,152,5928
+GroundRockBottomInterior08,classic ground,37,8,9,screen8,screen1=2 screen2=4 screen3=6 screen7=3 screen8=9 screen9=3 puzzle1=7 puzzle49=3,152,5624
+GroundRockBottomInterior09,classic ground,21,6,5,screen7,screen1=4 screen2=3 screen3=2 screen7=5 screen8=2 screen9=5,148,3108
+GroundRockBottomInterior10,classic ground,33,8,5,screen2,screen1=3 screen2=5 screen3=4 screen7=4 screen8=4 screen9=5 puzzle1=4 puzzle49=4,152,5016
+GroundRockBottomSquare01,classic ground,0,0,0,,,2847,0
+GroundRockBottomSquare02,classic ground,0,0,0,,,2546,0
+GroundRockBottomSquare03,classic ground,0,0,0,,,2554,0
+GroundRockBottomSquare04,classic ground,1,1,1,puzzle49,puzzle49=1,2867,2867
+GroundRockBottomSquare05,classic ground,0,0,0,,,2634,0
+GroundRockBottomSquare06,classic ground,0,0,0,,,2565,0
+GroundRockBottomSquare07,classic ground,0,0,0,,,2753,0
+GroundRockBottomSquare08,classic ground,0,0,0,,,2770,0
+GroundRockBottomSquare09,classic ground,0,0,0,,,2610,0
+GroundRockBottomSquare10,classic ground,0,0,0,,,2634,0
+GroundRockBottomSquareCorner01,classic ground,8,2,4,puzzle28,puzzle28=4 puzzle37=4,1489,11912
+GroundRockBottomSquareCorner02,classic ground,1,1,1,screen6,screen6=1,1478,1478
+GroundRockBottomSquareCorner03,classic ground,0,0,0,,,1506,0
+GroundRockBottomSquareCorner04,classic ground,3,2,2,screen5,screen3=1 screen5=2,1642,4926
+GroundRockBottomSquareCorner05,classic ground,0,0,0,,,1512,0
+GroundRockBottomSquareCorner06,classic ground,3,2,2,screen6,screen5=1 screen6=2,1494,4482
+GroundRockBottomSquareCorner07,classic ground,4,2,3,screen4,screen2=1 screen4=3,1670,6680
+GroundRockBottomSquareCorner08,classic ground,0,0,0,,,1488,0
+GroundRockBottomSquareCorner09,classic ground,2,1,2,screen5,screen5=2,1506,3012
+GroundRockBottomSquareCorner10,classic ground,0,0,0,,,1534,0
+GroundRockBottomSquareEdge01,classic ground,61,5,28,puzzle28,screen1=1 screen4=1 screen6=3 puzzle28=28 puzzle37=28,827,50447
+GroundRockBottomSquareEdge02,classic ground,16,6,8,screen5,screen1=3 screen2=1 screen3=1 screen4=2 screen5=8 screen6=1,873,13968
+GroundRockBottomSquareEdge03,classic ground,12,6,4,screen6,screen1=1 screen2=1 screen3=1 screen4=2 screen5=3 screen6=4,916,10992
+GroundRockBottomSquareEdge04,classic ground,16,6,6,screen5,screen1=1 screen2=1 screen3=1 screen4=2 screen5=6 screen6=5,916,14656
+GroundRockBottomSquareEdge05,classic ground,12,6,3,screen4,screen1=2 screen2=1 screen3=1 screen4=3 screen5=3 screen6=2,893,10716
+GroundRockBottomSquareEdge06,classic ground,16,4,7,screen5,screen1=4 screen4=3 screen5=7 screen6=2,901,14416
+GroundRockBottomSquareEdge07,classic ground,5,4,2,screen4,screen3=1 screen4=2 screen5=1 screen6=1,966,4830
+GroundRockBottomSquareEdge08,classic ground,17,5,5,screen4,screen1=1 screen2=3 screen4=5 screen5=3 screen6=5,899,15283
+GroundRockBottomSquareEdge09,classic ground,7,4,2,screen4,screen1=1 screen4=2 screen5=2 screen6=2,928,6496
+GroundRockBottomSquareEdge10,classic ground,6,4,2,screen4,screen2=1 screen3=1 screen4=2 screen5=2,952,5712
+GroundRockBottomSquareEnd01,classic ground,2,1,2,screen9,screen9=2,2185,4370
+GroundRockBottomSquareEnd02,classic ground,0,0,0,,,2029,0
+GroundRockBottomSquareEnd03,classic ground,0,0,0,,,2026,0
+GroundRockBottomSquareEnd04,classic ground,0,0,0,,,2237,0
+GroundRockBottomSquareEnd05,classic ground,0,0,0,,,2148,0
+GroundRockBottomSquareEnd06,classic ground,0,0,0,,,2057,0
+GroundRockBottomSquareEnd07,classic ground,0,0,0,,,2257,0
+GroundRockBottomSquareEnd08,classic ground,0,0,0,,,2176,0
+GroundRockBottomSquareEnd09,classic ground,0,0,0,,,2093,0
+GroundRockBottomSquareEnd10,classic ground,0,0,0,,,2127,0
+GroundRockBottomSquareInterior01,classic ground,109,5,49,puzzle28,screen4=4 screen5=2 screen6=5 puzzle28=49 puzzle37=49,152,16568
+GroundRockBottomSquareInterior02,classic ground,8,3,4,screen6,screen4=3 screen5=1 screen6=4,152,1216
+GroundRockBottomSquareInterior03,classic ground,8,2,5,screen6,screen4=3 screen6=5,150,1200
+GroundRockBottomSquareInterior04,classic ground,6,2,4,screen4,screen4=4 screen6=2,150,900
+GroundRockBottomSquareInterior05,classic ground,8,3,4,screen6,screen4=3 screen5=1 screen6=4,152,1216
+GroundRockBottomSquareInterior06,classic ground,11,3,5,screen4,screen4=5 screen5=1 screen6=5,150,1650
+GroundRockBottomSquareInterior07,classic ground,9,3,4,screen4,screen4=4 screen5=2 screen6=3,152,1368
+GroundRockBottomSquareInterior08,classic ground,11,3,4,screen4,screen4=4 screen5=3 screen6=4,152,1672
+GroundRockBottomSquareInterior09,classic ground,8,4,3,screen4,screen1=1 screen4=3 screen5=1 screen6=3,148,1184
+GroundRockBottomSquareInterior10,classic ground,6,2,3,screen4,screen4=3 screen5=3,152,912
+GroundRockBottomSquareStrip01,classic ground,5,1,5,screen9,screen9=5,1643,8215
+GroundRockBottomSquareStrip02,classic ground,0,0,0,,,1530,0
+GroundRockBottomSquareStrip03,classic ground,0,0,0,,,1558,0
+GroundRockBottomSquareStrip04,classic ground,0,0,0,,,1712,0
+GroundRockBottomSquareStrip05,classic ground,0,0,0,,,1505,0
+GroundRockBottomSquareStrip06,classic ground,0,0,0,,,1535,0
+GroundRockBottomSquareStrip07,classic ground,1,1,1,screen5,screen5=1,1630,1630
+GroundRockBottomSquareStrip08,classic ground,0,0,0,,,1615,0
+GroundRockBottomSquareStrip09,classic ground,0,0,0,,,1551,0
+GroundRockBottomSquareStrip10,classic ground,0,0,0,,,1621,0
+GroundRockBottomStrip01,classic ground,1,1,1,puzzle49,puzzle49=1,1678,1678
+GroundRockBottomStrip02,classic ground,1,1,1,puzzle49,puzzle49=1,1558,1558
+GroundRockBottomStrip03,classic ground,0,0,0,,,1573,0
+GroundRockBottomStrip04,classic ground,0,0,0,,,1728,0
+GroundRockBottomStrip05,classic ground,0,0,0,,,1550,0
+GroundRockBottomStrip06,classic ground,0,0,0,,,1560,0
+GroundRockBottomStrip07,classic ground,1,1,1,puzzle49,puzzle49=1,1649,1649
+GroundRockBottomStrip08,classic ground,1,1,1,puzzle49,puzzle49=1,1636,1636
+GroundRockBottomStrip09,classic ground,0,0,0,,,1565,0
+GroundRockBottomStrip10,classic ground,1,1,1,puzzle49,puzzle49=1,1647,1647
+GroundRockCorner01,classic ground,9,3,4,puzzle28,screen6=1 puzzle28=4 puzzle37=4,380,3420
+GroundRockCorner02,classic ground,0,0,0,,,384,0
+GroundRockCorner03,classic ground,2,2,1,screen3,screen3=1 screen4=1,386,772
+GroundRockCorner04,classic ground,0,0,0,,,386,0
+GroundRockCorner05,classic ground,0,0,0,,,380,0
+GroundRockCorner06,classic ground,2,2,1,screen2,screen2=1 screen6=1,378,756
+GroundRockCorner07,classic ground,0,0,0,,,384,0
+GroundRockCorner08,classic ground,0,0,0,,,378,0
+GroundRockCorner09,classic ground,1,1,1,screen3,screen3=1,370,370
+GroundRockCorner10,classic ground,1,1,1,screen2,screen2=1,390,390
+GroundRockEdge01,classic ground,28,4,18,puzzle37,screen2=1 screen4=1 puzzle28=8 puzzle37=18,234,6552
+GroundRockEdge02,classic ground,3,3,1,screen2,screen2=1 screen4=1 screen6=1,244,732
+GroundRockEdge03,classic ground,1,1,1,screen2,screen2=1,238,238
+GroundRockEdge04,classic ground,2,1,2,screen3,screen3=2,242,484
+GroundRockEdge05,classic ground,1,1,1,screen6,screen6=1,238,238
+GroundRockEdge06,classic ground,3,3,1,screen2,screen2=1 screen3=1 screen6=1,232,696
+GroundRockEdge07,classic ground,5,4,2,screen4,screen2=1 screen3=1 screen4=2 screen6=1,236,1180
+GroundRockEdge08,classic ground,3,3,1,screen3,screen3=1 screen4=1 screen6=1,230,690
+GroundRockEdge09,classic ground,1,1,1,screen4,screen4=1,228,228
+GroundRockEdge10,classic ground,6,3,3,screen4,screen2=2 screen4=3 screen6=1,238,1428
+GroundRockEnd01,classic ground,0,0,0,,,524,0
+GroundRockEnd02,classic ground,0,0,0,,,536,0
+GroundRockEnd03,classic ground,0,0,0,,,524,0
+GroundRockEnd04,classic ground,0,0,0,,,532,0
+GroundRockEnd05,classic ground,0,0,0,,,530,0
+GroundRockEnd06,classic ground,0,0,0,,,538,0
+GroundRockEnd07,classic ground,0,0,0,,,544,0
+GroundRockEnd08,classic ground,0,0,0,,,518,0
+GroundRockEnd09,classic ground,0,0,0,,,532,0
+GroundRockEnd10,classic ground,0,0,0,,,518,0
+GroundRockInterior01,classic ground,22,3,14,puzzle37,screen4=5 puzzle28=3 puzzle37=14,2,44
+GroundRockInterior02,classic ground,3,1,3,screen4,screen4=3,2,6
+GroundRockInterior03,classic ground,3,1,3,screen4,screen4=3,2,6
+GroundRockInterior04,classic ground,4,1,4,screen4,screen4=4,2,8
+GroundRockInterior05,classic ground,6,1,6,screen4,screen4=6,2,12
+GroundRockInterior06,classic ground,2,1,2,screen4,screen4=2,2,4
+GroundRockInterior07,classic ground,4,1,4,screen4,screen4=4,2,8
+GroundRockInterior08,classic ground,7,1,7,screen4,screen4=7,2,14
+GroundRockInterior09,classic ground,6,1,6,screen4,screen4=6,2,12
+GroundRockInterior10,classic ground,2,1,2,screen4,screen4=2,2,4
+GroundRockSquare01,classic ground,2,1,2,puzzle28,puzzle28=2,574,1148
+GroundRockSquare02,classic ground,0,0,0,,,604,0
+GroundRockSquare03,classic ground,0,0,0,,,602,0
+GroundRockSquare04,classic ground,0,0,0,,,590,0
+GroundRockSquare05,classic ground,0,0,0,,,592,0
+GroundRockSquare06,classic ground,0,0,0,,,578,0
+GroundRockSquare07,classic ground,0,0,0,,,578,0
+GroundRockSquare08,classic ground,0,0,0,,,600,0
+GroundRockSquare09,classic ground,0,0,0,,,598,0
+GroundRockSquare10,classic ground,0,0,0,,,590,0
+GroundRockSquareCorner01,classic ground,8,1,8,puzzle28,puzzle28=8,378,3024
+GroundRockSquareCorner02,classic ground,0,0,0,,,386,0
+GroundRockSquareCorner03,classic ground,0,0,0,,,394,0
+GroundRockSquareCorner04,classic ground,0,0,0,,,388,0
+GroundRockSquareCorner05,classic ground,0,0,0,,,378,0
+GroundRockSquareCorner06,classic ground,0,0,0,,,382,0
+GroundRockSquareCorner07,classic ground,0,0,0,,,382,0
+GroundRockSquareCorner08,classic ground,0,0,0,,,378,0
+GroundRockSquareCorner09,classic ground,0,0,0,,,366,0
+GroundRockSquareCorner10,classic ground,0,0,0,,,386,0
+GroundRockSquareEdge01,classic ground,34,1,34,puzzle28,puzzle28=34,228,7752
+GroundRockSquareEdge02,classic ground,0,0,0,,,242,0
+GroundRockSquareEdge03,classic ground,0,0,0,,,242,0
+GroundRockSquareEdge04,classic ground,0,0,0,,,238,0
+GroundRockSquareEdge05,classic ground,0,0,0,,,236,0
+GroundRockSquareEdge06,classic ground,0,0,0,,,232,0
+GroundRockSquareEdge07,classic ground,0,0,0,,,230,0
+GroundRockSquareEdge08,classic ground,0,0,0,,,230,0
+GroundRockSquareEdge09,classic ground,0,0,0,,,228,0
+GroundRockSquareEdge10,classic ground,0,0,0,,,230,0
+GroundRockSquareEnd01,classic ground,0,0,0,,,518,0
+GroundRockSquareEnd02,classic ground,0,0,0,,,534,0
+GroundRockSquareEnd03,classic ground,0,0,0,,,524,0
+GroundRockSquareEnd04,classic ground,0,0,0,,,530,0
+GroundRockSquareEnd05,classic ground,0,0,0,,,536,0
+GroundRockSquareEnd06,classic ground,0,0,0,,,534,0
+GroundRockSquareEnd07,classic ground,0,0,0,,,532,0
+GroundRockSquareEnd08,classic ground,0,0,0,,,524,0
+GroundRockSquareEnd09,classic ground,0,0,0,,,540,0
+GroundRockSquareEnd10,classic ground,0,0,0,,,518,0
+GroundRockSquareInterior01,classic ground,33,1,33,puzzle28,puzzle28=33,2,66
+GroundRockSquareInterior02,classic ground,0,0,0,,,2,0
+GroundRockSquareInterior03,classic ground,0,0,0,,,2,0
+GroundRockSquareInterior04,classic ground,0,0,0,,,2,0
+GroundRockSquareInterior05,classic ground,0,0,0,,,2,0
+GroundRockSquareInterior06,classic ground,0,0,0,,,2,0
+GroundRockSquareInterior07,classic ground,0,0,0,,,2,0
+GroundRockSquareInterior08,classic ground,0,0,0,,,2,0
+GroundRockSquareInterior09,classic ground,0,0,0,,,2,0
+GroundRockSquareInterior10,classic ground,0,0,0,,,2,0
+GroundRockSquareStrip01,classic ground,0,0,0,,,470,0
+GroundRockSquareStrip02,classic ground,0,0,0,,,476,0
+GroundRockSquareStrip03,classic ground,0,0,0,,,480,0
+GroundRockSquareStrip04,classic ground,0,0,0,,,480,0
+GroundRockSquareStrip05,classic ground,0,0,0,,,442,0
+GroundRockSquareStrip06,classic ground,0,0,0,,,466,0
+GroundRockSquareStrip07,classic ground,0,0,0,,,450,0
+GroundRockSquareStrip08,classic ground,0,0,0,,,464,0
+GroundRockSquareStrip09,classic ground,0,0,0,,,454,0
+GroundRockSquareStrip10,classic ground,0,0,0,,,470,0
+GroundRockStrip01,classic ground,0,0,0,,,466,0
+GroundRockStrip02,classic ground,0,0,0,,,478,0
+GroundRockStrip03,classic ground,0,0,0,,,484,0
+GroundRockStrip04,classic ground,0,0,0,,,484,0
+GroundRockStrip05,classic ground,0,0,0,,,448,0
+GroundRockStrip06,classic ground,0,0,0,,,470,0
+GroundRockStrip07,classic ground,0,0,0,,,458,0
+GroundRockStrip08,classic ground,0,0,0,,,458,0
+GroundRockStrip09,classic ground,0,0,0,,,458,0
+GroundRockStrip10,classic ground,0,0,0,,,476,0
+HedgeWall01,joined wall,0,0,0,,,4080,0
+HedgeWall02,joined wall,0,0,0,,,4128,0
+HedgeWall03,joined wall,0,0,0,,,4040,0
+HedgeWall04,joined wall,0,0,0,,,3952,0
+HedgeWallCorner01,joined wall,1,1,1,puzzle31,puzzle31=1,2568,2568
+HedgeWallCorner02,joined wall,0,0,0,,,2604,0
+HedgeWallCorner03,joined wall,1,1,1,puzzle11,puzzle11=1,2580,2580
+HedgeWallCorner04,joined wall,2,2,1,puzzle11,puzzle11=1 puzzle31=1,2596,5192
+HedgeWallEdge01,joined wall,0,0,0,,,1834,0
+HedgeWallEdge02,joined wall,0,0,0,,,1754,0
+HedgeWallEdge03,joined wall,0,0,0,,,1906,0
+HedgeWallEdge04,joined wall,0,0,0,,,1858,0
+HedgeWallEnd01,joined wall,2,2,1,puzzle11,puzzle11=1 puzzle31=1,3374,6748
+HedgeWallEnd02,joined wall,0,0,0,,,3294,0
+HedgeWallEnd03,joined wall,1,1,1,puzzle31,puzzle31=1,3318,3318
+HedgeWallEnd04,joined wall,1,1,1,puzzle11,puzzle11=1,3294,3294
+HedgeWallInterior01,joined wall,0,0,0,,,1056,0
+HedgeWallInterior02,joined wall,0,0,0,,,1044,0
+HedgeWallInterior03,joined wall,0,0,0,,,1056,0
+HedgeWallInterior04,joined wall,0,0,0,,,992,0
+HedgeWallStrip01,joined wall,3,2,2,puzzle31,puzzle11=1 puzzle31=2,2688,8064
+HedgeWallStrip02,joined wall,2,2,1,puzzle11,puzzle11=1 puzzle31=1,2752,5504
+HedgeWallStrip03,joined wall,1,1,1,puzzle11,puzzle11=1,2680,2680
+HedgeWallStrip04,joined wall,0,0,0,,,2704,0
+HighlandBackgroundIsland01,baked near,0,0,0,,,10295,0
+HighlandBackgroundIsland01_far,baked far,1,1,1,puzzle6,puzzle6=1,9602,9602
+HighlandBackgroundIsland01_rocks,baked near,0,0,0,,,188,0
+HighlandBackgroundIsland02,baked near,3,2,2,puzzle6,puzzle6=2 puzzle39=1,5970,17910
+HighlandBackgroundIsland02_far,baked far,1,1,1,puzzle39,puzzle39=1,7518,7518
+HighlandBackgroundIsland02_rocks,baked near,3,2,2,puzzle6,puzzle6=2 puzzle39=1,210,630
+HighlandBackgroundIsland03,baked near,0,0,0,,,4339,0
+HighlandBackgroundIsland03_far,baked far,1,1,1,puzzle6,puzzle6=1,7369,7369
+HighlandBackgroundIsland03_rocks,baked near,0,0,0,,,198,0
+HighlandBackgroundPond,procedural,,,,,,400,
+HighlandBackgroundTree01,procedural,,,,,,1411,
+HighlandBackgroundTree02,procedural,,,,,,1149,
+HighlandBackgroundTree03,procedural,,,,,,1716,
+HighlandBackgroundTree04,procedural,,,,,,1466,
+HighlandBackgroundTree05,procedural,,,,,,680,
+HighlandBackgroundTree06,procedural,,,,,,48,
+IceBlockWall01,joined wall,3,2,2,puzzle12,puzzle7=1 puzzle12=2,876,2628
+IceBlockWall02,joined wall,4,2,2,puzzle7,puzzle7=2 puzzle12=2,1092,4368
+IceBlockWall03,joined wall,2,2,1,puzzle7,puzzle7=1 puzzle12=1,876,1752
+IceBlockWall04,joined wall,1,1,1,puzzle12,puzzle12=1,1092,1092
+IceBlockWallCorner01,joined wall,0,0,0,,,876,0
+IceBlockWallCorner02,joined wall,0,0,0,,,1092,0
+IceBlockWallCorner03,joined wall,0,0,0,,,876,0
+IceBlockWallCorner04,joined wall,0,0,0,,,1092,0
+IceBlockWallEdge01,joined wall,0,0,0,,,876,0
+IceBlockWallEdge02,joined wall,0,0,0,,,1092,0
+IceBlockWallEdge03,joined wall,0,0,0,,,876,0
+IceBlockWallEdge04,joined wall,0,0,0,,,1092,0
+IceBlockWallEnd01,joined wall,0,0,0,,,876,0
+IceBlockWallEnd02,joined wall,0,0,0,,,1092,0
+IceBlockWallEnd03,joined wall,0,0,0,,,876,0
+IceBlockWallEnd04,joined wall,0,0,0,,,1092,0
+IceBlockWallInterior01,joined wall,0,0,0,,,876,0
+IceBlockWallInterior02,joined wall,0,0,0,,,1092,0
+IceBlockWallInterior03,joined wall,0,0,0,,,876,0
+IceBlockWallInterior04,joined wall,0,0,0,,,1092,0
+IceBlockWallStrip01,joined wall,0,0,0,,,876,0
+IceBlockWallStrip02,joined wall,0,0,0,,,1092,0
+IceBlockWallStrip03,joined wall,0,0,0,,,876,0
+IceBlockWallStrip04,joined wall,0,0,0,,,1092,0
+JungleBackgroundIsland01,baked near,0,0,0,,,19022,0
+JungleBackgroundIsland01_far,baked far,0,0,0,,,13922,0
+JungleBackgroundIsland01_rocks,baked near,0,0,0,,,188,0
+JungleBackgroundIsland02,baked near,0,0,0,,,20804,0
+JungleBackgroundIsland02_far,baked far,2,2,1,puzzle23,puzzle23=1 puzzle24=1,13934,27868
+JungleBackgroundIsland02_rocks,baked near,0,0,0,,,210,0
+JungleBackgroundIsland03,baked near,1,1,1,puzzle24,puzzle24=1,17562,17562
+JungleBackgroundIsland03_far,baked far,0,0,0,,,13929,0
+JungleBackgroundIsland03_rocks,baked near,1,1,1,puzzle24,puzzle24=1,198,198
+JungleBackgroundPond,procedural,,,,,,400,
+JungleBackgroundTree01,procedural,,,,,,4512,
+JungleBackgroundTree02,procedural,,,,,,5261,
+JungleBackgroundTree03,procedural,,,,,,1676,
+JungleBackgroundTree04,procedural,,,,,,4747,
+JungleBackgroundTree05,procedural,,,,,,966,
+JungleBackgroundTree06,procedural,,,,,,814,
+Knight,gameplay,5,5,1,puzzle10,puzzle10=1 puzzle16=1 puzzle22=1 puzzle28=1 puzzle30=1,5800,29000
+Ladder,gameplay,1,1,1,screen6,screen6=1,428,428
+Lectern,gameplay,4,1,4,screen5,screen5=4,364,1456
+LeverBase,gameplay,,,,,,1936,
+LeverHandle,gameplay,,,,,,512,
+LeverOff,gameplay,,,,,,2448,
+LeverOn,gameplay,,,,,,2448,
+LilyPad,gameplay,1,1,1,puzzle21,puzzle21=1,1380,1380
+LockPlate,gameplay,2,1,2,puzzle72,puzzle72=2,640,1280
+LogPalisadeWall01,joined wall,0,0,0,,,6865,0
+LogPalisadeWall02,joined wall,0,0,0,,,6865,0
+LogPalisadeWall03,joined wall,0,0,0,,,6865,0
+LogPalisadeWall04,joined wall,0,0,0,,,6865,0
+LogPalisadeWallCorner01,joined wall,1,1,1,puzzle6,puzzle6=1,4945,4945
+LogPalisadeWallCorner02,joined wall,1,1,1,puzzle6,puzzle6=1,4945,4945
+LogPalisadeWallCorner03,joined wall,1,1,1,puzzle6,puzzle6=1,4945,4945
+LogPalisadeWallCorner04,joined wall,1,1,1,puzzle6,puzzle6=1,4945,4945
+LogPalisadeWallEdge01,joined wall,0,0,0,,,3985,0
+LogPalisadeWallEdge02,joined wall,0,0,0,,,3985,0
+LogPalisadeWallEdge03,joined wall,0,0,0,,,3985,0
+LogPalisadeWallEdge04,joined wall,0,0,0,,,3985,0
+LogPalisadeWallEnd01,joined wall,3,1,3,puzzle16,puzzle16=3,5905,17715
+LogPalisadeWallEnd02,joined wall,2,1,2,puzzle6,puzzle6=2,5905,11810
+LogPalisadeWallEnd03,joined wall,2,2,1,puzzle6,puzzle6=1 puzzle16=1,5905,11810
+LogPalisadeWallEnd04,joined wall,3,2,2,puzzle16,puzzle6=1 puzzle16=2,5905,17715
+LogPalisadeWallInterior01,joined wall,0,0,0,,,3025,0
+LogPalisadeWallInterior02,joined wall,0,0,0,,,3025,0
+LogPalisadeWallInterior03,joined wall,0,0,0,,,3025,0
+LogPalisadeWallInterior04,joined wall,0,0,0,,,3025,0
+LogPalisadeWallStrip01,joined wall,7,2,5,puzzle6,puzzle6=5 puzzle16=2,4945,34615
+LogPalisadeWallStrip02,joined wall,8,2,7,puzzle6,puzzle6=7 puzzle16=1,4945,39560
+LogPalisadeWallStrip03,joined wall,1,1,1,puzzle6,puzzle6=1,4945,4945
+LogPalisadeWallStrip04,joined wall,1,1,1,puzzle6,puzzle6=1,4945,4945
+Lorekeeper,gameplay,1,1,1,screen1,screen1=1,10738,10738
+MagicMirror,gameplay,12,7,4,puzzle17,screen1=1 screen5=1 puzzle15=1 puzzle17=4 puzzle24=2 puzzle37=1 puzzle72=2,1071,12852
+MarbleBackgroundIsland01,baked near,1,1,1,puzzle32,puzzle32=1,8244,8244
+MarbleBackgroundIsland01_far,baked far,1,1,1,puzzle32,puzzle32=1,4289,4289
+MarbleBackgroundIsland01_rocks,baked near,1,1,1,puzzle32,puzzle32=1,188,188
+MarbleBackgroundIsland02,baked near,0,0,0,,,7164,0
+MarbleBackgroundIsland02_far,baked far,0,0,0,,,3829,0
+MarbleBackgroundIsland02_rocks,baked near,0,0,0,,,210,0
+MarbleBackgroundIsland03,baked near,0,0,0,,,6472,0
+MarbleBackgroundIsland03_far,baked far,0,0,0,,,3759,0
+MarbleBackgroundIsland03_rocks,baked near,0,0,0,,,198,0
+MarbleBackgroundPond,procedural,,,,,,400,
+MarbleBackgroundTree01,procedural,,,,,,436,
+MarbleBackgroundTree02,procedural,,,,,,164,
+MarbleBackgroundTree03,procedural,,,,,,436,
+MarbleBackgroundTree04,procedural,,,,,,436,
+MarbleBackgroundTree05,procedural,,,,,,304,
+MarbleBackgroundTree06,procedural,,,,,,1018,
+MeadowBackgroundIsland01,baked near,1,1,1,puzzle72,puzzle72=1,7410,7410
+MeadowBackgroundIsland01_far,baked far,0,0,0,,,13885,0
+MeadowBackgroundIsland01_rocks,baked near,1,1,1,puzzle72,puzzle72=1,188,188
+MeadowBackgroundIsland02,baked near,3,2,2,puzzle31,puzzle31=2 puzzle72=1,12474,37422
+MeadowBackgroundIsland02_far,baked far,1,1,1,puzzle31,puzzle31=1,13771,13771
+MeadowBackgroundIsland02_rocks,baked near,3,2,2,puzzle31,puzzle31=2 puzzle72=1,210,630
+MeadowBackgroundIsland03,baked near,0,0,0,,,8008,0
+MeadowBackgroundIsland03_far,baked far,1,1,1,puzzle72,puzzle72=1,13886,13886
+MeadowBackgroundIsland03_rocks,baked near,0,0,0,,,198,0
+MeadowBackgroundPond,procedural,,,,,,400,
+MeadowBackgroundTree01,procedural,,,,,,3584,
+MeadowBackgroundTree02,procedural,,,,,,4333,
+MeadowBackgroundTree03,procedural,,,,,,3500,
+MeadowBackgroundTree04,procedural,,,,,,3835,
+MeadowBackgroundTree05,procedural,,,,,,966,
+MeadowBackgroundTree06,procedural,,,,,,1018,
+MinecartHandcar,gameplay,1,1,1,puzzle30,puzzle30=1,656,656
+MinecartRailCorner,gameplay,4,1,4,puzzle30,puzzle30=4,444,1776
+MinecartRailStop,gameplay,4,1,4,puzzle30,puzzle30=4,408,1632
+MinecartRailStraight,gameplay,20,1,20,puzzle30,puzzle30=20,344,6880
+Mirror,gameplay,,,,,,626,
+MossyRuinWall01,joined wall,4,1,4,puzzle24,puzzle24=4,4844,19376
+MossyRuinWall02,joined wall,2,1,2,puzzle24,puzzle24=2,4800,9600
+MossyRuinWall03,joined wall,1,1,1,puzzle24,puzzle24=1,4932,4932
+MossyRuinWall04,joined wall,0,0,0,,,4624,0
+MossyRuinWallCorner01,joined wall,0,0,0,,,3392,0
+MossyRuinWallCorner02,joined wall,0,0,0,,,3216,0
+MossyRuinWallCorner03,joined wall,0,0,0,,,3260,0
+MossyRuinWallCorner04,joined wall,0,0,0,,,3216,0
+MossyRuinWallEdge01,joined wall,0,0,0,,,2600,0
+MossyRuinWallEdge02,joined wall,0,0,0,,,2468,0
+MossyRuinWallEdge03,joined wall,0,0,0,,,2600,0
+MossyRuinWallEdge04,joined wall,0,0,0,,,2380,0
+MossyRuinWallEnd01,joined wall,2,1,2,puzzle24,puzzle24=2,4228,8456
+MossyRuinWallEnd02,joined wall,2,2,1,puzzle23,puzzle23=1 puzzle24=1,4008,8016
+MossyRuinWallEnd03,joined wall,2,1,2,puzzle23,puzzle23=2,4096,8192
+MossyRuinWallEnd04,joined wall,4,2,3,puzzle23,puzzle23=3 puzzle24=1,3920,15680
+MossyRuinWallInterior01,joined wall,0,0,0,,,1632,0
+MossyRuinWallInterior02,joined wall,0,0,0,,,1676,0
+MossyRuinWallInterior03,joined wall,0,0,0,,,1588,0
+MossyRuinWallInterior04,joined wall,0,0,0,,,1456,0
+MossyRuinWallStrip01,joined wall,1,1,1,puzzle23,puzzle23=1,3304,3304
+MossyRuinWallStrip02,joined wall,1,1,1,puzzle23,puzzle23=1,3392,3392
+MossyRuinWallStrip03,joined wall,0,0,0,,,3392,0
+MossyRuinWallStrip04,joined wall,1,1,1,puzzle23,puzzle23=1,3128,3128
+PackedSnowWall01,joined wall,0,0,0,,,5088,0
+PackedSnowWall02,joined wall,0,0,0,,,4980,0
+PackedSnowWall03,joined wall,0,0,0,,,5088,0
+PackedSnowWall04,joined wall,0,0,0,,,4980,0
+PackedSnowWallCorner01,joined wall,4,3,2,puzzle7,puzzle7=2 puzzle12=1 puzzle15=1,3144,12576
+PackedSnowWallCorner02,joined wall,2,2,1,puzzle7,puzzle7=1 puzzle12=1,2928,5856
+PackedSnowWallCorner03,joined wall,1,1,1,puzzle15,puzzle15=1,3036,3036
+PackedSnowWallCorner04,joined wall,0,0,0,,,2928,0
+PackedSnowWallEdge01,joined wall,0,0,0,,,1956,0
+PackedSnowWallEdge02,joined wall,0,0,0,,,1956,0
+PackedSnowWallEdge03,joined wall,0,0,0,,,1956,0
+PackedSnowWallEdge04,joined wall,0,0,0,,,1848,0
+PackedSnowWallEnd01,joined wall,3,2,2,puzzle15,puzzle7=1 puzzle15=2,4332,12996
+PackedSnowWallEnd02,joined wall,2,2,1,puzzle7,puzzle7=1 puzzle12=1,4116,8232
+PackedSnowWallEnd03,joined wall,1,1,1,puzzle12,puzzle12=1,4008,4008
+PackedSnowWallEnd04,joined wall,0,0,0,,,4116,0
+PackedSnowWallInterior01,joined wall,0,0,0,,,444,0
+PackedSnowWallInterior02,joined wall,0,0,0,,,444,0
+PackedSnowWallInterior03,joined wall,0,0,0,,,444,0
+PackedSnowWallInterior04,joined wall,0,0,0,,,444,0
+PackedSnowWallStrip01,joined wall,4,2,3,puzzle15,puzzle12=1 puzzle15=3,3360,13440
+PackedSnowWallStrip02,joined wall,3,2,2,puzzle7,puzzle7=2 puzzle12=1,3360,10080
+PackedSnowWallStrip03,joined wall,1,1,1,puzzle7,puzzle7=1,3468,3468
+PackedSnowWallStrip04,joined wall,1,1,1,puzzle12,puzzle12=1,3360,3360
+Paladin,gameplay,30,26,2,puzzle28,puzzle0=1 puzzle1=1 puzzle2=1 puzzle3=1 puzzle4=1 puzzle6=1 puzzle7=1 puzzle8=1 puzzle11=1 puzzle12=1 puzzle15=1 puzzle16=1 puzzle17=1 puzzle21=1 puzzle22=1 puzzle24=1 puzzle28=2 puzzle29=1 puzzle30=1 puzzle32=1 puzzle37=2 puzzle38=1 puzzle39=2 puzzle49=1 puzzle60=1 puzzle72=2,5152,154560
+PictureFrameLargeA,gameplay,,,,,,60,
+Piston,gameplay,,,,,,492,
+PistonBase,gameplay,,,,,,332,
+PistonHead,gameplay,,,,,,128,
+PistonRod,gameplay,,,,,,32,
+PowerupForcePush,gameplay,,,,,,467,
+PowerupRotator,gameplay,,,,,,834,
+PressurePlate,gameplay,,,,,,1632,
+PressurePlateBase,gameplay,26,14,4,puzzle60,puzzle4=2 puzzle6=2 puzzle7=1 puzzle8=2 puzzle11=1 puzzle12=1 puzzle15=2 puzzle17=3 puzzle22=2 puzzle31=1 puzzle39=2 puzzle40=1 puzzle60=4 puzzle72=2,1408,36608
+PressurePlatePad,gameplay,26,14,4,puzzle60,puzzle4=2 puzzle6=2 puzzle7=1 puzzle8=2 puzzle11=1 puzzle12=1 puzzle15=2 puzzle17=3 puzzle22=2 puzzle31=1 puzzle39=2 puzzle40=1 puzzle60=4 puzzle72=2,800,20800
+PulseButton,gameplay,,,,,,5636,
+PulseButtonBase,gameplay,2,2,1,puzzle15,puzzle15=1 puzzle30=1,5246,10492
+PulseButtonCap,gameplay,2,2,1,puzzle15,puzzle15=1 puzzle30=1,966,1932
+PuzzleSelectorAPlayable,gameplay,,,,,,160,
+PuzzleSelectorASolved,gameplay,,,,,,160,
+PuzzleSelectorAUnavailable,gameplay,,,,,,160,
+PuzzleSelectorBPlayable,gameplay,,,,,,312,
+PuzzleSelectorBSolved,gameplay,,,,,,312,
+PuzzleSelectorBUnavailable,gameplay,,,,,,312,
+Ranger,gameplay,1,1,1,puzzle38,puzzle38=1,8900,8900
+Robot,gameplay,1,1,1,screen9,screen9=1,9354,9354
+RotatorClockwise,gameplay,,,,,,762,
+RotatorCounterClockwise,gameplay,,,,,,762,
+RotatorGear,gameplay,1,1,1,puzzle15,puzzle15=1,432,432
+RotatorIconClockwise,gameplay,,,,,,330,
+RotatorIconCounterClockwise,gameplay,1,1,1,puzzle15,puzzle15=1,330,330
+RoundRock,gameplay,1,1,1,puzzle21,puzzle21=1,3322,3322
+SandstoneWall01,joined wall,0,0,0,,,8712,0
+SandstoneWall02,joined wall,0,0,0,,,8712,0
+SandstoneWall03,joined wall,0,0,0,,,8712,0
+SandstoneWall04,joined wall,0,0,0,,,8712,0
+SandstoneWallCorner01,joined wall,0,0,0,,,4840,0
+SandstoneWallCorner02,joined wall,0,0,0,,,4840,0
+SandstoneWallCorner03,joined wall,0,0,0,,,4840,0
+SandstoneWallCorner04,joined wall,0,0,0,,,4840,0
+SandstoneWallEdge01,joined wall,2,1,2,puzzle2,puzzle2=2,2904,5808
+SandstoneWallEdge02,joined wall,0,0,0,,,2904,0
+SandstoneWallEdge03,joined wall,0,0,0,,,2904,0
+SandstoneWallEdge04,joined wall,0,0,0,,,2904,0
+SandstoneWallEnd01,joined wall,8,2,6,puzzle4,puzzle2=2 puzzle4=6,6776,54208
+SandstoneWallEnd02,joined wall,2,1,2,puzzle4,puzzle4=2,6776,13552
+SandstoneWallEnd03,joined wall,4,2,3,puzzle4,puzzle2=1 puzzle4=3,6776,27104
+SandstoneWallEnd04,joined wall,2,2,1,puzzle2,puzzle2=1 puzzle4=1,6776,13552
+SandstoneWallInterior01,joined wall,0,0,0,,,968,0
+SandstoneWallInterior02,joined wall,0,0,0,,,968,0
+SandstoneWallInterior03,joined wall,0,0,0,,,968,0
+SandstoneWallInterior04,joined wall,0,0,0,,,968,0
+SandstoneWallStrip01,joined wall,1,1,1,puzzle2,puzzle2=1,4840,4840
+SandstoneWallStrip02,joined wall,2,1,2,puzzle2,puzzle2=2,4840,9680
+SandstoneWallStrip03,joined wall,0,0,0,,,4840,0
+SandstoneWallStrip04,joined wall,2,1,2,puzzle2,puzzle2=2,4840,9680
+SceneryAnywhereAnchor,scenery,0,0,0,,,5646,0
+SceneryAnywhereChain,scenery,0,0,0,,,1440,0
+SceneryAnywhereDanglingRoots,scenery,0,0,0,,,5632,0
+SceneryAnywhereFloatingLantern,scenery,0,0,0,,,448,0
+SceneryAnywhereFloatingLanterns,scenery,0,0,0,,,2688,0
+SceneryAnywhereHangingAnchor,scenery,0,0,0,,,2646,0
+SceneryAnywhereHangingVines,scenery,0,0,0,,,6348,0
+SceneryAnywhereHotAirBalloon,scenery,0,0,0,,,8750,0
+SceneryAnywhereHotAirBalloonBlue,scenery,0,0,0,,,8750,0
+SceneryAnywhereRockSpire,scenery,0,0,0,,,8753,0
+SceneryAnywhereRopeBridge,scenery,0,0,0,,,9548,0
+SceneryAutumnBarn,scenery,0,0,0,,,12260,0
+SceneryAutumnBirch,scenery,0,0,0,,,5120,0
+SceneryAutumnBirchTrio,scenery,0,0,0,,,15360,0
+SceneryAutumnChoppingBlock,scenery,0,0,0,,,554,0
+SceneryAutumnHollowLog,scenery,0,0,0,,,3674,0
+SceneryAutumnHollowStump,scenery,0,0,0,,,3904,0
+SceneryAutumnLeafPile,scenery,0,0,0,,,2800,0
+SceneryAutumnLeafPileAndRake,scenery,0,0,0,,,3532,0
+SceneryAutumnMaple,scenery,0,0,0,,,15896,0
+SceneryAutumnPumpkin,scenery,0,0,0,,,1564,0
+SceneryAutumnPumpkinHouse,scenery,0,0,0,,,3887,0
+SceneryAutumnPumpkinPale,scenery,0,0,0,,,1764,0
+SceneryAutumnPumpkinPatch,scenery,0,0,0,,,8040,0
+SceneryAutumnScarecrow,scenery,0,0,0,,,3146,0
+SceneryAutumnWoodPile,scenery,0,0,0,,,2152,0
+SceneryBeachBall,scenery,0,0,0,,,336,0
+SceneryBeachCurvedPalm,scenery,0,0,0,,,3532,0
+SceneryBeachGiantConch,scenery,0,0,0,,,3620,0
+SceneryBeachGull,scenery,0,0,0,,,368,0
+SceneryBeachHut,scenery,0,0,0,,,9598,0
+SceneryBeachJetty,scenery,0,0,0,,,4216,0
+SceneryBeachJettyEnd,scenery,0,0,0,,,3624,0
+SceneryBeachLighthouse,scenery,0,0,0,,,8144,0
+SceneryBeachPalmThicket,scenery,0,0,0,,,8768,0
+SceneryBeachParasol,scenery,0,0,0,,,1192,0
+SceneryBeachParasolAndTowel,scenery,0,0,0,,,1696,0
+SceneryBeachRowingBoat,scenery,0,0,0,,,3568,0
+SceneryBeachSeaStack,scenery,0,0,0,,,7542,0
+SceneryBeachShipwreckRibs,scenery,0,0,0,,,4568,0
+SceneryBeachSurfboards,scenery,0,0,0,,,1254,0
+SceneryBeachTowel,scenery,0,0,0,,,168,0
+SceneryBeachYoungPalm,scenery,0,0,0,,,2304,0
+SceneryBogCattails,scenery,0,0,0,,,4218,0
+SceneryBogCauldron,scenery,0,0,0,,,4778,0
+SceneryBogCrookedLantern,scenery,0,0,0,,,2134,0
+SceneryBogGiantToadstool,scenery,0,0,0,,,4580,0
+SceneryBogGlowingMushroom,scenery,0,0,0,,,1792,0
+SceneryBogGlowingMushrooms,scenery,0,0,0,,,8244,0
+SceneryBogMangrove,scenery,0,0,0,,,10680,0
+SceneryBogPitcherPlants,scenery,0,0,0,,,5910,0
+SceneryBogRicketyBoardwalk,scenery,0,0,0,,,2596,0
+SceneryBogToadstools,scenery,0,0,0,,,3676,0
+SceneryBogWeepingWillow,scenery,0,0,0,,,22764,0
+SceneryBogWitchHut,scenery,0,0,0,,,11351,0
+SceneryCanyonAgave,scenery,0,0,0,,,3992,0
+SceneryCanyonAgaveLow,scenery,0,0,0,,,1432,0
+SceneryCanyonBalancedRock,scenery,0,0,0,,,2240,0
+SceneryCanyonBrokenWagon,scenery,0,0,0,,,10212,0
+SceneryCanyonDeadTree,scenery,0,0,0,,,2922,0
+SceneryCanyonDeadTreeAndVulture,scenery,0,0,0,,,3874,0
+SceneryCanyonHoodoo,scenery,0,0,0,,,2480,0
+SceneryCanyonLonghornSkull,scenery,0,0,0,,,2104,0
+SceneryCanyonMesaStack,scenery,0,0,0,,,6728,0
+SceneryCanyonMineCart,scenery,0,0,0,,,4036,0
+SceneryCanyonMineEntrance,scenery,0,0,0,,,9860,0
+SceneryCanyonRedBoulder,scenery,0,0,0,,,1680,0
+SceneryCanyonRockArch,scenery,0,0,0,,,2672,0
+SceneryCanyonTumbleweed,scenery,0,0,0,,,4864,0
+SceneryCanyonWagonWheel,scenery,0,0,0,,,1632,0
+SceneryCanyonWaterTower,scenery,0,0,0,,,6644,0
+SceneryDesertAdobeHouse,scenery,0,0,0,,,8344,0
+SceneryDesertBarrelCacti,scenery,0,0,0,,,6840,0
+SceneryDesertBarrelCactus,scenery,0,0,0,,,2564,0
+SceneryDesertClayPots,scenery,0,0,0,,,3790,0
+SceneryDesertDatePalm,scenery,0,0,0,,,4890,0
+SceneryDesertDatePalms,scenery,0,0,0,,,9136,0
+SceneryDesertJoshuaTree,scenery,0,0,0,,,3396,0
+SceneryDesertPricklyPear,scenery,0,0,0,,,7120,0
+SceneryDesertRibcage,scenery,0,0,0,,,6468,0
+SceneryDesertSaguaro,scenery,0,0,0,,,13440,0
+SceneryDesertStoneFace,scenery,0,0,0,,,8044,0
+SceneryDesertStripedTent,scenery,0,0,0,,,4924,0
+SceneryDesertYoungSaguaro,scenery,0,0,0,,,5248,0
+SceneryFrozenCrystalCluster,scenery,0,0,0,,,395,0
+SceneryFrozenGlacierSlabs,scenery,0,0,0,,,1980,0
+SceneryFrozenIceArch,scenery,0,0,0,,,1235,0
+SceneryFrozenIceShard,scenery,0,0,0,,,90,0
+SceneryFrozenIceSpire,scenery,0,0,0,,,270,0
+SceneryFrozenIceboundShip,scenery,0,0,0,,,7331,0
+SceneryFrozenIcicleCurtain,scenery,0,0,0,,,5669,0
+SceneryFrozenMammothSkull,scenery,0,0,0,,,3564,0
+SceneryFrozenRimeTree,scenery,0,0,0,,,6234,0
+SceneryFrozenShardRing,scenery,0,0,0,,,204,0
+SceneryFrozenWave,scenery,0,0,0,,,2382,0
+SceneryHighlandBothy,scenery,0,0,0,,,20259,0
+SceneryHighlandCairn,scenery,0,0,0,,,2262,0
+SceneryHighlandFlagPoles,scenery,0,0,0,,,3394,0
+SceneryHighlandHeather,scenery,0,0,0,,,10935,0
+SceneryHighlandRuinedWatchtower,scenery,0,0,0,,,8604,0
+SceneryHighlandRuneBoulder,scenery,0,0,0,,,2055,0
+SceneryHighlandStandingStone,scenery,0,0,0,,,1914,0
+SceneryHighlandTallPine,scenery,0,0,0,,,8888,0
+SceneryHighlandTrilithon,scenery,0,0,0,,,4786,0
+SceneryHighlandWindBentPine,scenery,0,0,0,,,13738,0
+SceneryHighlandYoungPine,scenery,0,0,0,,,5176,0
+SceneryJungleBamboo,scenery,0,0,0,,,3912,0
+SceneryJungleBambooClump,scenery,0,0,0,,,17692,0
+SceneryJungleBananaPlant,scenery,0,0,0,,,5576,0
+SceneryJungleGiantBlossom,scenery,0,0,0,,,2160,0
+SceneryJungleGiantFern,scenery,0,0,0,,,4172,0
+SceneryJungleKapok,scenery,0,0,0,,,13808,0
+SceneryJungleStepPyramid,scenery,0,0,0,,,31456,0
+SceneryJungleStoneHead,scenery,0,0,0,,,8967,0
+SceneryJungleStranglerFig,scenery,0,0,0,,,16060,0
+SceneryJungleTempleGate,scenery,0,0,0,,,7563,0
+SceneryJungleToppledIdol,scenery,0,0,0,,,7872,0
+SceneryMarbleBalustrade,scenery,0,0,0,,,4044,0
+SceneryMarbleBench,scenery,0,0,0,,,1500,0
+SceneryMarbleBrokenColumn,scenery,0,0,0,,,3186,0
+SceneryMarbleColumn,scenery,0,0,0,,,2640,0
+SceneryMarbleColumnDrum,scenery,0,0,0,,,584,0
+SceneryMarbleColumnStump,scenery,0,0,0,,,1462,0
+SceneryMarbleCypress,scenery,0,0,0,,,5570,0
+SceneryMarbleFlowerUrn,scenery,0,0,0,,,6844,0
+SceneryMarbleGardenStatue,scenery,0,0,0,,,5250,0
+SceneryMarbleRoundTemple,scenery,0,0,0,,,9100,0
+SceneryMarbleTieredFountain,scenery,0,0,0,,,7720,0
+SceneryMarbleTopiaryBall,scenery,0,0,0,,,2472,0
+SceneryMarbleTopiaryRabbit,scenery,0,0,0,,,5158,0
+SceneryMarbleTopiarySet,scenery,0,0,0,,,19414,0
+SceneryMarbleTopiarySpiral,scenery,0,0,0,,,11784,0
+SceneryMarbleTriumphalArch,scenery,0,0,0,,,8596,0
+SceneryMeadowBeehives,scenery,0,0,0,,,5032,0
+SceneryMeadowBlossomTree,scenery,0,0,0,,,13576,0
+SceneryMeadowCottage,scenery,0,0,0,,,20460,0
+SceneryMeadowFlowerCart,scenery,0,0,0,,,8864,0
+SceneryMeadowHayBale,scenery,0,0,0,,,4180,0
+SceneryMeadowHayStack,scenery,0,0,0,,,12540,0
+SceneryMeadowOak,scenery,0,0,0,,,12976,0
+SceneryMeadowRoseArch,scenery,0,0,0,,,10948,0
+SceneryMeadowSunflower,scenery,0,0,0,,,1054,0
+SceneryMeadowSunflowers,scenery,0,0,0,,,3162,0
+SceneryMeadowWell,scenery,0,0,0,,,8035,0
+SceneryMeadowWindmill,scenery,0,0,0,,,8596,0
+ScenerySnowBoulder,scenery,0,0,0,,,2381,0
+ScenerySnowDrift,scenery,0,0,0,,,1836,0
+ScenerySnowIgloo,scenery,0,0,0,,,2750,0
+ScenerySnowLanternPost,scenery,0,0,0,,,1494,0
+ScenerySnowLogCabin,scenery,0,0,0,,,11560,0
+ScenerySnowSled,scenery,0,0,0,,,2856,0
+ScenerySnowSnowman,scenery,0,0,0,,,2696,0
+ScenerySnowTallFir,scenery,0,0,0,,,9970,0
+ScenerySnowWaterwheel,scenery,0,0,0,,,5860,0
+ScenerySnowYoungFir,scenery,0,0,0,,,5758,0
+ScenerySnowYoungFirs,scenery,0,0,0,,,20088,0
+SceneryVolcanicAnvil,scenery,0,0,0,,,444,0
+SceneryVolcanicBasaltColumns,scenery,0,0,0,,,1736,0
+SceneryVolcanicBasaltSteps,scenery,0,0,0,,,332,0
+SceneryVolcanicCharredTree,scenery,0,0,0,,,3914,0
+SceneryVolcanicDragonSkull,scenery,0,0,0,,,4440,0
+SceneryVolcanicFireBrazier,scenery,0,0,0,,,2930,0
+SceneryVolcanicLavaBomb,scenery,0,0,0,,,6720,0
+SceneryVolcanicLavaFall,scenery,0,0,0,,,6440,0
+SceneryVolcanicLittleVolcano,scenery,0,0,0,,,3028,0
+SceneryVolcanicObsidianShards,scenery,0,0,0,,,355,0
+SceneryVolcanicSteamChimneys,scenery,0,0,0,,,2820,0
+SceneryVolcanicStoneForge,scenery,0,0,0,,,10533,0
+SkippingCrystal,gameplay,,,,,,180,
+SnowBackgroundIsland01,baked near,0,0,0,,,14996,0
+SnowBackgroundIsland01_far,baked far,0,0,0,,,13999,0
+SnowBackgroundIsland01_rocks,baked near,0,0,0,,,188,0
+SnowBackgroundIsland02,baked near,0,0,0,,,13274,0
+SnowBackgroundIsland02_far,baked far,0,0,0,,,14000,0
+SnowBackgroundIsland02_rocks,baked near,0,0,0,,,210,0
+SnowBackgroundIsland03,baked near,0,0,0,,,10924,0
+SnowBackgroundIsland03_far,baked far,1,1,1,puzzle15,puzzle15=1,14000,14000
+SnowBackgroundIsland03_rocks,baked near,0,0,0,,,198,0
+SnowBackgroundPond,procedural,,,,,,1463,
+SnowBackgroundTree01,procedural,,,,,,2685,
+SnowBackgroundTree02,procedural,,,,,,2167,
+SnowBackgroundTree03,procedural,,,,,,3240,
+SnowBackgroundTree04,procedural,,,,,,2728,
+SnowBackgroundTree05,procedural,,,,,,1580,
+SnowBackgroundTree06,procedural,,,,,,968,
+StackedSlateWall01,joined wall,0,0,0,,,2652,0
+StackedSlateWall02,joined wall,2,1,2,puzzle60,puzzle60=2,2432,4864
+StackedSlateWall03,joined wall,1,1,1,puzzle60,puzzle60=1,2520,2520
+StackedSlateWall04,joined wall,1,1,1,puzzle60,puzzle60=1,2828,2828
+StackedSlateWallCorner01,joined wall,0,0,0,,,2652,0
+StackedSlateWallCorner02,joined wall,0,0,0,,,2432,0
+StackedSlateWallCorner03,joined wall,0,0,0,,,2520,0
+StackedSlateWallCorner04,joined wall,0,0,0,,,2828,0
+StackedSlateWallEdge01,joined wall,0,0,0,,,2652,0
+StackedSlateWallEdge02,joined wall,0,0,0,,,2432,0
+StackedSlateWallEdge03,joined wall,0,0,0,,,2520,0
+StackedSlateWallEdge04,joined wall,0,0,0,,,2828,0
+StackedSlateWallEnd01,joined wall,4,1,4,puzzle39,puzzle39=4,2652,10608
+StackedSlateWallEnd02,joined wall,0,0,0,,,2432,0
+StackedSlateWallEnd03,joined wall,2,1,2,puzzle39,puzzle39=2,2520,5040
+StackedSlateWallEnd04,joined wall,2,1,2,puzzle39,puzzle39=2,2828,5656
+StackedSlateWallInterior01,joined wall,1,1,1,puzzle39,puzzle39=1,2652,2652
+StackedSlateWallInterior02,joined wall,0,0,0,,,2432,0
+StackedSlateWallInterior03,joined wall,0,0,0,,,2520,0
+StackedSlateWallInterior04,joined wall,0,0,0,,,2828,0
+StackedSlateWallStrip01,joined wall,4,1,4,puzzle39,puzzle39=4,2652,10608
+StackedSlateWallStrip02,joined wall,3,1,3,puzzle39,puzzle39=3,2432,7296
+StackedSlateWallStrip03,joined wall,5,1,5,puzzle39,puzzle39=5,2520,12600
+StackedSlateWallStrip04,joined wall,1,1,1,puzzle39,puzzle39=1,2828,2828
+Stone,gameplay,38,19,6,puzzle8,screen3=1 screen4=2 screen5=4 puzzle1=1 puzzle3=1 puzzle4=2 puzzle6=2 puzzle8=6 puzzle10=3 puzzle11=1 puzzle12=1 puzzle16=3 puzzle22=2 puzzle23=1 puzzle28=2 puzzle31=1 puzzle39=2 puzzle40=1 puzzle60=2,3798,144324
+Thief,gameplay,2,2,1,puzzle23,puzzle23=1 puzzle60=1,7185,14370
+TileDecorationBrainCoral01,underwater,6,1,6,puzzle21,puzzle21=6,8226,49356
+TileDecorationBrainCoral02,underwater,3,1,3,puzzle21,puzzle21=3,8478,25434
+TileDecorationBrainCoral03,underwater,4,1,4,puzzle21,puzzle21=4,5564,22256
+TileDecorationBrainCoral04,underwater,0,0,0,,,2994,0
+TileDecorationBranchCoral01,underwater,4,1,4,puzzle21,puzzle21=4,7696,30784
+TileDecorationBranchCoral02,underwater,2,1,2,puzzle21,puzzle21=2,7584,15168
+TileDecorationBranchCoral03,underwater,3,1,3,puzzle21,puzzle21=3,6318,18954
+TileDecorationBranchCoral04,underwater,2,1,2,puzzle21,puzzle21=2,1962,3924
+TileDecorationDrownedRoots01,underwater,2,1,2,puzzle38,puzzle38=2,3170,6340
+TileDecorationDrownedRoots02,underwater,10,1,10,puzzle38,puzzle38=10,3070,30700
+TileDecorationDrownedRoots03,underwater,8,1,8,puzzle38,puzzle38=8,1746,13968
+TileDecorationDrownedRoots04,underwater,3,1,3,puzzle38,puzzle38=3,872,2616
+TileDecorationDryStoneCorner01,land,0,0,0,,,6556,0
+TileDecorationDryStoneCorner02,land,1,1,1,puzzle22,puzzle22=1,6644,6644
+TileDecorationDryStoneCorner03,land,0,0,0,,,6424,0
+TileDecorationDryStoneCorner04,land,0,0,0,,,6556,0
+TileDecorationDryStoneEdge01,land,7,2,6,puzzle22,puzzle22=6 puzzle60=1,3564,24948
+TileDecorationDryStoneEdge02,land,2,1,2,puzzle22,puzzle22=2,3608,7216
+TileDecorationDryStoneEdge03,land,8,1,8,puzzle22,puzzle22=8,3520,28160
+TileDecorationDryStoneEdge04,land,3,2,2,puzzle22,puzzle22=2 puzzle60=1,3564,10692
+TileDecorationDryStoneEnd01,land,0,0,0,,,9680,0
+TileDecorationDryStoneEnd02,land,0,0,0,,,9680,0
+TileDecorationDryStoneEnd03,land,0,0,0,,,9328,0
+TileDecorationDryStoneEnd04,land,0,0,0,,,9372,0
+TileDecorationDryStoneStrip01,land,0,0,0,,,7172,0
+TileDecorationDryStoneStrip02,land,0,0,0,,,6908,0
+TileDecorationDryStoneStrip03,land,0,0,0,,,7216,0
+TileDecorationDryStoneStrip04,land,0,0,0,,,7348,0
+TileDecorationFallenColumn01,underwater,5,1,5,puzzle17,puzzle17=5,4270,21350
+TileDecorationFallenColumn02,underwater,9,1,9,puzzle17,puzzle17=9,4144,37296
+TileDecorationFallenColumn03,underwater,24,2,23,puzzle17,puzzle11=1 puzzle17=23,3436,82464
+TileDecorationFallenColumn04,underwater,4,1,4,puzzle17,puzzle17=4,1758,7032
+TileDecorationFencePost01,fence,7,1,7,screen5,screen5=7,420,2940
+TileDecorationFencePost02,fence,0,0,0,,,420,0
+TileDecorationFencePost03,fence,3,1,3,screen5,screen5=3,420,1260
+TileDecorationFencePost04,fence,3,1,3,screen5,screen5=3,420,1260
+TileDecorationFenceSlats01,fence,4,1,4,screen5,screen5=4,1152,4608
+TileDecorationFenceSlats02,fence,0,0,0,,,1152,0
+TileDecorationFenceSlats03,fence,2,1,2,screen5,screen5=2,864,1728
+TileDecorationFenceSlats04,fence,2,1,2,screen5,screen5=2,1728,3456
+TileDecorationFernsCorner01,land,0,0,0,,,3740,0
+TileDecorationFernsCorner02,land,1,1,1,puzzle17,puzzle17=1,4034,4034
+TileDecorationFernsCorner03,land,0,0,0,,,4514,0
+TileDecorationFernsCorner04,land,1,1,1,puzzle17,puzzle17=1,8728,8728
+TileDecorationFernsEdge01,land,5,3,2,puzzle6,puzzle6=2 puzzle23=1 puzzle38=2,2928,14640
+TileDecorationFernsEdge02,land,14,5,5,puzzle16,puzzle6=2 puzzle16=5 puzzle17=2 puzzle24=1 puzzle38=4,4368,61152
+TileDecorationFernsEdge03,land,11,6,3,puzzle16,puzzle6=1 puzzle16=3 puzzle17=2 puzzle23=1 puzzle24=3 puzzle38=1,2068,22748
+TileDecorationFernsEdge04,land,11,5,4,puzzle6,puzzle6=4 puzzle16=2 puzzle17=2 puzzle23=1 puzzle38=2,3010,33110
+TileDecorationFernsEnd01,land,0,0,0,,,11012,0
+TileDecorationFernsEnd02,land,0,0,0,,,7556,0
+TileDecorationFernsEnd03,land,0,0,0,,,8276,0
+TileDecorationFernsEnd04,land,0,0,0,,,9112,0
+TileDecorationFernsStrip01,land,2,2,1,puzzle16,puzzle16=1 puzzle24=1,7364,14728
+TileDecorationFernsStrip02,land,0,0,0,,,6410,0
+TileDecorationFernsStrip03,land,1,1,1,puzzle24,puzzle24=1,7242,7242
+TileDecorationFernsStrip04,land,0,0,0,,,5454,0
+TileDecorationFlowersCorner01,land,0,0,0,,,4148,0
+TileDecorationFlowersCorner02,land,0,0,0,,,3882,0
+TileDecorationFlowersCorner03,land,1,1,1,puzzle31,puzzle31=1,4352,4352
+TileDecorationFlowersCorner04,land,0,0,0,,,3538,0
+TileDecorationFlowersEdge01,land,10,5,3,puzzle31,puzzle0=1 puzzle11=2 puzzle31=3 puzzle32=1 puzzle72=3,2300,23000
+TileDecorationFlowersEdge02,land,10,4,4,puzzle72,puzzle0=2 puzzle31=2 puzzle32=2 puzzle72=4,2366,23660
+TileDecorationFlowersEdge03,land,13,4,5,puzzle31,puzzle0=1 puzzle31=5 puzzle32=3 puzzle72=4,2034,26442
+TileDecorationFlowersEdge04,land,15,5,6,puzzle72,puzzle0=4 puzzle11=2 puzzle31=2 puzzle32=1 puzzle72=6,1844,27660
+TileDecorationFlowersEnd01,land,0,0,0,,,5532,0
+TileDecorationFlowersEnd02,land,0,0,0,,,5930,0
+TileDecorationFlowersEnd03,land,0,0,0,,,5536,0
+TileDecorationFlowersEnd04,land,0,0,0,,,5696,0
+TileDecorationFlowersStrip01,land,0,0,0,,,3794,0
+TileDecorationFlowersStrip02,land,0,0,0,,,3922,0
+TileDecorationFlowersStrip03,land,0,0,0,,,4458,0
+TileDecorationFlowersStrip04,land,0,0,0,,,4042,0
+TileDecorationGiantClam01,underwater,1,1,1,puzzle21,puzzle21=1,6928,6928
+TileDecorationGiantClam02,underwater,0,0,0,,,10112,0
+TileDecorationGiantClam03,underwater,1,1,1,puzzle21,puzzle21=1,6848,6848
+TileDecorationGiantClam04,underwater,0,0,0,,,3424,0
+TileDecorationGrassCorner01,land,5,2,3,puzzle0,screen5=2 puzzle0=3,1142,5710
+TileDecorationGrassCorner02,land,2,2,1,puzzle0,puzzle0=1 puzzle31=1,1092,2184
+TileDecorationGrassCorner03,land,1,1,1,puzzle0,puzzle0=1,1150,1150
+TileDecorationGrassCorner04,land,0,0,0,,,1086,0
+TileDecorationGrassEdge01,land,19,5,10,puzzle0,screen5=3 puzzle0=10 puzzle31=2 puzzle32=2 puzzle72=2,574,10906
+TileDecorationGrassEdge02,land,13,4,8,puzzle0,puzzle0=8 puzzle31=2 puzzle32=2 puzzle72=1,626,8138
+TileDecorationGrassEdge03,land,20,4,12,puzzle0,puzzle0=12 puzzle31=1 puzzle32=2 puzzle72=5,604,12080
+TileDecorationGrassEdge04,land,13,4,8,puzzle0,puzzle0=8 puzzle31=2 puzzle32=1 puzzle72=2,538,6994
+TileDecorationGrassEnd01,land,2,1,2,screen5,screen5=2,1718,3436
+TileDecorationGrassEnd02,land,0,0,0,,,1530,0
+TileDecorationGrassEnd03,land,0,0,0,,,1580,0
+TileDecorationGrassEnd04,land,0,0,0,,,1682,0
+TileDecorationGrassStrip01,land,0,0,0,,,1216,0
+TileDecorationGrassStrip02,land,1,1,1,puzzle0,puzzle0=1,1086,1086
+TileDecorationGrassStrip03,land,0,0,0,,,1230,0
+TileDecorationGrassStrip04,land,0,0,0,,,1160,0
+TileDecorationHedgeCorner01,land,0,0,0,,,3556,0
+TileDecorationHedgeCorner02,land,0,0,0,,,3516,0
+TileDecorationHedgeCorner03,land,0,0,0,,,3424,0
+TileDecorationHedgeCorner04,land,0,0,0,,,3400,0
+TileDecorationHedgeEdge01,land,0,0,0,,,1712,0
+TileDecorationHedgeEdge02,land,0,0,0,,,1616,0
+TileDecorationHedgeEdge03,land,0,0,0,,,1760,0
+TileDecorationHedgeEdge04,land,0,0,0,,,1756,0
+TileDecorationHedgeEnd01,land,0,0,0,,,5168,0
+TileDecorationHedgeEnd02,land,0,0,0,,,5060,0
+TileDecorationHedgeEnd03,land,0,0,0,,,5232,0
+TileDecorationHedgeEnd04,land,0,0,0,,,5336,0
+TileDecorationHedgeStrip01,land,0,0,0,,,3468,0
+TileDecorationHedgeStrip02,land,0,0,0,,,3448,0
+TileDecorationHedgeStrip03,land,0,0,0,,,3488,0
+TileDecorationHedgeStrip04,land,0,0,0,,,3488,0
+TileDecorationIceShards01,underwater,12,2,9,puzzle7,puzzle7=9 puzzle12=3,1248,14976
+TileDecorationIceShards02,underwater,14,2,9,puzzle7,puzzle7=9 puzzle12=5,1256,17584
+TileDecorationIceShards03,underwater,15,2,12,puzzle7,puzzle7=12 puzzle12=3,782,11730
+TileDecorationIceShards04,underwater,3,1,3,puzzle7,puzzle7=3,378,1134
+TileDecorationIronRailingPost01,fence,23,4,10,puzzle23,puzzle10=3 puzzle23=10 puzzle32=7 puzzle39=3,240,5520
+TileDecorationIronRailingPost02,fence,25,4,9,puzzle23,puzzle10=3 puzzle23=9 puzzle32=9 puzzle39=4,64,1600
+TileDecorationIronRailingPost03,fence,26,4,11,puzzle32,puzzle10=10 puzzle23=3 puzzle32=11 puzzle39=2,240,6240
+TileDecorationIronRailingPost04,fence,23,4,8,puzzle10,puzzle10=8 puzzle23=4 puzzle32=4 puzzle39=7,240,5520
+TileDecorationIronRailingSection01,fence,14,4,4,puzzle10,puzzle10=4 puzzle23=4 puzzle32=2 puzzle39=4,208,2912
+TileDecorationIronRailingSection02,fence,24,4,7,puzzle10,puzzle10=7 puzzle23=7 puzzle32=6 puzzle39=4,1644,39456
+TileDecorationIronRailingSection03,fence,22,4,9,puzzle32,puzzle10=4 puzzle23=5 puzzle32=9 puzzle39=4,304,6688
+TileDecorationIronRailingSection04,fence,26,4,10,puzzle32,puzzle10=6 puzzle23=8 puzzle32=10 puzzle39=2,232,6032
+TileDecorationKelp01,underwater,1,1,1,puzzle21,puzzle21=1,5440,5440
+TileDecorationKelp02,underwater,1,1,1,puzzle21,puzzle21=1,5696,5696
+TileDecorationKelp03,underwater,4,1,4,puzzle21,puzzle21=4,3572,14288
+TileDecorationKelp04,underwater,0,0,0,,,1608,0
+TileDecorationLavaVent01,underwater,2,1,2,puzzle40,puzzle40=2,8060,16120
+TileDecorationLavaVent02,underwater,1,1,1,puzzle40,puzzle40=1,8060,8060
+TileDecorationLavaVent03,underwater,7,1,7,puzzle40,puzzle40=7,5904,41328
+TileDecorationLavaVent04,underwater,4,1,4,puzzle40,puzzle40=4,3306,13224
+TileDecorationLeavesCorner01,land,0,0,0,,,864,0
+TileDecorationLeavesCorner02,land,0,0,0,,,896,0
+TileDecorationLeavesCorner03,land,1,1,1,puzzle17,puzzle17=1,864,864
+TileDecorationLeavesCorner04,land,0,0,0,,,928,0
+TileDecorationLeavesEdge01,land,12,4,5,puzzle38,puzzle17=1 puzzle23=3 puzzle24=3 puzzle38=5,448,5376
+TileDecorationLeavesEdge02,land,11,4,4,puzzle24,puzzle17=2 puzzle23=1 puzzle24=4 puzzle38=4,448,4928
+TileDecorationLeavesEdge03,land,8,5,2,puzzle23,puzzle11=1 puzzle17=1 puzzle23=2 puzzle24=2 puzzle38=2,512,4096
+TileDecorationLeavesEdge04,land,17,5,7,puzzle38,puzzle11=1 puzzle17=1 puzzle23=3 puzzle24=5 puzzle38=7,416,7072
+TileDecorationLeavesEnd01,land,0,0,0,,,1312,0
+TileDecorationLeavesEnd02,land,0,0,0,,,1312,0
+TileDecorationLeavesEnd03,land,0,0,0,,,1280,0
+TileDecorationLeavesEnd04,land,0,0,0,,,1408,0
+TileDecorationLeavesStrip01,land,0,0,0,,,896,0
+TileDecorationLeavesStrip02,land,1,1,1,puzzle23,puzzle23=1,832,832
+TileDecorationLeavesStrip03,land,1,1,1,puzzle24,puzzle24=1,928,928
+TileDecorationLeavesStrip04,land,0,0,0,,,832,0
+TileDecorationLogRailPost01,fence,50,6,21,puzzle72,puzzle3=2 puzzle6=2 puzzle15=13 puzzle22=6 puzzle38=6 puzzle72=21,226,11300
+TileDecorationLogRailPost02,fence,36,6,12,puzzle15,puzzle3=2 puzzle6=5 puzzle15=12 puzzle22=8 puzzle38=1 puzzle72=8,226,8136
+TileDecorationLogRailPost03,fence,32,6,14,puzzle72,puzzle3=2 puzzle6=3 puzzle15=5 puzzle22=6 puzzle38=2 puzzle72=14,226,7232
+TileDecorationLogRailPost04,fence,47,6,15,puzzle72,puzzle3=4 puzzle6=4 puzzle15=8 puzzle22=11 puzzle38=5 puzzle72=15,226,10622
+TileDecorationLogRailSection01,fence,33,6,11,puzzle15,puzzle3=1 puzzle6=3 puzzle15=11 puzzle22=4 puzzle38=4 puzzle72=10,504,16632
+TileDecorationLogRailSection02,fence,38,6,16,puzzle72,puzzle3=1 puzzle6=4 puzzle15=4 puzzle22=6 puzzle38=7 puzzle72=16,504,19152
+TileDecorationLogRailSection03,fence,32,5,17,puzzle72,puzzle3=2 puzzle6=4 puzzle15=6 puzzle22=3 puzzle72=17,756,24192
+TileDecorationLogRailSection04,fence,37,6,11,puzzle15,puzzle3=4 puzzle6=1 puzzle15=11 puzzle22=11 puzzle38=2 puzzle72=8,511,18907
+TileDecorationMineralTerrace01,underwater,4,1,4,puzzle40,puzzle40=4,8736,34944
+TileDecorationMineralTerrace02,underwater,1,1,1,puzzle40,puzzle40=1,8736,8736
+TileDecorationMineralTerrace03,underwater,2,1,2,puzzle40,puzzle40=2,5904,11808
+TileDecorationMineralTerrace04,underwater,2,1,2,puzzle40,puzzle40=2,2992,5984
+TileDecorationMossCorner01,land,1,1,1,puzzle17,puzzle17=1,1398,1398
+TileDecorationMossCorner02,land,1,1,1,puzzle17,puzzle17=1,1604,1604
+TileDecorationMossCorner03,land,0,0,0,,,1426,0
+TileDecorationMossCorner04,land,0,0,0,,,1504,0
+TileDecorationMossEdge01,land,9,4,3,puzzle23,screen5=1 puzzle17=2 puzzle23=3 puzzle24=3,1350,12150
+TileDecorationMossEdge02,land,13,4,5,puzzle23,puzzle17=2 puzzle23=5 puzzle24=4 puzzle32=2,974,12662
+TileDecorationMossEdge03,land,10,3,5,puzzle24,puzzle17=3 puzzle24=5 puzzle32=2,512,5120
+TileDecorationMossEdge04,land,10,4,4,puzzle24,puzzle17=2 puzzle23=2 puzzle24=4 puzzle32=2,1118,11180
+TileDecorationMossEnd01,land,3,1,3,screen5,screen5=3,1916,5748
+TileDecorationMossEnd02,land,0,0,0,,,1576,0
+TileDecorationMossEnd03,land,0,0,0,,,2346,0
+TileDecorationMossEnd04,land,0,0,0,,,2242,0
+TileDecorationMossStrip01,land,2,2,1,screen5,screen5=1 puzzle24=1,1666,3332
+TileDecorationMossStrip02,land,0,0,0,,,2302,0
+TileDecorationMossStrip03,land,0,0,0,,,1844,0
+TileDecorationMossStrip04,land,0,0,0,,,1942,0
+TileDecorationMossyBoulders01,underwater,16,6,4,puzzle3,puzzle0=1 puzzle3=4 puzzle7=1 puzzle12=4 puzzle38=2 puzzle60=4,3942,63072
+TileDecorationMossyBoulders02,underwater,11,4,6,puzzle60,puzzle7=1 puzzle12=3 puzzle38=1 puzzle60=6,5020,55220
+TileDecorationMossyBoulders03,underwater,23,5,7,puzzle12,puzzle3=2 puzzle12=7 puzzle17=4 puzzle38=3 puzzle60=7,3386,77878
+TileDecorationMossyBoulders04,underwater,4,4,1,puzzle0,puzzle0=1 puzzle3=1 puzzle12=1 puzzle60=1,1196,4784
+TileDecorationPebblesCorner01,land,2,1,2,screen5,screen5=2,692,1384
+TileDecorationPebblesCorner02,land,0,0,0,,,628,0
+TileDecorationPebblesCorner03,land,0,0,0,,,708,0
+TileDecorationPebblesCorner04,land,0,0,0,,,708,0
+TileDecorationPebblesEdge01,land,4,1,4,screen5,screen5=4,444,1776
+TileDecorationPebblesEdge02,land,0,0,0,,,404,0
+TileDecorationPebblesEdge03,land,0,0,0,,,404,0
+TileDecorationPebblesEdge04,land,0,0,0,,,380,0
+TileDecorationPebblesEnd01,land,2,1,2,screen5,screen5=2,1020,2040
+TileDecorationPebblesEnd02,land,0,0,0,,,1164,0
+TileDecorationPebblesEnd03,land,0,0,0,,,980,0
+TileDecorationPebblesEnd04,land,0,0,0,,,1084,0
+TileDecorationPebblesStrip01,land,0,0,0,,,876,0
+TileDecorationPebblesStrip02,land,0,0,0,,,824,0
+TileDecorationPebblesStrip03,land,0,0,0,,,720,0
+TileDecorationPebblesStrip04,land,0,0,0,,,692,0
+TileDecorationPineCorner01,land,0,0,0,,,5428,0
+TileDecorationPineCorner02,land,0,0,0,,,5924,0
+TileDecorationPineCorner03,land,0,0,0,,,6124,0
+TileDecorationPineCorner04,land,0,0,0,,,5972,0
+TileDecorationPineEdge01,land,10,3,6,puzzle6,puzzle6=6 puzzle7=1 puzzle15=3,2416,24160
+TileDecorationPineEdge02,land,10,3,5,puzzle15,puzzle6=4 puzzle7=1 puzzle15=5,2868,28680
+TileDecorationPineEdge03,land,9,2,5,puzzle6,puzzle6=5 puzzle15=4,2576,23184
+TileDecorationPineEdge04,land,4,2,3,puzzle6,puzzle6=3 puzzle7=1,2680,10720
+TileDecorationPineEnd01,land,0,0,0,,,8208,0
+TileDecorationPineEnd02,land,0,0,0,,,8224,0
+TileDecorationPineEnd03,land,0,0,0,,,8604,0
+TileDecorationPineEnd04,land,0,0,0,,,7892,0
+TileDecorationPineStrip01,land,0,0,0,,,5760,0
+TileDecorationPineStrip02,land,0,0,0,,,5908,0
+TileDecorationPineStrip03,land,0,0,0,,,5444,0
+TileDecorationPineStrip04,land,0,0,0,,,5824,0
+TileDecorationPondweed01,underwater,5,2,3,puzzle11,puzzle11=3 puzzle38=2,9880,49400
+TileDecorationPondweed02,underwater,4,2,2,puzzle11,puzzle11=2 puzzle38=2,10160,40640
+TileDecorationPondweed03,underwater,15,3,8,puzzle38,puzzle0=1 puzzle11=6 puzzle38=8,4820,72300
+TileDecorationPondweed04,underwater,1,1,1,puzzle11,puzzle11=1,2920,2920
+TileDecorationReedsCorner01,land,0,0,0,,,6166,0
+TileDecorationReedsCorner02,land,0,0,0,,,6146,0
+TileDecorationReedsCorner03,land,1,1,1,puzzle38,puzzle38=1,5548,5548
+TileDecorationReedsCorner04,land,0,0,0,,,5610,0
+TileDecorationReedsEdge01,land,9,5,5,puzzle60,puzzle0=1 puzzle2=1 puzzle3=1 puzzle38=1 puzzle60=5,2750,24750
+TileDecorationReedsEdge02,land,9,4,4,puzzle60,puzzle3=2 puzzle16=2 puzzle21=1 puzzle60=4,3482,31338
+TileDecorationReedsEdge03,land,11,5,3,puzzle3,puzzle0=1 puzzle3=3 puzzle16=2 puzzle38=3 puzzle60=2,3282,36102
+TileDecorationReedsEdge04,land,7,4,2,puzzle0,puzzle0=2 puzzle16=2 puzzle38=2 puzzle60=1,3462,24234
+TileDecorationReedsEnd01,land,0,0,0,,,8316,0
+TileDecorationReedsEnd02,land,0,0,0,,,8340,0
+TileDecorationReedsEnd03,land,0,0,0,,,7894,0
+TileDecorationReedsEnd04,land,0,0,0,,,8590,0
+TileDecorationReedsStrip01,land,0,0,0,,,6454,0
+TileDecorationReedsStrip02,land,0,0,0,,,6660,0
+TileDecorationReedsStrip03,land,0,0,0,,,5852,0
+TileDecorationReedsStrip04,land,0,0,0,,,5896,0
+TileDecorationRibbonWeed01,underwater,16,6,7,puzzle60,puzzle0=1 puzzle3=1 puzzle11=2 puzzle12=1 puzzle38=4 puzzle60=7,5200,83200
+TileDecorationRibbonWeed02,underwater,20,6,8,puzzle60,puzzle0=1 puzzle3=4 puzzle11=2 puzzle12=1 puzzle38=4 puzzle60=8,5304,106080
+TileDecorationRibbonWeed03,underwater,47,6,19,puzzle60,puzzle3=5 puzzle11=7 puzzle12=4 puzzle17=1 puzzle38=11 puzzle60=19,3328,156416
+TileDecorationRibbonWeed04,underwater,10,5,4,puzzle60,puzzle3=1 puzzle11=3 puzzle17=1 puzzle38=1 puzzle60=4,1456,14560
+TileDecorationRopePost01,fence,22,4,7,puzzle21,puzzle2=4 puzzle4=6 puzzle21=7 puzzle24=5,694,15268
+TileDecorationRopePost02,fence,35,4,10,puzzle2,puzzle2=10 puzzle4=7 puzzle21=10 puzzle24=8,646,22610
+TileDecorationRopePost03,fence,26,4,8,puzzle21,puzzle2=4 puzzle4=7 puzzle21=8 puzzle24=7,694,18044
+TileDecorationRopePost04,fence,33,4,16,puzzle24,puzzle2=4 puzzle4=4 puzzle21=9 puzzle24=16,646,21318
+TileDecorationRopeSection01,fence,25,4,10,puzzle21,puzzle2=3 puzzle4=3 puzzle21=10 puzzle24=9,416,10400
+TileDecorationRopeSection02,fence,27,4,7,puzzle2,puzzle2=7 puzzle4=6 puzzle21=7 puzzle24=7,416,11232
+TileDecorationRopeSection03,fence,24,4,11,puzzle24,puzzle2=3 puzzle4=4 puzzle21=6 puzzle24=11,832,19968
+TileDecorationRopeSection04,fence,28,4,10,puzzle21,puzzle2=8 puzzle4=5 puzzle21=10 puzzle24=5,416,11648
+TileDecorationSandDriftCorner01,land,1,1,1,puzzle8,puzzle8=1,5680,5680
+TileDecorationSandDriftCorner02,land,0,0,0,,,5680,0
+TileDecorationSandDriftCorner03,land,2,1,2,puzzle8,puzzle8=2,5680,11360
+TileDecorationSandDriftCorner04,land,1,1,1,puzzle8,puzzle8=1,5680,5680
+TileDecorationSandDriftEdge01,land,6,3,3,puzzle4,puzzle4=3 puzzle8=2 puzzle30=1,2896,17376
+TileDecorationSandDriftEdge02,land,4,2,2,puzzle4,puzzle4=2 puzzle30=2,2896,11584
+TileDecorationSandDriftEdge03,land,4,3,2,puzzle8,puzzle4=1 puzzle8=2 puzzle30=1,2896,11584
+TileDecorationSandDriftEdge04,land,6,3,3,puzzle4,puzzle4=3 puzzle8=1 puzzle30=2,2896,17376
+TileDecorationSandDriftEnd01,land,0,0,0,,,8464,0
+TileDecorationSandDriftEnd02,land,1,1,1,puzzle8,puzzle8=1,8464,8464
+TileDecorationSandDriftEnd03,land,0,0,0,,,8464,0
+TileDecorationSandDriftEnd04,land,0,0,0,,,8464,0
+TileDecorationSandDriftStrip01,land,0,0,0,,,5792,0
+TileDecorationSandDriftStrip02,land,0,0,0,,,5792,0
+TileDecorationSandDriftStrip03,land,0,0,0,,,5792,0
+TileDecorationSandDriftStrip04,land,0,0,0,,,5792,0
+TileDecorationScreeCorner01,land,1,1,1,puzzle39,puzzle39=1,1216,1216
+TileDecorationScreeCorner02,land,0,0,0,,,1284,0
+TileDecorationScreeCorner03,land,4,3,2,puzzle40,puzzle22=1 puzzle39=1 puzzle40=2,1164,4656
+TileDecorationScreeCorner04,land,2,2,1,puzzle39,puzzle39=1 puzzle40=1,1436,2872
+TileDecorationScreeEdge01,land,16,4,5,puzzle10,puzzle10=5 puzzle22=4 puzzle39=5 puzzle40=2,560,8960
+TileDecorationScreeEdge02,land,15,5,6,puzzle39,puzzle3=2 puzzle10=2 puzzle22=3 puzzle39=6 puzzle40=2,788,11820
+TileDecorationScreeEdge03,land,19,5,7,puzzle39,puzzle3=3 puzzle10=4 puzzle22=3 puzzle39=7 puzzle40=2,664,12616
+TileDecorationScreeEdge04,land,23,5,7,puzzle39,puzzle3=1 puzzle10=6 puzzle22=5 puzzle39=7 puzzle40=4,596,13708
+TileDecorationScreeEnd01,land,0,0,0,,,1732,0
+TileDecorationScreeEnd02,land,0,0,0,,,1708,0
+TileDecorationScreeEnd03,land,0,0,0,,,1512,0
+TileDecorationScreeEnd04,land,0,0,0,,,1636,0
+TileDecorationScreeStrip01,land,1,1,1,puzzle39,puzzle39=1,1352,1352
+TileDecorationScreeStrip02,land,0,0,0,,,1216,0
+TileDecorationScreeStrip03,land,4,2,3,puzzle39,puzzle39=3 puzzle40=1,1276,5104
+TileDecorationScreeStrip04,land,3,1,3,puzzle39,puzzle39=3,1236,3708
+TileDecorationSeaFan01,underwater,3,1,3,puzzle21,puzzle21=3,10144,30432
+TileDecorationSeaFan02,underwater,4,1,4,puzzle21,puzzle21=4,10144,40576
+TileDecorationSeaFan03,underwater,5,1,5,puzzle21,puzzle21=5,6816,34080
+TileDecorationSeaFan04,underwater,1,1,1,puzzle21,puzzle21=1,3408,3408
+TileDecorationShoreCorner01,land,0,0,0,,,3738,0
+TileDecorationShoreCorner02,land,0,0,0,,,3588,0
+TileDecorationShoreCorner03,land,0,0,0,,,4670,0
+TileDecorationShoreCorner04,land,0,0,0,,,1770,0
+TileDecorationShoreEdge01,land,9,2,5,puzzle21,puzzle2=4 puzzle21=5,2694,24246
+TileDecorationShoreEdge02,land,16,2,10,puzzle21,puzzle2=6 puzzle21=10,2950,47200
+TileDecorationShoreEdge03,land,6,2,5,puzzle21,puzzle2=1 puzzle21=5,2720,16320
+TileDecorationShoreEdge04,land,10,2,8,puzzle21,puzzle2=2 puzzle21=8,3290,32900
+TileDecorationShoreEnd01,land,0,0,0,,,7466,0
+TileDecorationShoreEnd02,land,0,0,0,,,4898,0
+TileDecorationShoreEnd03,land,0,0,0,,,6592,0
+TileDecorationShoreEnd04,land,0,0,0,,,3758,0
+TileDecorationShoreStrip01,land,0,0,0,,,5194,0
+TileDecorationShoreStrip02,land,0,0,0,,,6230,0
+TileDecorationShoreStrip03,land,0,0,0,,,5316,0
+TileDecorationShoreStrip04,land,0,0,0,,,4734,0
+TileDecorationSnowCapCorner01,land,0,0,0,,,8096,0
+TileDecorationSnowCapCorner02,land,0,0,0,,,8096,0
+TileDecorationSnowCapCorner03,land,0,0,0,,,8096,0
+TileDecorationSnowCapCorner04,land,0,0,0,,,8096,0
+TileDecorationSnowCapEdge01,land,0,0,0,,,8096,0
+TileDecorationSnowCapEdge02,land,0,0,0,,,8096,0
+TileDecorationSnowCapEdge03,land,0,0,0,,,8096,0
+TileDecorationSnowCapEdge04,land,0,0,0,,,8096,0
+TileDecorationSnowCapEnd01,land,0,0,0,,,8096,0
+TileDecorationSnowCapEnd02,land,0,0,0,,,8096,0
+TileDecorationSnowCapEnd03,land,0,0,0,,,8096,0
+TileDecorationSnowCapEnd04,land,0,0,0,,,8096,0
+TileDecorationSnowCapStrip01,land,0,0,0,,,8096,0
+TileDecorationSnowCapStrip02,land,0,0,0,,,8096,0
+TileDecorationSnowCapStrip03,land,0,0,0,,,8096,0
+TileDecorationSnowCapStrip04,land,0,0,0,,,8096,0
+TileDecorationSnowDriftCorner01,land,1,1,1,puzzle12,puzzle12=1,3168,3168
+TileDecorationSnowDriftCorner02,land,0,0,0,,,3168,0
+TileDecorationSnowDriftCorner03,land,0,0,0,,,3168,0
+TileDecorationSnowDriftCorner04,land,1,1,1,puzzle7,puzzle7=1,3168,3168
+TileDecorationSnowDriftEdge01,land,16,3,6,puzzle12,puzzle7=5 puzzle12=6 puzzle15=5,1608,25728
+TileDecorationSnowDriftEdge02,land,16,3,9,puzzle12,puzzle7=5 puzzle12=9 puzzle15=2,1608,25728
+TileDecorationSnowDriftEdge03,land,17,2,10,puzzle12,puzzle7=7 puzzle12=10,1608,27336
+TileDecorationSnowDriftEdge04,land,9,3,4,puzzle7,puzzle7=4 puzzle12=4 puzzle15=1,1608,14472
+TileDecorationSnowDriftEnd01,land,0,0,0,,,4728,0
+TileDecorationSnowDriftEnd02,land,0,0,0,,,4728,0
+TileDecorationSnowDriftEnd03,land,0,0,0,,,4728,0
+TileDecorationSnowDriftEnd04,land,0,0,0,,,4728,0
+TileDecorationSnowDriftStrip01,land,0,0,0,,,3216,0
+TileDecorationSnowDriftStrip02,land,0,0,0,,,3216,0
+TileDecorationSnowDriftStrip03,land,1,1,1,puzzle12,puzzle12=1,3216,3216
+TileDecorationSnowDriftStrip04,land,0,0,0,,,3216,0
+TileDecorationSnowFencePost01,fence,5,2,4,puzzle12,puzzle7=1 puzzle12=4,226,1130
+TileDecorationSnowFencePost02,fence,13,2,8,puzzle12,puzzle7=5 puzzle12=8,308,4004
+TileDecorationSnowFencePost03,fence,4,2,2,puzzle7,puzzle7=2 puzzle12=2,226,904
+TileDecorationSnowFencePost04,fence,18,2,12,puzzle12,puzzle7=6 puzzle12=12,308,5544
+TileDecorationSnowFenceSection01,fence,12,2,7,puzzle12,puzzle7=5 puzzle12=7,2000,24000
+TileDecorationSnowFenceSection02,fence,6,2,4,puzzle12,puzzle7=2 puzzle12=4,2600,15600
+TileDecorationSnowFenceSection03,fence,7,2,4,puzzle7,puzzle7=4 puzzle12=3,2720,19040
+TileDecorationSnowFenceSection04,fence,9,2,7,puzzle12,puzzle7=2 puzzle12=7,3320,29880
+TileDecorationStarfish01,underwater,3,1,3,puzzle21,puzzle21=3,4140,12420
+TileDecorationStarfish02,underwater,1,1,1,puzzle21,puzzle21=1,4640,4640
+TileDecorationStarfish03,underwater,6,1,6,puzzle21,puzzle21=6,2440,14640
+TileDecorationStarfish04,underwater,0,0,0,,,1780,0
+TileDecorationSunkenJars01,underwater,0,0,0,,,4768,0
+TileDecorationSunkenJars02,underwater,4,2,2,puzzle11,puzzle11=2 puzzle60=2,4102,16408
+TileDecorationSunkenJars03,underwater,8,3,4,puzzle17,puzzle11=2 puzzle17=4 puzzle60=2,3456,27648
+TileDecorationSunkenJars04,underwater,2,1,2,puzzle17,puzzle17=2,1754,3508
+TileDecorationSunkenLog01,underwater,5,4,2,puzzle38,puzzle3=1 puzzle12=1 puzzle38=2 puzzle60=1,2222,11110
+TileDecorationSunkenLog02,underwater,4,3,2,puzzle12,puzzle12=2 puzzle38=1 puzzle60=1,2880,11520
+TileDecorationSunkenLog03,underwater,9,4,3,puzzle12,puzzle3=1 puzzle12=3 puzzle38=3 puzzle60=2,1916,17244
+TileDecorationSunkenLog04,underwater,1,1,1,puzzle60,puzzle60=1,1348,1348
+TileDecorationTreasureChest01,underwater,2,2,1,puzzle17,puzzle17=1 puzzle21=1,7180,14360
+TileDecorationTreasureChest02,underwater,0,0,0,,,4052,0
+TileDecorationTreasureChest03,underwater,0,0,0,,,6902,0
+TileDecorationTreasureChest04,underwater,0,0,0,,,3132,0
+TileDecorationTubeWorms01,underwater,4,1,4,puzzle40,puzzle40=4,7608,30432
+TileDecorationTubeWorms02,underwater,3,1,3,puzzle40,puzzle40=3,7608,22824
+TileDecorationTubeWorms03,underwater,9,1,9,puzzle40,puzzle40=9,4560,41040
+TileDecorationTubeWorms04,underwater,4,1,4,puzzle40,puzzle40=4,2280,9120
+TileDecorationTuftsCorner01,land,0,0,0,,,4790,0
+TileDecorationTuftsCorner02,land,1,1,1,puzzle3,puzzle3=1,5768,5768
+TileDecorationTuftsCorner03,land,1,1,1,puzzle8,puzzle8=1,4484,4484
+TileDecorationTuftsCorner04,land,2,2,1,puzzle8,puzzle8=1 puzzle60=1,3808,7616
+TileDecorationTuftsEdge01,land,15,6,5,puzzle60,puzzle3=2 puzzle4=2 puzzle8=3 puzzle30=2 puzzle39=1 puzzle60=5,2118,31770
+TileDecorationTuftsEdge02,land,15,7,4,puzzle30,puzzle3=1 puzzle4=1 puzzle8=3 puzzle10=1 puzzle30=4 puzzle39=2 puzzle60=3,3018,45270
+TileDecorationTuftsEdge03,land,15,5,5,puzzle60,puzzle3=1 puzzle4=2 puzzle30=3 puzzle39=4 puzzle60=5,1950,29250
+TileDecorationTuftsEdge04,land,10,5,4,puzzle60,puzzle4=2 puzzle8=1 puzzle30=1 puzzle39=2 puzzle60=4,3108,31080
+TileDecorationTuftsEnd01,land,0,0,0,,,8794,0
+TileDecorationTuftsEnd02,land,1,1,1,puzzle8,puzzle8=1,7974,7974
+TileDecorationTuftsEnd03,land,0,0,0,,,7846,0
+TileDecorationTuftsEnd04,land,1,1,1,puzzle8,puzzle8=1,7936,7936
+TileDecorationTuftsStrip01,land,2,2,1,puzzle8,puzzle8=1 puzzle39=1,4408,8816
+TileDecorationTuftsStrip02,land,0,0,0,,,6144,0
+TileDecorationTuftsStrip03,land,3,1,3,puzzle39,puzzle39=3,4982,14946
+TileDecorationTuftsStrip04,land,1,1,1,puzzle39,puzzle39=1,5592,5592
+TileDecorationWattlePost01,fence,27,4,11,puzzle30,puzzle16=7 puzzle30=11 puzzle31=6 puzzle60=3,188,5076
+TileDecorationWattlePost02,fence,20,4,7,puzzle30,puzzle16=4 puzzle30=7 puzzle31=4 puzzle60=5,188,3760
+TileDecorationWattlePost03,fence,15,4,6,puzzle16,puzzle16=6 puzzle30=4 puzzle31=3 puzzle60=2,188,2820
+TileDecorationWattlePost04,fence,24,4,9,puzzle31,puzzle16=5 puzzle30=6 puzzle31=9 puzzle60=4,188,4512
+TileDecorationWattleSection01,fence,24,4,11,puzzle31,puzzle16=3 puzzle30=6 puzzle31=11 puzzle60=4,6348,152352
+TileDecorationWattleSection02,fence,17,4,10,puzzle30,puzzle16=3 puzzle30=10 puzzle31=2 puzzle60=2,6348,107916
+TileDecorationWattleSection03,fence,14,4,7,puzzle16,puzzle16=7 puzzle30=1 puzzle31=4 puzzle60=2,6348,88872
+TileDecorationWattleSection04,fence,17,4,7,puzzle30,puzzle16=6 puzzle30=7 puzzle31=2 puzzle60=2,5214,88638
+Turret,gameplay,6,3,4,puzzle32,puzzle29=1 puzzle32=4 puzzle49=1,1696,10176
+VolcanicBackgroundIsland01,baked near,0,0,0,,,10088,0
+VolcanicBackgroundIsland01_far,baked far,0,0,0,,,6662,0
+VolcanicBackgroundIsland01_rocks,baked near,0,0,0,,,188,0
+VolcanicBackgroundIsland02,baked near,0,0,0,,,6974,0
+VolcanicBackgroundIsland02_far,baked far,1,1,1,puzzle10,puzzle10=1,5499,5499
+VolcanicBackgroundIsland02_rocks,baked near,0,0,0,,,210,0
+VolcanicBackgroundIsland03,baked near,1,1,1,puzzle10,puzzle10=1,5744,5744
+VolcanicBackgroundIsland03_far,baked far,0,0,0,,,5446,0
+VolcanicBackgroundIsland03_rocks,baked near,1,1,1,puzzle10,puzzle10=1,198,198
+VolcanicBackgroundPond,procedural,,,,,,400,
+VolcanicBackgroundTree01,procedural,,,,,,1092,
+VolcanicBackgroundTree02,procedural,,,,,,224,
+VolcanicBackgroundTree03,procedural,,,,,,1092,
+VolcanicBackgroundTree04,procedural,,,,,,1092,
+VolcanicBackgroundTree05,procedural,,,,,,322,
+VolcanicBackgroundTree06,procedural,,,,,,322,
+WallStone01,stone wall,3,1,3,puzzle49,puzzle49=3,1604,4812
+WallStone02,stone wall,0,0,0,,,1660,0
+WallStone03,stone wall,0,0,0,,,1694,0
+WallStone04,stone wall,0,0,0,,,1652,0
+WallStone05,stone wall,0,0,0,,,1776,0
+WallStone06,stone wall,0,0,0,,,1612,0
+WallStone07,stone wall,0,0,0,,,1142,0
+WallStone08,stone wall,0,0,0,,,1384,0
+Wardrobe,gameplay,1,1,1,screen4,screen4=1,480,480
+Witch,gameplay,1,1,1,puzzle31,puzzle31=1,6210,6210

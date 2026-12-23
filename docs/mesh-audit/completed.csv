@@ -1,0 +1,407 @@
+model,category,family,original_geometry,before,after,saved,percent,reduce_from,after_geometry,placements,pass_group,path
+SceneryHighlandHeather,Scenery,Highland,Reduce,10935,3507,7428,67.9,8000,Keep,0,References,custom/models/scenery/highland_heather.glb
+SceneryHighlandBothy,Scenery,Highland,Reduce,20259,4228,16031,79.1,8000,Keep,0,References,custom/models/scenery/highland_bothy.glb
+SceneryBogWeepingWillow,Scenery,Bog,Reduce,22764,4264,18500,81.3,8000,Keep,0,References,custom/models/scenery/bog_weeping_willow.glb
+SceneryJungleBambooClump,Scenery,Jungle,Reduce,17692,3640,14052,79.4,8000,Keep,0,References,custom/models/scenery/jungle_bamboo_clump.glb
+SceneryMeadowCottage,Scenery,Meadow,Reduce,20460,6568,13892,67.9,8000,Inspect,0,Follow-up,custom/models/scenery/meadow_cottage.glb
+ScenerySnowYoungFirs,Scenery,Snow,Reduce,20088,3296,16792,83.6,8000,Keep,0,Follow-up,custom/models/scenery/snow_young_firs.glb
+SceneryJungleStranglerFig,Scenery,Jungle,Reduce,16060,3654,12406,77.2,8000,Keep,0,Follow-up,custom/models/scenery/jungle_strangler_fig.glb
+SceneryAutumnMaple,Scenery,Autumn,Reduce,15896,3738,12158,76.5,8000,Keep,0,Follow-up,custom/models/scenery/autumn_maple.glb
+SceneryAutumnBirchTrio,Scenery,Autumn,Reduce,15360,3432,11928,77.7,8000,Keep,0,Follow-up,custom/models/scenery/autumn_birch_trio.glb
+SceneryJungleKapok,Scenery,Jungle,Reduce,13808,3174,10634,77.0,8000,Keep,0,Follow-up,custom/models/scenery/jungle_kapok.glb
+SceneryHighlandWindBentPine,Scenery,Highland,Reduce,13738,2646,11092,80.7,8000,Keep,0,Follow-up,custom/models/scenery/highland_wind_bent_pine.glb
+SceneryMeadowBlossomTree,Scenery,Meadow,Reduce,13576,3398,10178,75.0,8000,Keep,0,Follow-up,custom/models/scenery/meadow_blossom_tree.glb
+SceneryMeadowOak,Scenery,Meadow,Reduce,12976,2494,10482,80.8,8000,Keep,0,Follow-up,custom/models/scenery/meadow_oak.glb
+TileDecorationFernsEnd01,Tile details,Ferns,Reduce,11012,3600,7412,67.3,4000,Inspect,0,Follow-up,custom/pbr/models/TileDecorationFernsEnd01.glb
+SceneryBogMangrove,Scenery,Bog,Reduce,10680,2752,7928,74.2,8000,Keep,0,Follow-up,custom/models/scenery/bog_mangrove.glb
+TileDecorationPondweed02,Underwater,Pondweed,Reduce,10160,2728,7432,73.1,3000,Inspect,4,Follow-up,custom/models/underwater_decorations/pondweed_02.glb
+TileDecorationSeaFan01,Underwater,SeaFan,Reduce,10144,2620,7524,74.2,4000,Inspect,3,Follow-up,custom/models/underwater_decorations/sea_fan_01.glb
+TileDecorationSeaFan02,Underwater,SeaFan,Reduce,10144,2620,7524,74.2,4000,Inspect,4,Follow-up,custom/models/underwater_decorations/sea_fan_02.glb
+TileDecorationPondweed01,Underwater,Pondweed,Reduce,9880,2728,7152,72.4,3000,Inspect,5,Follow-up,custom/models/underwater_decorations/pondweed_01.glb
+SceneryDesertDatePalms,Scenery,Desert,Reduce,9136,2748,6388,69.9,8000,Keep,0,Follow-up,custom/models/scenery/desert_date_palms.glb
+TileDecorationFernsEnd04,Tile details,Ferns,Reduce,9112,2876,6236,68.4,4000,Inspect,0,Follow-up,custom/pbr/models/TileDecorationFernsEnd04.glb
+TileDecorationTuftsEnd01,Tile details,Tufts,Reduce,8794,3030,5764,65.5,4000,Inspect,0,Follow-up,custom/pbr/models/TileDecorationTuftsEnd01.glb
+SceneryBeachPalmThicket,Scenery,Beach,Reduce,8768,3404,5364,61.2,8000,Keep,0,Follow-up,custom/models/scenery/beach_palm_thicket.glb
+TileDecorationFernsCorner04,Tile details,Ferns,Reduce,8728,2816,5912,67.7,4000,Inspect,1,Follow-up,custom/pbr/models/TileDecorationFernsCorner04.glb
+TileDecorationPineEnd03,Tile details,Pine,Reduce,8604,3142,5462,63.5,4000,Inspect,0,Follow-up,custom/pbr/models/TileDecorationPineEnd03.glb
+TileDecorationFernsEnd03,Tile details,Ferns,Reduce,8276,2820,5456,65.9,4000,Inspect,0,Follow-up,custom/pbr/models/TileDecorationFernsEnd03.glb
+TileDecorationPineEnd02,Tile details,Pine,Reduce,8224,3010,5214,63.4,4000,Inspect,0,Follow-up,custom/pbr/models/TileDecorationPineEnd02.glb
+TileDecorationPineEnd01,Tile details,Pine,Reduce,8208,3034,5174,63.0,4000,Inspect,0,Follow-up,custom/pbr/models/TileDecorationPineEnd01.glb
+TileDecorationTuftsEnd02,Tile details,Tufts,Reduce,7974,3024,4950,62.1,4000,Inspect,1,Follow-up,custom/pbr/models/TileDecorationTuftsEnd02.glb
+TileDecorationTuftsEnd04,Tile details,Tufts,Reduce,7936,2568,5368,67.6,4000,Inspect,1,Follow-up,custom/pbr/models/TileDecorationTuftsEnd04.glb
+TileDecorationPineEnd04,Tile details,Pine,Reduce,7892,2932,4960,62.8,4000,Inspect,0,Follow-up,custom/pbr/models/TileDecorationPineEnd04.glb
+TileDecorationTuftsEnd03,Tile details,Tufts,Reduce,7846,2478,5368,68.4,4000,Inspect,0,Follow-up,custom/pbr/models/TileDecorationTuftsEnd03.glb
+TileDecorationFernsEnd02,Tile details,Ferns,Reduce,7556,2528,5028,66.5,4000,Inspect,0,Follow-up,custom/pbr/models/TileDecorationFernsEnd02.glb
+TileDecorationFernsStrip01,Tile details,Ferns,Reduce,7364,2380,4984,67.7,4000,Inspect,2,Follow-up,custom/pbr/models/TileDecorationFernsStrip01.glb
+TileDecorationFernsStrip03,Tile details,Ferns,Reduce,7242,2408,4834,66.7,4000,Inspect,1,Follow-up,custom/pbr/models/TileDecorationFernsStrip03.glb
+TileDecorationSeaFan03,Underwater,SeaFan,Reduce,6816,1800,5016,73.6,4000,Keep,5,Follow-up,custom/models/underwater_decorations/sea_fan_03.glb
+TileDecorationFernsStrip02,Tile details,Ferns,Reduce,6410,2068,4342,67.7,4000,Inspect,0,Follow-up,custom/pbr/models/TileDecorationFernsStrip02.glb
+TileDecorationPineCorner03,Tile details,Pine,Reduce,6124,2320,3804,62.1,4000,Inspect,0,Follow-up,custom/pbr/models/TileDecorationPineCorner03.glb
+TileDecorationPineCorner04,Tile details,Pine,Reduce,5972,2182,3790,63.5,4000,Inspect,0,Follow-up,custom/pbr/models/TileDecorationPineCorner04.glb
+TileDecorationPineCorner02,Tile details,Pine,Reduce,5924,2152,3772,63.7,4000,Inspect,0,Follow-up,custom/pbr/models/TileDecorationPineCorner02.glb
+TileDecorationPineStrip02,Tile details,Pine,Reduce,5908,2316,3592,60.8,4000,Inspect,0,Follow-up,custom/pbr/models/TileDecorationPineStrip02.glb
+TileDecorationPineStrip04,Tile details,Pine,Reduce,5824,2232,3592,61.7,4000,Inspect,0,Follow-up,custom/pbr/models/TileDecorationPineStrip04.glb
+TileDecorationPineStrip01,Tile details,Pine,Reduce,5760,2238,3522,61.1,4000,Inspect,0,Follow-up,custom/pbr/models/TileDecorationPineStrip01.glb
+TileDecorationFernsStrip04,Tile details,Ferns,Reduce,5454,1788,3666,67.2,4000,Keep,0,Follow-up,custom/pbr/models/TileDecorationFernsStrip04.glb
+TileDecorationPineStrip03,Tile details,Pine,Reduce,5444,1968,3476,63.9,4000,Keep,0,Follow-up,custom/pbr/models/TileDecorationPineStrip03.glb
+TileDecorationPineCorner01,Tile details,Pine,Reduce,5428,1980,3448,63.5,4000,Keep,0,Follow-up,custom/pbr/models/TileDecorationPineCorner01.glb
+TileDecorationPondweed03,Underwater,Pondweed,Reduce,4820,1352,3468,72.0,3000,Keep,15,Follow-up,custom/models/underwater_decorations/pondweed_03.glb
+TileDecorationFernsCorner03,Tile details,Ferns,Reduce,4514,1488,3026,67.0,4000,Keep,0,Follow-up,custom/pbr/models/TileDecorationFernsCorner03.glb
+TileDecorationFernsCorner02,Tile details,Ferns,Reduce,4034,1596,2438,60.4,4000,Keep,1,Follow-up,custom/pbr/models/TileDecorationFernsCorner02.glb
+SceneryMarbleFlowerUrn,Scenery,Marble,Inspect,6844,2204,4640,67.8,8000,Keep,0,Follow-up,custom/models/scenery/marble_flower_urn.glb
+SceneryDesertBarrelCacti,Scenery,Desert,Inspect,6840,1614,5226,76.4,8000,Keep,0,Follow-up,custom/models/scenery/desert_barrel_cacti.glb
+SceneryAnywhereHangingVines,Scenery,Anywhere,Inspect,6348,1502,4846,76.3,8000,Keep,0,Follow-up,custom/models/scenery/anywhere_hanging_vines.glb
+SceneryCanyonTumbleweed,Scenery,Canyon,Keep,4864,1262,3602,74.1,8000,Keep,0,Follow-up,custom/models/scenery/canyon_tumbleweed.glb
+TileDecorationFernsCorner01,Tile details,Ferns,Inspect,3740,1476,2264,60.5,4000,Keep,0,Follow-up,custom/pbr/models/TileDecorationFernsCorner01.glb
+SceneryAutumnLeafPileAndRake,Scenery,Autumn,Keep,3532,1070,2462,69.7,8000,Keep,0,Follow-up,custom/models/scenery/autumn_leaf_pile_and_rake.glb
+SceneryAutumnLeafPile,Scenery,Autumn,Keep,2800,804,1996,71.3,8000,Keep,0,Follow-up,custom/models/scenery/autumn_leaf_pile.glb
+SceneryDesertBarrelCactus,Scenery,Desert,Keep,2564,632,1932,75.4,8000,Keep,0,Follow-up,custom/models/scenery/desert_barrel_cactus.glb
+SceneryAnywhereRopeBridge,Scenery,Anywhere,Reduce,9548,3820,5728,60.0,8000,Keep,0,Review - Optimized,custom/models/scenery/anywhere_rope_bridge.glb
+SceneryBogWitchHut,Scenery,Bog,Reduce,11351,4469,6882,60.6,8000,Keep,0,Review - Simplified,custom/models/scenery/bog_witch_hut.glb
+SceneryDesertSaguaro,Scenery,Desert,Reduce,13440,2656,10784,80.2,8000,Keep,0,Review - Simplified,custom/models/scenery/desert_saguaro.glb
+SceneryHighlandTallPine,Scenery,Highland,Reduce,8888,2232,6656,74.9,8000,Keep,0,Review - Simplified,custom/models/scenery/highland_tall_pine.glb
+SceneryMarbleTopiarySet,Scenery,Marble,Reduce,19414,3012,16402,84.5,8000,Keep,0,Review - Simplified,custom/models/scenery/marble_topiary_set.glb
+SceneryMarbleTopiarySpiral,Scenery,Marble,Reduce,11784,1422,10362,87.9,8000,Keep,0,Review - Simplified,custom/models/scenery/marble_topiary_spiral.glb
+SceneryMeadowFlowerCart,Scenery,Meadow,Reduce,8864,4104,4760,53.7,8000,Keep,0,Review - Simplified,custom/models/scenery/meadow_flower_cart.glb
+SceneryMeadowHayStack,Scenery,Meadow,Reduce,12540,3132,9408,75.0,8000,Keep,0,Review - Simplified,custom/models/scenery/meadow_hay_stack.glb
+SceneryMeadowRoseArch,Scenery,Meadow,Reduce,10948,3972,6976,63.7,8000,Keep,0,Review - Simplified,custom/models/scenery/meadow_rose_arch.glb
+ScenerySnowTallFir,Scenery,Snow,Reduce,9970,1654,8316,83.4,8000,Keep,0,Review - Simplified,custom/models/scenery/snow_tall_fir.glb
+TileDecorationDryStoneCorner01,Tile details,DryStone,Reduce,6556,2980,3576,54.5,4500,Inspect,0,Review - Optimized,custom/pbr/models/TileDecorationDryStoneCorner01.glb
+TileDecorationDryStoneCorner02,Tile details,DryStone,Reduce,6644,3020,3624,54.5,4500,Inspect,1,Review - Optimized,custom/pbr/models/TileDecorationDryStoneCorner02.glb
+TileDecorationDryStoneCorner03,Tile details,DryStone,Reduce,6424,2920,3504,54.5,4500,Inspect,0,Review - Optimized,custom/pbr/models/TileDecorationDryStoneCorner03.glb
+TileDecorationDryStoneCorner04,Tile details,DryStone,Reduce,6556,2980,3576,54.5,4500,Inspect,0,Review - Optimized,custom/pbr/models/TileDecorationDryStoneCorner04.glb
+TileDecorationDryStoneEnd01,Tile details,DryStone,Reduce,9680,4400,5280,54.5,4500,Inspect,0,Review - Optimized,custom/pbr/models/TileDecorationDryStoneEnd01.glb
+TileDecorationDryStoneEnd02,Tile details,DryStone,Reduce,9680,4400,5280,54.5,4500,Inspect,0,Review - Optimized,custom/pbr/models/TileDecorationDryStoneEnd02.glb
+TileDecorationDryStoneEnd03,Tile details,DryStone,Reduce,9328,4240,5088,54.5,4500,Inspect,0,Review - Optimized,custom/pbr/models/TileDecorationDryStoneEnd03.glb
+TileDecorationDryStoneEnd04,Tile details,DryStone,Reduce,9372,4260,5112,54.5,4500,Inspect,0,Review - Optimized,custom/pbr/models/TileDecorationDryStoneEnd04.glb
+TileDecorationDryStoneStrip01,Tile details,DryStone,Reduce,7172,3260,3912,54.5,4500,Inspect,0,Review - Optimized,custom/pbr/models/TileDecorationDryStoneStrip01.glb
+TileDecorationDryStoneStrip02,Tile details,DryStone,Reduce,6908,3140,3768,54.5,4500,Inspect,0,Review - Optimized,custom/pbr/models/TileDecorationDryStoneStrip02.glb
+TileDecorationDryStoneStrip03,Tile details,DryStone,Reduce,7216,3280,3936,54.5,4500,Inspect,0,Review - Optimized,custom/pbr/models/TileDecorationDryStoneStrip03.glb
+TileDecorationDryStoneStrip04,Tile details,DryStone,Reduce,7348,3340,4008,54.5,4500,Inspect,0,Review - Optimized,custom/pbr/models/TileDecorationDryStoneStrip04.glb
+TileDecorationFernsEdge02,Tile details,Ferns,Reduce,4368,1524,2844,65.1,4000,Keep,14,Review - Simplified,custom/pbr/models/TileDecorationFernsEdge02.glb
+TileDecorationFlowersCorner01,Tile details,Flowers,Reduce,4148,1752,2396,57.8,4000,Keep,0,Review - Simplified,custom/pbr/models/TileDecorationFlowersCorner01.glb
+TileDecorationFlowersCorner03,Tile details,Flowers,Reduce,4352,1774,2578,59.2,4000,Keep,1,Review - Simplified,custom/pbr/models/TileDecorationFlowersCorner03.glb
+TileDecorationFlowersEnd01,Tile details,Flowers,Reduce,5532,2454,3078,55.6,4000,Inspect,0,Review - Simplified,custom/pbr/models/TileDecorationFlowersEnd01.glb
+TileDecorationFlowersEnd02,Tile details,Flowers,Reduce,5930,2528,3402,57.4,4000,Inspect,0,Review - Simplified,custom/pbr/models/TileDecorationFlowersEnd02.glb
+TileDecorationFlowersEnd03,Tile details,Flowers,Reduce,5536,2458,3078,55.6,4000,Inspect,0,Review - Simplified,custom/pbr/models/TileDecorationFlowersEnd03.glb
+TileDecorationFlowersEnd04,Tile details,Flowers,Reduce,5696,2346,3350,58.8,4000,Inspect,0,Review - Simplified,custom/pbr/models/TileDecorationFlowersEnd04.glb
+TileDecorationFlowersStrip03,Tile details,Flowers,Reduce,4458,1864,2594,58.2,4000,Keep,0,Review - Simplified,custom/pbr/models/TileDecorationFlowersStrip03.glb
+TileDecorationFlowersStrip04,Tile details,Flowers,Reduce,4042,1774,2268,56.1,4000,Keep,0,Review - Simplified,custom/pbr/models/TileDecorationFlowersStrip04.glb
+TileDecorationReedsCorner01,Tile details,Reeds,Reduce,6166,2418,3748,60.8,4500,Keep,0,Review - Simplified,custom/pbr/models/TileDecorationReedsCorner01.glb
+TileDecorationReedsCorner02,Tile details,Reeds,Reduce,6146,2408,3738,60.8,4500,Keep,0,Review - Simplified,custom/pbr/models/TileDecorationReedsCorner02.glb
+TileDecorationReedsCorner03,Tile details,Reeds,Reduce,5548,2224,3324,59.9,4500,Keep,1,Review - Simplified,custom/pbr/models/TileDecorationReedsCorner03.glb
+TileDecorationReedsCorner04,Tile details,Reeds,Reduce,5610,2152,3458,61.6,4500,Keep,0,Review - Simplified,custom/pbr/models/TileDecorationReedsCorner04.glb
+TileDecorationReedsEnd01,Tile details,Reeds,Reduce,8316,3304,5012,60.3,4500,Inspect,0,Review - Simplified,custom/pbr/models/TileDecorationReedsEnd01.glb
+TileDecorationReedsEnd02,Tile details,Reeds,Reduce,8340,2962,5378,64.5,4500,Inspect,0,Review - Simplified,custom/pbr/models/TileDecorationReedsEnd02.glb
+TileDecorationReedsEnd03,Tile details,Reeds,Reduce,7894,3098,4796,60.8,4500,Inspect,0,Review - Simplified,custom/pbr/models/TileDecorationReedsEnd03.glb
+TileDecorationReedsEnd04,Tile details,Reeds,Reduce,8590,3136,5454,63.5,4500,Inspect,0,Review - Simplified,custom/pbr/models/TileDecorationReedsEnd04.glb
+TileDecorationReedsStrip01,Tile details,Reeds,Reduce,6454,2184,4270,66.2,4500,Keep,0,Review - Simplified,custom/pbr/models/TileDecorationReedsStrip01.glb
+TileDecorationReedsStrip02,Tile details,Reeds,Reduce,6660,2262,4398,66.0,4500,Keep,0,Review - Simplified,custom/pbr/models/TileDecorationReedsStrip02.glb
+TileDecorationReedsStrip03,Tile details,Reeds,Reduce,5852,2084,3768,64.4,4500,Keep,0,Review - Simplified,custom/pbr/models/TileDecorationReedsStrip03.glb
+TileDecorationReedsStrip04,Tile details,Reeds,Reduce,5896,2270,3626,61.5,4500,Keep,0,Review - Simplified,custom/pbr/models/TileDecorationReedsStrip04.glb
+TileDecorationTuftsCorner01,Tile details,Tufts,Reduce,4790,1710,3080,64.3,4000,Keep,0,Review - Simplified,custom/pbr/models/TileDecorationTuftsCorner01.glb
+TileDecorationTuftsCorner02,Tile details,Tufts,Reduce,5768,1896,3872,67.1,4000,Keep,1,Review - Simplified,custom/pbr/models/TileDecorationTuftsCorner02.glb
+TileDecorationTuftsCorner03,Tile details,Tufts,Reduce,4484,1536,2948,65.7,4000,Keep,1,Review - Simplified,custom/pbr/models/TileDecorationTuftsCorner03.glb
+TileDecorationTuftsStrip01,Tile details,Tufts,Reduce,4408,1680,2728,61.9,4000,Keep,2,Review - Simplified,custom/pbr/models/TileDecorationTuftsStrip01.glb
+TileDecorationTuftsStrip02,Tile details,Tufts,Reduce,6144,2184,3960,64.5,4000,Inspect,0,Review - Simplified,custom/pbr/models/TileDecorationTuftsStrip02.glb
+TileDecorationTuftsStrip03,Tile details,Tufts,Reduce,4982,1968,3014,60.5,4000,Keep,3,Review - Simplified,custom/pbr/models/TileDecorationTuftsStrip03.glb
+TileDecorationTuftsStrip04,Tile details,Tufts,Reduce,5592,2094,3498,62.6,4000,Inspect,1,Review - Simplified,custom/pbr/models/TileDecorationTuftsStrip04.glb
+TileDecorationKelp01,Underwater,Kelp,Reduce,5440,2822,2618,48.1,4000,Inspect,1,Review - Simplified,custom/models/underwater_decorations/kelp_01.glb
+TileDecorationKelp02,Underwater,Kelp,Reduce,5696,2950,2746,48.2,4000,Inspect,1,Review - Simplified,custom/models/underwater_decorations/kelp_02.glb
+TileDecorationRibbonWeed01,Underwater,RibbonWeed,Reduce,5200,2528,2672,51.4,3000,Inspect,16,Review - Optimized,custom/models/underwater_decorations/ribbon_weed_01.glb
+TileDecorationRibbonWeed02,Underwater,RibbonWeed,Reduce,5304,2588,2716,51.2,3000,Inspect,20,Review - Optimized,custom/models/underwater_decorations/ribbon_weed_02.glb
+TileDecorationRibbonWeed03,Underwater,RibbonWeed,Reduce,3328,1632,1696,51.0,3000,Inspect,47,Review - Optimized,custom/models/underwater_decorations/ribbon_weed_03.glb
+TileDecorationStarfish01,Underwater,Starfish,Reduce,4140,2064,2076,50.1,4000,Keep,3,Review - Simplified,custom/models/underwater_decorations/starfish_01.glb
+TileDecorationStarfish02,Underwater,Starfish,Reduce,4640,2384,2256,48.6,4000,Keep,1,Review - Simplified,custom/models/underwater_decorations/starfish_02.glb
+TileDecorationTubeWorms01,Underwater,TubeWorms,Reduce,7608,2080,5528,72.7,4000,Keep,4,Review - Simplified,custom/models/underwater_decorations/tube_worms_01.glb
+TileDecorationTubeWorms02,Underwater,TubeWorms,Reduce,7608,2220,5388,70.8,4000,Inspect,3,Review - Simplified,custom/models/underwater_decorations/tube_worms_02.glb
+TileDecorationTubeWorms03,Underwater,TubeWorms,Reduce,4560,2420,2140,46.9,4000,Inspect,9,Review - Optimized,custom/models/underwater_decorations/tube_worms_03.glb
+SceneryAnywhereHotAirBalloon,Scenery,Anywhere,Reduce,8750,4870,3880,44.3,8000,Keep,0,Optimization,custom/models/scenery/anywhere_hot_air_balloon.glb
+SceneryAnywhereHotAirBalloonBlue,Scenery,Anywhere,Reduce,8750,4870,3880,44.3,8000,Keep,0,Optimization,custom/models/scenery/anywhere_hot_air_balloon_blue.glb
+SceneryAnywhereRockSpire,Scenery,Anywhere,Reduce,8753,2529,6224,71.1,8000,Keep,0,Optimization,custom/models/scenery/anywhere_rock_spire.glb
+SceneryAutumnBarn,Scenery,Autumn,Reduce,12260,6792,5468,44.6,8000,Inspect,0,Optimization,custom/models/scenery/autumn_barn.glb
+SceneryAutumnPumpkinPatch,Scenery,Autumn,Reduce,8040,4004,4036,50.2,8000,Keep,0,Optimization,custom/models/scenery/autumn_pumpkin_patch.glb
+SceneryBeachHut,Scenery,Beach,Reduce,9598,5638,3960,41.3,8000,Inspect,0,Optimization,custom/models/scenery/beach_hut.glb
+SceneryBeachLighthouse,Scenery,Beach,Reduce,8144,4632,3512,43.1,8000,Keep,0,Optimization,custom/models/scenery/beach_lighthouse.glb
+SceneryBogGlowingMushrooms,Scenery,Bog,Reduce,8244,5868,2376,28.8,8000,Inspect,0,Optimization,custom/models/scenery/bog_glowing_mushrooms.glb
+SceneryCanyonBrokenWagon,Scenery,Canyon,Reduce,10212,5018,5194,50.9,8000,Inspect,0,Optimization,custom/models/scenery/canyon_broken_wagon.glb
+SceneryCanyonMineEntrance,Scenery,Canyon,Reduce,9860,3468,6392,64.8,8000,Keep,0,Optimization,custom/models/scenery/canyon_mine_entrance.glb
+SceneryDesertAdobeHouse,Scenery,Desert,Reduce,8344,2776,5568,66.7,8000,Keep,0,Optimization,custom/models/scenery/desert_adobe_house.glb
+SceneryDesertStoneFace,Scenery,Desert,Reduce,8044,4808,3236,40.2,8000,Keep,0,Optimization,custom/models/scenery/desert_stone_face.glb
+SceneryHighlandRuinedWatchtower,Scenery,Highland,Reduce,8604,5678,2926,34.0,8000,Inspect,0,Optimization,custom/models/scenery/highland_ruined_watchtower.glb
+SceneryJungleStepPyramid,Scenery,Jungle,Reduce,31456,6810,24646,78.4,8000,Inspect,0,Optimization,custom/models/scenery/jungle_step_pyramid.glb
+SceneryJungleStoneHead,Scenery,Jungle,Reduce,8967,5903,3064,34.2,8000,Inspect,0,Optimization,custom/models/scenery/jungle_stone_head.glb
+SceneryMarbleRoundTemple,Scenery,Marble,Reduce,9100,5988,3112,34.2,8000,Inspect,0,Optimization,custom/models/scenery/marble_round_temple.glb
+SceneryMarbleTriumphalArch,Scenery,Marble,Reduce,8596,4728,3868,45.0,8000,Keep,0,Optimization,custom/models/scenery/marble_triumphal_arch.glb
+SceneryMeadowWell,Scenery,Meadow,Reduce,8035,5428,2607,32.4,8000,Inspect,0,Optimization,custom/models/scenery/meadow_well.glb
+SceneryMeadowWindmill,Scenery,Meadow,Reduce,8596,4996,3600,41.9,8000,Keep,0,Optimization,custom/models/scenery/meadow_windmill.glb
+ScenerySnowLogCabin,Scenery,Snow,Reduce,11560,6980,4580,39.6,8000,Inspect,0,Optimization,custom/models/scenery/snow_log_cabin.glb
+SceneryVolcanicStoneForge,Scenery,Volcanic,Reduce,10533,6119,4414,41.9,8000,Inspect,0,Optimization,custom/models/scenery/volcanic_stone_forge.glb
+EndPlate,Gameplay,EndPlate,Reduce,6976,2368,4608,66.1,2500,Inspect,45,Optimization,custom/pbr/models/EndPlate.glb
+PulseButton,Gameplay,Pulse button,Reduce,5636,2436,3200,56.8,3000,Inspect,0,Optimization,custom/pbr/models/PulseButton.glb
+PulseButtonBase,Gameplay,Pulse button,Reduce,5246,1854,3392,64.7,3000,Inspect,2,Optimization,custom/pbr/models/PulseButtonBase.glb
+RoundRock,Gameplay,RoundRock,Reduce,3322,1540,1782,53.6,2400,Inspect,1,Optimization,custom/pbr/models/RoundRock.glb
+Stone,Gameplay,Stone,Reduce,3798,2056,1742,45.9,2500,Inspect,38,Optimization,custom/pbr/models/Stone.glb
+AdobeWall01,Walls,AdobeWall,Reduce,6848,1578,5270,77.0,2000,Inspect,0,Optimization,custom/pbr/models/AdobeWall01.glb
+AdobeWall02,Walls,AdobeWall,Reduce,6848,1578,5270,77.0,2000,Inspect,1,Optimization,custom/pbr/models/AdobeWall02.glb
+AdobeWall03,Walls,AdobeWall,Reduce,6898,1628,5270,76.4,2000,Inspect,1,Optimization,custom/pbr/models/AdobeWall03.glb
+AdobeWall04,Walls,AdobeWall,Reduce,6748,1478,5270,78.1,2000,Inspect,0,Optimization,custom/pbr/models/AdobeWall04.glb
+AdobeWallCorner01,Walls,AdobeWall,Reduce,4482,1008,3474,77.5,2000,Inspect,2,Optimization,custom/pbr/models/AdobeWallCorner01.glb
+AdobeWallCorner02,Walls,AdobeWall,Reduce,4432,958,3474,78.4,2000,Keep,2,Optimization,custom/pbr/models/AdobeWallCorner02.glb
+AdobeWallCorner03,Walls,AdobeWall,Reduce,4482,1008,3474,77.5,2000,Inspect,1,Optimization,custom/pbr/models/AdobeWallCorner03.glb
+AdobeWallCorner04,Walls,AdobeWall,Reduce,4532,1058,3474,76.7,2000,Inspect,3,Optimization,custom/pbr/models/AdobeWallCorner04.glb
+AdobeWallEdge01,Walls,AdobeWall,Reduce,3274,684,2590,79.1,2000,Keep,6,Optimization,custom/pbr/models/AdobeWallEdge01.glb
+AdobeWallEdge02,Walls,AdobeWall,Reduce,3274,684,2590,79.1,2000,Keep,1,Optimization,custom/pbr/models/AdobeWallEdge02.glb
+AdobeWallEdge03,Walls,AdobeWall,Reduce,3274,684,2590,79.1,2000,Keep,2,Optimization,custom/pbr/models/AdobeWallEdge03.glb
+AdobeWallEdge04,Walls,AdobeWall,Reduce,3324,734,2590,77.9,2000,Keep,1,Optimization,custom/pbr/models/AdobeWallEdge04.glb
+AdobeWallEnd01,Walls,AdobeWall,Reduce,5690,1332,4358,76.6,2000,Inspect,4,Optimization,custom/pbr/models/AdobeWallEnd01.glb
+AdobeWallEnd02,Walls,AdobeWall,Reduce,5640,1282,4358,77.3,2000,Inspect,2,Optimization,custom/pbr/models/AdobeWallEnd02.glb
+AdobeWallEnd03,Walls,AdobeWall,Reduce,5690,1332,4358,76.6,2000,Inspect,1,Optimization,custom/pbr/models/AdobeWallEnd03.glb
+AdobeWallEnd04,Walls,AdobeWall,Reduce,5640,1282,4358,77.3,2000,Inspect,3,Optimization,custom/pbr/models/AdobeWallEnd04.glb
+AdobeWallInterior01,Walls,AdobeWall,Reduce,2116,382,1734,81.9,2000,Keep,0,Optimization,custom/pbr/models/AdobeWallInterior01.glb
+AdobeWallInterior02,Walls,AdobeWall,Reduce,2116,382,1734,81.9,2000,Keep,0,Optimization,custom/pbr/models/AdobeWallInterior02.glb
+AdobeWallInterior03,Walls,AdobeWall,Reduce,2116,382,1734,81.9,2000,Keep,0,Optimization,custom/pbr/models/AdobeWallInterior03.glb
+AdobeWallInterior04,Walls,AdobeWall,Reduce,2116,382,1734,81.9,2000,Keep,0,Optimization,custom/pbr/models/AdobeWallInterior04.glb
+AdobeWallStrip01,Walls,AdobeWall,Reduce,4482,1036,3446,76.9,2000,Inspect,8,Optimization,custom/pbr/models/AdobeWallStrip01.glb
+AdobeWallStrip02,Walls,AdobeWall,Reduce,4432,986,3446,77.8,2000,Keep,4,Optimization,custom/pbr/models/AdobeWallStrip02.glb
+AdobeWallStrip03,Walls,AdobeWall,Reduce,4482,1036,3446,76.9,2000,Inspect,9,Optimization,custom/pbr/models/AdobeWallStrip03.glb
+AdobeWallStrip04,Walls,AdobeWall,Reduce,4532,1086,3446,76.0,2000,Inspect,7,Optimization,custom/pbr/models/AdobeWallStrip04.glb
+HedgeWall01,Walls,HedgeWall,Reduce,4080,2526,1554,38.1,3200,Inspect,0,Optimization,custom/pbr/models/HedgeWall01.glb
+HedgeWall02,Walls,HedgeWall,Reduce,4128,2550,1578,38.2,3200,Inspect,0,Optimization,custom/pbr/models/HedgeWall02.glb
+HedgeWall03,Walls,HedgeWall,Reduce,4040,2506,1534,38.0,3200,Inspect,0,Optimization,custom/pbr/models/HedgeWall03.glb
+HedgeWall04,Walls,HedgeWall,Reduce,3952,2462,1490,37.7,3200,Inspect,0,Optimization,custom/pbr/models/HedgeWall04.glb
+HedgeWallEnd01,Walls,HedgeWall,Reduce,3374,2092,1282,38.0,3200,Inspect,2,Optimization,custom/pbr/models/HedgeWallEnd01.glb
+HedgeWallEnd02,Walls,HedgeWall,Reduce,3294,2052,1242,37.7,3200,Inspect,0,Optimization,custom/pbr/models/HedgeWallEnd02.glb
+HedgeWallEnd03,Walls,HedgeWall,Reduce,3318,2064,1254,37.8,3200,Inspect,1,Optimization,custom/pbr/models/HedgeWallEnd03.glb
+HedgeWallEnd04,Walls,HedgeWall,Reduce,3294,2052,1242,37.7,3200,Inspect,1,Optimization,custom/pbr/models/HedgeWallEnd04.glb
+LogPalisadeWall01,Walls,LogPalisadeWall,Reduce,6865,2911,3954,57.6,3000,Inspect,0,Optimization,custom/pbr/models/LogPalisadeWall01.glb
+LogPalisadeWall02,Walls,LogPalisadeWall,Reduce,6865,2911,3954,57.6,3000,Inspect,0,Optimization,custom/pbr/models/LogPalisadeWall02.glb
+LogPalisadeWall03,Walls,LogPalisadeWall,Reduce,6865,2911,3954,57.6,3000,Inspect,0,Optimization,custom/pbr/models/LogPalisadeWall03.glb
+LogPalisadeWall04,Walls,LogPalisadeWall,Reduce,6865,2911,3954,57.6,3000,Inspect,0,Optimization,custom/pbr/models/LogPalisadeWall04.glb
+LogPalisadeWallCorner01,Walls,LogPalisadeWall,Reduce,4945,2335,2610,52.8,3000,Inspect,1,Optimization,custom/pbr/models/LogPalisadeWallCorner01.glb
+LogPalisadeWallCorner02,Walls,LogPalisadeWall,Reduce,4945,2335,2610,52.8,3000,Inspect,1,Optimization,custom/pbr/models/LogPalisadeWallCorner02.glb
+LogPalisadeWallCorner03,Walls,LogPalisadeWall,Reduce,4945,2335,2610,52.8,3000,Inspect,1,Optimization,custom/pbr/models/LogPalisadeWallCorner03.glb
+LogPalisadeWallCorner04,Walls,LogPalisadeWall,Reduce,4945,2335,2610,52.8,3000,Inspect,1,Optimization,custom/pbr/models/LogPalisadeWallCorner04.glb
+LogPalisadeWallEdge01,Walls,LogPalisadeWall,Reduce,3985,1855,2130,53.5,3000,Inspect,0,Optimization,custom/pbr/models/LogPalisadeWallEdge01.glb
+LogPalisadeWallEdge02,Walls,LogPalisadeWall,Reduce,3985,1855,2130,53.5,3000,Inspect,0,Optimization,custom/pbr/models/LogPalisadeWallEdge02.glb
+LogPalisadeWallEdge03,Walls,LogPalisadeWall,Reduce,3985,1855,2130,53.5,3000,Inspect,0,Optimization,custom/pbr/models/LogPalisadeWallEdge03.glb
+LogPalisadeWallEdge04,Walls,LogPalisadeWall,Reduce,3985,1855,2130,53.5,3000,Inspect,0,Optimization,custom/pbr/models/LogPalisadeWallEdge04.glb
+LogPalisadeWallEnd01,Walls,LogPalisadeWall,Reduce,5905,2719,3186,54.0,3000,Inspect,3,Optimization,custom/pbr/models/LogPalisadeWallEnd01.glb
+LogPalisadeWallEnd02,Walls,LogPalisadeWall,Reduce,5905,2719,3186,54.0,3000,Inspect,2,Optimization,custom/pbr/models/LogPalisadeWallEnd02.glb
+LogPalisadeWallEnd03,Walls,LogPalisadeWall,Reduce,5905,2719,3186,54.0,3000,Inspect,2,Optimization,custom/pbr/models/LogPalisadeWallEnd03.glb
+LogPalisadeWallEnd04,Walls,LogPalisadeWall,Reduce,5905,2719,3186,54.0,3000,Inspect,3,Optimization,custom/pbr/models/LogPalisadeWallEnd04.glb
+LogPalisadeWallInterior01,Walls,LogPalisadeWall,Reduce,3025,1375,1650,54.5,3000,Keep,0,Optimization,custom/pbr/models/LogPalisadeWallInterior01.glb
+LogPalisadeWallInterior02,Walls,LogPalisadeWall,Reduce,3025,1375,1650,54.5,3000,Keep,0,Optimization,custom/pbr/models/LogPalisadeWallInterior02.glb
+LogPalisadeWallInterior03,Walls,LogPalisadeWall,Reduce,3025,1375,1650,54.5,3000,Keep,0,Optimization,custom/pbr/models/LogPalisadeWallInterior03.glb
+LogPalisadeWallInterior04,Walls,LogPalisadeWall,Reduce,3025,1375,1650,54.5,3000,Keep,0,Optimization,custom/pbr/models/LogPalisadeWallInterior04.glb
+LogPalisadeWallStrip01,Walls,LogPalisadeWall,Reduce,4945,2335,2610,52.8,3000,Inspect,7,Optimization,custom/pbr/models/LogPalisadeWallStrip01.glb
+LogPalisadeWallStrip02,Walls,LogPalisadeWall,Reduce,4945,2335,2610,52.8,3000,Inspect,8,Optimization,custom/pbr/models/LogPalisadeWallStrip02.glb
+LogPalisadeWallStrip03,Walls,LogPalisadeWall,Reduce,4945,2335,2610,52.8,3000,Inspect,1,Optimization,custom/pbr/models/LogPalisadeWallStrip03.glb
+LogPalisadeWallStrip04,Walls,LogPalisadeWall,Reduce,4945,2335,2610,52.8,3000,Inspect,1,Optimization,custom/pbr/models/LogPalisadeWallStrip04.glb
+MossyRuinWall01,Walls,MossyRuinWall,Reduce,4844,3180,1664,34.4,4000,Inspect,4,Optimization,custom/pbr/models/MossyRuinWall01.glb
+MossyRuinWall02,Walls,MossyRuinWall,Reduce,4800,3152,1648,34.3,4000,Inspect,2,Optimization,custom/pbr/models/MossyRuinWall02.glb
+MossyRuinWall03,Walls,MossyRuinWall,Reduce,4932,3236,1696,34.4,4000,Inspect,1,Optimization,custom/pbr/models/MossyRuinWall03.glb
+MossyRuinWall04,Walls,MossyRuinWall,Reduce,4624,3056,1568,33.9,4000,Inspect,0,Optimization,custom/pbr/models/MossyRuinWall04.glb
+MossyRuinWallEnd01,Walls,MossyRuinWall,Reduce,4228,2788,1440,34.1,4000,Inspect,2,Optimization,custom/pbr/models/MossyRuinWallEnd01.glb
+MossyRuinWallEnd02,Walls,MossyRuinWall,Reduce,4008,2648,1360,33.9,4000,Inspect,2,Optimization,custom/pbr/models/MossyRuinWallEnd02.glb
+MossyRuinWallEnd03,Walls,MossyRuinWall,Reduce,4096,2704,1392,34.0,4000,Inspect,2,Optimization,custom/pbr/models/MossyRuinWallEnd03.glb
+PackedSnowWall01,Walls,PackedSnowWall,Reduce,5088,2336,2752,54.1,4000,Inspect,0,Optimization,custom/pbr/models/PackedSnowWall01.glb
+PackedSnowWall02,Walls,PackedSnowWall,Reduce,4980,2292,2688,54.0,4000,Inspect,0,Optimization,custom/pbr/models/PackedSnowWall02.glb
+PackedSnowWall03,Walls,PackedSnowWall,Reduce,5088,2336,2752,54.1,4000,Inspect,0,Optimization,custom/pbr/models/PackedSnowWall03.glb
+PackedSnowWall04,Walls,PackedSnowWall,Reduce,4980,2292,2688,54.0,4000,Inspect,0,Optimization,custom/pbr/models/PackedSnowWall04.glb
+PackedSnowWallEnd01,Walls,PackedSnowWall,Reduce,4332,2028,2304,53.2,4000,Inspect,3,Optimization,custom/pbr/models/PackedSnowWallEnd01.glb
+PackedSnowWallEnd02,Walls,PackedSnowWall,Reduce,4116,1940,2176,52.9,4000,Keep,2,Optimization,custom/pbr/models/PackedSnowWallEnd02.glb
+PackedSnowWallEnd03,Walls,PackedSnowWall,Reduce,4008,1896,2112,52.7,4000,Keep,1,Optimization,custom/pbr/models/PackedSnowWallEnd03.glb
+PackedSnowWallEnd04,Walls,PackedSnowWall,Reduce,4116,1940,2176,52.9,4000,Keep,0,Optimization,custom/pbr/models/PackedSnowWallEnd04.glb
+SandstoneWall01,Walls,SandstoneWall,Reduce,8712,2592,6120,70.2,2700,Inspect,0,Optimization,custom/pbr/models/SandstoneWall01.glb
+SandstoneWall02,Walls,SandstoneWall,Reduce,8712,2592,6120,70.2,2700,Inspect,0,Optimization,custom/pbr/models/SandstoneWall02.glb
+SandstoneWall03,Walls,SandstoneWall,Reduce,8712,2592,6120,70.2,2700,Inspect,0,Optimization,custom/pbr/models/SandstoneWall03.glb
+SandstoneWall04,Walls,SandstoneWall,Reduce,8712,2592,6120,70.2,2700,Inspect,0,Optimization,custom/pbr/models/SandstoneWall04.glb
+SandstoneWallCorner01,Walls,SandstoneWall,Reduce,4840,1500,3340,69.0,2700,Inspect,0,Optimization,custom/pbr/models/SandstoneWallCorner01.glb
+SandstoneWallCorner02,Walls,SandstoneWall,Reduce,4840,1500,3340,69.0,2700,Inspect,0,Optimization,custom/pbr/models/SandstoneWallCorner02.glb
+SandstoneWallCorner03,Walls,SandstoneWall,Reduce,4840,1500,3340,69.0,2700,Inspect,0,Optimization,custom/pbr/models/SandstoneWallCorner03.glb
+SandstoneWallCorner04,Walls,SandstoneWall,Reduce,4840,1500,3340,69.0,2700,Inspect,0,Optimization,custom/pbr/models/SandstoneWallCorner04.glb
+SandstoneWallEdge01,Walls,SandstoneWall,Reduce,2904,934,1970,67.8,2700,Inspect,2,Optimization,custom/pbr/models/SandstoneWallEdge01.glb
+SandstoneWallEdge02,Walls,SandstoneWall,Reduce,2904,934,1970,67.8,2700,Inspect,0,Optimization,custom/pbr/models/SandstoneWallEdge02.glb
+SandstoneWallEdge03,Walls,SandstoneWall,Reduce,2904,934,1970,67.8,2700,Inspect,0,Optimization,custom/pbr/models/SandstoneWallEdge03.glb
+SandstoneWallEdge04,Walls,SandstoneWall,Reduce,2904,934,1970,67.8,2700,Inspect,0,Optimization,custom/pbr/models/SandstoneWallEdge04.glb
+SandstoneWallEnd01,Walls,SandstoneWall,Reduce,6776,2066,4710,69.5,2700,Inspect,8,Optimization,custom/pbr/models/SandstoneWallEnd01.glb
+SandstoneWallEnd02,Walls,SandstoneWall,Reduce,6776,2066,4710,69.5,2700,Inspect,2,Optimization,custom/pbr/models/SandstoneWallEnd02.glb
+SandstoneWallEnd03,Walls,SandstoneWall,Reduce,6776,2066,4710,69.5,2700,Inspect,4,Optimization,custom/pbr/models/SandstoneWallEnd03.glb
+SandstoneWallEnd04,Walls,SandstoneWall,Reduce,6776,2066,4710,69.5,2700,Inspect,2,Optimization,custom/pbr/models/SandstoneWallEnd04.glb
+SandstoneWallStrip01,Walls,SandstoneWall,Reduce,4840,1540,3300,68.2,2700,Inspect,1,Optimization,custom/pbr/models/SandstoneWallStrip01.glb
+SandstoneWallStrip02,Walls,SandstoneWall,Reduce,4840,1540,3300,68.2,2700,Inspect,2,Optimization,custom/pbr/models/SandstoneWallStrip02.glb
+SandstoneWallStrip03,Walls,SandstoneWall,Reduce,4840,1540,3300,68.2,2700,Inspect,0,Optimization,custom/pbr/models/SandstoneWallStrip03.glb
+SandstoneWallStrip04,Walls,SandstoneWall,Reduce,4840,1540,3300,68.2,2700,Inspect,2,Optimization,custom/pbr/models/SandstoneWallStrip04.glb
+TileDecorationHedgeCorner01,Tile details,Hedge,Reduce,3556,2984,572,16.1,3500,Inspect,0,Optimization,custom/pbr/models/TileDecorationHedgeCorner01.glb
+TileDecorationHedgeCorner02,Tile details,Hedge,Reduce,3516,2984,532,15.1,3500,Inspect,0,Optimization,custom/pbr/models/TileDecorationHedgeCorner02.glb
+TileDecorationHedgeEnd01,Tile details,Hedge,Reduce,5168,3480,1688,32.7,3500,Inspect,0,Optimization,custom/pbr/models/TileDecorationHedgeEnd01.glb
+TileDecorationHedgeEnd02,Tile details,Hedge,Reduce,5060,3480,1580,31.2,3500,Inspect,0,Optimization,custom/pbr/models/TileDecorationHedgeEnd02.glb
+TileDecorationHedgeEnd03,Tile details,Hedge,Reduce,5232,3480,1752,33.5,3500,Inspect,0,Optimization,custom/pbr/models/TileDecorationHedgeEnd03.glb
+TileDecorationHedgeEnd04,Tile details,Hedge,Reduce,5336,3480,1856,34.8,3500,Inspect,0,Optimization,custom/pbr/models/TileDecorationHedgeEnd04.glb
+TileDecorationSandDriftCorner01,Tile details,SandDrift,Reduce,5680,1826,3854,67.9,2800,Inspect,1,Optimization,custom/pbr/models/TileDecorationSandDriftCorner01.glb
+TileDecorationSandDriftCorner02,Tile details,SandDrift,Reduce,5680,1826,3854,67.9,2800,Inspect,0,Optimization,custom/pbr/models/TileDecorationSandDriftCorner02.glb
+TileDecorationSandDriftCorner03,Tile details,SandDrift,Reduce,5680,1826,3854,67.9,2800,Inspect,2,Optimization,custom/pbr/models/TileDecorationSandDriftCorner03.glb
+TileDecorationSandDriftCorner04,Tile details,SandDrift,Reduce,5680,1826,3854,67.9,2800,Inspect,1,Optimization,custom/pbr/models/TileDecorationSandDriftCorner04.glb
+TileDecorationSandDriftEdge01,Tile details,SandDrift,Reduce,2896,1010,1886,65.1,2800,Keep,6,Optimization,custom/pbr/models/TileDecorationSandDriftEdge01.glb
+TileDecorationSandDriftEdge02,Tile details,SandDrift,Reduce,2896,1010,1886,65.1,2800,Keep,4,Optimization,custom/pbr/models/TileDecorationSandDriftEdge02.glb
+TileDecorationSandDriftEdge03,Tile details,SandDrift,Reduce,2896,1010,1886,65.1,2800,Keep,4,Optimization,custom/pbr/models/TileDecorationSandDriftEdge03.glb
+TileDecorationSandDriftEdge04,Tile details,SandDrift,Reduce,2896,1010,1886,65.1,2800,Keep,6,Optimization,custom/pbr/models/TileDecorationSandDriftEdge04.glb
+TileDecorationSandDriftEnd01,Tile details,SandDrift,Reduce,8464,2642,5822,68.8,2800,Inspect,0,Optimization,custom/pbr/models/TileDecorationSandDriftEnd01.glb
+TileDecorationSandDriftEnd02,Tile details,SandDrift,Reduce,8464,2642,5822,68.8,2800,Inspect,1,Optimization,custom/pbr/models/TileDecorationSandDriftEnd02.glb
+TileDecorationSandDriftEnd03,Tile details,SandDrift,Reduce,8464,2642,5822,68.8,2800,Inspect,0,Optimization,custom/pbr/models/TileDecorationSandDriftEnd03.glb
+TileDecorationSandDriftEnd04,Tile details,SandDrift,Reduce,8464,2642,5822,68.8,2800,Inspect,0,Optimization,custom/pbr/models/TileDecorationSandDriftEnd04.glb
+TileDecorationSandDriftStrip01,Tile details,SandDrift,Reduce,5792,2020,3772,65.1,2800,Inspect,0,Optimization,custom/pbr/models/TileDecorationSandDriftStrip01.glb
+TileDecorationSandDriftStrip02,Tile details,SandDrift,Reduce,5792,2020,3772,65.1,2800,Inspect,0,Optimization,custom/pbr/models/TileDecorationSandDriftStrip02.glb
+TileDecorationSandDriftStrip03,Tile details,SandDrift,Reduce,5792,2020,3772,65.1,2800,Inspect,0,Optimization,custom/pbr/models/TileDecorationSandDriftStrip03.glb
+TileDecorationSandDriftStrip04,Tile details,SandDrift,Reduce,5792,2020,3772,65.1,2800,Inspect,0,Optimization,custom/pbr/models/TileDecorationSandDriftStrip04.glb
+TileDecorationShoreCorner03,Tile details,Shore,Reduce,4670,2114,2556,54.7,4000,Keep,0,Optimization,custom/pbr/models/TileDecorationShoreCorner03.glb
+TileDecorationShoreEnd01,Tile details,Shore,Reduce,7466,3334,4132,55.3,4000,Inspect,0,Optimization,custom/pbr/models/TileDecorationShoreEnd01.glb
+TileDecorationShoreEnd02,Tile details,Shore,Reduce,4898,2222,2676,54.6,4000,Inspect,0,Optimization,custom/pbr/models/TileDecorationShoreEnd02.glb
+TileDecorationShoreEnd03,Tile details,Shore,Reduce,6592,2972,3620,54.9,4000,Inspect,0,Optimization,custom/pbr/models/TileDecorationShoreEnd03.glb
+TileDecorationShoreStrip01,Tile details,Shore,Reduce,5194,2322,2872,55.3,4000,Inspect,0,Optimization,custom/pbr/models/TileDecorationShoreStrip01.glb
+TileDecorationShoreStrip02,Tile details,Shore,Reduce,6230,2798,3432,55.1,4000,Inspect,0,Optimization,custom/pbr/models/TileDecorationShoreStrip02.glb
+TileDecorationShoreStrip03,Tile details,Shore,Reduce,5316,2388,2928,55.1,4000,Inspect,0,Optimization,custom/pbr/models/TileDecorationShoreStrip03.glb
+TileDecorationShoreStrip04,Tile details,Shore,Reduce,4734,2094,2640,55.8,4000,Keep,0,Optimization,custom/pbr/models/TileDecorationShoreStrip04.glb
+TileDecorationSnowCapCorner01,Tile details,SnowCap,Reduce,8096,2548,5548,68.5,3000,Inspect,0,Optimization,custom/pbr/models/TileDecorationSnowCapCorner01.glb
+TileDecorationSnowCapCorner02,Tile details,SnowCap,Reduce,8096,2464,5632,69.6,3000,Inspect,0,Optimization,custom/pbr/models/TileDecorationSnowCapCorner02.glb
+TileDecorationSnowCapCorner03,Tile details,SnowCap,Reduce,8096,2506,5590,69.0,3000,Inspect,0,Optimization,custom/pbr/models/TileDecorationSnowCapCorner03.glb
+TileDecorationSnowCapCorner04,Tile details,SnowCap,Reduce,8096,2548,5548,68.5,3000,Inspect,0,Optimization,custom/pbr/models/TileDecorationSnowCapCorner04.glb
+TileDecorationSnowCapEdge01,Tile details,SnowCap,Reduce,8096,2592,5504,68.0,3000,Inspect,0,Optimization,custom/pbr/models/TileDecorationSnowCapEdge01.glb
+TileDecorationSnowCapEdge02,Tile details,SnowCap,Reduce,8096,2464,5632,69.6,3000,Inspect,0,Optimization,custom/pbr/models/TileDecorationSnowCapEdge02.glb
+TileDecorationSnowCapEdge03,Tile details,SnowCap,Reduce,8096,2506,5590,69.0,3000,Inspect,0,Optimization,custom/pbr/models/TileDecorationSnowCapEdge03.glb
+TileDecorationSnowCapEdge04,Tile details,SnowCap,Reduce,8096,2548,5548,68.5,3000,Inspect,0,Optimization,custom/pbr/models/TileDecorationSnowCapEdge04.glb
+TileDecorationSnowCapEnd01,Tile details,SnowCap,Reduce,8096,2548,5548,68.5,3000,Inspect,0,Optimization,custom/pbr/models/TileDecorationSnowCapEnd01.glb
+TileDecorationSnowCapEnd02,Tile details,SnowCap,Reduce,8096,2506,5590,69.0,3000,Inspect,0,Optimization,custom/pbr/models/TileDecorationSnowCapEnd02.glb
+TileDecorationSnowCapEnd03,Tile details,SnowCap,Reduce,8096,2592,5504,68.0,3000,Inspect,0,Optimization,custom/pbr/models/TileDecorationSnowCapEnd03.glb
+TileDecorationSnowCapEnd04,Tile details,SnowCap,Reduce,8096,2464,5632,69.6,3000,Inspect,0,Optimization,custom/pbr/models/TileDecorationSnowCapEnd04.glb
+TileDecorationSnowCapStrip01,Tile details,SnowCap,Reduce,8096,2548,5548,68.5,3000,Inspect,0,Optimization,custom/pbr/models/TileDecorationSnowCapStrip01.glb
+TileDecorationSnowCapStrip02,Tile details,SnowCap,Reduce,8096,2464,5632,69.6,3000,Inspect,0,Optimization,custom/pbr/models/TileDecorationSnowCapStrip02.glb
+TileDecorationSnowCapStrip03,Tile details,SnowCap,Reduce,8096,2464,5632,69.6,3000,Inspect,0,Optimization,custom/pbr/models/TileDecorationSnowCapStrip03.glb
+TileDecorationSnowCapStrip04,Tile details,SnowCap,Reduce,8096,2592,5504,68.0,3000,Inspect,0,Optimization,custom/pbr/models/TileDecorationSnowCapStrip04.glb
+TileDecorationSnowDriftCorner01,Tile details,SnowDrift,Reduce,3168,1870,1298,41.0,3000,Inspect,1,Optimization,custom/pbr/models/TileDecorationSnowDriftCorner01.glb
+TileDecorationSnowDriftCorner02,Tile details,SnowDrift,Reduce,3168,1870,1298,41.0,3000,Inspect,0,Optimization,custom/pbr/models/TileDecorationSnowDriftCorner02.glb
+TileDecorationSnowDriftCorner03,Tile details,SnowDrift,Reduce,3168,1870,1298,41.0,3000,Inspect,0,Optimization,custom/pbr/models/TileDecorationSnowDriftCorner03.glb
+TileDecorationSnowDriftCorner04,Tile details,SnowDrift,Reduce,3168,1870,1298,41.0,3000,Inspect,1,Optimization,custom/pbr/models/TileDecorationSnowDriftCorner04.glb
+TileDecorationSnowDriftEnd01,Tile details,SnowDrift,Reduce,4728,2770,1958,41.4,3000,Inspect,0,Optimization,custom/pbr/models/TileDecorationSnowDriftEnd01.glb
+TileDecorationSnowDriftEnd02,Tile details,SnowDrift,Reduce,4728,2770,1958,41.4,3000,Inspect,0,Optimization,custom/pbr/models/TileDecorationSnowDriftEnd02.glb
+TileDecorationSnowDriftEnd03,Tile details,SnowDrift,Reduce,4728,2770,1958,41.4,3000,Inspect,0,Optimization,custom/pbr/models/TileDecorationSnowDriftEnd03.glb
+TileDecorationSnowDriftEnd04,Tile details,SnowDrift,Reduce,4728,2770,1958,41.4,3000,Inspect,0,Optimization,custom/pbr/models/TileDecorationSnowDriftEnd04.glb
+TileDecorationSnowDriftStrip01,Tile details,SnowDrift,Reduce,3216,1940,1276,39.7,3000,Inspect,0,Optimization,custom/pbr/models/TileDecorationSnowDriftStrip01.glb
+TileDecorationSnowDriftStrip02,Tile details,SnowDrift,Reduce,3216,1940,1276,39.7,3000,Inspect,0,Optimization,custom/pbr/models/TileDecorationSnowDriftStrip02.glb
+TileDecorationSnowDriftStrip03,Tile details,SnowDrift,Reduce,3216,1940,1276,39.7,3000,Inspect,1,Optimization,custom/pbr/models/TileDecorationSnowDriftStrip03.glb
+TileDecorationSnowDriftStrip04,Tile details,SnowDrift,Reduce,3216,1940,1276,39.7,3000,Inspect,0,Optimization,custom/pbr/models/TileDecorationSnowDriftStrip04.glb
+TileDecorationSnowFenceSection03,Fences,SnowFenceSection,Reduce,2720,1892,828,30.4,2700,Inspect,7,Optimization,custom/pbr/models/TileDecorationSnowFenceSection03.glb
+TileDecorationSnowFenceSection04,Fences,SnowFenceSection,Reduce,3320,2184,1136,34.2,2700,Inspect,9,Optimization,custom/pbr/models/TileDecorationSnowFenceSection04.glb
+TileDecorationWattleSection01,Fences,WattleSection,Reduce,6348,2476,3872,61.0,2500,Inspect,24,Optimization,custom/pbr/models/TileDecorationWattleSection01.glb
+TileDecorationWattleSection02,Fences,WattleSection,Reduce,6348,2476,3872,61.0,2500,Inspect,17,Optimization,custom/pbr/models/TileDecorationWattleSection02.glb
+TileDecorationWattleSection03,Fences,WattleSection,Reduce,6348,2476,3872,61.0,2500,Inspect,14,Optimization,custom/pbr/models/TileDecorationWattleSection03.glb
+TileDecorationWattleSection04,Fences,WattleSection,Reduce,5214,2078,3136,60.1,2500,Inspect,17,Optimization,custom/pbr/models/TileDecorationWattleSection04.glb
+TileDecorationBrainCoral01,Underwater,BrainCoral,Reduce,8226,3666,4560,55.4,4000,Inspect,6,Optimization,custom/models/underwater_decorations/brain_coral_01.glb
+TileDecorationBrainCoral02,Underwater,BrainCoral,Reduce,8478,3806,4672,55.1,4000,Inspect,3,Optimization,custom/models/underwater_decorations/brain_coral_02.glb
+TileDecorationBrainCoral03,Underwater,BrainCoral,Reduce,5564,2668,2896,52.0,4000,Inspect,4,Optimization,custom/models/underwater_decorations/brain_coral_03.glb
+TileDecorationBranchCoral01,Underwater,BranchCoral,Reduce,7696,4120,3576,46.5,4500,Inspect,4,Optimization,custom/models/underwater_decorations/branch_coral_01.glb
+TileDecorationBranchCoral02,Underwater,BranchCoral,Reduce,7584,4084,3500,46.1,4500,Inspect,2,Optimization,custom/models/underwater_decorations/branch_coral_02.glb
+TileDecorationBranchCoral03,Underwater,BranchCoral,Reduce,6318,3360,2958,46.8,4500,Inspect,3,Optimization,custom/models/underwater_decorations/branch_coral_03.glb
+TileDecorationFallenColumn01,Underwater,FallenColumn,Reduce,4270,2454,1816,42.5,3000,Inspect,5,Optimization,custom/models/underwater_decorations/fallen_column_01.glb
+TileDecorationFallenColumn02,Underwater,FallenColumn,Reduce,4144,2336,1808,43.6,3000,Inspect,9,Optimization,custom/models/underwater_decorations/fallen_column_02.glb
+TileDecorationFallenColumn03,Underwater,FallenColumn,Reduce,3436,2012,1424,41.4,3000,Inspect,24,Optimization,custom/models/underwater_decorations/fallen_column_03.glb
+TileDecorationGiantClam01,Underwater,GiantClam,Reduce,6928,3192,3736,53.9,4500,Inspect,1,Optimization,custom/models/underwater_decorations/giant_clam_01.glb
+TileDecorationGiantClam02,Underwater,GiantClam,Reduce,10112,4296,5816,57.5,4500,Inspect,0,Optimization,custom/models/underwater_decorations/giant_clam_02.glb
+TileDecorationGiantClam03,Underwater,GiantClam,Reduce,6848,3112,3736,54.6,4500,Inspect,1,Optimization,custom/models/underwater_decorations/giant_clam_03.glb
+TileDecorationLavaVent01,Underwater,LavaVent,Reduce,8060,3752,4308,53.4,4000,Inspect,2,Optimization,custom/models/underwater_decorations/lava_vent_01.glb
+TileDecorationLavaVent02,Underwater,LavaVent,Reduce,8060,3752,4308,53.4,4000,Inspect,1,Optimization,custom/models/underwater_decorations/lava_vent_02.glb
+TileDecorationLavaVent03,Underwater,LavaVent,Reduce,5904,2746,3158,53.5,4000,Inspect,7,Optimization,custom/models/underwater_decorations/lava_vent_03.glb
+TileDecorationMineralTerrace01,Underwater,MineralTerrace,Reduce,8736,3728,5008,57.3,4000,Inspect,4,Optimization,custom/models/underwater_decorations/mineral_terrace_01.glb
+TileDecorationMineralTerrace02,Underwater,MineralTerrace,Reduce,8736,3792,4944,56.6,4000,Inspect,1,Optimization,custom/models/underwater_decorations/mineral_terrace_02.glb
+TileDecorationMineralTerrace03,Underwater,MineralTerrace,Reduce,5904,2512,3392,57.5,4000,Inspect,2,Optimization,custom/models/underwater_decorations/mineral_terrace_03.glb
+TileDecorationMossyBoulders01,Underwater,MossyBoulders,Reduce,3942,2104,1838,46.6,3000,Inspect,16,Optimization,custom/models/underwater_decorations/mossy_boulders_01.glb
+TileDecorationMossyBoulders02,Underwater,MossyBoulders,Reduce,5020,2220,2800,55.8,3000,Inspect,11,Optimization,custom/models/underwater_decorations/mossy_boulders_02.glb
+TileDecorationMossyBoulders03,Underwater,MossyBoulders,Reduce,3386,1590,1796,53.0,3000,Keep,23,Optimization,custom/models/underwater_decorations/mossy_boulders_03.glb
+TileDecorationSunkenJars01,Underwater,SunkenJars,Reduce,4768,3028,1740,36.5,3500,Inspect,0,Optimization,custom/models/underwater_decorations/sunken_jars_01.glb
+TileDecorationSunkenJars02,Underwater,SunkenJars,Reduce,4102,2692,1410,34.4,3500,Inspect,4,Optimization,custom/models/underwater_decorations/sunken_jars_02.glb
+TileDecorationTreasureChest01,Underwater,TreasureChest,Reduce,7180,3668,3512,48.9,4000,Inspect,2,Optimization,custom/models/underwater_decorations/treasure_chest_01.glb
+TileDecorationTreasureChest02,Underwater,TreasureChest,Reduce,4052,2104,1948,48.1,4000,Keep,0,Optimization,custom/models/underwater_decorations/treasure_chest_02.glb
+TileDecorationTreasureChest03,Underwater,TreasureChest,Reduce,6902,3522,3380,49.0,4000,Inspect,0,Optimization,custom/models/underwater_decorations/treasure_chest_03.glb
+AutumnBackgroundIsland01_far,Background,Distant assembly,Reduce,13993,6066,7927,56.6,4000,Reduce,0,Optimization,custom/models/background_islands/autumn/BackgroundIsland01_far.glb
+AutumnBackgroundIsland02_far,Background,Distant assembly,Reduce,13993,5391,8602,61.5,4000,Reduce,0,Optimization,custom/models/background_islands/autumn/BackgroundIsland02_far.glb
+AutumnBackgroundIsland03_far,Background,Distant assembly,Reduce,13995,5757,8238,58.9,4000,Reduce,0,Optimization,custom/models/background_islands/autumn/BackgroundIsland03_far.glb
+AutumnBackgroundTree01,Background,Island tree,Reduce,3584,2330,1254,35.0,3200,Inspect,0,Optimization,custom/models/background_islands/autumn/BackgroundTree01.glb
+AutumnBackgroundTree02,Background,Island tree,Reduce,4333,2815,1518,35.0,3200,Inspect,0,Optimization,custom/models/background_islands/autumn/BackgroundTree02.glb
+AutumnBackgroundTree03,Background,Island tree,Reduce,3500,2274,1226,35.0,3200,Inspect,0,Optimization,custom/models/background_islands/autumn/BackgroundTree03.glb
+AutumnBackgroundTree04,Background,Island tree,Reduce,3835,2493,1342,35.0,3200,Inspect,0,Optimization,custom/models/background_islands/autumn/BackgroundTree04.glb
+BackgroundIsland01_far,Background,Distant assembly,Reduce,16852,5647,11205,66.5,4000,Reduce,3,Optimization,custom/models/background_islands/BackgroundIsland01_far.glb
+BackgroundIsland02_far,Background,Distant assembly,Reduce,15461,5072,10389,67.2,4000,Reduce,3,Optimization,custom/models/background_islands/BackgroundIsland02_far.glb
+BackgroundIsland03_far,Background,Distant assembly,Reduce,16909,5647,11262,66.6,4000,Reduce,3,Optimization,custom/models/background_islands/BackgroundIsland03_far.glb
+BackgroundTree01,Background,Island tree,Reduce,3584,2330,1254,35.0,3200,Inspect,0,Optimization,custom/models/background_islands/BackgroundTree01.glb
+BackgroundTree02,Background,Island tree,Reduce,4333,2815,1518,35.0,3200,Inspect,0,Optimization,custom/models/background_islands/BackgroundTree02.glb
+BackgroundTree03,Background,Island tree,Reduce,3488,2266,1222,35.0,3200,Inspect,0,Optimization,custom/models/background_islands/BackgroundTree03.glb
+BackgroundTree04,Background,Island tree,Reduce,3827,2487,1340,35.0,3200,Inspect,0,Optimization,custom/models/background_islands/BackgroundTree04.glb
+BackgroundTree05,Background,Island tree,Reduce,3572,2322,1250,35.0,3200,Inspect,0,Optimization,custom/models/background_islands/BackgroundTree05.glb
+BackgroundTree06,Background,Island tree,Reduce,4280,2782,1498,35.0,3200,Inspect,0,Optimization,custom/models/background_islands/BackgroundTree06.glb
+BeachBackgroundIsland01,Background,Island body,Reduce,15836,7600,8236,52.0,8000,Inspect,1,Optimization,custom/models/background_islands/beach/BackgroundIsland01.glb
+BeachBackgroundIsland01_far,Background,Distant assembly,Reduce,10339,3800,6539,63.2,4000,Inspect,0,Optimization,custom/models/background_islands/beach/BackgroundIsland01_far.glb
+BeachBackgroundIsland02,Background,Island body,Reduce,10569,6870,3699,35.0,8000,Inspect,0,Optimization,custom/models/background_islands/beach/BackgroundIsland02.glb
+BeachBackgroundIsland02_far,Background,Distant assembly,Reduce,7954,3800,4154,52.2,4000,Inspect,1,Optimization,custom/models/background_islands/beach/BackgroundIsland02_far.glb
+BeachBackgroundIsland03,Background,Island body,Reduce,11218,7292,3926,35.0,8000,Inspect,1,Optimization,custom/models/background_islands/beach/BackgroundIsland03.glb
+BeachBackgroundIsland03_far,Background,Distant assembly,Reduce,8461,3799,4662,55.1,4000,Inspect,0,Optimization,custom/models/background_islands/beach/BackgroundIsland03_far.glb
+BogBackgroundIsland01,Background,Island body,Reduce,15543,7599,7944,51.1,8000,Inspect,1,Optimization,custom/models/background_islands/bog/BackgroundIsland01.glb
+BogBackgroundIsland01_far,Background,Distant assembly,Reduce,13679,9130,4549,33.3,4000,Reduce,0,Optimization,custom/models/background_islands/bog/BackgroundIsland01_far.glb
+BogBackgroundIsland02,Background,Island body,Reduce,13191,7599,5592,42.4,8000,Inspect,0,Optimization,custom/models/background_islands/bog/BackgroundIsland02.glb
+BogBackgroundIsland02_far,Background,Distant assembly,Reduce,13776,9420,4356,31.6,4000,Reduce,0,Optimization,custom/models/background_islands/bog/BackgroundIsland02_far.glb
+BogBackgroundIsland03,Background,Island body,Reduce,11116,7224,3892,35.0,8000,Inspect,1,Optimization,custom/models/background_islands/bog/BackgroundIsland03.glb
+BogBackgroundIsland03_far,Background,Distant assembly,Reduce,13817,10008,3809,27.6,4000,Reduce,0,Optimization,custom/models/background_islands/bog/BackgroundIsland03_far.glb
+BogBackgroundTree01,Background,Island tree,Reduce,6944,3106,3838,55.3,3200,Inspect,0,Optimization,custom/models/background_islands/bog/BackgroundTree01.glb
+BogBackgroundTree02,Background,Island tree,Reduce,7685,3101,4584,59.6,3200,Inspect,0,Optimization,custom/models/background_islands/bog/BackgroundTree02.glb
+BogBackgroundTree04,Background,Island tree,Reduce,7181,3083,4098,57.1,3200,Inspect,0,Optimization,custom/models/background_islands/bog/BackgroundTree04.glb
+CanyonBackgroundIsland01,Background,Island body,Reduce,12516,7600,4916,39.3,8000,Inspect,0,Optimization,custom/models/background_islands/canyon/BackgroundIsland01.glb
+CanyonBackgroundIsland01_far,Background,Distant assembly,Reduce,8456,3799,4657,55.1,4000,Inspect,0,Optimization,custom/models/background_islands/canyon/BackgroundIsland01_far.glb
+CanyonBackgroundIsland02,Background,Island body,Reduce,8205,5333,2872,35.0,8000,Inspect,1,Optimization,custom/models/background_islands/canyon/BackgroundIsland02.glb
+CanyonBackgroundIsland02_far,Background,Distant assembly,Reduce,6389,3800,2589,40.5,4000,Inspect,0,Optimization,custom/models/background_islands/canyon/BackgroundIsland02_far.glb
+CanyonBackgroundIsland03_far,Background,Distant assembly,Reduce,5968,3799,2169,36.3,4000,Inspect,0,Optimization,custom/models/background_islands/canyon/BackgroundIsland03_far.glb
+DesertBackgroundIsland01,Background,Island body,Reduce,12880,7599,5281,41.0,8000,Inspect,0,Optimization,custom/models/background_islands/desert/BackgroundIsland01.glb
+DesertBackgroundIsland01_far,Background,Distant assembly,Reduce,11769,3800,7969,67.7,4000,Inspect,0,Optimization,custom/models/background_islands/desert/BackgroundIsland01_far.glb
+DesertBackgroundIsland02,Background,Island body,Reduce,8485,5515,2970,35.0,8000,Inspect,0,Optimization,custom/models/background_islands/desert/BackgroundIsland02.glb
+DesertBackgroundIsland02_far,Background,Distant assembly,Reduce,9683,3799,5884,60.8,4000,Inspect,1,Optimization,custom/models/background_islands/desert/BackgroundIsland02_far.glb
+DesertBackgroundIsland03_far,Background,Distant assembly,Reduce,9765,3799,5966,61.1,4000,Inspect,1,Optimization,custom/models/background_islands/desert/BackgroundIsland03_far.glb
+FrozenBackgroundIsland01,Background,Island body,Reduce,12612,7599,5013,39.7,8000,Inspect,1,Optimization,custom/models/background_islands/frozen/BackgroundIsland01.glb
+FrozenBackgroundIsland01_far,Background,Distant assembly,Reduce,7028,3799,3229,45.9,4000,Inspect,0,Optimization,custom/models/background_islands/frozen/BackgroundIsland01_far.glb
+FrozenBackgroundIsland02,Background,Island body,Reduce,16322,7599,8723,53.4,8000,Inspect,1,Optimization,custom/models/background_islands/frozen/BackgroundIsland02.glb
+FrozenBackgroundIsland02_far,Background,Distant assembly,Reduce,8244,3800,4444,53.9,4000,Inspect,0,Optimization,custom/models/background_islands/frozen/BackgroundIsland02_far.glb
+FrozenBackgroundIsland03,Background,Island body,Reduce,11626,7556,4070,35.0,8000,Inspect,0,Optimization,custom/models/background_islands/frozen/BackgroundIsland03.glb
+FrozenBackgroundIsland03_far,Background,Distant assembly,Reduce,6935,3799,3136,45.2,4000,Inspect,1,Optimization,custom/models/background_islands/frozen/BackgroundIsland03_far.glb
+HighlandBackgroundIsland01,Background,Island body,Reduce,10295,6691,3604,35.0,8000,Inspect,0,Optimization,custom/models/background_islands/highland/BackgroundIsland01.glb
+HighlandBackgroundIsland01_far,Background,Distant assembly,Reduce,9602,4346,5256,54.7,4000,Reduce,1,Optimization,custom/models/background_islands/highland/BackgroundIsland01_far.glb
+HighlandBackgroundIsland02_far,Background,Distant assembly,Reduce,7518,3800,3718,49.5,4000,Inspect,1,Optimization,custom/models/background_islands/highland/BackgroundIsland02_far.glb
+HighlandBackgroundIsland03_far,Background,Distant assembly,Reduce,7369,3799,3570,48.4,4000,Inspect,1,Optimization,custom/models/background_islands/highland/BackgroundIsland03_far.glb
+JungleBackgroundIsland01,Background,Island body,Reduce,19022,7600,11422,60.0,8000,Inspect,0,Optimization,custom/models/background_islands/jungle/BackgroundIsland01.glb
+JungleBackgroundIsland01_far,Background,Distant assembly,Reduce,13922,7135,6787,48.8,4000,Reduce,0,Optimization,custom/models/background_islands/jungle/BackgroundIsland01_far.glb
+JungleBackgroundIsland02,Background,Island body,Reduce,20804,7600,13204,63.5,8000,Inspect,0,Optimization,custom/models/background_islands/jungle/BackgroundIsland02.glb
+JungleBackgroundIsland02_far,Background,Distant assembly,Reduce,13934,7627,6307,45.3,4000,Reduce,2,Optimization,custom/models/background_islands/jungle/BackgroundIsland02_far.glb
+JungleBackgroundIsland03,Background,Island body,Reduce,17562,7600,9962,56.7,8000,Inspect,1,Optimization,custom/models/background_islands/jungle/BackgroundIsland03.glb
+JungleBackgroundIsland03_far,Background,Distant assembly,Reduce,13929,8187,5742,41.2,4000,Reduce,0,Optimization,custom/models/background_islands/jungle/BackgroundIsland03_far.glb
+JungleBackgroundTree01,Background,Island tree,Reduce,4512,2958,1554,34.4,3200,Inspect,0,Optimization,custom/models/background_islands/jungle/BackgroundTree01.glb
+JungleBackgroundTree02,Background,Island tree,Reduce,5261,3085,2176,41.4,3200,Inspect,0,Optimization,custom/models/background_islands/jungle/BackgroundTree02.glb
+JungleBackgroundTree04,Background,Island tree,Reduce,4747,3073,1674,35.3,3200,Inspect,0,Optimization,custom/models/background_islands/jungle/BackgroundTree04.glb
+MarbleBackgroundIsland01,Background,Island body,Reduce,8244,5358,2886,35.0,8000,Inspect,1,Optimization,custom/models/background_islands/marble/BackgroundIsland01.glb
+MarbleBackgroundIsland01_far,Background,Distant assembly,Reduce,4289,2789,1500,35.0,4000,Inspect,1,Optimization,custom/models/background_islands/marble/BackgroundIsland01_far.glb
+MeadowBackgroundIsland01_far,Background,Distant assembly,Reduce,13885,5851,8034,57.9,4000,Reduce,0,Optimization,custom/models/background_islands/meadow/BackgroundIsland01_far.glb
+MeadowBackgroundIsland02,Background,Island body,Reduce,12474,7599,4875,39.1,8000,Inspect,3,Optimization,custom/models/background_islands/meadow/BackgroundIsland02.glb
+MeadowBackgroundIsland02_far,Background,Distant assembly,Reduce,13771,5884,7887,57.3,4000,Reduce,1,Optimization,custom/models/background_islands/meadow/BackgroundIsland02_far.glb
+MeadowBackgroundIsland03,Background,Island body,Reduce,8008,5205,2803,35.0,8000,Inspect,0,Optimization,custom/models/background_islands/meadow/BackgroundIsland03.glb
+MeadowBackgroundIsland03_far,Background,Distant assembly,Reduce,13886,5922,7964,57.4,4000,Reduce,1,Optimization,custom/models/background_islands/meadow/BackgroundIsland03_far.glb
+MeadowBackgroundTree01,Background,Island tree,Reduce,3584,2330,1254,35.0,3200,Inspect,0,Optimization,custom/models/background_islands/meadow/BackgroundTree01.glb
+MeadowBackgroundTree02,Background,Island tree,Reduce,4333,2815,1518,35.0,3200,Inspect,0,Optimization,custom/models/background_islands/meadow/BackgroundTree02.glb
+MeadowBackgroundTree03,Background,Island tree,Reduce,3500,2274,1226,35.0,3200,Inspect,0,Optimization,custom/models/background_islands/meadow/BackgroundTree03.glb
+MeadowBackgroundTree04,Background,Island tree,Reduce,3835,2493,1342,35.0,3200,Inspect,0,Optimization,custom/models/background_islands/meadow/BackgroundTree04.glb
+SnowBackgroundIsland01,Background,Island body,Reduce,14996,7599,7397,49.3,8000,Inspect,0,Optimization,custom/models/background_islands/snow/BackgroundIsland01.glb
+SnowBackgroundIsland01_far,Background,Distant assembly,Reduce,13999,5361,8638,61.7,4000,Reduce,0,Optimization,custom/models/background_islands/snow/BackgroundIsland01_far.glb
+SnowBackgroundIsland02,Background,Island body,Reduce,13274,7599,5675,42.8,8000,Inspect,0,Optimization,custom/models/background_islands/snow/BackgroundIsland02.glb
+SnowBackgroundIsland02_far,Background,Distant assembly,Reduce,14000,5894,8106,57.9,4000,Reduce,0,Optimization,custom/models/background_islands/snow/BackgroundIsland02_far.glb
+SnowBackgroundIsland03,Background,Island body,Reduce,10924,7101,3823,35.0,8000,Inspect,0,Optimization,custom/models/background_islands/snow/BackgroundIsland03.glb
+SnowBackgroundIsland03_far,Background,Distant assembly,Reduce,14000,5833,8167,58.3,4000,Reduce,1,Optimization,custom/models/background_islands/snow/BackgroundIsland03_far.glb
+SnowBackgroundTree03,Background,Island tree,Reduce,3240,2106,1134,35.0,3200,Inspect,0,Optimization,custom/models/background_islands/snow/BackgroundTree03.glb
+VolcanicBackgroundIsland01,Background,Island body,Reduce,10088,6557,3531,35.0,8000,Inspect,0,Optimization,custom/models/background_islands/volcanic/BackgroundIsland01.glb
+VolcanicBackgroundIsland01_far,Background,Distant assembly,Reduce,6662,3800,2862,43.0,4000,Inspect,0,Optimization,custom/models/background_islands/volcanic/BackgroundIsland01_far.glb
+VolcanicBackgroundIsland02_far,Background,Distant assembly,Reduce,5499,3574,1925,35.0,4000,Inspect,1,Optimization,custom/models/background_islands/volcanic/BackgroundIsland02_far.glb
+VolcanicBackgroundIsland03_far,Background,Distant assembly,Reduce,5446,3540,1906,35.0,4000,Inspect,0,Optimization,custom/models/background_islands/volcanic/BackgroundIsland03_far.glb

@@ -2,7 +2,7 @@
 import math
 
 from .kit import TAU, UP, V, clamp, polar, rings, spline
-from .parts import boughs, door, face, palm, pot, registry, window
+from .parts import boughs, door, face, grove_palm, palm, pot, registry, window
 
 MODELS, model = registry()
 
@@ -21,20 +21,31 @@ def spines(k, spots, size=.07):
     k.leaves(items, blend=.7, flutter=0)
 
 
-def column(k, path, radius, *, ribs=11, flowers=(), gap=.26, swatch='cactus'):
+def thorn(k, p, d, side, size):
+    """A short ivory point with its broad end buried in the rib."""
+    up = d.cross(side)
+    ring = [p + (side * math.cos(t * TAU / 4) + up * math.sin(t * TAU / 4)) * (.065 * size) for t in range(4)]
+    k.mesh(ring + [p + d * (size * .22)], [(j, (j + 1) % 4, 4) for j in range(4)],
+           'spine', [.05, .35, .65, .95, .5], [.35, .46, .49, .48, .97], shade='flat')
+
+
+def column(k, path, radius, *, ribs=11, flowers=(), gap=.26, swatch='cactus', compact=False):
     """A ribbed cactus stem with a rounded top."""
-    stem = spline(path, max(8, len(path) * 5))
+    stem = spline(path, (len(path) - 1) * 2 + 2 if compact else max(8, len(path) * 5))
     d = (stem[-1] - stem[-2]).normalized()
-    dome = [math.pi / 2 * i / 6 for i in range(1, 7)]
+    dome = [math.radians(a) for a in (24, 47, 67, 81)] if compact else [math.pi / 2 * i / 6 for i in range(1, 7)]
     whole = stem + [stem[-1] + d * radius * .95 * math.sin(a) for a in dome]
     size = [.90 + .10 * min(1, i / 4) for i in range(len(stem))] + [max(math.cos(a), .02) for a in dome]
     n = len(whole) - 1
-    k.limb(whole, radius, swatch, sides=ribs * 4, steps=n + 1, smooth=False, light=(.10, .95), grain='up', caps=(True, False), turns=ribs // 2,
+    k.limb(whole, radius, swatch, sides=ribs * (3 if compact else 4), steps=n + 1, smooth=False,
+           light=(.10, .95), grain='up', caps=(True, compact), turns=ribs // 2,
+           cut=swatch if compact else None,
            bump=lambda f, q: size[round(f * n)] * (.90 + .17 * abs(math.cos(q * ribs / 2)) ** 1.6))
     for a, r, c in flowers:
         turn = UP.rotation_difference(d)
-        p = stem[-1] + turn @ polar(radius * r, a, radius * .95 * math.sqrt(max(0, 1 - r * r)) + .01)
-        k.flower(p, .115, c, face=p - stem[-1] + d * radius * .4, petals=7, cup=.75)
+        height = radius * .95 * math.sqrt(max(0, 1 - r * r))
+        p = stem[-1] + turn @ polar(radius * r, a, height + (-.009 if compact else .01))
+        k.flower(p, .14 if compact else .115, c, face=p - stem[-1] + d * radius * .4, petals=7, cup=.75)
     path = stem
     spots = []
     side = None
@@ -42,22 +53,32 @@ def column(k, path, radius, *, ribs=11, flowers=(), gap=.26, swatch='cactus'):
         t = (path[i + 1] - path[i - 1]).normalized()
         side = (t.orthogonal() if side is None else side - t * side.dot(t)).normalized()
         up = t.cross(side)
+        if compact and t.z < .90:
+            continue
         for j in range(ribs):
-            if (i + j) % 2:
+            if (i + j) % (3 if compact else 2):
                 continue
             q = j * TAU / ribs
             n = side * math.cos(q) + up * math.sin(q)
-            spots.append((path[i] + n * radius * 1.05, n))
-    spines(k, spots)
+            if compact:
+                thorn(k, path[i] + n * radius * size[i] * .97, n, t, .36)
+            else:
+                spots.append((path[i] + n * radius * 1.05, n))
+    if not compact:
+        spines(k, spots)
     return path
 
 
 @model('saguaro')
 def saguaro(k):
-    column(k, [(0, 0, -.05), (0, 0, .9), (.02, 0, 1.8), (0, 0, 2.55)], .27, ribs=12, flowers=((20, .55, 'petal_pink'), (140, .6, 'petal_white'), (255, .5, 'petal_pink'), (0, .05, 'petal_white')))
-    column(k, [(-.20, 0, 1.02), (-.52, -.02, 1.00), (-.66, -.02, 1.18), (-.67, 0, 1.55), (-.66, 0, 2.0)], .165, ribs=9, flowers=((60, .4, 'petal_white'), (230, .5, 'petal_pink')))
-    column(k, [(.20, -.02, .82), (.54, -.06, .78), (.69, -.06, .95), (.70, -.05, 1.25), (.69, -.05, 1.62)], .16, ribs=9, flowers=((0, .2, 'petal_pink'),))
-    column(k, [(.10, .18, 1.35), (.18, .42, 1.34), (.22, .52, 1.50), (.22, .52, 1.95)], .13, ribs=8)
+    column(k, [(0, 0, -.05), (0, 0, .9), (.02, 0, 1.8), (0, 0, 2.55)], .27, ribs=9, compact=True,
+           flowers=((20, .45, 'petal_pink'), (140, .48, 'petal_white'), (255, .44, 'petal_pink')))
+    column(k, [(-.20, 0, 1.02), (-.48, -.02, 1.02), (-.65, -.02, 1.2), (-.67, 0, 1.55), (-.66, 0, 2.0)],
+           .165, ribs=7, compact=True, flowers=((230, .25, 'petal_pink'),))
+    column(k, [(.20, -.02, .82), (.48, -.06, .82), (.68, -.06, .98), (.70, -.05, 1.25), (.69, -.05, 1.62)],
+           .16, ribs=7, compact=True, flowers=((0, .2, 'petal_pink'),))
+    column(k, [(.10, .18, 1.35), (.16, .39, 1.38), (.22, .52, 1.55), (.22, .52, 1.95)], .13, ribs=6, compact=True)
+    k.separate_flat_uvs()
 
 
 @model('young_saguaro')
@@ -115,40 +136,56 @@ def prickly_pear(k):
     pad(k, (-.10, -.30, -.05), (.36, .44), turn=75, lean=0, roll=8, fruit=3)
 
 
-def barrel(k, at, radius, *, ribs=15, tall=.95, flowers=6):
+def barrel(k, at, radius, ribs, flowers):
+    """Broad scallops, a few ivory thorns and a low rosette in the crown."""
     with k.at(at):
-        sides, rows, ps, us, vs, spots = ribs * 4, 13, [], [], [], []
-        for i in range(rows + 1):
-            a = math.pi * i / rows
+        profile = ((.38, .04), (.77, .23), (.98, .56), (1.04, .93),
+                   (.99, 1.30), (.77, 1.62), (.42, 1.76))
+        ps, us, vs = [], [], []
+        sides = ribs * 3
+        for i, (width, height) in enumerate(profile):
             for j in range(sides):
-                q = j * TAU / sides
-                ridge = abs(math.cos(q * ribs / 2)) ** 1.3
-                r = max(math.sin(a), 0) ** .85 * (.86 + .16 * ridge) * radius
-                z = -math.cos(a)
-                ps.append(V((math.cos(q) * r, math.sin(q) * r, radius * tall * (.96 + z - .16 * max(0, 1 - r / radius / .5) * (z > 0)))))
-                us.append(q / TAU * ribs * .5)
-                vs.append(clamp(.10 + .30 * (z * .5 + .5) + .55 * ridge))
-                if j % 4 == 0 and 3 <= i < rows - 1 and (i + j // 4) % 2:
-                    spots.append((ps[-1].copy(), V((math.cos(q) * math.sin(a), math.sin(q) * math.sin(a), z))))
-        k.mesh(ps, rings(rows + 1, sides), 'cactus_rib', us, vs)
-        spines(k, spots, .085 + radius * .06)
+                crest = j % 3 != 0
+                r = width * radius * (1 if crest else .84)
+                ps.append(polar(r, 360 * j / sides, radius * height))
+                us.append(j / 6 + .02 * i)
+                vs.append((.57 if crest else .09) + height * .20)
+        faces = rings(len(profile), sides)
+        last = len(ps) - sides
+        for j in range(sides):
+            nxt = (j + 1) % sides
+            faces.extend(((nxt, j, len(ps)), (last + j, last + nxt, len(ps) + 1)))
+        ps.extend((V((0, 0, -.02 * radius)), V((0, 0, 1.73 * radius))))
+        k.mesh(ps, faces, 'cactus_rib', us + [.1, .66], vs + [.16, .55])
+
+        # Set each thorn into a raised rib. Stagger the rows around the barrel.
+        for i in range(ribs):
+            yaw = (i + .5) * 360 / ribs
+            for row in ((2, 4) if i % 2 else (3, 5)):
+                r, z = profile[row]
+                p = polar(r * .96, yaw, z) * radius
+                d = polar(1, yaw, z - .85).normalized()
+                side = polar(1, yaw + 90)
+                thorn(k, p, d, side, radius)
         for i in range(flowers):
-            a = i * 360 / max(flowers, 1) + 15
-            p = polar(radius * .30, a, radius * tall * 1.84)
-            k.flower(p, .06 + radius * .16, ('petal_pink', 'petal_yellow', 'petal_red')[i % 3], face=(p.x * 1.5, p.y * 1.5, radius), petals=7, cup=.8)
-        k.ball((0, 0, radius * tall * 1.78), (radius * .22, radius * .22, .05), 'straw', detail=1)
+            yaw = 125 * i - 64
+            p = polar(.27 if flowers > 1 else 0, yaw, 1.75) * radius
+            k.flower(p, radius * (.43 - .05 * i), ('petal_pink', 'petal_yellow', 'petal_red')[i],
+                     face=polar(.42, yaw, 1), petals=6, cup=.57)
 
 
 @model('barrel_cacti')
 def barrel_cacti(k):
-    barrel(k, (-.18, .10, -.04), .42, ribs=16, flowers=7)
-    barrel(k, (.46, .02, -.04), .29, ribs=13, flowers=5)
-    barrel(k, (.12, -.42, -.03), .20, ribs=11, flowers=4)
+    barrel(k, (-.18, .10, -.04), .42, 10, 3)
+    barrel(k, (.46, .02, -.04), .29, 9, 2)
+    barrel(k, (.12, -.42, -.03), .20, 8, 1)
+    k.separate_flat_uvs()
 
 
 @model('barrel_cactus')
 def barrel_cactus(k):
-    barrel(k, (0, 0, -.04), .36, ribs=15, flowers=6)
+    barrel(k, (0, 0, -.04), .36, 10, 3)
+    k.separate_flat_uvs()
 
 
 @model('joshua_tree')
@@ -261,7 +298,7 @@ def striped_tent(k):
 @model('stone_face')
 def stone_face(k):
     with k.at((0, -.10, -.16), (-30, 5, 0)):
-        face(k, (0, 0, 0), (1.10, 1.02, 1.42), 'sandstone', eyes='closed', bands=5)
+        face(k, (0, 0, 0), (1.10, 1.02, 1.42), 'sandstone', eyes='closed', bands=5, rows=42, sides=50)
         for z, w, d, h in ((1.28, 1.22, 1.00, .17), (1.44, 1.06, .90, .17), (1.59, .86, .74, .15)):
             k.block((0, .06, z), (w, d, h), 'sandstone', bevel=.045, wear=.03, cuts=3, light=(.2, .95))
         for i in range(7):
@@ -316,8 +353,9 @@ def clay_pots(k):
 
 @model('date_palms')
 def date_palms(k):
-    palm(k, [(-.05, 0, -.05), (-.14, 0, .8), (-.32, .02, 1.6), (-.58, .04, 2.25)], .125, 1.25, fronds=13, fruit='pumpkin')
-    palm(k, [(.10, .04, -.05), (.24, .02, .6), (.48, -.02, 1.15), (.72, -.04, 1.55)], .115, 1.12, fronds=12, fruit='pumpkin')
+    grove_palm(k, [(-.05, 0, -.05), (-.14, 0, .8), (-.32, .02, 1.6), (-.58, .04, 2.25)], .125, 1.25, -22, dates=True, fronds=9)
+    grove_palm(k, [(.10, .04, -.05), (.24, .02, .6), (.48, -.02, 1.15), (.72, -.04, 1.55)], .115, 1.12, 44, dates=True)
+    k.separate_flat_uvs()
 
 
 @model('date_palm')

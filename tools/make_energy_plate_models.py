@@ -32,6 +32,8 @@ from make_rotator_models import Primitive, _cross, _dot, _normalized, _sub, _to_
 OUTPUT_DIRECTORY = Path(__file__).resolve().parent.parent / "assets/custom/models"
 CENTER = (.5, .5)
 SEGMENTS = 96
+END_SEGMENTS = 40
+BEZEL_SEGMENTS = 32
 
 
 def material(name, color, metallic=.0, roughness=.5, emission=.0):
@@ -78,11 +80,11 @@ class SmoothPrimitive(Primitive):
         self.normals.extend(_normalized(n) for n in normals)
 
 
-def pillow_outline(radius):
+def pillow_outline(radius, segments=SEGMENTS):
     """Rounded square with softly bowed sides and fuller, rounded corners."""
     outline = []
-    for index in range(SEGMENTS):
-        angle = 2 * math.pi * index / SEGMENTS
+    for index in range(segments):
+        angle = 2 * math.pi * index / segments
         c, s = math.cos(angle), math.sin(angle)
         bow = 1.0 - .055 * math.cos(2 * angle) ** 4
         x = math.copysign(abs(c) ** .32, c) * radius * bow
@@ -91,10 +93,10 @@ def pillow_outline(radius):
     return outline
 
 
-def circle_outline(radius):
-    return [(.5 + radius * math.cos(2 * math.pi * i / SEGMENTS),
-             .5 + radius * math.sin(2 * math.pi * i / SEGMENTS))
-            for i in range(SEGMENTS)]
+def circle_outline(radius, segments=SEGMENTS):
+    return [(.5 + radius * math.cos(2 * math.pi * i / segments),
+             .5 + radius * math.sin(2 * math.pi * i / segments))
+            for i in range(segments)]
 
 
 def band(mesh, outer, inner, outer_height, inner_height, up=True):
@@ -208,14 +210,14 @@ def pressure_components():
     return base, pad
 
 
-def spherical_lens(mesh, radius=.315, base=.40, rise=2.30, rings=18):
+def spherical_lens(mesh, radius=.315, base=.40, rise=2.30, rings=10):
     """Smooth spherical-cap profile after the default tile height/width scaling."""
     max_phi = math.radians(75)
     radial_scale = radius / math.sin(max_phi)
     vertical_scale = rise / (1 - math.cos(max_phi))
 
     def vertex(ring, segment):
-        phi, angle = max_phi * ring / rings, 2 * math.pi * segment / SEGMENTS
+        phi, angle = max_phi * ring / rings, 2 * math.pi * segment / END_SEGMENTS
         s, c = math.sin(phi), math.cos(phi)
         position = (.5 + radial_scale * s * math.cos(angle),
                     .5 + radial_scale * s * math.sin(angle),
@@ -225,7 +227,7 @@ def spherical_lens(mesh, radius=.315, base=.40, rise=2.30, rings=18):
         return position, normal
 
     for ring in range(rings):
-        for segment in range(SEGMENTS):
+        for segment in range(END_SEGMENTS):
             a, an = vertex(ring, segment)
             b, bn = vertex(ring + 1, segment)
             c, cn = vertex(ring + 1, segment + 1)
@@ -233,27 +235,27 @@ def spherical_lens(mesh, radius=.315, base=.40, rise=2.30, rings=18):
             mesh.smooth_triangle((a, b, c), (an, bn, cn))
             if ring:
                 mesh.smooth_triangle((a, c, d), (an, cn, dn))
-    mesh.fan(CENTER, circle_outline(radius), base, False)
+    mesh.fan(CENTER, circle_outline(radius, END_SEGMENTS), base, False)
 
 
 def end_geometry():
     meshes = {name: SmoothPrimitive() for name in
               ("Housing", "BeveledSteel", "Recess", "EnergyLens", "EnergyInlay")}
     housing = meshes["Housing"]
-    outer = circle_outline(.451)
+    outer = circle_outline(.451, END_SEGMENTS)
     # Closed underside slopes into the lens seat, with downward-facing normals.
-    band(housing, outer, circle_outline(.315), .18, .40, up=False)
+    band(housing, outer, circle_outline(.315, END_SEGMENTS), .18, .40, up=False)
     housing.prism_walls(outer, .18, .48)
-    band(meshes["BeveledSteel"], circle_outline(.451), circle_outline(.435), .48, 1.12)
-    band(housing, circle_outline(.435), circle_outline(.348), 1.12, 1.12)
-    band(meshes["BeveledSteel"], circle_outline(.348), circle_outline(.327), 1.12, .70)
-    band(meshes["Recess"], circle_outline(.327), circle_outline(.315), .70, .40)
+    band(meshes["BeveledSteel"], circle_outline(.451, END_SEGMENTS), circle_outline(.435, END_SEGMENTS), .48, 1.12)
+    band(housing, circle_outline(.435, END_SEGMENTS), circle_outline(.348, END_SEGMENTS), 1.12, 1.12)
+    band(meshes["BeveledSteel"], circle_outline(.348, END_SEGMENTS), circle_outline(.327, END_SEGMENTS), 1.12, .70)
+    band(meshes["Recess"], circle_outline(.327, END_SEGMENTS), circle_outline(.315, END_SEGMENTS), .70, .40)
     spherical_lens(meshes["EnergyLens"])
     # Eight interrupted inlays form a bright circular energy track in the 3D ring.
     for segment in range(8):
         start, end = math.radians(segment * 45 + 6), math.radians(segment * 45 + 39)
-        arc_strip(meshes["Recess"], .382, .408, start, end, 1.119, 1.122)
-        arc_strip(meshes["EnergyInlay"], .387, .402, start, end, 1.124, 1.147)
+        arc_strip(meshes["Recess"], .382, .408, start, end, 1.119, 1.122, segments=6)
+        arc_strip(meshes["EnergyInlay"], .387, .402, start, end, 1.124, 1.147, segments=6)
     for quarter in range(4):
         angle = quarter * math.pi * .5
         clamp = [(.904, .458), (.972, .458), (.988, .478), (.988, .522),
@@ -280,7 +282,7 @@ def control_pedestal_geometry():
 
     def pedestal_outline(width, depth):
         return [(.5 + (x - .5) * width, .19 + (y - .5) * depth)
-                for x, y in pillow_outline(.48)]
+                for x, y in pillow_outline(.48, segments=32)]
 
     base = pedestal_outline(.46, .33)
     shoulder = pedestal_outline(.42, .29)
@@ -330,14 +332,16 @@ def pulse_button_geometry(components=False):
 
     # Author the round control in a local XY plane, then tilt it toward +y.
     face = {name: Primitive() for name in names}
-    outer = circle_outline(.175)
+    # Only the stationary bezel changes. The 96-sided moving cap is shared
+    # with the separately exported part, including its original travel.
+    outer = circle_outline(.175, BEZEL_SEGMENTS)
     face["Housing"].fan(CENTER, outer, -.068, False)
     face["Housing"].prism_walls(outer, -.068, -.020)
-    band(face["BeveledSteel"], outer, circle_outline(.159), -.020, .013)
-    band(face["Housing"], circle_outline(.159), circle_outline(.143), .013, .013)
-    band(face["BeveledSteel"], circle_outline(.143), circle_outline(.134), .013, .003)
-    band(face["Recess"], circle_outline(.134), circle_outline(.121), .003, -.011)
-    face["Recess"].prism_walls(circle_outline(.121), -.011, .018)
+    band(face["BeveledSteel"], outer, circle_outline(.159, BEZEL_SEGMENTS), -.020, .013)
+    band(face["Housing"], circle_outline(.159, BEZEL_SEGMENTS), circle_outline(.143, BEZEL_SEGMENTS), .013, .013)
+    band(face["BeveledSteel"], circle_outline(.143, BEZEL_SEGMENTS), circle_outline(.134, BEZEL_SEGMENTS), .013, .003)
+    band(face["Recess"], circle_outline(.134, BEZEL_SEGMENTS), circle_outline(.121, BEZEL_SEGMENTS), .003, -.011)
+    face["Recess"].prism_walls(circle_outline(.121, BEZEL_SEGMENTS), -.011, .018)
     # The luminous press cap has a short sidewall and a softly beveled face.
     face["EnergyPanel"].prism_walls(circle_outline(.120), .008, .025)
     band(face["EnergyPanel"], circle_outline(.120), circle_outline(.109), .025, .041)
@@ -354,10 +358,10 @@ def pulse_button_geometry(components=False):
     for sector in range(8):
         start = math.radians(sector * 45 + 7)
         end = math.radians(sector * 45 + 38)
-        arc_strip(face["Recess"], .147, .157, start, end, .0125, .0145)
-        arc_strip(face["EnergyInlay"], .149, .155, start, end, .0145, .017)
+        arc_strip(face["Recess"], .147, .157, start, end, .0125, .0145, segments=5)
+        arc_strip(face["EnergyInlay"], .149, .155, start, end, .0145, .017, segments=5)
 
-    def small_circle(x, y, radius, segments=24):
+    def small_circle(x, y, radius, segments=10):
         return [(x + radius * math.cos(2 * math.pi * i / segments),
                  y + radius * math.sin(2 * math.pi * i / segments))
                 for i in range(segments)]
@@ -408,8 +412,8 @@ def pulse_button_components():
     hidden_base, hidden_cap = Primitive(), Primitive()
     # The original seat ends at local depth -.011. Continue it far enough
     # behind the face to cover the .024-unit press without an open hole.
-    inward_walls(hidden_base, circle_outline(.121), -.035, -.011)
-    hidden_base.fan(CENTER, circle_outline(.121), -.035, True)
+    inward_walls(hidden_base, circle_outline(.121, BEZEL_SEGMENTS), -.035, -.011)
+    hidden_base.fan(CENTER, circle_outline(.121, BEZEL_SEGMENTS), -.035, True)
     # Complete the cap behind its original sidewall. Its slight inward taper
     # clears the seat, and its pressed underside stays above depth -.035.
     band(hidden_cap, circle_outline(.120), circle_outline(.119), .008, -.004, up=False)

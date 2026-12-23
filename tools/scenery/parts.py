@@ -16,10 +16,10 @@ def registry():
     return models, model
 
 
-def trunk(k, points, radii, swatch='bark', *, roots=5, spread=1.9, sides=12, bark=.10, light=(.12, .92), scale=.8):
+def trunk(k, points, radii, swatch='bark', *, roots=5, spread=1.9, sides=12, bark=.10, light=(.12, .92), scale=.8, compact=False):
     """A tree's stem on a few gripping roots."""
     base, r = V(points[0]), radii[0]
-    path = k.limb(points, radii, swatch, sides=sides, steps=max(9, len(points) * 4), bark=bark, light=light, scale=scale,
+    path = k.limb(points, radii, swatch, sides=sides, steps=len(points) * 2 if compact else max(9, len(points) * 4), bark=bark, light=light, scale=scale,
                   bump=lambda f, q: 1 + .55 * max(0, 1 - f * 7) ** 2)
     turn = k.rng.uniform(0, 360)
     for i in range(roots):
@@ -27,8 +27,74 @@ def trunk(k, points, radii, swatch='bark', *, roots=5, spread=1.9, sides=12, bar
         far = r * spread * k.rng.uniform(.85, 1.25)
         bend = k.rng.uniform(-25, 25)
         k.limb([base + polar(r * .5, a, r * 1.5), base + polar(r * 1.15, a + bend * .3, r * .55), base + polar(far, a + bend, r * .05), base + polar(far * 1.3, a + bend * 1.5, -r * .35)],
-               [r * .52, r * .42, r * .26, r * .10], swatch, sides=7, steps=8, bark=bark * .8, light=(light[0], light[1] * .85), scale=scale)
+               [r * .52, r * .42, r * .26, r * .10], swatch, sides=6 if compact else 7, steps=5 if compact else 8, bark=bark * .8, light=(light[0], light[1] * .85), scale=scale)
     return path
+
+
+def bough(k, at, radii, swatch, *, tips=None, flowers=False, lean=0, light=(.12, .92), sides=14):
+    """One solid bough with a scalloped lower lip and a few sprays at the rim."""
+    x, y, h = radii
+    c = V(at)
+    turn = k.rng.uniform(0, TAU)
+    ps, us, vs = [], [], []
+    rows = ((.43, -.83), (.83, -.57), (1, -.18), (.89, .39), (.55, .83))
+    for row, (radius, z) in enumerate(rows):
+        for i in range(sides):
+            a = turn + TAU * i / sides
+            q = a + .12 * z
+            wave = math.sin(3 * q + turn) + .54 * math.sin(5 * a)
+            lip = (i % 2) * (1 - abs(z))
+            r = radius * (1 + .075 * wave - .085 * lip + k.rng.uniform(-.035, .035))
+            dz = z + .16 * math.sin(2 * q) * radius + .19 * lip - .06 * wave
+            ps.append(c + V((x * (r * math.cos(q) + lean * z), y * r * math.sin(q), h * dz)))
+            us.append(turn + math.cos(q) + .21 * math.sin(q) + .1 * z)
+            vs.append(light[0] + (light[1] - light[0]) * (.5 + .50 * z + .06 * wave + .08 * lip))
+    # Fan caps give a high point to the crown and keep the atlas gradient continuous.
+    end = len(ps)
+    ps.extend((c - UP * h, c + UP * h + V((x * lean, 0, 0))))
+    us.extend((turn, turn + .18))
+    vs.extend(light)
+    faces = rings(len(rows), sides)
+    for i in range(sides):
+        j = (i + 1) % sides
+        faces.extend(((i, end, j), (end - sides + i, end - sides + j, end + 1)))
+    k.mesh(ps, faces, swatch, us, vs)
+
+    items = []
+    for i in range(0, sides, 3):
+        row = 2 + (i // 3) % 3
+        p = ps[row * sides + i]
+        out = V((p.x - c.x, p.y - c.y, 0)).normalized()
+        side = UP.cross(out)
+        n = (out + UP * (.20, .85, 1.8)[row - 2]).normalized()
+        size = min(x, y) * k.rng.uniform(.32, .49)
+        if flowers and row > 2:
+            k.flower(p, size * .67, 'petal_white' if row == 4 else 'petal_pink', face=n, cup=.47)
+        elif tips:
+            # The sprays follow the surface instead of sticking straight out.
+            for j in (-1, 0, 1):
+                slant = .83 * j + .46 * math.cos(turn + i)
+                fall = (.63, .48, -.08)[row - 2] + k.rng.uniform(-.22, .22)
+                d = side * slant + out * (.48 + .19 * (row - 2)) - UP * fall
+                tone = min(.90, vs[row * sides + i] + .16 - .05 * j)
+                items.append((p - n * size * .12, d, n, size * (1 - .26 * abs(j)), size * .55,
+                              tips if j >= 0 else swatch, tone, n))
+    k.leaves(items, blend=.55)
+
+
+def canopy(k, at, radii, swatches, *, count=6, flowers=False, sides=14):
+    """Lower overlapping boughs framing one higher, sunlit crown."""
+    x, y, h = radii
+    c, turn = V(at), k.rng.uniform(0, TAU)
+    for i in range(count):
+        a = turn + i * TAU / count
+        rise = .14 * math.sin(a * 2 + .4) + k.rng.uniform(-.08, .08)
+        reach = .48 + .025 * (7 - count) + k.rng.uniform(-.055, .055)
+        p = c + V((.53 * x * math.cos(a), .53 * y * math.sin(a), h * (rise - .25)))
+        bough(k, p, (x * reach, y * reach, h * (.63 + rise * .25)), swatches[i % (len(swatches) - 1)],
+              tips=swatches[-1], flowers=flowers, sides=sides, light=(.08, .81))
+    bough(k, c + UP * h * .35, (x * .68, y * .68, h * .66), swatches[-1], tips=swatches[-1],
+          flowers=flowers, light=(.19, .98), sides=sides + 2)
 
 
 def door(k, at, wide, high, swatch='plank', *, rot=0, frame='plank_dark', arch=True, knob='gold', stone=None):
@@ -106,7 +172,7 @@ def gable(k, at, size, swatch, *, boards=0, light=(.35, .95)):
 
 def roof(k, at, size, kind='shingle', swatch='roof_red', *, over=.18, thick=.06, sag=0.0, rows=None, ridge=None, wide=.17, deck='plank_dark', ends=.16):
     """A pitched roof with its ridge along X; size is (x, y, rise) of the walls
-    it covers. kind: shingle, thatch, plank, turf, snow or tile."""
+    it covers. kind: shingle, shake, thatch, plank, turf, snow or tile."""
     rng = k.rng
     X, Y, H = size[0] / 2 + ends, size[1] / 2, size[2]
     drop = over * H / Y
@@ -121,33 +187,40 @@ def roof(k, at, size, kind='shingle', swatch='roof_red', *, over=.18, thick=.06,
                 dip = sag * math.cos(x / X * math.pi / 2) * (.35 + .65 * t)
                 return V((x, s * (Y + over) * (1 - t), -drop + (H + drop) * t - dip)) + n * up
             nx = 9
-            deep = {'thatch': .15, 'turf': .10, 'snow': .06}.get(kind, .05)
+            deep = {'thatch': min(.15, slope * .17), 'turf': .10, 'snow': .06}.get(kind, .05)
             skin = {'thatch': swatch, 'turf': 'moss', 'snow': deck}.get(kind, deck)
             ps, us, vs = [], [], []
             for i in range(nx):
                 x = -X + 2 * X * i / (nx - 1)
                 for t, up, v in ((1, 0, .1), (.5, 0, .1), (0, 0, .12), (0 - .02, deep * .5, .30), (0, deep, .45), (.33, deep, .55), (.66, deep, .65), (1, deep, .8)):
                     ps.append(P(x, t, up))
-                    us.append(x * 1.1 + s)
+                    us.append(x * 1.1 + s + (.32 * t if kind == 'turf' else 0))
                     vs.append(v + .1 * lumps(ps[-1], 5, 2))
             m = 8
             faces = [(i * m + j, i * m + j + 1, i * m + m + j + 1, i * m + m + j) for i in range(nx - 1) for j in range(m - 1)]
-            faces += [tuple(range(m)), tuple((nx - 1) * m + j for j in range(m)), ]
+            if kind in ('thatch', 'shake') or (k.lighter and kind == 'plank'):
+                # Join the top to the underside without a fan along the straight slope.
+                cap = ((0, 1, 6), (0, 6, 7), (1, 2, 5), (1, 5, 6), (2, 3, 4), (2, 4, 5))
+                faces += [f[::-1] for f in cap]
+                faces += [tuple((nx - 1) * m + j for j in f) for f in cap]
+            else:
+                faces += [tuple(range(m)), tuple((nx - 1) * m + j for j in range(m))]
             faces += [(i * m + m - 1, i * m, i * m + m, i * m + 2 * m - 1) for i in range(nx - 1)]
             k.mesh(ps, faces, skin, us, vs, shade='auto')
-            if kind in ('shingle', 'tile', 'plank'):
+            if kind in ('shingle', 'tile', 'plank', 'shake'):
                 count = rows or max(4, round(slope / .15))
                 for r in range(count):
                     t0, t1 = r / count, min(1, (r + 1.35) / count)
                     x = -X - rng.uniform(0, wide * .5)
                     while x < X - .02:
-                        w = wide * (rng.uniform(.75, 1.25) if kind == 'shingle' else 1)
+                        w = wide * (rng.uniform(.75, 1.25) if kind in ('shingle', 'shake') else 1)
                         a, b = max(x, -X), min(x + w * .95, X)
                         x += w
                         if b - a < .03:
                             continue
                         hang, up = rng.uniform(-.012, .02), deep + thick * rng.uniform(.85, 1.2)
-                        q = [P(a, t0 - hang, deep), P(b, t0 - hang, deep), P(b, t0 - hang, up), P(a, t0 - hang, up), P(a, t1, deep + .006), P(b, t1, deep + .006)]
+                        foot = deep - .020 if kind == 'shake' else deep
+                        q = [P(a, t0 - hang, foot), P(b, t0 - hang, foot), P(b, t0 - hang, up), P(a, t0 - hang, up), P(a, t1, deep + .006), P(b, t1, deep + .006)]
                         tone = .30 + .38 * r / count + rng.uniform(-.14, .16)
                         shift = rng.uniform(0, 2)
                         if kind == 'tile':    # rounded, like half a pipe
@@ -164,34 +237,60 @@ def roof(k, at, size, kind='shingle', swatch='roof_red', *, over=.18, thick=.06,
                             fs = [f[::-1] for f in fs]
                         k.mesh(ps, fs, swatch, [u + shift for u in us], vs, closed=False, shade='flat')
             elif kind == 'thatch':
+                # Courses of bundled straw, with a dipped seam under each roll.
+                count = 3 if slope > 1 else 2
+                across = 14 if X > .5 else 6
+                for r in range(count):
+                    ps, us, vs = [], [], []
+                    for i in range(across + 1):
+                        x = X * (2 * i / across - 1)
+                        start = (r + rng.uniform(-.10, .03)) / count
+                        tone = .53 + .11 * r + rng.uniform(-.07, .07)
+                        for t, up, value in ((start, .85, .27), (start - .02, 1.26, tone - .05),
+                                             (start + .16 / count, 1.41, tone + .16),
+                                             ((r + 1) / count + .04, 1.03, tone - .12)):
+                            ps.append(P(x, t, deep * up))
+                            us.append(x + .12 * t)
+                            vs.append(value)
+                    faces = [(i * 4 + j, i * 4 + j + 1, i * 4 + j + 5, i * 4 + j + 4)[::s]
+                             for i in range(across) for j in range(3)]
+                    for i in (0, across * 4):
+                        faces.append(tuple(i + j for j in range(4))[::s if i else -s])
+                    k.mesh(ps, faces, swatch, us, vs, closed=False)
                 items = []
-                area = 2 * X * slope
-                for r in range(7):
-                    t = .98 - r / 6.6
-                    for i in range(int(area * 21)):
-                        x = rng.uniform(-X - .02, X + .02)
-                        d = down + V((rng.gauss(0, .10), 0, 0)) + n * rng.uniform(.02, .12)
-                        tone = clamp(.36 + .40 * t + rng.gauss(0, .10) - .12 * (r % 2))
-                        items.append((P(x, max(t, .03), deep + .005 + .02 * rng.random()), d, n, rng.uniform(.17, .28), rng.uniform(.05, .09), swatch, tone, n))
-                k.leaves(items, blend=.5)
+                for place in ((-.91, -.69, -.22, .08, .53, .84) if X > .5 else (-.70, .55)):
+                    for j in (-1, 0, 1):
+                        root = P(X * place + j * .032, .045, deep * 1.24)
+                        d = down + n * .23 + V((.34 * j, 0, 0))
+                        items.append((root, d, n, deep * rng.uniform(1.12, 1.56), deep * .58, swatch, rng.uniform(.52, .75), n))
+                k.leaves(items, blend=.65, flutter=0)
             elif kind == 'turf':
+                # The turf itself carries the roof. Break the eaves with
+                # small groups of bent tips, leaving the central slope open.
                 items = []
-                for i in range(int(2 * X * slope * 420)):
-                    x, t = rng.uniform(-X, X), rng.random() ** .9
-                    d = n * 1.0 + down * rng.uniform(.1, .7) + V((rng.gauss(0, .35), 0, 0))
-                    items.append((P(x, t, deep), d, (n - down * .2 + V((0, -.2, 0))).normalized(), rng.uniform(.10, .19), .038, swatch, clamp(.35 + .3 * t + rng.gauss(0, .12)), n))
-                k.leaves(items, blend=.7)
+                for x, t in ((-.91, .08), (-.78, .12), (-.29, .04), (.13, .14), (.30, .07),
+                             (.75, .03), (.88, .10), (-.48, .67), (.20, .83), (.94, .55)):
+                    for j in (-1, 0, 1):
+                        root = P(X * x + j * .025, t, deep - .008)
+                        d = down * (.82 if t < .20 else -.65) + n * .50 + V((j * .65, 0, 0))
+                        items.append((root, d, n, rng.uniform(.105, .165), .062, swatch, .55 + .27 * t, n))
+                k.leaves(items, blend=.65, flutter=0)
             if kind == 'snow' or ridge == 'snow':
                 snowfield(k, P, n, X, deep + (0 if kind == 'snow' else thick), slope)
                 snowfield(k, P, n, X, deep + (0 if kind == 'snow' else thick), slope)
         if kind == 'thatch':
-            for x in range(int(2 * X / .09)):
-                c = -X + .045 + x * .09
-                z = H - sag * math.cos(c / X * math.pi / 2) + .15
-                for s in (-1, 1):
-                    k.leaves([(V((c, 0, z + .055)), V((rng.gauss(0, .1), s * (Y + over), -(H + drop) * .85)), V((0, s * .6, 1)), .30, .12, swatch, .82 + rng.gauss(0, .06), UP)], blend=.5)
+            # A single straw roll fills the ridge, bound with two dark spars.
+            xs = [X * (i / 3 - 1) for i in range(7)]
+            ridge_z = lambda x: H - sag * math.cos(x / X * math.pi / 2)
+            k.limb([(x, 0, ridge_z(x) + .58 * deep) for x in xs], 1.12 * deep, swatch, sides=9, steps=7, light=(.4, .95))
             for s in (-1, 1):
-                k.rope([V((x, s * .17, H - sag * math.cos(x / X * math.pi / 2) - .17 * H / Y + .235)) for x in [-X + 2 * X * i / 6 for i in range(7)]], .018, 'plank_dark')
+                p = [P(x, 1 - deep * .84 / slope, deep * 1.12) for x in xs]
+                k.limb([(q.x, s * abs(q.y), q.z) for q in p], .14 * deep, 'plank', sides=5, steps=7)
+        elif kind == 'shake':
+            # Cap the broad wooden shakes with a bowed ridge.
+            xs = [X * (i / 4 - 1) for i in range(9)]
+            k.limb([(x, 0, H - sag * math.cos(x / X * math.pi / 2) + .064) for x in xs],
+                   .097, swatch, sides=8, smooth=False, light=(.38, .94))
         elif kind == 'snow':
             k.limb([V((x, 0, H - sag * math.cos(x / X * math.pi / 2) + .08)) for x in [X * 1.02 * (-1 + i / 4) for i in range(9)]], [.05] + [.14] * 7 + [.05], 'snow', sides=10, steps=22, light=(.45, .98), bump=lambda f, q: 1 + .22 * math.sin(f * 17) * math.sin(q + f * 5))
         elif kind in ('shingle', 'tile', 'plank'):
@@ -430,6 +529,52 @@ def palm(k, path, radius, reach, *, fronds=11, swatch='leaf_palm', bark='bark_pa
             k.limb([p, p.lerp(q, .5) + UP * radius * .5, q], [.016, .010], 'pumpkin', sides=5)
             for _ in range(22):
                 k.ball(q + V((k.rng.gauss(0, .035), k.rng.gauss(0, .035), k.rng.uniform(-.10, .09))), (.022, .022, .032), fruit, detail=1, light=(.3, .95))
+
+
+def grove_palm(k, path, radius, reach, turn, *, dates=False, fronds=8):
+    """Grouped palms read as separate umbrellas of folded, split leaves."""
+    top = V(path[-1])
+    k.sway = lambda p: .8 * step(top.z * .25, top.z, p.z)
+    bands = round(top.z * 3) + 2
+    k.limb(path, [radius * 1.32, radius, radius * .84, radius], 'bark_palm',
+           sides=8, steps=bands * 2 + 1, scale=.7, caps=(True, False),
+           bump=lambda f, q: .95 + .15 * (round(f * bands * 2) % 2) + .26 * max(0, 1 - f * 7))
+    k.ball(top, (radius * 1.28, radius * 1.28, radius), 'bark_palm', detail=1)
+    for a in (turn, turn + 125, turn + 240):
+        p = top + polar(radius * 1.17, a, -radius * .48)
+        if dates:
+            for i in range(4):
+                q = p + polar(radius * .58, a + i * 103, -i * radius * .90)
+                k.ball(q, (radius * .71, radius * .71, radius * 1.14), 'pumpkin', detail=1)
+        else:
+            k.ball(p, radius * .83, 'bark_dark', detail=1, light=(.17, .85))
+
+    # Sweep the blade along its midrib. A pair of cuts in each margin
+    # suggests the leaflets without filling the entire edge with teeth.
+    outline = ((0, .12, .12), (.21, .83, .78), (.35, 1, .95), (.38, .40, .99),
+               (.45, .93, 1), (.49, .96, .35), (.54, .95, .89), (.65, .88, .81),
+               (.68, .30, .79), (.73, .72, .74), (.76, .66, .24), (.81, .55, .54), (1, .025, .025))
+    for i in range(fronds):
+        tier, angle = i / (fronds - 1), turn + i * 137.5
+        along, side = polar(1, angle), polar(1, angle + 90)
+        length = reach * (.86 + tier * .16) * k.rng.uniform(.95, 1.06)
+        rise, sag = 1.10 - tier * .77, .95 + tier * .24
+        root = top + UP * radius * .54
+        ps, us, vs, wind = [], [], [], []
+        for t, left, right in outline:
+            tone = .38 + .42 * t - tier * .20
+            for offset, height, shade in ((-left, -.15, 0), (0, .12, .22), (right, -.15, .04), (0, -.19, -.11)):
+                # Swept edges leave oblique slits instead of square steps.
+                f = t + .085 * abs(offset)
+                c = root + length * (along * (.90 * f) + UP * (rise * f - sag * f * f))
+                n = (.90 * UP - along * (rise - 2 * sag * f)).normalized()
+                ps.append(c + length * .205 * (side * offset + n * height * min(1, 8 * (1.02 - t))))
+                us.append(.50 + .46 * offset)
+                vs.append(tone + shade)
+                wind.append(.14 * t)
+        end = len(ps) - 4
+        faces = rings(len(outline), 4) + [(3, 2, 1, 0), tuple(range(end, end + 4))]
+        k.mesh(ps, faces, 'leaf_palm', us, vs, shade='auto', extra=wind)
 
 
 class Hull:

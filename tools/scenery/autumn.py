@@ -1,8 +1,8 @@
 """Autumn: a harvest wood in red and gold."""
 import math
 
-from .kit import TAU, UP, V, clamp, fold, polar, step
-from .parts import boards, door, masonry, registry, trunk, window
+from .kit import TAU, UP, V, clamp, fold, polar, rings, step
+from .parts import boards, canopy, door, masonry, registry, trunk, window
 
 MODELS, model = registry()
 REDS = ('leaf_red', 'leaf_red', 'leaf_orange', 'leaf_orange')
@@ -13,28 +13,33 @@ GOLDS = ('leaf_orange', 'leaf_gold', 'leaf_gold', 'leaf_gold')
 @model('maple')
 def maple(k):
     k.sway = k.tree(3.6)
-    trunk(k, [(0, 0, 0), (-.06, 0, .8), (.04, 0, 1.6)], [.28, .20, .15], 'bark_dark', roots=6)
+    trunk(k, [(0, 0, 0), (-.06, 0, .8), (.04, 0, 1.6)], [.28, .20, .15], 'bark_dark', roots=5, sides=9, compact=True)
     for a, r, z in ((8, .75, 2.1), (155, .72, 2.2), (268, .5, 2.6)):
-        k.limb([(0, 0, 1.0), polar(r * .5, a, 1.5), polar(r, a, z)], [.13, .09, .05], 'bark_dark', bark=.1)
-    k.crown((.72, .10, 2.2), (1.9, 1.8, 1.35), AMBER, bunches=11, leaves=1000, leaf=.19, slim=.85, core='leaf_orange', bunch=.5)
-    k.crown((-.68, .28, 2.35), (1.8, 1.7, 1.35), REDS, bunches=11, leaves=1000, leaf=.19, slim=.85, core='leaf_red', bunch=.5)
-    k.crown((.02, -.18, 2.95), (1.8, 1.7, 1.2), GOLDS, bunches=10, leaves=950, leaf=.19, slim=.85, core='leaf_orange', bunch=.5)
+        k.limb([(0, 0, 1.0), polar(r * .5, a, 1.5), polar(r, a, z)], [.13, .09, .05], 'bark_dark', bark=.1, sides=7, steps=5)
+    canopy(k, (.72, .14, 2.40), (1.06, 1.02, .81), AMBER, count=5, sides=12)
+    canopy(k, (-.67, .25, 2.54), (1.07, 1.0, .81), REDS, count=5, sides=12)
+    canopy(k, (.06, -.32, 3.04), (1.03, .98, .76), GOLDS, count=5, sides=12)
+    k.separate_flat_uvs()
 
 
-def birch_tree(k, x, y, high, lean, seed=0):
+def birch_tree(k, x, y, high, lean, seed=0, *, cluster=False):
     k.sway = k.tree(high + .5)
-    path = k.limb([(x, y, -.05), (x + lean * .3, y, high * .5), (x + lean, y, high)], [.105, .085, .045], 'bark_birch', sides=11, steps=14, bark=.03, light=(.30, .98), scale=.55, bump=lambda f, q: 1 + .55 * max(0, 1 - f * 9) ** 2)
+    path = k.limb([(x, y, -.05), (x + lean * .3, y, high * .5), (x + lean, y, high)], [.105, .085, .045], 'bark_birch', sides=8 if cluster else 11, steps=8 if cluster else 14, bark=.03, light=(.30, .98), scale=.55, bump=lambda f, q: 1 + .55 * max(0, 1 - f * 9) ** 2)
     for i, a in enumerate((20, 150, 265)):
-        p = path[7 + i * 2]
-        k.limb([p, p + polar(.18, a + seed, .16), p + polar(.32, a + seed, .42)], [.035, .026, .014], 'bark_birch', sides=6, light=(.3, .95))
+        p = path[4 + i if cluster else 7 + i * 2]
+        k.limb([p, p + polar(.18, a + seed, .16), p + polar(.32, a + seed, .42)], [.035, .026, .014], 'bark_birch', sides=6, steps=4 if cluster else None, light=(.3, .95))
+    if cluster:
+        canopy(k, (x + lean, y, high + .04), (.71, .70, .83), GOLDS, count=4, sides=12)
+        return
     k.crown((x + lean, y, high + .02), (1.05, 1.05, 1.45), GOLDS, bunches=11, leaves=900, leaf=.125, slim=.75, core='leaf_gold', bunch=.52, light=(.15, .95))
 
 
 @model('birch_trio')
 def birch_trio(k):
-    birch_tree(k, 0, 0, 2.6, .12)
-    birch_tree(k, .52, .36, 2.1, .32, 40)
-    birch_tree(k, -.46, .30, 2.3, -.26, 80)
+    birch_tree(k, 0, 0, 2.6, .12, cluster=True)
+    birch_tree(k, .52, .36, 1.98, .36, 40, cluster=True)
+    birch_tree(k, -.46, .30, 2.29, -.32, 80, cluster=True)
+    k.separate_flat_uvs()
 
 
 @model('birch')
@@ -46,6 +51,8 @@ def pumpkin(k, at, radius, swatch='pumpkin', *, ribs=10, tall=.86, stem=True, ro
     """at is where it sits on the ground."""
     with k.at(at, rot):
         sides, rows, seed = ribs * 6, 12, k.rng.uniform(0, 9)
+        if k.lighter:
+            sides, rows = ribs * 4, 9
         ps, us, vs = [], [], []
         for i in range(rows + 1):
             a = math.pi * i / rows
@@ -249,31 +256,62 @@ def chopping_block(k):
 @model('leaf_pile')
 def leaf_pile(k):
     leaf_heap(k)
+    k.separate_flat_uvs()
 
 
 def leaf_heap(k):
-    k.ball((0, 0, .10), (.72, .60, .27), 'leaf_red', detail=3, rough=.16, light=(.05, .5))
-    items = []
-    for i in range(620):
-        a, r = k.rng.uniform(0, TAU), math.sqrt(k.rng.random()) * 1.04
-        n = V((math.cos(a) * r / .72, math.sin(a) * r / .6, math.sqrt(max(.02, 1 - min(r, 1) ** 2)) / .45)).normalized()
-        p = V((math.cos(a) * r * .74, math.sin(a) * r * .62, .40 * math.sqrt(max(0, 1 - min(r, 1) ** 2)) + .02))
-        d = V((k.rng.gauss(0, 1), k.rng.gauss(0, 1), k.rng.uniform(-.2, .5)))
-        d = d - n * d.dot(n) * .8
-        c = ('leaf_red', 'leaf_orange', 'leaf_gold', 'leaf_orange', 'leaf_brown')[int(k.rng.random() ** 1.1 * 5)]
-        s = k.rng.uniform(.12, .20)
-        items.append((p, d, n, s, s * .85, c, .35 + .4 * p.z / .4 + k.rng.uniform(-.12, .2), (n + UP).normalized()))
+    """One broad mound with a patchwork of russet, orange and lighter gold."""
+    sides = 24
+    rows = ((.58, -.11), (.98, .015), (.94, .115), (.76, .24), (.49, .36), (.24, .42))
+    ps, us, vs, items = [], [], [], []
+    for row, (r, high) in enumerate(rows):
+        for i in range(sides):
+            a = i * TAU / sides + .12 * row
+            wave = math.cos(a * 3) - .5 * math.cos(a * 6)
+            radius = r * (1 + .045 * wave + k.rng.uniform(-.034, .034))
+            p = V((.74 * radius * math.cos(a), .59 * radius * math.sin(a),
+                   high + .027 * wave + k.rng.uniform(-.023, .023)))
+            ps.append(p)
+            us.append(.65 * math.cos(a) + .12 * row + .08 * wave)
+            vs.append(.15 + .115 * row + .07 * wave + k.rng.uniform(-.11, .11))
+            if row < 2 or (i + row) % (2 if row < 5 else 3):
+                continue
+            # Paired tips and fans break the rim. Leave space by the rake head.
+            out = V((math.cos(a), math.sin(a), 0))
+            if p.y < -.43 and p.x > .14:
+                continue
+            n = (UP + out * (.5 * (5 - row))).normalized()
+            for j in (-1, 0, 1):
+                d = out * .78 + UP.cross(out) * (j * .88 + k.rng.uniform(-.50, .50)) - UP * (.24 * (4 - row))
+                size = k.rng.uniform(.17, .245) * (1 - abs(j) * .19)
+                items.append((p, d, n, size, size * .86, k.rng.choice(AMBER), .31 + .08 * row, n))
+    faces = rings(len(rows), sides)
+    cells = []
+    for row in range(len(rows) - 1):
+        for i in range(sides):
+            region = (i + row) // 4 % 3
+            cells.append(('leaf_red', 'leaf_orange', 'leaf_gold')[min(2, max(0, (row + region - 1) // 2))])
+    end = len(ps)
+    ps.extend((V((0, 0, -.13)), V((0, 0, .46))))
+    us.extend((.38, .71))
+    vs.extend((.10, .86))
+    for i in range(sides):
+        j = (i + 1) % sides
+        faces.extend(((i, end, j), (end - sides + i, end - sides + j, end + 1)))
+        cells.extend(('leaf_brown', 'leaf_orange'))
+    k.mesh(ps, faces, cells, us, vs)
     k.leaves(items, blend=.45)
 
 
 @model('leaf_pile_and_rake')
 def leaf_pile_and_rake(k):
     leaf_heap(k)
-    k.limb([(.44, -.58, .05), (.55, -.05, .72), (.68, .52, 1.42)], [.022, .024, .022], 'plank_pale', sides=8)
-    k.beam((.18, -.60, .05), (.70, -.60, .05), .045, 'plank')
-    for i in range(8):
-        x = .21 + .065 * i
-        k.limb([(x, -.60, .04), (x, -.67, .02), (x, -.70, -.05)], [.012, .011, .006], 'plank', sides=5)
+    k.limb([(.395, -.57, .05), (.45, .01, .72), (.51, .59, 1.42)], [.029, .027, .024], 'plank_pale', sides=7, steps=3)
+    k.block((.395, -.59, .05), (.56, .072, .065), 'plank', bevel=.009, cuts=0)
+    for i in range(6):
+        x = .165 + .092 * i
+        k.limb([(x, -.60, .05), (x, -.67, .02), (x, -.70, -.05)], [.017, .014, .010], 'plank', sides=5, steps=3)
+    k.separate_flat_uvs()
 
 
 @model('barn')

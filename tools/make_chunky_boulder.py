@@ -330,6 +330,10 @@ cleanup.to_mesh(rock.data); cleanup.free(); rock.data.update()
 final_normals=rock.modifiers.new('Clean export normals','WEIGHTED_NORMAL')
 final_normals.weight=35; final_normals.keep_sharp=True
 bpy.ops.object.modifier_apply(modifier=final_normals.name)
+import sys
+sys.path.insert(0, str(ROOT / "tools"))
+from rock_topology import lighten
+lighten(rock, 1700)
 for screen in bpy.data.screens:
     for ar in screen.areas:
         if ar.type=='VIEW_3D':

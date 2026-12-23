@@ -5,6 +5,9 @@ presentation, transforms and shared close-up meshes; updates geometry/exports.
 Set UPDATE_STYLES in the execution globals to refresh only selected styles.
 Set EXPORT_STYLES to export only a subset of refreshed styles; this can bring
 an older native source up to date while retaining its existing runtime GLBs.
+Set GEOMETRY_IDS to a collection of existing catalog IDs to regenerate only
+those meshes in the native .blend, source GLBs and catalog. The scoped pass
+keeps the existing packed materials, presentation and palette files.
 """
 import ast
 import contextlib
@@ -29,7 +32,8 @@ assets_collection=next((collection for collection in SCENE.collection.children
                         if collection.name.startswith('Decoration assets |')),None)
 if assets_collection is None:
     raise RuntimeError('The native tile-decoration asset collection is missing.')
-assets_collection.name='Decoration assets | 128 meshes'
+if 'GEOMETRY_IDS' not in globals():
+    assets_collection.name='Decoration assets | 128 meshes'
 
 # Reuse the actual authoring definitions without running the new-scene setup.
 source_path=ROOT/'tools/make_tile_decorations.py'
@@ -60,12 +64,22 @@ export_styles=tuple(globals().get('EXPORT_STYLES',styles))
 if not selected_styles or any(style not in styles for style in selected_styles+export_styles):
     raise ValueError('UPDATE_STYLES and EXPORT_STYLES must contain known decoration styles.')
 existing_ids={entry['id'] for entry in catalog['assets']}
+geometry_ids=set(globals().get('GEOMETRY_IDS',()))
+if 'GEOMETRY_IDS' in globals():
+    if not geometry_ids or not geometry_ids.issubset(existing_ids):
+        raise ValueError('GEOMETRY_IDS must contain existing catalog IDs.')
+    if not all(bpy.data.objects.get(name) for name in geometry_ids):
+        raise ValueError('GEOMETRY_IDS requires all selected objects in the native kit.')
+    active=bpy.context.view_layer.objects.active
+    selection=list(bpy.context.selected_objects)
+    selected_styles=export_styles=tuple(style for style in styles if any(
+        entry['id'] in geometry_ids and entry['style']==style for entry in catalog['assets']))
 new_ids=[]
 for style in selected_styles:
     for config in configurations:
         for variant in range(1,5):
             name=f'tile_{style}_{config}_{variant:02d}'
-            if name not in existing_ids:
+            if not geometry_ids and name not in existing_ids:
                 catalog['assets'].append({'id':name,'style':style,'configuration':config,
                                           'variant':variant,
                                           'edge_mask':catalog['configurations'][config]['edge_mask'],
@@ -76,8 +90,12 @@ if any(entry['id'] in new_ids and entry['style'] not in export_styles
     raise ValueError('New assets must be exported; include their style in EXPORT_STYLES.')
 materials={style:bpy.data.materials.get('TileDetails_'+style) for style in styles}
 updated_entries=[entry for entry in catalog['assets']
-                 if entry['style'] in selected_styles]
+                 if entry['style'] in selected_styles and (not geometry_ids or entry['id'] in geometry_ids)]
 for style,material in tuple(materials.items()):
+    if geometry_ids:
+        if style in selected_styles and material is None:
+            raise ValueError(f'Missing native palette for {style}.')
+        continue
     if material is None:
         materials[style]=palette_material(style)
     elif style in selected_styles:
@@ -159,11 +177,17 @@ with contextlib.redirect_stdout(io.StringIO()):
         entry['vertex_count']=sum(exported['accessors'][p['attributes']['POSITION']]['count']
                                   for m in exported['meshes'] for p in m['primitives'])
 
-catalog['revision']='Pebbles, grass, moss, fallen leaves, wildflowers and box hedges; wind weights on living foliage'
+if not geometry_ids:
+    catalog['revision']='Pebbles, grass, moss, fallen leaves, wildflowers and box hedges; wind weights on living foliage'
 # LF on every platform, as .gitattributes asks of the working tree.
 catalog_path.write_text(json.dumps(catalog,indent=2)+'\n',encoding='utf-8',newline='\n')
 bpy.ops.object.select_all(action='DESELECT')
-bpy.context.view_layer.objects.active=bpy.data.objects[catalog['assets'][0]['id']]
+if geometry_ids:
+    for obj in selection:
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active=active
+else:
+    bpy.context.view_layer.objects.active=bpy.data.objects[catalog['assets'][0]['id']]
 bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'assets/custom/source/tile_decorations.blend'))
 print(json.dumps({'updated_assets':len(updated_entries),'new_assets':new_ids,
                   'min_triangles':min(a['triangles'] for a in catalog['assets']),

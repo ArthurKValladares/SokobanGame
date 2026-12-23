@@ -21,12 +21,15 @@ assets/custom/source/adobe_walls.blend.
 from pathlib import Path
 import math
 import random
+import sys
 import bpy
 import bmesh
 import numpy as np
 from mathutils import Vector, noise
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+from wall_sampling import panels
 SOURCE = ROOT / 'assets/custom/source'
 MODELS = ROOT / 'assets/custom/models/adobe_walls'
 MODELS.mkdir(parents=True, exist_ok=True)
@@ -203,8 +206,33 @@ def adobe_body(bm, joined, seed, offset):
     iy0 = y0 + ROUND if is_open[NORTH] else y0
     iy1 = y1 - ROUND if is_open[SOUTH] else y1
     top = HEIGHT - ROUND
-    bmesh.ops.create_cube(bm, size=1)
-    bmesh.ops.subdivide_edges(bm, edges=list(bm.edges), cuts=CUTS, use_grid_fill=True)
+    n = CUTS + 1
+    across = (0, 1, 2, 4, 7, 10, 13, 16, 19, 21, 22, n)
+    heights = (0, 2, 5, 9, 13, 17, 20, 21, 22, n)
+    lattice = {}
+
+    def vertex(key):
+        if key not in lattice:
+            lattice[key] = bm.verts.new(tuple(k/n - .5 for k in key))
+        return lattice[key]
+
+    for _, keys in panels(across, heights, joined):
+        bm.faces.new([vertex(k) for k in keys])
+    # The underside is planar. Close each boundary edge to one centre
+    # instead of projecting 529 quads through the rounded footprint.
+    centre = bm.verts.new((0, 0, -.5))
+    for side in range(4):
+        axis = 1 - side % 2
+        line = range(n + 1) if side in joined else across
+        ring = []
+        for t in line:
+            key = [t, t, 0]
+            key[axis] = n if side in (1, 2) else 0
+            ring.append(vertex(tuple(key)))
+        if side in (2, 3):
+            ring.reverse()
+        for a, b in zip(ring, ring[1:]):
+            bm.faces.new((centre, b, a))
     for v in bm.verts:
         # The unit cube about the origin, mapped onto the block's bounds.
         p = Vector((x0 + (v.co.x + .5) * (x1 - x0), y0 + (v.co.y + .5) * (y1 - y0), (v.co.z + .5) * HEIGHT))
@@ -243,16 +271,13 @@ def adobe_body(bm, joined, seed, offset):
     for v in bm.verts:
         if v.co.z < .001:
             v.co.z = 0
-    # A joined side is never seen: drop it, so its edge does not shade the
-    # top where the wall runs on into its neighbour.
-    hidden = []
-    for f in bm.faces:
-        c = f.calc_center_median()
-        n = f.normal
-        if ((NORTH in joined and c.y < 1e-4 and n.y < -.9) or (SOUTH in joined and c.y > 1 - 1e-4 and n.y > .9)
-                or (WEST in joined and c.x < 1e-4 and n.x < -.9) or (EAST in joined and c.x > 1 - 1e-4 and n.x > .9)):
-            hidden.append(f)
-    bmesh.ops.delete(bm, geom=hidden, context='FACES')
+    # A joined floor has no adjacent exposed face. Rounding these
+    # collinear samples would push several onto the same corner.
+    for (i, j, k), v in lattice.items():
+        if k == 0 and ((j == 0 and NORTH in joined) or (j == n and SOUTH in joined)
+                       or (i == 0 and WEST in joined) or (i == n and EAST in joined)):
+            v.co = (x0 + i/n*(x1-x0), y0 + j/n*(y1-y0), 0)
+    bm.normal_update()
 
 
 def beam(bm, start, direction, length, radius, rng):
@@ -319,13 +344,13 @@ def adobe_block(name, rng, joined, material, seed):
     wood_mid = (WOOD_REGION[0] + WOOD_REGION[1]) / 2
     for polygon in mesh.polygons:
         kind = kinds[polygon.index]
-        polygon.use_smooth = kind != 'end'
+        polygon.use_smooth = kind != 'end' and polygon.normal.z > -.99
         normal = polygon.normal
         centre = polygon.center
         for loop_index in polygon.loop_indices:
             x, y, z = mesh.vertices[mesh.loops[loop_index].vertex_index].co
             if kind == 'body':
-                if normal.z > .55:
+                if normal.z > .55 or normal.z < -.99:
                     u, v = region(TOP_REGION, (top_offset[0] + x) / TOP_SPAN, (top_offset[1] + y) / TOP_SPAN)
                 else:
                     along = y if abs(normal.x) > abs(normal.y) else x

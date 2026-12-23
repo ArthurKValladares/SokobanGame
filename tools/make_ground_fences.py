@@ -173,7 +173,7 @@ class Piece:
         self.slots.append(self.slot)
 
     def tube(self, points, radii, sides, rect, offset=0.0, *, caps=(True, True), cap=None,
-             flatten=1.0, roll=0.0, square=1.0):
+             flatten=1.0, roll=0.0, square=1.0, keep=None):
         """A rod through points, radius radii[i] at each, its faces mapped
         along the rect's columns and once round its rows. flatten squashes
         it across the vertical (1 keeps it round) and square below 1 boxes
@@ -195,6 +195,10 @@ class Piece:
             if i:
                 travelled += (p - points[i - 1]).length
                 normal = (normal - normal.dot(t) * t).normalized()
+            # Transport the frame and UV distance over the full path, even
+            # where the intervening rings can be skipped. Endpoints stay put.
+            if keep and 0 < i < count - 1 and not keep(i):
+                continue
             binormal = t.cross(normal)
             radius = radii[i]
             ring = []
@@ -212,7 +216,7 @@ class Piece:
             u = min(max((offset + along) / SPAN, .002), .998)
             return (u0 + (u1 - u0) * u, v0 + (v1 - v0) * (.002 + .996 * k / sides))
 
-        for i in range(count - 1):
+        for i in range(len(rings) - 1):
             for k in range(sides):
                 n = k + 1
                 self.face((rings[i][k], rings[i][n % sides], rings[i + 1][n % sides], rings[i + 1][k]),
@@ -490,8 +494,14 @@ def weave(piece, rng, row, z, start=-.5, end=.5, *, bulge=0.0, wander=.0, rect=N
     points = stations((start, 0, z), (end, 0, z), count, lift, sway)
     rect = rect or (WATTLE['withy_a'] if rng.random() < .62 else WATTLE['withy_b'])
     caps = (start > -.5 + 1e-6, end < .5 - 1e-6)
+    # Preserve the eight-sided profile at every stake, at the broken
+    # tips and at the post joins. Alternate two and three spans per bend.
+    def retain(i):
+        span, step = divmod(i, per_gap)
+        return step in ((0, 3) if span % 2 else (0, 2, 5))
+
     piece.tube(points, [BUNDLE[1]] * len(points), 8, rect, rng.uniform(0, SPAN - (end - start) - .02),
-               caps=caps, cap=WATTLE['end'], flatten=BUNDLE[0] / BUNDLE[1], square=.45)
+               caps=caps, cap=WATTLE['end'], flatten=BUNDLE[0] / BUNDLE[1], square=.45, keep=retain)
 
 
 def stake(piece, rng, x, height):
@@ -702,7 +712,7 @@ def lath(piece, rng, x, top, lean):
                flatten=SLAT_HALF[0] / SLAT_HALF[1])
 
 
-def twisted_wire(piece, rng, z, xs):
+def twisted_wire(piece, rng, z, xs, *, compact=False):
     """Two wires twisted round each other between the laths, one in front of
     and one behind each lath, gripping it."""
     pitch = xs[1] - xs[0]
@@ -714,10 +724,17 @@ def twisted_wire(piece, rng, z, xs):
             angle = math.pi * (x - xs[0]) / pitch + phase
             return (x, reach * math.cos(angle), z + reach * math.sin(angle))
         points = [at(i / count) for i in range(count + 1)]
-        piece.tube(points, [.005] * len(points), 5, SNOWF['wire'], rng.uniform(0, .2), caps=(False, False))
+        # Thin just the spans between laths. Keep the grip and the wire's
+        # five-sided profile at every crossing with a board.
+        def retain(i):
+            slot = (-.5 + i / count - xs[0]) / pitch
+            return abs(slot - round(slot)) < .37
+
+        piece.tube(points, [.005] * len(points), 5, SNOWF['wire'], rng.uniform(0, .2),
+                   caps=(False, False), keep=retain if compact else None)
 
 
-def snow_ridge(piece, rng, z, radius, depth_flatten, *, sway=0.0, sides=10):
+def snow_ridge(piece, rng, z, radius, depth_flatten, *, sway=0.0, sides=10, compact=False):
     """A lumpy roll of snow along the section, the same size at both ends
     so it runs on into the next section's."""
     count = 30
@@ -728,9 +745,17 @@ def snow_ridge(piece, rng, z, radius, depth_flatten, *, sway=0.0, sides=10):
                                                             + .6 * bumps[2] * math.sin(t * 17 + bumps[3] * 3)))
 
     points = stations((-.5, sway, z), (.5, sway, z), count)
+    radii = [size(i / count) for i in range(count + 1)]
+
+    def retain(i):
+        # The broad profile needs every other ring, plus the original
+        # crests and troughs to keep the silhouette at full size.
+        return i % 2 == 0 or (radii[i] - radii[i-1]) * (radii[i+1] - radii[i]) <= 0
+
     piece.slot = SNOW
-    piece.tube(points, [size(i / count) for i in range(count + 1)], sides, SNOWF['snow'], rng.uniform(0, .2),
-               caps=(False, False), flatten=depth_flatten, square=.8)
+    piece.tube(points, radii, sides, SNOWF['snow'], rng.uniform(0, .2),
+               caps=(False, False), flatten=depth_flatten, square=.8,
+               keep=retain if compact else None)
     piece.slot = WOOD
 
 
@@ -749,12 +774,13 @@ def snow_fence_section(variant):
     if variant == 3:
         # A broken lath hangs from the bottom wire.
         lath(piece, rng, xs[3] + .025, .5, (.08, .02))
+    compact = variant in (2, 3)
     for z in SNOW_WIRES:
-        twisted_wire(piece, rng, z, xs)
+        twisted_wire(piece, rng, z, xs, compact=compact)
     if variant in (1, 3):
-        snow_ridge(piece, rng, max(tops) + .006, .03, .75)
+        snow_ridge(piece, rng, max(tops) + .006, .03, .75, compact=compact)
     if variant in (2, 3):
-        snow_ridge(piece, rng, .015, .13, .45, sway=.03, sides=12)
+        snow_ridge(piece, rng, .015, .13, .45, sway=.03, sides=12, compact=compact)
     return piece
 
 
@@ -821,4 +847,5 @@ def main():
     print('SAVED')
 
 
-main()
+if __name__ == '__main__':
+    main()

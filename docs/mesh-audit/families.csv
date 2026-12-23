@@ -1,0 +1,83 @@
+category,family,entries,simplify,review,reduce,inspect,min_triangles,max_triangles,catalog_triangles,placements,weighted_triangles,unassigned,largest
+Ground,GroundRockBottom,120,0,0,0,26,148,2905,181165,886,480229,0,GroundRockBottom01
+Fences,WattleSection,4,0,0,4,0,5214,6348,24258,72,437778,0,TileDecorationWattleSection01
+Underwater,RibbonWeed,4,0,3,3,1,1456,5304,15288,93,360256,0,TileDecorationRibbonWeed02
+Gameplay,EndPlate,1,0,0,1,0,6976,6976,6976,45,313920,0,EndPlate
+Fences,Fence parts,32,0,0,0,0,64,832,12223,761,298751,0,TileDecorationRopeSection03
+Background,Distant assembly,39,0,0,37,2,3759,16909,412765,23,285805,0,BackgroundIsland03_far
+Characters,Hero,11,0,0,0,4,5152,10738,83157,46,271451,1,Lorekeeper
+Walls,AdobeWall,24,0,0,24,0,2116,6898,107468,58,264738,0,AdobeWall03
+Background,Island body,39,0,0,24,9,800,20804,373034,28,206172,0,JungleBackgroundIsland02
+Underwater,MossyBoulders,4,0,0,3,0,1196,5020,13544,54,200954,0,TileDecorationMossyBoulders02
+Tile details,Tufts,16,4,12,11,4,1950,8794,82720,67,200502,0,TileDecorationTuftsEnd01
+Tile details,Ferns,16,12,4,12,4,2068,11012,95816,46,166382,0,TileDecorationFernsEnd01
+Underwater,Pondweed,4,3,1,3,1,2920,10160,27780,25,165260,0,TileDecorationPondweed02
+Walls,LogPalisadeWall,24,0,0,24,0,3025,6865,118680,31,162895,0,LogPalisadeWall01
+Underwater,FallenColumn,4,0,0,3,1,1758,4270,13608,42,148142,0,TileDecorationFallenColumn01
+Gameplay,Stone,1,0,0,1,0,3798,3798,3798,38,144324,0,Stone
+Walls,SandstoneWall,24,0,0,20,4,968,8712,116160,23,138424,0,SandstoneWall01
+Tile details,Reeds,16,0,12,12,4,2750,8590,94448,37,121972,0,TileDecorationReedsEnd04
+Tile details,Shore,16,0,0,8,7,1770,7466,69608,41,120666,0,TileDecorationShoreEnd01
+Cliffs,CliffWall,12,0,0,0,4,288,4132,26424,42,113140,0,CliffWallIslandA
+Underwater,SeaFan,4,3,1,3,1,3408,10144,30512,13,108496,0,TileDecorationSeaFan01
+Tile details,Flowers,16,0,12,8,7,1844,5930,63374,49,105114,0,TileDecorationFlowersEnd02
+Underwater,TubeWorms,4,0,4,3,1,2280,7608,22056,20,103416,0,TileDecorationTubeWorms01
+Tile details,SnowDrift,16,0,0,12,4,1608,4728,50880,61,102816,0,TileDecorationSnowDriftEnd01
+Underwater,BrainCoral,4,0,0,3,1,2994,8478,25262,13,97046,0,TileDecorationBrainCoral02
+Tile details,SandDrift,16,0,0,16,0,2896,8464,91328,25,89104,0,TileDecorationSandDriftEnd01
+Fences,SnowFenceSection,4,0,0,2,2,2000,3320,10640,34,88520,0,TileDecorationSnowFenceSection04
+Tile details,Pine,16,12,4,12,4,2416,8604,89852,33,86744,0,TileDecorationPineEnd03
+Walls,MossyRuinWall,24,0,0,7,12,1456,4932,78152,20,84076,0,MossyRuinWall03
+Underwater,LavaVent,4,0,0,3,1,3306,8060,25330,14,78732,0,TileDecorationLavaVent01
+Tile details,DryStone,16,0,12,12,4,3520,9680,107140,21,77660,0,TileDecorationDryStoneEnd01
+Walls,PackedSnowWall,24,0,0,8,8,444,5088,71784,22,77052,0,PackedSnowWall01
+Underwater,BranchCoral,4,0,0,3,0,1962,7696,23560,11,68830,0,TileDecorationBranchCoral01
+Walls,StackedSlateWall,24,0,20,0,24,2432,2828,62592,26,67500,0,StackedSlateWall04
+Tile details,Scree,16,0,0,0,4,560,1732,19376,88,66012,0,TileDecorationScreeEnd01
+Underwater,MineralTerrace,4,0,0,3,1,2992,8736,26368,9,61472,0,TileDecorationMineralTerrace01
+Gameplay,Puzzle piece,54,0,0,0,0,32,1696,28418,87,60070,37,Turret
+Gameplay,Pressure plate,3,0,0,0,2,800,1632,3840,52,57408,1,PressurePlate
+Fences,IronRailingSection,4,0,0,0,1,208,1644,2388,86,55088,0,TileDecorationIronRailingSection02
+Underwater,DrownedRoots,4,0,0,0,2,872,3170,8858,23,53624,0,TileDecorationDrownedRoots01
+Tile details,Moss,16,0,0,0,10,512,2346,25720,49,53194,0,TileDecorationMossEnd03
+Tile details,Grass,16,0,0,0,6,538,1718,18014,76,51684,0,TileDecorationGrassEnd01
+Underwater,SunkenJars,4,0,0,2,1,1754,4768,14080,14,47564,0,TileDecorationSunkenJars01
+Underwater,IceShards,4,0,0,0,0,378,1256,3664,44,45424,0,TileDecorationIceShards02
+Underwater,SunkenLog,4,0,0,0,1,1348,2880,8366,19,41222,0,TileDecorationSunkenLog02
+Walls,HedgeWall,24,0,0,8,8,992,4128,62152,14,39948,0,HedgeWall02
+Underwater,Starfish,4,0,4,2,1,1780,4640,13000,10,31700,0,TileDecorationStarfish02
+Ground,GroundRock,120,0,0,0,0,2,612,44108,206,31426,0,GroundRock02
+Underwater,Kelp,4,0,4,2,1,1608,5696,16316,6,25424,0,TileDecorationKelp02
+Tile details,Leaves,16,0,0,0,0,416,1408,14176,51,24096,0,TileDecorationLeavesEnd04
+Underwater,TreasureChest,4,0,0,3,1,3132,7180,21266,2,14360,0,TileDecorationTreasureChest01
+Underwater,GiantClam,4,0,0,3,1,3424,10112,27312,2,13776,0,TileDecorationGiantClam02
+Gameplay,Pulse button,3,0,0,2,1,966,5636,11848,4,12424,1,PulseButton
+Walls,BasaltWall,64,0,0,0,0,756,840,51072,15,12012,0,BasaltWall00_01
+Walls,IceBlockWall,24,0,0,0,0,876,1092,23616,10,9840,0,IceBlockWall02
+Fences,FenceSlats,4,0,0,0,1,864,1728,4896,8,9792,0,TileDecorationFenceSlats04
+Characters,Robot,1,0,0,0,1,9354,9354,9354,1,9354,0,Robot
+Background,Island rocks,39,0,0,0,0,188,210,7748,28,5628,0,AutumnBackgroundIsland02_rocks
+Tile details,Pebbles,16,0,0,0,0,380,1164,11728,8,5200,0,TileDecorationPebblesEnd02
+Walls,WallStone,8,0,0,0,0,1142,1776,12524,3,4812,0,WallStone05
+Gameplay,RoundRock,1,0,0,1,0,3322,3322,3322,1,3322,0,RoundRock
+Props,Prop,20,0,0,0,0,52,918,6944,1,616,0,Decoration_swiper_yellow
+Background,Island tree,78,0,0,21,6,47,7685,147880,,,78,BogBackgroundTree02
+Tile details,SnowCap,16,0,0,16,0,8096,8096,129536,0,0,0,TileDecorationSnowCapCorner01
+Scenery,Jungle,11,3,2,5,3,2160,31456,119238,0,0,0,SceneryJungleStepPyramid
+Scenery,Meadow,12,3,4,8,1,1054,20460,109423,0,0,0,SceneryMeadowCottage
+Scenery,Marble,16,1,4,4,5,584,19414,95324,0,0,0,SceneryMarbleTopiarySet
+Scenery,Desert,13,3,5,4,4,2564,13440,84204,0,0,0,SceneryDesertSaguaro
+Scenery,Autumn,15,4,1,4,1,554,15896,83653,0,0,0,SceneryAutumnMaple
+Scenery,Bog,12,2,2,4,1,1792,22764,82723,0,0,0,SceneryBogWeepingWillow
+Scenery,Highland,11,3,2,5,1,1914,20259,82011,0,0,0,SceneryHighlandBothy
+Scenery,Canyon,16,1,1,2,2,1432,10212,67372,0,0,0,SceneryCanyonBrokenWagon
+Scenery,Snow,11,1,2,3,2,1494,20088,67249,0,0,0,ScenerySnowYoungFirs
+Scenery,Beach,17,1,2,3,1,168,9598,64498,0,0,0,SceneryBeachHut
+Scenery,Anywhere,11,1,3,4,3,448,9548,60649,0,0,0,SceneryAnywhereRopeBridge
+Tile details,Hedge,16,0,0,6,6,1616,5336,55428,0,0,0,TileDecorationHedgeEnd04
+Scenery,Volcanic,12,0,0,1,2,332,10533,43692,0,0,0,SceneryVolcanicStoneForge
+Scenery,Frozen,11,0,3,0,3,90,7331,29354,0,0,0,SceneryFrozenIceboundShip
+References,Rig reference,3,0,0,0,0,6916,9148,25212,0,0,0,Decoration_Rig_Large_General
+Background,Island pond,13,0,0,0,0,400,1463,7482,,,13,FrozenBackgroundPond
+Gameplay,Lever,4,0,0,0,3,512,2448,7344,,,4,LeverOff
+Attachment,Accessory,1,0,0,0,0,274,274,274,,,1,BarbarianAxe

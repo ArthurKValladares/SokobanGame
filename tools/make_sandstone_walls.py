@@ -26,12 +26,15 @@ as assets/custom/source/sandstone_walls.blend.
 from pathlib import Path
 import math
 import random
+import sys
 import bpy
 import bmesh
 import numpy as np
 from mathutils import Vector, noise
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+from wall_sampling import panels
 SOURCE = ROOT / 'assets/custom/source'
 MODELS = ROOT / 'assets/custom/models/sandstone_walls'
 MODELS.mkdir(parents=True, exist_ok=True)
@@ -314,21 +317,15 @@ def sandstone_block(name, version, joined, material):
             loop[uv_layer].uv = uv(p)
 
     n, m = COLUMNS, LEVELS
-    for side in open_sides:
-        axis, sign = SIDES[side]
-        fixed = n if sign > 0 else 0
-
-        def key(a, k):
-            return (fixed, a, k) if axis == 0 else (a, fixed, k)
-
-        for a in range(n):
-            for k in range(m):
-                quad([key(a, k), key(a + 1, k), key(a + 1, k + 1), key(a, k + 1)],
-                     lambda p, side=side: side_uv(along(p, side), p.z / HEIGHT))
-    for i in range(n):
-        for j in range(n):
-            quad([(i, j, m), (i + 1, j, m), (i + 1, j + 1, m), (i, j + 1, m)],
-                 lambda p: top_uv(p.x, p.y))
+    # Keep the original samples along the rounded lip and the shared
+    # joins. The all-cap interior tile is already inexpensive.
+    across = (0, 1, 2, 4, 6, 9, 11, 13, 16, 18, 20, 21, n) if open_sides else range(n+1)
+    heights = (*range(0, 41, 2), 41, 42, 43, m)
+    for side, keys in panels(across, heights, joined):
+        if side is None:
+            quad(keys, lambda p: top_uv(p.x, p.y))
+        else:
+            quad(keys, lambda p: side_uv(along(p, side), p.z / HEIGHT))
     # Every face outward: away from the cell's centre column, or up.
     bm.normal_update()
     flip = []

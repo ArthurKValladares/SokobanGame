@@ -1,0 +1,70 @@
+family,visual,reduce_from,inspect_from,reason,action
+Ferns,Simplify,4000,2000,Fine leaflets interlock across the patches and hide the spaces between fronds.,Shape each patch from a few notched fronds. Keep occasional mushrooms visible and retain wind at the tips.
+Tufts,Simplify,4000,2000,Overlapping narrow blades make a brittle outline along the tile boundary.,Build each tuft from two or three folded fans with a few tall tips. Keep the roots fixed.
+Pine,Simplify,4000,2000,Hundreds of individual needles break up a very thin strip of ground.,"Keep the warm band, cones and a few projecting needles. Paint the interior scatter on the band."
+Reeds,Review,4500,2500,A dense line of similar cattail heads can become a second fence.,Cluster stems at different heights and simplify the blades under the heads. Keep spaces between groups.
+Flowers,Review,4000,2000,Thin stems and repeated multicolored heads compete at tile size.,"Use fewer, larger heads and folded leaf pairs. Keep a free strip next to the walking surface."
+DryStone,Review,4500,2500,Small regular courses make a tight grid when repeated across tiles.,Try larger stones in the middle courses and eliminate buried bevels. Keep the cap line and corner returns.
+Shore,Keep,4000,2200,Individual shells and driftwood read cleanly but have rounded profiles even at a small scale.,Reduce shell and twig segments and move fine ribs to shading. Preserve the gaps.
+SandDrift,Keep,2800,1500,"A broad, low dune has a dense surface grid.",Resample the mound around the crest with larger spans on the slopes. Match the border samples.
+SnowDrift,Keep,3000,1500,Only a soft rise interrupts the snow bank.,Keep a few profile loops at the lip and base. Collapse interior grid rows on the broad slope.
+SnowCap,Keep,3000,1500,"All shapes spend 8,096 triangles on one smooth blanket.",Use a coarser patch with detail at the bulges. Pin the perimeter and match normals along joins.
+Hedge,Keep,3500,1800,The solid hedge shape is clear. Small leaves mostly sit on top of a continuous volume.,Keep the hedge body and silhouette leaves. Thin face scatter where it repeats the painted texture.
+Grass,Keep,,1200,Short separated strokes leave the play surface open.,"Retain blade spacing. If heavily repeated, reduce blade sections while checking wind."
+Scree,Keep,,1500,The broken line of flat chips has deliberate gaps.,Keep the uneven edge. Consolidate overlapping chips only if needed.
+Moss,Keep,,1500,A few pillowy clumps read clearly.,Keep the footprint. Use fewer sphere rings on the smallest moss beads if profiling warrants it.
+Pebbles,Keep,,,Rounded stones are sparse enough to read separately.,Keep gaps and varied silhouettes.
+Leaves,Keep,,,Broad leaf shapes read as individual accents.,Keep the paired placement and color blocks.
+Pondweed,Simplify,3000,1500,Repeated pointed whorls obscure the red stems from root to tip.,Replace seven blades per tier with broader lobed clusters. Expose stem sections between them.
+SeaFan,Simplify,4000,2000,The filigree at the tips turns the open fans into a sparkling mesh.,Keep a few forked branches per color and join outer twigs into open scallops. Keep the fan silhouette.
+Kelp,Review,4000,2000,Overlapping leaves cross thin central stems.,Use broader alternating leaf pairs and fewer bends in the stem. Leave sway at the tips.
+RibbonWeed,Review,3000,1400,Curved blades read well alone but overlap into a thicket when repeated underwater.,Try three rows per blade instead of six. Vary heights in small groups and retain the base-to-tip wind gradient.
+TubeWorms,Review,4000,2200,The spiky red tips compete with an already varied pattern of tubes.,Group the red tips into a few folded crowns and use fewer rings on the tubes.
+Starfish,Review,4000,2400,Urchin spikes draw attention away from the broad star shapes.,"Use fewer, thicker spikes around a single dome. Reduce arm sections without changing the five-point outline."
+BrainCoral,Keep,4000,2000,The dominant coral domes are clear despite dense ridges.,Keep domes and tube mouths. Transfer shallow grooves to the normal map and reduce rings.
+BranchCoral,Keep,4500,2400,Broad forked branches give distinct silhouettes.,Use fewer sides on each branch and prune buried joins. Preserve the outer forks.
+GiantClam,Keep,4500,2200,The scalloped lip carries the design.,"Retain shell ridges along the opening, reduce the back grid and simplify pearls."
+MineralTerrace,Keep,4000,2200,Nested pool lips are distinct even at a distance.,Use fewer points along the hidden inner walls and flatter runs. Preserve pool outlines and water heights.
+LavaVent,Keep,4000,2400,Large orange fissures read against clustered dark cones.,Keep the vent mouth and major cracks. Reduce side rings and buried rock surfaces.
+TreasureChest,Keep,4000,2200,"The open lid, latch and bright pile are clear.",Build one coin mound under a handful of distinct coins. Trim hidden lid and board bevels.
+SunkenJars,Keep,3500,2000,The large round mouths and broken profiles read well.,Lower radial segments around the jar bodies. Keep lip thickness and painted stripes.
+FallenColumn,Keep,3000,1700,Broken shafts and flutes read cleanly even in piles.,Reduce loops along the straight shafts and simplify grooves away from the broken ends.
+MossyBoulders,Keep,3000,1800,The moss caps and chunky rock planes are distinct.,Keep the top caps. Coarsen buried undersides and the smaller rocks.
+DrownedRoots,Keep,,2400,Open spaces separate the root arms.,Keep root arches. Simplify radial segments behind the stump only if needed.
+SunkenLog,Keep,,2400,The broken ends and one projecting branch are dominant.,Keep the end cuts. Check for excess rings along straight spans.
+IceShards,Keep,,,A few pointed prisms read as a coherent cluster.,Retain the facet directions and gaps.
+WattleSection,Keep,2500,1200,The weave reads well. Each full bundle uses seven steps per gap and eight sides.,"Test four steps per gap and six sides with the same contact points, alternating weave and broken ends."
+SnowFenceSection,Keep,2700,1600,Thin wire twists are small compared with the snow rails.,Lower wire segments on long stretches. Keep the twist near each upright and lock rail ends.
+FenceSlats,Keep,,1500,Split ends are more important than the straight board edges.,Keep the breaks and reduce loops along unbroken boards only if needed.
+IronRailingSection,Keep,,1500,Even spear tips and clear gaps define the rail.,Keep outer spacing. Check the rings for redundant segments.
+Fence parts,Keep,,,"Posts, rope and rails have simple profiles at their intended size.",Retain endpoint alignment and matching section heights.
+SandstoneWall,Keep,2700,900,Each exposed side uses a 22 by 44 grid under broad painted strata.,"Sample only the major ledges, rounded lip and breaks in slope. Retain shared edge coordinates and UV phase."
+AdobeWall,Keep,2000,1000,A softly rounded block is built with 22 cuts per face before joined sides are removed.,"Keep loops at corners and beam sockets. Coarsen the flat interior, including the underside where safe."
+LogPalisadeWall,Keep,3000,1500,The repeated pointed caps matter more than the backs of the poles.,Reduce buried shaft sides and vertical loops. Keep the points and rope contacts aligned.
+PackedSnowWall,Keep,4000,2000,The rounded snow courses are broad and readable.,Reduce bevel subdivisions inside the courses and omit concealed contact faces where safe.
+MossyRuinWall,Keep,4000,2400,The broken stone courses and moss masses carry the look.,Simplify concealed block bevels first. Preserve the revised moss coverage and continuous cap texture.
+HedgeWall,Keep,3200,2000,The hedge volume carries most of the outline.,Limit generated leaves to the silhouette and sparse highlights. Preserve soft corners.
+StackedSlateWall,Review,,2400,"Numerous thin stripes can compete with the top plane, even at a modest triangle cost.",Test grouping a few thin layers into thicker slabs. Check for concealed side strips in joined configurations.
+BasaltWall,Keep,,,The prismatic columns make a strong stepped silhouette with few faces.,Keep the varying heights and shared column boundaries.
+IceBlockWall,Keep,,,The large ice blocks are already economical.,Keep bevels that catch light and the icy edge highlights.
+WallStone,Keep,,,Strong stone planes read clearly.,Retain the continuous cap and the stone courses.
+CliffWall,Keep,,3000,The cliff silhouette reads well and increasingly exposed sides explain most of the cost.,"Check broad side panels for redundant rows. Keep the top seam, bottom closure and relief boundaries."
+GroundRockBottom,Keep,,2200,The hanging rock mass already uses large planar breaks.,Reduce concealed undersides only after a visibility check. Preserve debris ownership and the support seam.
+GroundRock,Keep,,,The exposed sides use a few broad planes. Interior pieces are minimal.,"Keep the joins, tint data and broken edges."
+Distant assembly,Keep,4000,2000,A complete distant island can still include many separate foliage and debris shapes.,Build a dedicated distant silhouette with integrated crown masses. Compare against a complete near assembly at the switch distance.
+Island body,Keep,8000,4000,The main columns and stepped top read clearly. Small bevels and cliff details recede at island scale.,"Simplify small ledges and undersides, keeping tree sockets, pond seats and silhouette columns."
+Island tree,Keep,3200,1800,The crown or branching silhouette is more important than the detail inside it.,"Reduce inner lobes, trunk rings and small hanging strands. Keep the base anchor and overall height."
+Island pond,Keep,,,A clear accent at island scale.,"Preserve the attachment point, water edge or landmark outline."
+Island rocks,Keep,,,Sparse detached debris has little geometry.,Keep the debris attributes and attachment layout.
+Stone,Keep,2500,1000,The chunky playable rock has a dense concentration of extremely small faces.,"Inspect tiny triangles along the surface breaks. Retain broad facets, outline normals and push footprint."
+RoundRock,Keep,2400,1200,The rolling silhouette needs a smooth outline but little face detail.,Try a coarser sphere with smooth normals. Test rolling and contact at each turn.
+EndPlate,Keep,2500,1200,The end marker has a 96-segment outline and an 18-ring lens.,"Try 32 radial segments first. Preserve the eight lit arcs, activation UVs, scale and lens curvature."
+Pulse button,Keep,3000,900,The pedestal and button have simple large curves with dense sampling.,Reduce circular samples and small inset bevels. Compare the whole preview to the moving base and cap together.
+Pressure plate,Keep,,1200,A flat pad with a soft rim reads clearly.,Retain the depression and animated travel. Test fewer perimeter segments on both parts.
+Lever,Keep,,1700,The handle and one arch communicate the state.,"Reduce the arch and grip segments while preserving pivot, clearance and both poses."
+Hero,Keep,,8000,"The larger head, outfit and distinct silhouette are useful at character scale.","Profile before trimming under-clothing faces or accessories. Preserve face shapes, bindings, sockets and deformation loops."
+Robot,Keep,,8000,The boxy face reads well above the detailed treads.,Inspect tread repetition and hidden wheel surfaces. Test drive animation before merging any parts.
+Rig reference,Keep,,,This is a registered rig reference. Verify it is drawn before spending art time.,Retain the reference skeleton and animation compatibility.
+Accessory,Keep,,,"The axe uses a broad, readable head and a simple handle.",Preserve the hand socket and orientation.
+Prop,Keep,,,The prop reads from its main volumes and uses modest geometry.,Keep the recognizable outline and material breaks.
+Puzzle piece,Keep,,,The small number of primary forms supports puzzle readability.,"Keep the footprint, state cues, pivots and moving contacts."

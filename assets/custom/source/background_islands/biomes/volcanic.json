@@ -1,14 +1,14 @@
 {
  "biome": "volcanic",
  "triangles": {
-  "BackgroundIsland01": 10088,
-  "BackgroundIsland01_far": 6662,
+  "BackgroundIsland01": 6557,
+  "BackgroundIsland01_far": 3800,
   "BackgroundIsland01_rocks": 188,
   "BackgroundIsland02": 6974,
-  "BackgroundIsland02_far": 5499,
+  "BackgroundIsland02_far": 3574,
   "BackgroundIsland02_rocks": 210,
   "BackgroundIsland03": 5744,
-  "BackgroundIsland03_far": 5446,
+  "BackgroundIsland03_far": 3540,
   "BackgroundIsland03_rocks": 198,
   "BackgroundPond": 400,
   "BackgroundTree01": 1092,

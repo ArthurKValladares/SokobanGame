@@ -70,6 +70,16 @@ for row, (shape, joined) in enumerate(SHAPES):
         builder = MeshBuilder()
         # One rounding for every version, so any two join without a step.
         topiary_block(builder, rng, seed, height=1.0, radius=.12, cuts=8, joined=joined)
+        if len(joined) < 2:
+            # The dense modules have a double-sided PBR material. Keep
+            # both halves of each blade, with all four original corners,
+            # and omit the second diagonal closing its thin underside.
+            first_leaf = next(i for i, face in enumerate(builder.faces) if len(face) == 3)
+            keep = [i for i in range(len(builder.faces))
+                    if i < first_leaf or (i - first_leaf) % 4 in (0, 1)]
+            for field in ('faces', 'swatches', 'smooth'):
+                items = getattr(builder, field)
+                setattr(builder, field, [items[i] for i in keep])
         builder.vertices = [(x + .5, y + .5, z) for x, y, z in builder.vertices]
         name = f'hedge_wall_{shape}{variant + 1:02d}'
         obj = builder.object(name, material)

@@ -304,15 +304,33 @@ def longhorn_skull(k):
 def tumbleweed(k):
     k.sway = lambda p: .25
     items = []
-    for i in range(38):
-        n = V((k.rng.gauss(0, 1), k.rng.gauss(0, 1), k.rng.gauss(0, 1))).normalized()
-        x = n.orthogonal().normalized()
-        y = n.cross(x)
-        r, a0 = .33 * k.rng.uniform(.82, 1.06), k.rng.uniform(0, TAU)
-        off = n * k.rng.uniform(-.12, .12)
-        pts = [V((0, 0, .34)) + off + (x * math.cos(a0 + q * .5) + y * math.sin(a0 + q * .5)) * r * (1 + .10 * math.sin(q * 1.7 + i)) for q in range(9)]
-        k.limb(pts, [.007, .010, .006], ('bark_dead', 'straw', 'bark_palm')[i % 3], sides=4, steps=14, light=(.2, .9))
-        for p in pts[1::2]:
-            d = (p - V((0, 0, .34))).normalized()
-            items.append((p, d + V((k.rng.gauss(0, .5), k.rng.gauss(0, .5), k.rng.gauss(0, .5))), d.orthogonal(), .10, .016, 'straw', k.rng.uniform(.4, .95), d))
+    # The curled branches share a root. Let daylight through between
+    # them, with a few forked tips breaking out of the round silhouette.
+    center = V((0, 0, .35))
+    for i in range(9):
+        a = 137.5 * i
+        outward, side = polar(1, a), polar(1, a + 90)
+        width = k.rng.uniform(.29, .38)
+        height = k.rng.uniform(.33, .415)
+        turn = k.rng.uniform(-.18, .18)
+        path = [outward * .035 + UP * .006]
+        for j in range(1, 9):
+            q = j * .57 + k.rng.uniform(-.09, .09)
+            d = outward * (width * math.sin(q)) - UP * (height * math.cos(q))
+            drift = turn * math.sin(q * 1.55) + k.rng.uniform(-.035, .035)
+            path.append(center + d * k.rng.uniform(.89, 1.08) + side * drift)
+        bark = ('bark_dead', 'straw', 'bark_palm', 'bark_dead')[i % 4]
+        k.limb(path, [.028, .022, .017, .007], bark, sides=5, smooth=False, light=(.25, .86))
+        j = 2 + i % 6
+        p, d = path[j], (path[j] - center).normalized()
+        fork = p + .10 * side + .048 * d
+        k.limb([p, fork, fork + .074 * side - .04 * d], [.015, .012, .004],
+               bark, sides=4, smooth=False, caps=(False, True))
+        items.append((fork, side + d, d, .093, .034, 'straw', .75, d))
+        items.append((path[j - 1], d - side, d, .11, .038, 'straw', .62, d))
+    for tilt, angle, bark in ((.16, 185, 'bark_palm'), (.22, 8, 'straw')):
+        arc = [center + polar(.340 + .045 * math.sin(j * 2), angle + j * 34, tilt * math.cos(.61 * j))
+               for j in range(10)]
+        k.limb(arc, [.013, .022, .018, .006], bark, sides=5, smooth=False)
     k.leaves(items, blend=.5)
+    k.separate_flat_uvs()

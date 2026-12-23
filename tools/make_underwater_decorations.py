@@ -99,6 +99,7 @@ def lerp(values, t):
 
 class Piece:
     def __init__(self):
+        self.lighter = False
         self.points, self.faces, self.cells, self.uvs = [], [], [], []
         self.winds, self.lifts, self.smooth = [], [], []
 
@@ -160,7 +161,7 @@ class Piece:
         self.island(ps, faces, swatch, us, vs, winds=ws, lift=lift)
         return path
 
-    def turned(self, profile, place, swatch, *, sides=20, bump=None, light=None, wobble=0.0, seed=0, lift=0.0, turns=2, flat=False):
+    def turned(self, profile, place, swatch, *, sides=20, bump=None, light=None, wobble=0.0, seed=0, lift=0.0, turns=2, flat=False, cap_light=None):
         """A pot-like form: (radius, height, light) rings from foot to lip and
         on down its inside if it has one. Both ends are closed flat. A `flat`
         form, a pool say, is painted straight across instead of round it."""
@@ -179,7 +180,7 @@ class Piece:
         for ring, flip in ((0, True), (n - 1, False)):
             ps.append(place((0, 0, profile[ring][1])))
             us.append(.5)
-            vs.append(profile[ring][2])
+            vs.append(cap_light if ring and cap_light is not None else profile[ring][2])
             for k in range(sides):
                 a, b = ring * sides + k, ring * sides + (k + 1) % sides
                 faces.append((b, a, len(ps) - 1) if flip else (a, b, len(ps) - 1))
@@ -220,6 +221,10 @@ class Piece:
         """A cushion of moss, ragged at its rim, on whatever is under it."""
         turn = normal.to_track_quat('Z', 'Y').to_matrix() @ Matrix.Rotation(rng.uniform(0, TAU), 3, 'Z')
         seed, sides, rows = rng.uniform(0, 90), 15, ((1, -.35), (.96, .30), (.76, .74), (.42, .97))
+        if self.lighter:
+            sides = 7 if radius < .05 else 10
+            if radius < .05:
+                rows = (rows[0], rows[1], rows[3])
         ps, us, vs = [], [], []
         for s, z in rows:
             for k in range(sides):
@@ -234,12 +239,13 @@ class Piece:
         vs.append(.92)
         faces = [tuple(reversed(range(sides)))]
         faces += [(i * sides + k, i * sides + (k + 1) % sides, (i + 1) * sides + (k + 1) % sides, (i + 1) * sides + k)
-                  for i in range(3) for k in range(sides)]
-        faces += [(3 * sides + k, 3 * sides + (k + 1) % sides, 4 * sides) for k in range(sides)]
+                  for i in range(len(rows) - 1) for k in range(sides)]
+        last = (len(rows) - 1) * sides
+        faces += [(last + k, last + (k + 1) % sides, last + sides) for k in range(sides)]
         self.island(ps, faces, swatch, us, vs, lift=lift)
 
     def blade(self, root, heading, length, width, swatch, *, rise=1.0, droop=.4, twist=0.0, ripple=.0, phase=0.0,
-              rows=6, thick=.10, shape=(.5, .95, 1, .8, .1), light=(.05, 1), wind=(0, 1), lift=.35, rng=None):
+              rows=6, thick=.10, shape=(.5, .95, 1, .8, .1), light=(.05, 1), wind=(0, 1), lift=.35, rng=None, samples=None):
         """A leaf: it leaves its root at slope `rise`, droops with its length,
         and may ripple from side to side. Never flat, so it catches light."""
         ps, us, vs, ws = [], [], [], []
@@ -262,6 +268,29 @@ class Piece:
             p = p + d * steps
             pitch -= droop * steps / max(length, .001) * (1 + t)
             yaw += .22 * ripple * math.sin(t * 7 + phase)
+        if samples:
+            # Integrate the full curve first. Keep the original bend, edges,
+            # root and sway at each chosen ring and close with a single tip.
+            assert samples[0] == 0 and samples[-1] == rows
+            tip = (ps[-4] + ps[-2]) * .5
+            # At the tile edge within() shortens the last span. Keep the
+            # point on a longer chord instead of folding a tiny tip inward.
+            if len(samples) == 5 and max(abs(tip.x), abs(tip.y)) > .55:
+                samples = samples[:-2] + (rows,)
+            for i in samples[:-1]:
+                mid = (ps[i * 4] + ps[i * 4 + 2]) * .5
+                ps[i * 4 + 1] = mid.lerp(ps[i * 4 + 3], -.45)
+                vs[i * 4 + 1] = max(.04, vs[i * 4 + 1])
+            take = [i * 4 + j for i in samples[:-1] for j in range(4)]
+            ps, us, vs, ws = [[values[k] for k in take] for values in (ps, us, vs, ws)]
+            last = len(ps) - 4
+            faces = [(3, 2, 1, 0)]
+            for j in range(4):
+                k = (j + 1) % 4
+                faces += [(i + j, i + k, i + 4 + k, i + 4 + j) for i in range(0, last, 4)]
+                faces.append((last + j, last + k, len(ps)))
+            self.island(ps + [tip], faces, swatch, us + [.5], vs + [light[1]], winds=ws + [wind[1]], lift=lift)
+            return p
         faces = [(i * 4 + j, i * 4 + (j + 1) % 4, i * 4 + 4 + (j + 1) % 4, i * 4 + 4 + j) for i in range(rows) for j in range(4)]
         faces += [(3, 2, 1, 0), tuple(rows * 4 + j for j in range(4))]
         self.island(ps, faces, swatch, us, vs, winds=ws, lift=lift)
@@ -276,7 +305,8 @@ class Piece:
         bmesh.ops.bevel(bm, geom=list(bm.edges), offset=bevel, segments=1, affect='EDGES')
         longest = max(size)
         cuts = [e for e in bm.edges if abs((e.verts[0].co - e.verts[1].co)[size.index(longest)]) > longest * .5]
-        bmesh.ops.subdivide_edges(bm, edges=cuts, cuts=2, use_grid_fill=True)
+        if not self.lighter:
+            bmesh.ops.subdivide_edges(bm, edges=cuts, cuts=2, use_grid_fill=True)
         bm.verts.index_update()
         seed = rng.uniform(0, 90)
         ps, us, vs = [], [], []
@@ -362,23 +392,36 @@ def kelp(b, rng, v):
         lean, ph = V((rng.uniform(-.09, .09), rng.uniform(-.09, .09))), rng.uniform(0, TAU)
         swatch = rng.choice(('kelp_olive', 'kelp_olive', 'kelp_gold', 'kelp_green'))
         bend = lambda t: V((at.x + lean.x * t + .025 * math.sin(t * 5 + ph), at.y + lean.y * t + .025 * math.cos(t * 4 + ph), tall * t))
-        b.tube([bend(t) for t in (0, .33, .66, .92)], [.014, .011, .009, .005], swatch, sides=5, rings=6, light=(.1, .7), wind=lambda f: .8 * f ** 1.4)
+        stem = b.tube([bend(t) for t in (0, .33, .66, .92)], [.014, .011, .009, .005], swatch, sides=5, rings=4 if v < 2 else 6, light=(.1, .7), wind=lambda f: .8 * f ** 1.4)
         for k in range(3):     # the holdfast grips the bed
             q = ph + k * 2.1
-            b.tube([V((at.x, at.y, .035)), V((at.x + math.cos(q) * .03, at.y + math.sin(q) * .03, .015)),
-                    V((at.x + math.cos(q) * .06, at.y + math.sin(q) * .06, .001))], [.012, .009, .004], swatch, sides=4, light=(0, .4))
+            foot = lerp(stem, .035 / (.92 * tall)) if v < 2 else V((at.x, at.y, .035))
+            b.tube([foot, V((at.x + math.cos(q) * .03, at.y + math.sin(q) * .03, .015)),
+                    V((at.x + math.cos(q) * .06, at.y + math.sin(q) * .06, .001))], [.012, .009, .004], swatch, sides=4, rings=2 if v < 2 else 3, light=(0, .4))
         n = round(tall / .075)
         for k in range(1, n + 1):
             t = .12 + .80 * k / n
             q = ph + k * 2.4 + rng.uniform(-.4, .4)
             root = bend(t)
             w = .8 * t ** 1.4
+            tip_wind = min(w + .22, 1)
             size = rng.uniform(.17, .25) * (1.1 - .35 * t)
-            b.blade(root, q, size, size * .36, swatch, rise=rng.uniform(.4, 1.5), droop=rng.uniform(.6, 1.5), ripple=.5, phase=rng.uniform(0, 6),
-                    rows=4, light=(.18 + .3 * t, .75 + .3 * t), wind=(w, min(w + .22, 1)), shape=(.25, .9, 1, .75, .06))
+            rise, droop, phase = rng.uniform(.4, 1.5), rng.uniform(.6, 1.5), rng.uniform(0, 6)
+            if v < 2:
+                # Keep the tip and a staggered ladder of broad lower fronds.
+                if k % 2 != 0 and k != n:
+                    continue
+                f = t / .92
+                root = lerp(stem, f)
+                w = lerp([.8 * (j / 3) ** 1.4 for j in range(4)], f)
+            b.blade(root, q, size, size * (.51 if v < 2 else .36), swatch, rise=rise, droop=droop, ripple=.22 if v < 2 else .5, phase=phase,
+                    rows=4, light=(.18 + .3 * t, .75 + .3 * t), wind=(w, tip_wind), shape=(.25, .9, 1, .75, .06), samples=(0, 1, 3, 4) if v < 2 else None)
             if k % 2 == 0:
+                first = len(b.winds) if v < 2 else -42
                 b.rock(root + V((math.cos(q) * .014, math.sin(q) * .014, .004)), (.013, .013, .016), 'kelp_bulb', rng, detail=1, sink=.5, rough=0, light=(.3, 1))
-                b.winds[-42:] = [w] * 42
+                b.winds[first:] = [w] * len(b.winds[first:])
+    if v < 2:
+        separate_flat_uvs(b)
 
 
 def ribbon(b, rng, v):
@@ -388,8 +431,53 @@ def ribbon(b, rng, v):
         for k in range(rng.choice((6, 7, 8))):
             q = rng.uniform(0, TAU) if k < 3 else flow + rng.uniform(-1.0, 1.0)
             root = V((at.x + rng.uniform(-.022, .022), at.y + rng.uniform(-.022, .022), -.004))
-            b.blade(root, q, rng.uniform(.30, .56), rng.uniform(.028, .046), swatch, rise=rng.uniform(2.6, 6), droop=rng.uniform(.9, 1.7), twist=rng.uniform(-.8, .8),
-                    ripple=.35, phase=rng.uniform(0, 6), rows=6, shape=(.7, 1, 1, .9, .62, .05), light=(0, rng.uniform(.82, 1)))
+            length, width, rise, droop = rng.uniform(.30, .56), rng.uniform(.028, .046), rng.uniform(2.6, 6), rng.uniform(.9, 1.7)
+            samples = (0, 2, 4, 5, 6) if droop > 1.35 else (0, 2, 4, 6)
+            b.blade(root, q, length, width, swatch, rise=rise, droop=droop, twist=rng.uniform(-.8, .8),
+                    ripple=.35, phase=rng.uniform(0, 6), rows=6, shape=(.7, 1, 1, .9, .62, .05), light=(0, rng.uniform(.82, 1)),
+                    samples=samples if v < 3 else None, lift=.15 if v < 3 else .35, thick=.13 if v < 3 else .10)
+    if v < 3:
+        separate_flat_uvs(b)
+
+
+def separate_flat_uvs(b):
+    """Give narrow tube caps and flat stone faces enough UV area for tangents."""
+    for face in b.faces:
+        p, q, r = (V(b.uvs[i]) for i in face)
+        if abs((q - p).cross(r - p)) > 1e-6:
+            continue
+        # Nudge the opposite corner perpendicular to the longest edge, inward
+        # so the paint stays in its own swatch.
+        edges = [(V(b.uvs[face[k - 2]]) - V(b.uvs[face[k - 1]]), i) for k, i in enumerate(face)]
+        edge, tip = max(edges, key=lambda e: e[0].length_squared)
+        uv = V(b.uvs[tip])
+        delta = V((-edge.y, edge.x)).normalized() * .012
+        if delta.dot(uv - V((.5, .5))) > 0:
+            delta.negate()
+        b.uvs[tip] = tuple(clamp(x) for x in uv + delta)
+
+
+def milfoil_leaf(b, root, heading, length, t, swatch, wind):
+    """A folded blade with a raised midrib, two broad shoulders and a curled tip."""
+    outward = V((math.cos(heading), math.sin(heading), 0))
+    across = UP.cross(outward)
+    slope = .24 + .65 * t
+    direction = outward * math.cos(slope) + UP * math.sin(slope)
+    sky = direction.cross(across)
+    ps, us, vs, ws = [root], [.5], [.08 + .36 * t], [wind]
+    for f, width in ((.29, .25), (.67, .33)):
+        center = root + (direction * f + sky * (.24 * f * f)) * length
+        for x, z, u in ((-1, 0, .05), (0, .42, .5), (1, 0, .95), (0, -.28, .5)):
+            ps.append(center + (across * x + sky * z) * (width * length))
+            us.append(u)
+            vs.append(.12 + .30 * t + .52 * f + .23 * z)
+            ws.append(wind + .12 * f)
+    ps.append(root + (direction + sky * .27) * length)
+    faces = []
+    for k in range(4):
+        a, c = k + 1, (k + 1) % 4 + 1
+        faces.extend(((0, c, a), (a, c, c + 4, a + 4), (a + 4, c + 4, 9)))
+    b.island(ps, faces, swatch, us + [.50], vs + [.76 + .24 * t], winds=ws + [wind + .12], lift=.36)
 
 
 def milfoil(b, rng, v):
@@ -398,15 +486,28 @@ def milfoil(b, rng, v):
         lean, ph = V((rng.uniform(-.13, .13), rng.uniform(-.13, .13))), rng.uniform(0, TAU)
         swatch = rng.choice(('feather_green', 'feather_lime'))
         bend = lambda t: V((at.x + lean.x * t * t + .02 * math.sin(t * 5 + ph), at.y + lean.y * t * t + .02 * math.cos(t * 4 + ph), tall * t))
-        b.tube([bend(t) for t in (0, .35, .7, 1)], [.012, .010, .008, .004], 'feather_red', sides=5, light=(.1, .8), wind=lambda f: .7 * f ** 1.5)
+        stem = b.tube([bend(t) for t in (0, .35, .7, 1)], [.012, .010, .008, .004], 'feather_red', sides=5, light=(.1, .8), wind=lambda f: .7 * f ** 1.5)
         n = round(tall / .058)
+        # Sample the same whorls for every density so the roots, sway and
+        # heights of later stems stay put when we thin the large patches.
+        tiers = max(3, round(tall / .108))
+        keep = {round(n * i / tiers) for i in range(1, tiers + 1)}
         for i in range(1, n + 1):
             t = i / n
             size = .135 * (.70 + .7 * t - .95 * t * t) * rng.uniform(.85, 1.15)
+            angles = [ph + k * TAU / 7 + i * .37 + rng.uniform(-.12, .12) for k in range(7)]
+            if v < 3:
+                if i in keep:
+                    w = lerp([.7 * (j / 3) ** 1.5 for j in range(4)], t)
+                    for k in (0, 2, 4, 5):
+                        milfoil_leaf(b, lerp(stem, t), angles[k], size * 1.12, t, swatch, w)
+                continue
             w = .7 * t ** 1.5
-            for k in range(7):
-                b.blade(bend(t), ph + k * TAU / 7 + i * .37 + rng.uniform(-.12, .12), size, size * .27, swatch, rise=.12 + 1.1 * t, droop=-.75, rows=2, thick=.14,
+            for angle in angles:
+                b.blade(bend(t), angle, size, size * .27, swatch, rise=.12 + 1.1 * t, droop=-.75, rows=2, thick=.14,
                         shape=(.55, 1, .10), light=(.10 + .45 * t, .72 + .3 * t), wind=(w, min(w + .12, 1)))
+    if v < 3:
+        separate_flat_uvs(b)
 
 
 # ------------------------------------------------------- wood and stone ---
@@ -550,13 +651,15 @@ def roots(b, rng, v):
 
 
 def boulders(b, rng, v):
+    b.lighter = v < 3
     sets = (((-.14, .11, .27, .22, .0), (.25, -.06, .17, .15, 1), (-.13, -.27, .15, .12, 2), (.28, .30, .13, .10, 0), (.10, -.36, .08, .06, 1), (-.39, -.17, .07, .05, 2)),
             ((.17, .13, .24, .27, 2), (-.22, .20, .18, .15, 0), (-.17, -.16, .22, .13, 1), (.17, -.26, .14, .12, 0), (.38, -.10, .07, .05, 1), (-.02, .39, .07, .05, 2)),
             ((-.24, -.17, .22, .20, 0), (.05, -.31, .15, .13, 1), (-.31, .12, .13, .10, 2), (-.03, -.06, .09, .07, 0), (.22, -.38, .06, .05, 2)),
             ((-.04, .02, .14, .12, 0), (.12, -.08, .08, .06, 1), (.08, .12, .06, .045, 2)))[v]
     kinds = ('rock_grey', 'rock_warm', 'rock_blue')
     for i, (x, y, r, h, kind) in enumerate(sets):
-        skin = b.rock((x, y, 0), (r, r * rng.uniform(.80, .98), h * 1.12), kinds[int(kind)], rng, detail=4 if r > .2 else 3, sink=.20)
+        detail = (3 if r > .11 else 2) if b.lighter else (4 if r > .2 else 3)
+        skin = b.rock((x, y, 0), (r, r * rng.uniform(.80, .98), h * 1.12), kinds[int(kind)], rng, detail=detail, sink=.20)
         if r > .11:
             for k in range(3 if r > .2 else 2):
                 q, s = rng.uniform(0, TAU), rng.uniform(.0, .45)
@@ -574,7 +677,8 @@ def branching(b, rng, at, tall, girth, swatch, *, depth=3, spread_=.75, sides=7)
         edge = .485
         q.x, q.y = clamp(q.x, -edge + r, edge - r), clamp(q.y, -edge + r, edge - r)
         end = light + (1 - light) * (.42 if left else 1)
-        b.tube([p - d * r * .5, (p + q) / 2 + bend * .3, q], [r, r * .84, r * (.78 if left else .62)], swatch, sides=sides, rings=5 if left > 1 else 4, light=(light, end), top=.18, lift=.1,
+        rings = (3 if left else 2) if b.lighter else (5 if left > 1 else 4)
+        b.tube([p - d * r * .5, (p + q) / 2 + bend * .3, q], [r, r * .84, r * (.78 if left else .62)], swatch, sides=sides, rings=rings, light=(light, end), top=.18, lift=.1,
                bump=lambda f, a: 1 + .09 * math.sin(f * 11 + a * 2))
         if not left:
             return
@@ -589,19 +693,22 @@ def branching(b, rng, at, tall, girth, swatch, *, depth=3, spread_=.75, sides=7)
 
 
 def branch_coral(b, rng, v):
+    b.lighter = v < 3
     sets = (((-.17, .13, .50, .046, 'coral_red'), (.23, .20, .38, .038, 'coral_orange'), (.10, -.22, .42, .040, 'coral_pink'), (-.30, -.29, .24, .028, 'coral_cream')),
             ((.14, .09, .52, .048, 'coral_pink'), (-.26, .24, .34, .036, 'coral_cream'), (-.20, -.17, .42, .042, 'coral_orange'), (.29, -.31, .26, .028, 'coral_red')),
             ((-.20, -.18, .46, .044, 'coral_red'), (.13, -.31, .30, .032, 'coral_cream'), (-.33, .16, .26, .030, 'coral_orange')),
             ((0, 0, .32, .036, 'coral_pink'),))[v]
     for x, y, tall, girth, swatch in sets:
         b.rock((x, y, 0), (girth * 2.6, girth * 2.3, girth * 1.3), 'rock_pale', rng, detail=2, rough=.2)
-        branching(b, rng, (x, y), tall, girth, swatch)
+        branching(b, rng, (x, y), tall, girth, swatch, sides=6 if b.lighter else 7)
     scatter(b, rng, (4, 4, 3, 2)[v], ('rock_pale',), (.025, .045), keep=[(s[0], s[1], .12) for s in sets], reach=.44 if v != 3 else .3)
 
 
 def brain_head(b, rng, at, radius, swatch):
     """A brain coral: a dome whose ridges fold back and forth over it."""
     seed, rows, sides = rng.uniform(0, 90), 20, 54
+    if b.lighter:
+        rows, sides = (16, 36) if radius > .18 else (12, 30)
     ps, us, vs = [], [], []
     for i in range(rows):
         a = 1.75 * (1 - i / rows)
@@ -629,11 +736,14 @@ def tube_sponge(b, rng, at, count, tall, girth, swatch='tube_teal'):
         q, d = k * 2.4 + rng.uniform(-.3, .3), girth * 1.15 * math.sqrt(k)
         h, r = tall * rng.uniform(.62, 1) * (1 - .07 * k), girth * rng.uniform(.85, 1.1)
         place = placed(at[0] + math.cos(q) * d, at[1] + math.sin(q) * d, -.004, .10 + d * 1.1, q)
-        b.turned([(r * .80, 0, .05), (r * .92, h * .3, .32), (r * 1.0, h * .62, .56), (r * 1.10, h * .88, .80), (r * 1.20, h * .97, .98), (r * 1.10, h, 1), (r * .82, h * .98, .7), (r * .66, h * .80, .1), (r * .5, h * .6, 0)],
-                 place, swatch, sides=14, wobble=.22, seed=rng.uniform(0, 90))
+        shape = [(r * .80, 0, .05), (r * .92, h * .3, .32), (r * 1.0, h * .62, .56), (r * 1.10, h * .88, .80), (r * 1.20, h * .97, .98), (r * 1.10, h, 1), (r * .82, h * .98, .7), (r * .66, h * .80, .1), (r * .5, h * .6, 0)]
+        if b.lighter:     # preserve the flared mouth and skip two straight spans
+            shape = [shape[i] for i in (0, 2, 3, 4, 5, 6, 8)]
+        b.turned(shape, place, swatch, sides=10 if b.lighter else 14, wobble=.22, seed=rng.uniform(0, 90))
 
 
 def brain_coral(b, rng, v):
+    b.lighter = v < 3
     heads = (((-.18, .12, .24, 'brain_yellow'), (.26, .26, .14, 'brain_violet'), (-.29, -.29, .12, 'brain_violet')),
              ((.17, -.14, .23, 'brain_violet'), (-.27, -.27, .15, 'brain_yellow'), (.30, .30, .11, 'brain_yellow')),
              ((-.22, -.20, .21, 'brain_yellow'), (-.32, .14, .11, 'brain_violet')),
@@ -666,18 +776,72 @@ def fan(b, rng, at, turn, tall, swatch):
         grow(V((at[0], at[1], .03)), k + rng.uniform(-.08, .08), tall * .28, .024, 4, .10)
 
 
+def open_fan(b, rng, at, turn, tall, swatch):
+    """Five spreading ribs with forked ends and open water between them."""
+    side = V((math.cos(turn), math.sin(turn), 0))
+    out = UP.cross(side)
+    curl = rng.uniform(-.35, .35)
+    b.rock((at[0], at[1], 0), (.075, .06, .045), 'rock_pale', rng, detail=2, rough=.2)
+    origin = V((at[0], at[1], .025))
+    sweep = rng.uniform(-.1, .1)
+
+    def point(a, f):
+        x = math.sin(a) * .735 * f + sweep * f * f
+        z = (.22 + .74 * math.cos(a)) * f + .055 * math.sin(f * math.pi)
+        return origin + (side * x + UP * z + out * (curl * x * x + .08 * f * f)) * tall
+
+    def branch(path, width, light):
+        # Make all forks sway by the same amount where their joints meet.
+        heights = [p.z for p in path]
+        b.tube(path, [r * tall for r in width], swatch, sides=5, light=light, top=.12, lift=.13,
+               wind=lambda f: .45 * clamp(lerp(heights, f) / tall) ** 1.6)
+
+    for k in range(-2, 3):
+        a = k * .53 + rng.uniform(-.075, .075)
+        reach = rng.uniform(.95, 1.075) - .045 * abs(k)
+        fork = point(a, reach * rng.uniform(.47, .61))
+        branch([origin, point(a * .52, .18), point(a * .87 + rng.uniform(-.09, .09), .36 * reach), fork],
+               [.065, .057, .048, .046], (.08, .59))
+        # Stagger the short secondary tine so the crest isn't a regular comb.
+        split = rng.choice((-1, 1))
+        for j in (-1, 1):
+            bend = a + j * rng.uniform(.11, .17)
+            joint = point(bend, reach * rng.uniform(.70, .78))
+            tip = point(bend - .045 * k + j * .025, reach * rng.uniform(.91, 1.05))
+            branch([fork, joint, tip], [.039, .038, .028], (.50, .98))
+            if j == split:
+                spur = point(a - .04 * k, reach * rng.uniform(.89, 1.03))
+                branch([joint, spur], [.030, .023], (.68, 1))
+        if abs(k) == 2:
+            branch([fork, point(a + .145 * k, reach * .73), point(a + .15 * k, reach * .94)],
+                   [.035, .031, .019], (.46, .94))
+
+
 def sea_fan(b, rng, v):
     sets = (((-.17, .15, .25, .58, 'fan_violet'), (.22, -.04, -.45, .46, 'fan_red'), (-.14, -.29, .35, .34, 'fan_gold')),
             ((.12, .19, -.2, .56, 'fan_red'), (-.20, -.05, .5, .46, 'fan_gold'), (.19, -.29, -.1, .36, 'fan_violet')),
             ((-.17, -.17, .2, .52, 'fan_violet'), (.12, -.35, -.1, .28, 'fan_gold')),
             ((0, 0, .3, .32, 'fan_red'),))[v]
+    grow = open_fan if v < 3 else fan
     for x, y, turn, tall, swatch in sets:
-        fan(b, rng, (x, y), turn, tall, swatch)
-    scatter(b, rng, (5, 5, 4, 2)[v], ('rock_pale', 'rock_warm'), (.025, .05), keep=[(s[0], s[1], .09) for s in sets], reach=.44 if v != 3 else .3)
+        grow(b, rng, (x, y), turn, tall, swatch)
+    if v == 3:
+        scatter(b, rng, 2, ('rock_pale', 'rock_warm'), (.025, .05), keep=[(0, 0, .09)], reach=.3)
+        return
+    # Keep the original stone groupings independent of the branches' random
+    # growth. The third arrangement leaves the far side of the tile open.
+    pebbles = (((.05, .16, .045), (-.27, .36, .04), (-.40, .11, .043), (.41, .24, .044), (.08, -.21, .03)),
+               ((.03, -.31, .036), (-.09, -.30, .027), (-.43, .36, .036), (.39, .27, .03), (.23, .43, .037)),
+               ((.27, .39, .032), (-.43, -.39, .04), (-.12, .27, .043), (.22, .27, .04)))[v]
+    for x, y, r in pebbles:
+        b.rock((x, y, 0), (r, r * .85, r * .63), rng.choice(('rock_pale', 'rock_warm')), rng, detail=2, rough=.12)
+    separate_flat_uvs(b)
 
 
-def starfish(b, rng, at, radius, swatch):
+def starfish(b, rng, at, radius, swatch, *, compact=False):
     turn, seed, n, rows = rng.uniform(0, TAU), rng.uniform(0, 90), 50, (.30, .55, .80, .95, 1.0)
+    if compact:
+        n, rows = 40, (.37, .75, .93, 1.0)
     curl = [rng.uniform(-.22, .22) for _ in range(5)]
     ps, us, vs = [], [], []
     for s in rows:
@@ -700,14 +864,20 @@ def starfish(b, rng, at, radius, swatch):
     b.island(ps, faces, swatch, us, vs, lift=.15)
 
 
-def urchin(b, rng, at, radius):
-    b.rock((at[0], at[1], 0), (radius * .52, radius * .52, radius * .46), 'urchin', rng, detail=2, rough=.05, light=(.05, .5), sink=.12)
+def urchin(b, rng, at, radius, *, compact=False):
+    dome = .61 if compact else .52
+    b.rock((at[0], at[1], 0), (radius * dome, radius * dome, radius * .46), 'urchin', rng, detail=2, rough=.05, light=(.05, .5), sink=.12)
     c = V((at[0], at[1], radius * .34))
-    for k in range(70):
-        z = .02 + .97 * ((k + .5) / 70)
-        a, s = k * 2.39996 + rng.uniform(-.1, .1), math.sqrt(1 - z * z)
+    # Sample a single golden-angle dome. Keep the same stream for later
+    # stones when the large groups use fewer, thicker spines.
+    variations = [(rng.uniform(-.1, .1), rng.uniform(.98, 1.22)) for _ in range(70)]
+    count = 22 if compact else 70
+    for k, (angle, length) in enumerate(variations[:count]):
+        z = .02 + .97 * ((k + .5) / count)
+        a, s = k * 2.39996 + angle, math.sqrt(1 - z * z)
         d = V((math.cos(a) * s, math.sin(a) * s, z))
-        b.tube([c + d * radius * .36, c + d * radius * rng.uniform(.98, 1.22)], [.0085, .0016], 'urchin', sides=4, light=(.15, 1), top=.1)
+        widths = [radius * .145, radius * .024] if compact else [.0085, .0016]
+        b.tube([c + d * radius * .36, c + d * radius * length], widths, 'urchin', sides=4, light=(.15, 1), top=.1)
 
 
 def stars(b, rng, v):
@@ -716,16 +886,20 @@ def stars(b, rng, v):
             ((-.20, -.22, .23, 'star_orange'), (-.31, .14, .14, 'star_red')),
             ((-.05, .02, .17, 'star_red'),))[v]
     for x, y, r, swatch in fish:
-        starfish(b, rng, (x, y), r, swatch)
+        starfish(b, rng, (x, y), r, swatch, compact=v < 2)
     for x, y, r in (((.10, .03, .11), (-.25, -.25, .15)), ((-.09, .14, .15), (.05, .36, .09)), ((.13, -.30, .13),), ((.17, .11, .085),))[v]:
-        urchin(b, rng, (x, y), r)
+        urchin(b, rng, (x, y), r, compact=v < 2)
     scatter(b, rng, (3, 3, 3, 1)[v], ('rock_warm', 'rock_pale'), (.02, .035), keep=[f[:3] for f in fish], reach=.45 if v != 3 else .3)
+    if v < 2:
+        separate_flat_uvs(b)
 
 
 def clam(b, rng, at, width, turn, gape, swatch, *, tilt=0.0):
     """A giant clam: two deep fluted shells, and the bright mantle between."""
     place = placed(at[0], at[1], 0, 0, turn, tilt)
     rows, cols, folds = 7, 39, 4.5
+    if b.lighter:
+        rows, cols = (5, 27) if width > .25 else (4, 23)
     flute = lambda u: math.cos(u * math.pi * folds)
 
     def rim(u, sign):
@@ -763,7 +937,7 @@ def clam(b, rng, at, width, turn, gape, swatch, *, tilt=0.0):
                 q = (i * cols + e, (i + 1) * cols + e, m + (i + 1) * cols + e, m + i * cols + e)
                 faces.append(tuple(reversed(q)) if flip else q)
         b.island(ps, faces, 'clam_shell', us, vs)
-    ps, us, vs, across = [], [], [], 7
+    ps, us, vs, across = [], [], [], 5 if b.lighter else 7
     for skin in (0, 1):
         for k in range(cols):
             u = (-1 + 2 * k / (cols - 1)) * .93
@@ -793,6 +967,7 @@ def clam(b, rng, at, width, turn, gape, swatch, *, tilt=0.0):
 
 
 def clams(b, rng, v):
+    b.lighter = v < 3
     sets = (((-.08, .10, .36, .20, 1.0, 'clam_blue'), (.24, -.31, .19, -.35, .9, 'clam_violet')),
             ((.09, -.10, .35, -.55, 1.05, 'clam_violet'), (-.27, .28, .20, .6, .95, 'clam_blue'), (-.31, -.32, .13, 1.7, .8, 'clam_blue')),
             ((-.16, -.22, .29, .30, 1.0, 'clam_blue'), (-.32, .14, .14, 1.4, .9, 'clam_violet')),
@@ -839,16 +1014,17 @@ def jar(b, rng, place, size, swatch, *, band=True, handles=2, broken=False):
         faces.append(tuple((n - 1) * sides + k for k in range(sides)))
         b.island(ps, faces, swatch, us, vs)
         return
-    b.turned(JAR, at, swatch, sides=24, wobble=.06, seed=seed)
+    sides = 18 if b.lighter else 24
+    b.turned(JAR, at, swatch, sides=sides, wobble=.06, seed=seed)
     if band:
         for low, tall in ((.140, .040), (.232, .016)):
             r = lerp([p[0] for p in JAR[2:5]], (low - .13) / .12)
-            b.turned([(r * .99, low - .002, .3), (r * 1.035, low + .004, .55), (r * 1.03, low + tall - .004, .85), (r * .97, low + tall + .002, .7)], at, 'clay_glaze', sides=24, wobble=.06, seed=seed)
+            b.turned([(r * .99, low - .002, .3), (r * 1.035, low + .004, .55), (r * 1.03, low + tall - .004, .85), (r * .97, low + tall + .002, .7)], at, 'clay_glaze', sides=sides, wobble=.06, seed=seed)
     b.turned([(.050, .405, .3), (.048, .41, .3)], at, 'clay_dark', sides=12)
     for k in range(handles):
         q = math.pi * k
         c, s = math.cos(q), math.sin(q)
-        b.tube([at((c * r, s * r, z)) for r, z in ((.052, .395), (.112, .405), (.146, .350), (.134, .262))], [.015 * size] * 4, swatch, sides=7, rings=9, light=(.6, .85))
+        b.tube([at((c * r, s * r, z)) for r, z in ((.052, .395), (.112, .405), (.146, .350), (.134, .262))], [.015 * size] * 4, swatch, sides=6 if b.lighter else 7, rings=6 if b.lighter else 9, light=(.6, .85))
 
 
 def shards(b, rng, count, swatches, *, keep=(), reach=.42):
@@ -868,10 +1044,11 @@ def shards(b, rng, count, swatches, *, keep=(), reach=.42):
 
 
 def drift(b, rng, at, radius, swatch='sand', height=.05):
-    b.rock((at[0], at[1], -.004), (radius, radius * .8, height), swatch, rng, detail=3, rough=.3, light=(.35, .95), sink=.42, lift=.5)
+    b.rock((at[0], at[1], -.004), (radius, radius * .8, height), swatch, rng, detail=2 if b.lighter else 3, rough=.3, light=(.35, .95), sink=.42, lift=.5)
 
 
 def jars(b, rng, v):
+    b.lighter = v < 2
     red, orange = 'clay_red', 'clay_orange'
     if v == 0:
         jar(b, rng, placed(-.17, .17, -.01, .12, 1.2), 1.22, red)
@@ -908,18 +1085,25 @@ def terrace(b, rng, at, radius, tall, steps):
         c = V((at[0] + .10 * radius * math.sin(j * 1.7 + seed), at[1] + .10 * radius * math.cos(j * 1.7 + seed), 0))
         lobe = lambda i, q, j=j: 1 + .17 * lumps((math.cos(q), math.sin(q), j * 1.7), seed, 1.5) + .055 * math.sin(q * 9 + j + 2 * lumps((math.cos(q), math.sin(q), 9), seed, 1))
         rows = [(r * .90, z - .012, .08), (r * .95, z + h * .30, .30), (r * .98, z + h * .60, .50), (r * 1.05, z + h * .86, .80), (r * 1.06, z + h * 1.0, 1), (r * 1.00, z + h * 1.06, 1), (r * .93, z + h * 1.0, .9), (r * .89, z + h * .84, .5)]
+        pool = [(r * .90, z + h * .85, .74), (r * .72, z + h * .87, .50), (r * .3, z + h * .87, .38)]
+        if b.lighter:
+            # Sample the basin and pool on the same lobes to preserve the seal.
+            sides = 28 if r >= .20 else 22 if r >= .13 else 18
+            rows = [rows[i] for i in (0, 2, 3, 4, 5, 7)]
+            pool = [pool[0], pool[-1]]
         b.turned(rows, placed(c.x, c.y), ('mineral_rim', 'mineral_ochre')[(j + 1) % 2], sides=sides, bump=lobe, turns=4)
-        b.turned([(r * .90, z + h * .85, .74), (r * .72, z + h * .87, .50), (r * .3, z + h * .87, .38)], placed(c.x, c.y), 'mineral_pool', sides=sides, bump=lobe, lift=.8, flat=True)
+        b.turned(pool, placed(c.x, c.y), 'mineral_pool', sides=sides, bump=lobe, lift=.8, flat=True)
 
 
 def mineral(b, rng, v):
+    b.lighter = v < 3
     sets = (((-.12, .10, .30, .36, 4), (.29, -.18, .165, .22, 3), (-.25, -.33, .12, .11, 2)), ((.13, -.08, .31, .30, 3), (-.27, .24, .19, .30, 4), (-.28, -.27, .15, .13, 2)),
             ((-.22, -.18, .24, .30, 4), (.10, -.36, .11, .11, 2)), ((0, .02, .15, .17, 3),))[v]
     for x, y, r, h, n in sets:
         terrace(b, rng, (x, y), r, h, n)
     for x, y, h in (((.31, .27, .28), (.20, .36, .17), (.40, .15, .13)), ((.35, .35, .24), (.24, .40, .13), (.06, .36, .10)), ((-.35, .16, .20), (-.24, .20, .11)), ((.17, -.09, .10),))[v]:
         n = 7
-        b.turned([(.058 * (1 - .75 * (i / n) ** 1.6) * (1 + .12 * math.sin(i * 2.4)), h * i / n, .15 + .8 * i / n) for i in range(n)] + [(.008, h, 1)], placed(x, y, -.004, rng.uniform(-.1, .1), 1), 'mineral_white', sides=12, wobble=.25, seed=h * 90)
+        b.turned([(.058 * (1 - .75 * (i / n) ** 1.6) * (1 + .12 * math.sin(i * 2.4)), h * i / n, .15 + .8 * i / n) for i in range(n)] + [(.008, h, 1)], placed(x, y, -.004, rng.uniform(-.1, .1), 1), 'mineral_white', sides=8 if b.lighter else 12, wobble=.25, seed=h * 90)
     scatter(b, rng, (3, 3, 3, 2)[v], ('mineral_white', 'mineral_ochre'), (.025, .045), keep=[s[:3] for s in sets], reach=.44 if v != 3 else .3)
 
 
@@ -932,25 +1116,48 @@ def chimney(b, rng, at, radius, tall, swatch):
     lip = rows[-1][0]
     rows += [(lip * 1.10, tall * 1.02, 1), (lip * .86, tall * 1.03, .9), (lip * .66, tall * .97, .3), (lip * .58, tall * .90, .1)]
     lump = lambda i, q: 1 + .30 * lumps((math.cos(q), math.sin(q), i * .34), seed, 1.9) + .12 * lumps((math.cos(q), math.sin(q), i * .5), seed + 4, 4.5)
-    b.turned(rows, placed(at[0], at[1], 0, rng.uniform(-.07, .07), rng.uniform(0, TAU)), swatch, sides=20, bump=lump)
-    b.turned([(lip * .80, tall * .955, .55), (lip * .35, tall * .985, 1)], placed(at[0], at[1]), 'lava_glow', sides=16, bump=lambda i, q: lump(n, q), lift=.7)
+    # Sample the original bumps at their authored heights so the molten
+    # trails and sulfur still meet the sides of the chimney.
+    keep = (0, 2, 4, 6, 8, 10, 12, 13, 14, 15, 16, 17) if b.lighter else range(len(rows))
+    sides = (14 if radius > .15 else 12) if b.lighter else 20
+    tilt, turn = rng.uniform(-.07, .07), rng.uniform(0, TAU)
+    place = placed(at[0], at[1], 0, tilt, turn)
+    base = len(b.points)
+    b.turned([rows[i] for i in keep], place, swatch, sides=sides, bump=lambda i, q: lump(keep[i], q))
+    b.turned([(lip * .80, tall * .955, .55), (lip * .35, tall * .985, 1)], place if b.lighter else placed(at[0], at[1]), 'lava_glow',
+             sides=10 if b.lighter else 16, bump=lambda i, q: lump(n, q), lift=.7)
+
+    def surface(f, angle):
+        """Attach deposits to the actual tilted mesh, including the uneven lip."""
+        i = next(j for j in range(1, len(keep)) if rows[keep[j]][1] >= tall * f)
+        lo, hi = (rows[keep[j]][1] for j in (i - 1, i))
+        u = ((angle - turn) / TAU % 1) * sides
+        k = int(u)
+        def rim(j):
+            start = base + j * sides
+            return b.points[start + k].lerp(b.points[start + (k + 1) % sides], u - k)
+        return rim(i - 1).lerp(rim(i), (tall * f - lo) / (hi - lo))
+
     for k in range(3 if radius > .1 else 2):      # lava running down from the lip
         q = seed + k * 2.2
         points = []
-        for f in (1.03, .92, .70, .46, .24 + .08 * k):
+        levels = (1.02, .99, .92, .80, .68, .56, .48, .24 + .08 * k) if b.lighter else (1.03, .92, .70, .46, .24 + .08 * k)
+        for f in levels:
             i = f * n
             r = radius * (1.05 - .60 * min(f, 1) ** .62) * lump(min(i, n), q + .25 * math.sin(f * 6)) * 1.0
             a = q + .25 * math.sin(f * 6)
-            points.append(V((at[0] + math.cos(a) * r, at[1] + math.sin(a) * r, tall * f)))
-        b.tube(points, [lip * .20, lip * .26, lip * .24, lip * .20, lip * .12], 'lava_glow', sides=7, rings=12, light=(1, .45), top=.2)
+            points.append(surface(f, a) if b.lighter else V((at[0] + math.cos(a) * r, at[1] + math.sin(a) * r, tall * f)))
+        b.tube(points, [lip * .20, lip * .26, lip * .24, lip * .20, lip * .12], 'lava_glow', sides=5 if b.lighter else 7, rings=len(points) if b.lighter else 12, light=(1, .45), top=.2)
     for _ in range(5 if radius > .1 else 3):
         q, f = rng.uniform(0, TAU), rng.uniform(.1, .55)
         r = radius * (1.05 - .60 * f ** .62) * lump(f * n, q)
         out = V((math.cos(q), math.sin(q), .5)).normalized()
-        b.moss((at[0] + math.cos(q) * r * .97, at[1] + math.sin(q) * r * .97, tall * f), rng.uniform(.022, .042), rng, 'sulfur', height=.016, normal=out, lift=.1)
+        spot = surface(f, q) if b.lighter else (at[0] + math.cos(q) * r * .97, at[1] + math.sin(q) * r * .97, tall * f)
+        b.moss(spot, rng.uniform(.022, .042), rng, 'sulfur', height=.016, normal=out, lift=.1)
 
 
 def vents(b, rng, v):
+    b.lighter = v < 3
     sets = (((-.14, .13, .19, .60, 0), (.20, .06, .14, .42, 1), (.02, -.24, .125, .28, 0), (.33, .32, .085, .19, 1)), ((.14, -.06, .20, .54, 1), (-.19, .16, .15, .46, 0), (-.20, -.25, .13, .30, 1), (.18, .33, .085, .20, 0)),
             ((-.21, -.17, .17, .50, 0), (.06, -.31, .115, .28, 1), (-.31, .13, .09, .20, 1)), ((-.03, .02, .10, .27, 0), (.11, -.07, .065, .15, 1)))[v]
     for x, y, r, h, kind in sets:
@@ -963,7 +1170,10 @@ def vents(b, rng, v):
 
 
 def worms(b, rng, v):
-    for at in places(rng, v, 17, .37, .135):
+    # Open up the closest pairs in the two full patches. Keep drawing the
+    # other tubes and stones from their original seeded positions.
+    omitted = ((1, 3, 4, 15, 16), (5, 6, 9, 16), (), ())[v]
+    for i, at in enumerate(places(rng, v, 17, .37, .135)):
         far = at.length
         tall = rng.uniform(.22, .52) * (1.05 - .8 * far)
         lean = at * .30 + V((rng.uniform(-.04, .04), rng.uniform(-.04, .04)))
@@ -971,19 +1181,26 @@ def worms(b, rng, v):
         path = [V((at.x + lean.x * t * t + .012 * math.sin(t * 6 + ph), at.y + lean.y * t * t + .012 * math.cos(t * 5 + ph), tall * t - .006)) for t in (0, .35, .7, 1)]
         for p in path:
             p.x, p.y = clamp(p.x, -.42, .42), clamp(p.y, -.42, .42)
-        b.tube(path, [r * .86, r * .94, r, r * 1.16], 'worm_tube', sides=8, rings=9, light=(.05, 1), top=.2, bump=lambda f, q: 1 + .06 * math.sin(f * 25))
+        if i not in omitted:
+            b.tube(path, [r * .86, r * .94, r, r * 1.16], 'worm_tube', sides=7 if v < 3 else 8, rings=5 if v < 3 else 9, light=(.05, 1), top=.2, bump=lambda f, q: 1 + .06 * math.sin(f * 25))
         c, swatch = path[-1], rng.choice(('worm_red', 'worm_red', 'worm_rose'))
         for ring, (n, rise, size) in enumerate(((6, 2.4, .115), (4, 7.0, .145))):
             for k in range(n):
-                b.blade(c - UP * .012, ph + k * TAU / n + ring * .5 + rng.uniform(-.15, .15), size * rng.uniform(.85, 1.1), .042, swatch, rise=rise, droop=.75 - .4 * ring, rows=3, thick=.16, ripple=.4, phase=k,
-                        shape=(.45, .95, 1, .62, .08), light=(.10, 1), wind=(0, .35))
+                q = ph + k * TAU / n + ring * .5 + rng.uniform(-.15, .15)
+                length = size * rng.uniform(.85, 1.1)
+                if i in omitted or (v < 2 and k % 2):
+                    continue
+                b.blade(c - UP * .012, q, length, .060 if v < 2 else .042, swatch, rise=rise, droop=.75 - .4 * ring, rows=3, thick=.16, ripple=.4, phase=k,
+                        shape=(.45, .95, 1, .62, .08), light=(.10, 1), wind=(0, .35), samples=(0, 2, 3) if v < 3 else None)
     scatter(b, rng, (5, 5, 4, 2)[v], ('lava_rock', 'lava_rust', 'rock_grey'), (.035, .07), reach=.42 if v != 3 else .26, gap=.0)
+    if v < 3:
+        separate_flat_uvs(b)
 
 
 # -------------------------------------------------------------- ruins ---
 def drum(b, rng, place, radius, tall, *, broken=1, swatch='marble'):
     """Part of a fluted column. A broken end is ragged, a cut one square."""
-    seed, sides, flutes = rng.uniform(0, 90), 60, 12
+    seed, sides, flutes = rng.uniform(0, 90), 36 if b.lighter else 60, 12
     flute = lambda q: .055 * (abs(math.sin(q * flutes / 2)) ** .7 - .75)
     rows = [(.93, 0, .3), (.99, .014, .4), (1, .05, .5), (1, tall * .35, .56), (1, tall * .7, .64), (1, tall - .03, .72), (.985, tall - .008, .86), (.92, tall, .95), (.5, tall - .004, .84)]
     ps, us, vs = [], [], []
@@ -1007,10 +1224,11 @@ def drum(b, rng, place, radius, tall, *, broken=1, swatch='marble'):
 
 def capital(b, rng, place, size):
     b.slab(lambda p: place(V(p) + V((0, 0, size * .62))), (size * 2.2, size * 2.2, size * .42), 'marble', rng, bevel=.014, rough=.02)
-    b.turned([(size * .78, 0, .3), (size * .80, size * .08, .5), (size * .86, size * .20, .62), (size * 1.02, size * .34, .8), (size * 1.05, size * .43, .7)], place, 'marble', sides=24, wobble=.05, seed=rng.uniform(0, 90))
+    b.turned([(size * .78, 0, .3), (size * .80, size * .08, .5), (size * .86, size * .20, .62), (size * 1.02, size * .34, .8), (size * 1.05, size * .43, .7)], place, 'marble', sides=16 if b.lighter else 24, wobble=.05, seed=rng.uniform(0, 90))
 
 
 def columns(b, rng, v):
+    b.lighter = v < 3
     if v == 0:
         drum(b, rng, placed(-.22, .22, -.01, .06, .4), .155, .44)
         drum(b, rng, placed(-.20, -.12, .150, 1.5708, -.30), .150, .40, swatch='marble_worn')
@@ -1040,7 +1258,10 @@ def columns(b, rng, v):
 
 
 def coin(b, rng, place, size=.034):
-    b.turned([(size * .95, 0, .3), (size, .008, .75), (size * .88, .012, 1), (size * .76, .0095, .6)], place, 'gold', sides=10)
+    rim = [(size * .95, 0, .3), (size, .008, .75), (size * .88, .012, 1), (size * .76, .0095, .6)]
+    if b.lighter:
+        rim = [rim[0], (size, .012, .94)]
+    b.turned(rim, place, 'gold', sides=9 if b.lighter else 10, cap_light=.40 if b.lighter else None)
 
 
 def chest(b, rng, at, turn, size, lid, *, tilt=0.0, roll=0.0, sunk=0.0, gold=34):
@@ -1092,7 +1313,7 @@ def chest(b, rng, at, turn, size, lid, *, tilt=0.0, roll=0.0, sunk=0.0, gold=34)
     b.slab(seat((0, -deep / 2 - .024, tall - .018)), (.075, .018, .075), 'gold', rng, grain=2, bevel=.008, light=(.4, 1))
     if gold:
         top = []
-        b.rock(at_((0, 0, tall * .60)), (long * .43 * size, deep * .40 * size, .075 * size), 'gold', rng, detail=3, rough=.25, light=(.15, .7), sink=.5)
+        b.rock(at_((0, 0, tall * .60)), (long * .43 * size, deep * .40 * size, .075 * size), 'gold', rng, detail=2 if b.lighter else 3, rough=.25, light=(.15, .7), sink=.5)
         for k in range(gold):
             q, d = rng.uniform(0, TAU), math.sqrt(rng.random())
             top.append(at_((math.cos(q) * d * long * .40, math.sin(q) * d * deep * .36, tall * .60 + .075 * math.sqrt(1 - d * d * .9) + .004)))
@@ -1111,6 +1332,7 @@ def spilled(b, rng, count, at, reach):
 
 
 def chests(b, rng, v):
+    b.lighter = v < 3
     if v == 0:
         chest(b, rng, (-.04, .06), .30, 1.0, .92, tilt=-.06)
         spilled(b, rng, 16, (.10, -.32), .17)
@@ -1121,7 +1343,7 @@ def chests(b, rng, v):
         drift(b, rng, (.24, .02), .23, height=.10)
         drift(b, rng, (-.21, -.10), .18, height=.05)
         spilled(b, rng, 9, (-.08, -.31), .13)
-        b.rock((-.34, .31, 0), (.09, .08, .07), 'rock_warm', rng)
+        b.rock((-.34, .31, 0), (.09, .08, .07), 'rock_warm', rng, detail=2)
     elif v == 2:
         chest(b, rng, (-.19, -.17), .80, .82, .80, tilt=.08)
         spilled(b, rng, 13, (.13, -.33), .13)
@@ -1167,6 +1389,23 @@ def shared_material():
     return mat
 
 
+def cap_uvs(coords):
+    """Separate flat samples locally on a cap, leaving the adjoining side alone."""
+    a, b, c = coords
+    if abs((b - a).cross(c - a)) > 1e-6:
+        return coords
+    tip = max(range(3), key=lambda i: (coords[i - 1] - coords[i - 2]).length_squared)
+    edge = coords[tip - 1] - coords[tip - 2]
+    if edge.length < .001:
+        center = V(tuple(clamp(x, .015, .985) for x in a))
+        return [center + V(d) for d in ((-.012, -.012), (.012, -.012), (0, .012))]
+    delta = V((-edge.y, edge.x)).normalized() * .018
+    if delta.dot(coords[tip] - V((.5, .5))) > 0:
+        delta.negate()
+    coords[tip] = V(tuple(clamp(x, .001, .999) for x in coords[tip] + delta))
+    return coords
+
+
 def build(b, name, material):
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(b.points, [], b.faces)
@@ -1181,12 +1420,17 @@ def build(b, name, material):
     normals = [UP] * len(mesh.loops)
     for face, cell, smooth in zip(mesh.polygons, b.cells, b.smooth):
         cy, cx = divmod(cell, GRID)
-        for loop in face.loop_indices:
+        coords = [b.uvs[i] for i in face.vertices]
+        if b.lighter:
+            coords = cap_uvs([V(uv) for uv in coords])
+        for loop, coord in zip(face.loop_indices, coords):
             i = mesh.loops[loop].vertex_index
-            u, v = (INSET + (1 - 2 * INSET) * t for t in b.uvs[i])
+            u, v = (INSET + (1 - 2 * INSET) * t for t in coord)
             uv.data[loop].uv = ((cx + u) / GRID, 1 - (cy + 1 - v) / GRID)
             n = V(mesh.vertices[i].normal if smooth else face.normal)
             n = n * (1 - b.lifts[i]) + UP * b.lifts[i]
+            if b.lighter and n.dot(face.normal) < .01:
+                n = n.lerp(face.normal, .55)
             normals[loop] = n.normalized() if n.length > 1e-6 else UP
     for face in mesh.polygons:
         face.use_smooth = True

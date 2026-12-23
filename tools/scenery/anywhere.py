@@ -2,7 +2,6 @@
 import math
 
 from .kit import TAU, UP, V, clamp, polar, rings, spline, step
-from .jungle import liana
 from .parts import registry
 
 MODELS, model = registry()
@@ -23,26 +22,38 @@ def rock_spire(k):
 def hanging_vines(k):
     """Hangs below its own origin: set it on the brink of a tile."""
     k.sway = lambda p: .55 * step(-.1, -1.1, p.z)
-    for i in range(6):          # creepers that lie along the edge
-        y = -.10 + .05 * i
-        k.limb([(-1.0 + .05 * i, y + .05, .02), (-.5, y - .04, .035), (0, y + .04, .03), (.5, y - .03, .035), (1.0 - .04 * i, y + .04, .02)], .017, 'vine', sides=5, steps=16)
     items = []
-    for i in range(330):
-        x, y = k.rng.uniform(-1.02, 1.02), k.rng.gauss(-.02, .11)
-        z = .03 + .05 * k.rng.random() - max(0, -y - .15) * .8
-        d = V((k.rng.gauss(0, 1), k.rng.gauss(-.5, 1), .15))
-        items.append((V((x, y, z)), d, UP, k.rng.uniform(.10, .17), .095, ('leaf_ivy', 'leaf_jungle', 'leaf_deep')[i % 3], clamp(.45 + 2.5 * z + k.rng.uniform(-.1, .15)), UP))
-    k.leaves(items, blend=.6)
-    n = 22
-    for i in range(n):
-        x = -.96 + 1.92 * (i + k.rng.uniform(.2, .8)) / n
-        L = (.62 + .55 * abs(math.sin(i * 1.7 + .4))) * k.rng.uniform(.8, 1.15)
-        y = -.20 - .06 * (i % 3)
-        k.limb([(x, -.06, .04), (x, y * .8, .035), (x, y, -.06)], .013, 'vine', sides=4, steps=5, caps=(False, False))
-        liana(k, (x, y, -.04), L, leaf=.135, every=.062, swatch=('leaf_ivy', 'leaf_jungle', 'leaf_deep'), sway=.035)
-        if i % 3 == 1:
-            for j in range(3):
-                k.flower((x + .03 * math.sin(j * 4), y - .06, -.04 - L * (.25 + .28 * j)), .075, ('petal_pink', 'petal_white', 'petal_violet')[(i + j) % 3], face=(k.rng.uniform(-.4, .4), -1, .45), petals=5)
+    front = V((0, -1, .25))
+    greens = ('leaf_ivy', 'leaf_jungle', 'leaf_deep')
+    # A low scalloped lip and alternating long and short, continuous runners.
+    blooms = {0: 6, 2: 4, 3: 7, 5: 6, 7: 4}
+    for i, length in enumerate((.91, .53, 1.15, .72, .42, 1.02, .62, .87)):
+        x = (i - 3.5) * .26
+        y = -.23 - .083 * (i % 3)
+        k.ball((x, -.005, .03), (.22, .33, .105), greens[i % 3], detail=1, rough=.08)
+        for j in range(6):
+            a = 60 * j + i * 37
+            items.append((V((x, -.03, .106)), polar(1, a, -.12), UP, .285, .19,
+                          greens[(i + j) % 3], k.rng.uniform(.47, .78), UP))
+        count = round(length / .135)
+        path = [(x, -.08, .055), (x, y + .035, .02)]
+        for j in range(count + 1):
+            path.append((x + .048 * math.sin(1.1 * j + i * 2), y, -.045 - length * j / count))
+        stem = k.limb(path, [.024, .019, .011], 'vine', sides=5, smooth=False, caps=(False, True))
+        for j, p in enumerate(stem[2:]):
+            side = 1 if (i + j) % 2 else -1
+            size = .27 - .095 * j / count
+            reach = k.rng.uniform(.46, .96)
+            items.append((p, V((side * reach, -.43, -.85)), front, size, size * .70,
+                          greens[(i + j // 2) % 3], k.rng.uniform(.43, .76), front))
+        if i in blooms:
+            tint = ('petal_pink', 'petal_white', 'petal_violet')[i % 3]
+            p = stem[blooms[i]]
+            bud = p + V((0, -.055, 0))
+            k.limb([p, bud], .012, 'vine', sides=4, caps=(False, True))
+            k.flower(bud, .108, tint, face=front)
+    k.leaves(items, blend=.55, flutter=.055)
+    k.separate_flat_uvs()
 
 
 @model('dangling_roots')
@@ -73,9 +84,9 @@ def rope_bridge(k):
     rail = lambda x: 1.02 - .44 * (1 - (x / L) ** 2)
     for x in (-L, L):
         for y in (-.42, .42):
-            k.limb([(x, y, -.05), (x + .02, y, 1.22)], [.080, .068], 'bark_dark', sides=10, steps=6, bark=.06, cut='endgrain')
+            k.limb([(x, y, -.05), (x + .02, y, 1.22)], [.080, .068], 'bark_dark', sides=9, steps=4, bark=.06, cut='endgrain')
             for z in (.985, 1.02, 1.055, .50, .53):
-                k.ring((x + .015, y, z), .082, .017, 'rope', count=14, sides=5)
+                k.ring((x + .015, y, z), .082, .017, 'rope', count=9, sides=4)
         k.beam((x, -.50, .42), (x, .50, .42), .09, 'plank_dark', wear=.01)
     n = 24
     for i in range(n):
@@ -83,14 +94,21 @@ def rope_bridge(k):
         if i == 15:
             continue
         slope = math.degrees(math.atan(.68 * x / L ** 2))
-        k.block((x, k.rng.uniform(-.02, .02), deck(x)), (.128, .80 + k.rng.uniform(-.04, .04), .04), ('plank', 'plank_pale', 'plank_grey')[i * 7 % 3], rot=(k.rng.uniform(-2.5, 2.5), -slope, k.rng.uniform(-4, 4)), grain=1, bevel=.010, wear=.008)
+        k.block((x, k.rng.uniform(-.02, .02), deck(x)), (.128, .80 + k.rng.uniform(-.04, .04), .04),
+                ('plank', 'plank_pale', 'plank_grey')[i % 3], rot=(k.rng.uniform(-2.5, 2.5), -slope, k.rng.uniform(-4, 4)),
+                grain=1, bevel=.010, wear=.008, cuts=0)
+    # Sample the rails at every suspension tie. The same stations put the
+    # ends of each tie on both cables without extra rope subdivisions.
     xs = [-L + 2 * L * i / 12 for i in range(13)]
     for y in (-.42, .42):
-        k.rope([(x, y, rail(x)) for x in xs], .022)
-        k.rope([(x, y * .80, deck(x) - .03) for x in xs], .020)
-        for i in range(1, 12):
-            x = -L + 2 * L * i / 12
-            k.rope([(x, y, rail(x)), (x, y * .97, (rail(x) + deck(x)) / 2), (x, y * .82, deck(x) - .02)], .010)
+        upper = [(x, y, rail(x)) for x in xs]
+        lower = [(x, y * .80, deck(x) - .027) for x in xs]
+        for path, radius in ((upper, .022), (lower, .020)):
+            k.limb(path, radius, 'rope', sides=6, smooth=False, caps=(False, False), scale=.35)
+        for a, b in zip(upper[1:-1], lower[1:-1]):
+            k.limb([a, (a[0], y * .97, (a[2] + b[2]) / 2), b], .010, 'rope',
+                   sides=4, smooth=False, caps=(False, False), scale=.35)
+    k.separate_flat_uvs()
 
 
 def balloon(k, colors=('cloth_red', 'cloth_cream', 'cloth_yellow', 'cloth_cream')):

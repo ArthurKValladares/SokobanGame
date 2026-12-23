@@ -2,7 +2,7 @@
 import math
 
 from .kit import TAU, UP, V, clamp, polar, rings, spline, step
-from .parts import boards, door, gable, registry, roof, trunk, window
+from .parts import canopy, gable, registry, roof, trunk, window
 
 MODELS, model = registry()
 
@@ -12,26 +12,82 @@ def weeping_willow(k):
     k.sway = k.tree(2.9, .9, .05)
     trunk(k, [(0, 0, 0), (.08, 0, .7), (-.05, 0, 1.45)], [.30, .21, .17], 'bark', roots=6)
     for a, r, z in ((20, .60, 2.2), (140, .62, 2.3), (255, .56, 2.15), (320, .40, 2.45)):
-        k.limb([(-.03, 0, 1.2), polar(r * .5, a, 1.75), polar(r, a, z)], [.12, .09, .05], 'bark', bark=.1)
-    shape = V((1.75, 1.65, 1.05))
-    k.crown((0, 0, 2.35), shape, ('leaf_olive', 'leaf_lime', 'leaf_lime'), bunches=14, leaves=900, leaf=.20, slim=.42, low=-.1, core='leaf_lime', bunch=.55, hang=1.4, shade=(.05, .34))
-    # The curtains: long strings of leaves, longest at the rim.
-    items = []
-    for i in range(185):
-        a = i * 137.5
-        t = .30 + .70 * math.sqrt((i + .5) / 185)
-        root = V((math.cos(math.radians(a)) * t * shape.x * .60, math.sin(math.radians(a)) * t * shape.y * .60, 2.35 + .64 * math.sqrt(max(0, 1 - t * t * .96))))
-        L = min((.55 + 1.75 * t ** 2) * k.rng.uniform(.72, 1.05), root.z - .10)
-        out = polar(.10 + .20 * t, a)
-        way = lambda s: root + out * math.sin(min(s * 2.2, 1.57)) + V((.03 * math.sin(s * 5 + i), .03 * math.cos(s * 4 + i), 0)) * s - UP * L * s
-        n = V(polar(1, a, .25)).normalized()
-        k.limb([way(s / 4) for s in range(5)], [.010, .005], 'vine', sides=3, steps=5, caps=(False, False), light=(.3, .8))
-        m = int(L / .085)
-        for j in range(m):
-            s = (j + .5) / m
-            side = polar(1, a + 90 * (1 if j % 2 else -1))
-            items.append((way(s), side * .75 + n * .30 - UP * 1.0, n, .180 * k.rng.uniform(.8, 1.15), .062, ('leaf_lime', 'leaf_olive')[j % 3 == 0], clamp(.80 - .42 * s + k.rng.uniform(-.1, .12)), (n + UP * .4).normalized()))
-    k.leaves(items, blend=.7)
+        k.limb([(-.03, 0, 1.2), polar(r * .5, a, 1.75), polar(r, a, z)], [.12, .09, .05], 'bark', bark=.1, sides=6, steps=5)
+
+    # Folded sprays carry a broad crest into a hanging point. The sections
+    # turn with the arch so the leaves hold their volume from above, too.
+    accents = []
+
+    def spray(angle, profile, hue, tint, depth=.50, tips=()):
+        across = polar(1, angle + 90)
+        path = [polar(r, angle, z) + across * drift for r, z, drift, width in profile]
+        ps, us, vs = [], [], []
+        for i, (_, _, _, width) in enumerate(profile[:-1]):
+            normal = (path[i + 1] - path[max(i - 1, 0)]).cross(across).normalized()
+            if i in tips:
+                tangent = (path[i + 1] - path[i]).normalized()
+                for side in (-1, 1):
+                    root = path[i] + normal * (depth * width * .39) + across * (side * width * .12)
+                    length = k.rng.uniform(.23, .36)
+                    accents.append((root, tangent + across * (side * .61) + normal * .25, normal,
+                                    length, .15, 'leaf_lime', .68 - .11 * (i - 2), normal))
+            for x, y in ((0, 1), (.83, .51), (1, -.17), (0, -.75), (-1, -.17), (-.83, .51)):
+                ps.append(path[i] + (across * x + normal * (y * depth)) * width * .5)
+                us.append(.5 + x * .47)
+                vs.append(tint + .18 * y + .22 * (path[i].z - 2.35))
+        faces = rings(len(path) - 1, 6) + [tuple(reversed(range(6)))]
+        end = len(ps)
+        faces += [(end - 6 + j, end - 6 + (j + 1) % 6, end) for j in range(6)]
+        k.mesh(ps + [path[-1]], faces, hue, us + [.5], vs + [tint - .03])
+
+    k.ball((0, 0, 2.43), (.84, .82, .58), 'leaf_olive', rough=.09, light=(.1, .65))
+    for a, z, tone in ((25, 2.77, .73), (145, 2.8, .68), (249, 2.79, .78)):
+        k.ball(polar(.26, a, z), (.70, .66, .45), 'leaf_lime', rough=.10, light=(.13, tone))
+
+    # Keep a window onto the trunk between the two foreground curtains.
+    for i, (a, bottom, width, bend) in enumerate((
+            (1, .74, .62, -.13), (40, 1.12, .72, .21), (78, .31, .57, .14),
+            (121, .94, .71, -.12), (159, .40, .64, -.19), (199, .71, .55, .17),
+            (232, 1.38, .61, -.15), (279, .65, .68, .14), (322, .25, .61, .17))):
+        fall = 2.16 - bottom
+        r = 1.15 + .06 * math.cos(i * 3)
+        spray(a, [(.45, 2.50, 0, .30), (.84, 2.52, 0, width), (r, 2.16, 0, width * .82),
+                  (r + .10, 2.16 - fall * .32, bend * .6, width * .43),
+                  (r + .13, 2.16 - fall * .67, bend, width * .27),
+                  (r + .09, 2.16 - fall * .88, bend * .8, width * .15),
+                  (r, bottom, bend * .45, 0)], 'leaf_olive' if i % 2 else 'leaf_lime', .40, tips=(2, 3, 4))
+        for s in (-1, 1):
+            low = bottom + fall * (.32 + .24 * s * (-1) ** i)
+            spray(a, [(.80, 2.48, .08 * s, .28), (1.11, 2.19, .13 * s, .35),
+                      (1.24, 2.07 - (2.07 - low) * .35, bend * .5 + .23 * s, .18),
+                      (1.28, 2.07 - (2.07 - low) * .75, bend + .29 * s, .10),
+                      (1.22, low, bend + .32 * s, 0)], 'leaf_olive' if s < 0 else 'leaf_lime', .48)
+
+        # Layer the upper scallops across the gaps between long sprays.
+        h = 2.90 + .13 * math.sin(i * 2.4)
+        skew = k.rng.uniform(-.14, .14)
+        hue, tone = (('leaf_lime', .36), ('leaf_green', .48), ('leaf_lime', .29))[i % 3]
+        spray(a + 14, [(.16, h - .07, 0, .38), (.54, h, .04, .77), (.88, h - .15, .09, .84),
+                       (1.12, h - .48, .05, .65), (1.18, h - .78, skew, .39),
+                       (1.16, h - 1.08 + skew, 2 * skew, 0)], hue, tone,
+              depth=.64, tips=(2, 3) if i % 2 else (3,))
+
+    # Leave a handful of fine stems showing below the solid leaf masses.
+    for a, bottom, drift in ((20, .58, .12), (104, .42, -.14), (183, .38, -.05),
+                             (240, .78, -.02), (298, .63, -.10), (346, .49, .09)):
+        side, out = polar(1, a + 90), polar(1, a)
+        points = [polar(.72, a, 2.46)]
+        for t in (0, .25, .50, .75, 1):
+            points.append(out * (1.13 + .13 * math.sin(3 * t)) + side * (drift * t) + UP * (2.20 - (2.20 - bottom) * t))
+        k.limb(points, [.018, .006], 'vine', sides=3, smooth=False, caps=(False, False))
+        for i in range(11):
+            t = .25 + .075 * i
+            j = min(3, int(t * 4))
+            root = points[j + 1].lerp(points[j + 2], t * 4 - j)
+            accents.append((root, side * (.6 * (-1) ** i) + out * .28 - UP, out,
+                            .27 - .10 * t, .10, 'leaf_lime', .72 - .17 * t, out))
+    k.leaves(accents, blend=.65)
+    k.separate_flat_uvs()
 
 
 def mushroom(k, at, high, wide, swatch, *, lean=(0, 0), spots='petal_white', gills='shell_cream', skirt=False, sides=22, dome=.40, stalk='stalk', thick=.20):
@@ -97,60 +153,98 @@ def glowing_mushroom(k):
 def witch_hut(k):
     F = .78
     for x, y in ((-.52, -.42), (.52, -.42), (-.50, .42), (.50, .42)):
-        k.limb([(x * 1.32, y * 1.30, -.05), (x * 1.05, y * 1.22, .34), (x * 1.02, y, F)], [.085, .062, .075], 'bark_dark', sides=9, steps=9, bark=.13)
+        k.limb([(x * 1.32, y * 1.30, -.05), (x * 1.05, y * 1.22, .34), (x * 1.02, y, F + .04)], [.085, .062, .075], 'bark_dark', sides=7, steps=5, bark=.13)
         for a in (0, 120, 240):
             k.limb([V((x * 1.32, y * 1.30, .06)), V((x * 1.32, y * 1.30, .0)) + polar(.17, a + x * 90, -.03)], [.05, .015], 'bark_dark', sides=6)
-    k.beam((-.62, -.44, .40), (.60, -.50, .50), .055, 'plank_dark')
-    k.beam((-.60, .46, .52), (.62, .46, .40), .055, 'plank_dark')
+    k.beam((-.62, -.44, .40), (.60, -.50, .50), .067, 'plank_dark', bevel=0)
+    k.beam((-.60, .46, .52), (.62, .46, .40), .067, 'plank_dark', bevel=0)
     with k.at((0, 0, F), (0, 3.5, 0)):
         X, Y, H = .64, .54, .84
-        for i in range(8):
-            y = -Y - .24 + (2 * Y + .30) * (i + .5) / 8
-            k.block((0, y, 0), (2 * X + .20, (2 * Y + .30) / 8 * .94, .055), 'plank_grey', rot=(0, 0, k.rng.uniform(-1.5, 1.5)), bevel=.012, wear=.01)
-        for (x, y, turn, L) in ((-X, -Y, 0, 2 * X), (X, Y, 180, 2 * X), (X, -Y, 90, 2 * Y), (-X, Y, -90, 2 * Y)):
-            with k.at((x, y, .02), (0, 0, turn)):
-                boards(k, L, H, ('plank_grey', 'plank_dark')[turn in (90, 180)], wide=.145, light=(.15, .85))
+        for i in range(6):
+            y = -Y - .26 + (2 * Y + .34) * (i + .5) / 6
+            k.block((0, y, 0), (2 * X + .20, (2 * Y + .34) / 6 * .98, .068), 'plank_grey',
+                    rot=(0, 0, k.rng.uniform(-1.4, 1.4)), bevel=.014, wear=.01, cuts=0)
+        for x, y, turn, length in ((-X, -Y, 0, 2 * X), (X, Y, 180, 2 * X), (X, -Y, 90, 2 * Y), (-X, Y, -90, 2 * Y)):
+            with k.at((x, y, .01), (0, 0, turn)):
+                wood = ('plank_grey', 'plank_dark')[turn in (90, 180)]
+                for i in range(5):
+                    k.block((length * (i + .5) / 5, 0, H / 2), (length / 5, .067, H + .03),
+                            wood, grain=2, bevel=.014, wear=.008, cuts=0)
         for x in (-X, X):
             for y in (-Y, Y):
-                k.beam((x, y, 0), (x * .98, y * .98, H + .05), .095, 'bark_dark', wear=.012)
-        gable(k, (0, 0, H), (2 * X + .04, 2 * Y + .02, .98), 'plank_dark', boards=.145, light=(.15, .8))
-        roof(k, (0, 0, H), (2 * X, 2 * Y, 1.02), 'shingle', 'roof_mossy', over=.22, ends=.17, sag=.16, wide=.16)
-        for x, t, s, r in ((-.45, .3, 1, .17), (.30, .62, 1, .14), (.52, .22, -1, .18), (-.2, .15, -1, .20), (.05, .2, -1, .12), (-.62, .7, -1, .12)):
-            k.ball((x, s * (Y + .22) * (1 - t), H - .33 + 1.36 * t + .06), (r, r * .8, .075), 'moss', rough=.3, light=(.15, .85), hint=UP)
-        door(k, (.22, -Y - .035, .03), .34, .62, 'plank_dark', frame='bark_dark')
-        window(k, (-.30, -Y - .035, .44), .25, .25, frame='bark_dark', round_=True)
-        window(k, (X + .035, 0, .46), .24, .26, rot=90, frame='bark_dark')
-        window(k, (-X - .035, 0, .46), .24, .26, rot=-90, frame='bark_dark')
-        k.limb([(-.40, .22, H + .30), (-.42, .22, H + .82), (-.36, .22, H + 1.05), (-.24, .22, H + 1.32)], [.105, .095, .092, .088], 'iron', sides=10, steps=12)
+                k.beam((x, y, 0), (x * .98, y * .98, H + .05), .11, 'bark_dark', wear=.012, bevel=0)
+        gable(k, (0, 0, H), (2 * X + .04, 2 * Y + .02, .98), 'plank_dark', light=(.15, .8))
+        rise, over, sag = 1.02, .16, .16
+        roof(k, (0, 0, H), (2 * X, 2 * Y, rise), 'shake', 'roof_mossy',
+             over=over, ends=.17, sag=sag, rows=5, wide=.34)
+        # Moss hugs the pitch of the roof and follows the dip of the ridge.
+        pitch = math.degrees(math.atan2(rise, Y))
+        for x, t, s, r in ((-.45, .3, 1, .21), (.30, .62, 1, .18), (.51, .22, -1, .19),
+                           (-.22, .17, -1, .23), (.03, .22, -1, .12), (-.62, .69, -1, .14)):
+            y = s * (Y + over) * (1 - t)
+            z = H + rise * (1 - abs(y) / Y) - sag * math.cos(x / (X + .17) * math.pi / 2) * (.35 + .65 * t)
+            with k.at((x, y, z), (-s * pitch, 0, 0)):
+                k.ball((0, 0, .088), (r, r * .71, .069), 'moss', rough=.20, light=(.13, .90))
+        # A heavy crooked frame, the brass latch and a pair of iron straps.
+        with k.at((.22, -Y - .034, .03)):
+            for i in (-1, 0, 1):
+                k.block((.112 * i, -.015, .28), (.112, .063, .56), 'plank_dark', grain=2, bevel=.010, cuts=0)
+            for s in (-1, 1):
+                k.beam((s * .21, -.025, 0), (s * .19, -.025, .56), .086, 'bark_dark', bevel=0)
+                k.block((0, -.057, .28 + s * .14), (.334, .027, .043), 'iron', bevel=0)
+            k.block((0, -.026, .55), (.49, .092, .089), 'bark_dark', rot=(0, 5, 0), bevel=.012, cuts=0)
+            k.ball((.112, -.059, .25), .034, 'gold', detail=1)
+        window(k, (-.30, -Y - .026, .36), .27, .27, frame='bark_dark', round_=True)
+        for s in (-1, 1):
+            with k.at((s * (X + .032), 0, .46), (0, 0, s * 90)):
+                k.block((0, 0, 0), (.27, .043, .30), 'glow_lamp', bevel=0, light=(.25, .8))
+                for i in (-1, 0, 1):
+                    w = .054 if i else .029
+                    k.block((.14 * i, -.025, 0), (w, .055, .32), 'bark_dark', grain=2, bevel=0)
+                    k.block((0, -.030, .15 * i), (.35, .064, w), 'bark_dark', bevel=0)
+        k.limb([(-.40, .22, H + .30), (-.42, .22, H + .82), (-.36, .22, H + 1.05),
+                (-.20, .22, H + 1.41)], [.105, .095, .092, .088], 'iron', sides=9, steps=8)
         with k.at((-.20, .22, H + 1.40), (0, 24, 0)):
-            k.turned([(.16, 0), (.15, .02), (.02, .13)], 'iron', sides=12)
-        k.rope([(.60, -Y - .22, H + .02), (.60, -Y - .22, H - .16)], .010)
-        from .snow import lamp
-        lamp(k, (.60, -Y - .22, H - .44), .68)
-        for i in range(4):      # drying herbs and a charm under the eave
-            x = -.56 + .13 * i
-            k.leaves([(V((x + k.rng.uniform(-.02, .02), -Y - .12, H - .06)), V((k.rng.uniform(-.3, .3), -.2, -1)), V((0, -1, .2)), k.rng.uniform(.16, .26), .05, ('leaf_olive', 'heather', 'straw', 'leaf_deep')[i], k.rng.uniform(.4, .85), UP) for _ in range(9)], blend=.3)
+            k.turned([(.16, 0), (.15, .02), (.02, .13)], 'iron', sides=9)
+        # The lantern and herb bundles hang from the eave.
+        with k.at((.60, -Y - .20, .245)):
+            k.limb([(0, 0, .21), (0, 0, .35)], .013, 'rope', sides=5)
+            k.block((0, 0, .10), (.122, .122, .17), 'glow_lamp', bevel=0)
+            k.block((0, 0, .013), (.176, .176, .036), 'iron', bevel=.008)
+            for x in (-.061, .061):
+                for y in (-.061, .061):
+                    k.block((x, y, .11), (.02, .02, .19), 'iron', bevel=0)
+            with k.at(rot=(0, 0, 45)):
+                k.turned([(.14, .18), (.14, .197), (.038, .26)], 'iron', sides=4)
+        k.limb([(-.61, -.67, .555), (-.22, -.67, .555)], .025, 'bark_dark', sides=6)
+        for i, tint in enumerate(('leaf_olive', 'heather', 'straw')):
+            p = V((-.56 + .13 * i, -.67, .555))
+            k.leaves([(p, V((j * .37, -.24, -1)), V((0, -1, .2)), k.rng.uniform(.18, .28),
+                       .067, tint, .65, V((0, -1, .2))) for j in (-1, 0, 1)], blend=.3)
     for s in (-.14, .14):
-        k.limb([(.24 + s, -1.36, -.03), (.24 + s * .9, -.80, F)], .028, 'bark_dark', sides=6)
+        k.limb([(.24 + s, -1.36, -.03), (.24 + s * .9, -.76, F)], .032, 'bark_dark', sides=6)
     for i in range(6):
         t = (i + .6) / 6.4
-        k.limb([(.07, -1.36 + .56 * t, F * t), (.41, -1.36 + .56 * t, F * t + k.rng.uniform(-.02, .02))], .021, 'bark_grey', sides=6)
+        k.limb([(.07, -1.36 + .60 * t, F * t), (.41, -1.36 + .60 * t, F * t + k.rng.uniform(-.02, .02))],
+               .024, 'bark_grey', sides=6)
+    k.separate_flat_uvs()
 
 
 @model('mangrove')
 def mangrove(k):
     k.sway = k.tree(2.7, .8, .4)
-    k.limb([(0, 0, .72), (.05, 0, 1.15), (-.04, .02, 1.60)], [.20, .165, .13], 'bark_grey', sides=12, steps=9, bark=.12)
-    for i in range(11):
-        a = i * 360 / 11 + k.rng.uniform(-9, 9)
+    k.limb([(0, 0, .72), (.05, 0, 1.15), (-.04, .02, 1.60)], [.20, .165, .13], 'bark_grey', sides=9, steps=6, bark=.12)
+    for i in range(7):
+        a = i * 360 / 7 + k.rng.uniform(-9, 9)
         far = k.rng.uniform(.62, 1.0)
         z0 = k.rng.uniform(.74, 1.05)
-        k.limb([polar(.05, a, z0), polar(far * .42, a, z0 - .06), polar(far * .80, a + 5, z0 * .56), polar(far, a + 9, .14), polar(far * 1.05, a + 9, -.06)], [.10, .075, .058, .046, .036], 'bark_grey', sides=8, steps=13, bark=.12, light=(.10, .9))
-        if i % 2:
-            k.limb([polar(far * .66, a + 4, z0 * .70), polar(far * .74, a + 24, z0 * .36), polar(far * .80, a + 32, -.06)], [.046, .036, .026], 'bark_grey', sides=7, steps=8, bark=.1)
+        k.limb([polar(.05, a, z0), polar(far * .42, a, z0 - .06), polar(far * .80, a + 5, z0 * .56), polar(far, a + 9, .14), polar(far * 1.05, a + 9, -.06)], [.11, .093, .071, .057, .040], 'bark_grey', sides=7, steps=9, bark=.12, light=(.10, .9))
+        if i in (1, 5):
+            k.limb([polar(far * .66, a + 4, z0 * .70), polar(far * .74, a + 24, z0 * .36), polar(far * .80, a + 32, -.06)], [.046, .036, .026], 'bark_grey', sides=6, steps=5, bark=.1)
     for a, r, z in ((25, .55, 2.05), (150, .55, 2.0), (270, .45, 2.15)):
-        k.limb([(-.02, 0, 1.45), polar(r * .5, a, 1.75), polar(r, a, z)], [.095, .07, .035], 'bark_grey', bark=.1)
-    k.crown((0, 0, 2.12), (1.95, 1.75, .95), ('leaf_deep', 'leaf_jungle', 'leaf_green'), bunches=15, leaves=1500, leaf=.18, slim=.50, low=-.25, core='leaf_deep', bunch=.50)
+        k.limb([(-.02, 0, 1.45), polar(r * .5, a, 1.75), polar(r, a, z)], [.095, .07, .035], 'bark_grey', bark=.1, sides=7, steps=5)
+    canopy(k, (0, 0, 2.30), (1.21, 1.13, .60), ('leaf_deep', 'leaf_jungle', 'leaf_green'))
+    k.separate_flat_uvs()
 
 
 @model('cattails')

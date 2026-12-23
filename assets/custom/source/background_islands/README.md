@@ -23,6 +23,19 @@ over the exported files. Two modes work on the open scene instead:
 | `BACKGROUND_ISLANDS_ONLY_TREES=1` | Rebuilds the six trees and the far copies from the script and exports those, leaving the islands and rocks as they are. |
 | `BACKGROUND_ISLANDS_SKIP_PREVIEWS=1` | Skips the three Cycles preview renders of a full build. |
 
+## Runtime geometry
+
+`tools/optimize_background_islands.py` reduces dense meshes during export.
+The Blender scene and its previews retain the editable geometry. The JSON
+reports count the triangles in the game GLBs. The exporter keeps the stone
+columns, planting coordinates, tree roots, pond seats and drifting rock
+seeds. It uses the two packed paint channels and the original surface
+IDs when reducing the surrounding foliage, snow and other details.
+
+The pass starts at 8,000 triangles for a body, 3,200 for a tree and 4,000
+for a distant assembly. These are review thresholds. An assembly can
+retain more triangles to keep small foliage clumps and open leaf edges.
+
 ## Biomes
 
 The kit above is the woodland one. `tools/make_background_island_biomes.py`
@@ -73,8 +86,8 @@ roots with it and they will no longer follow the stone.
 | --- | --- |
 | `BackgroundIsland01.glb` to `03.glb` | The island body. Each column is its own mesh island: use Select Linked in Edit Mode. |
 | `BackgroundIsland0N_rocks.glb` | That island's loose rocks, positioned around it. Every rock carries its own `_GROUND_DEBRIS` seed, the attribute the ground tiles' floating debris uses, and the game drifts each rock by it. |
-| `BackgroundIsland0N_far.glb` | Body, rocks and the trees of `background_islands.json` in one mesh, its corners joined and then reduced to 35% of its triangles. The game draws the far layer of islands with these, one draw to an island. Its foliage is smooth and shaded by its own surface. |
-| `BackgroundTree01.glb` to `06.glb` | The tree kit, each with its roots. 01 to 04 are green (round, broad, tall, leaning over a rim toward its own +X); 05 and 06 are gold. Trunk, boughs and canopy are smooth-shaded and the roots are flat facets, at 3,500 to 4,300 triangles in all. |
+| `BackgroundIsland0N_far.glb` | Body, rocks and trees combined in Blender at 35% of their original triangle count before the export pass. The game draws the far layer with one draw per island. Its foliage uses smooth surface normals. |
+| `BackgroundTree01.glb` to `06.glb` | The tree kit, each with its roots. Trees 01 to 04 are green (round, broad, tall and leaning over a rim toward +X). Trees 05 and 06 are gold. Trunk, boughs and canopy use smooth shading and the roots have flat facets. |
 | `BackgroundPond.glb` | The pond a waterfall pours from, built of squares like the islands: level water in a stepped outline inside a kerb of square stone blocks, with the gap the water leaves by toward +X. See below. |
 
 The game does not use the script's own tree placements for the nearer

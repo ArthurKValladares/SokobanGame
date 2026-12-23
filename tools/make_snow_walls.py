@@ -127,7 +127,9 @@ def make_module(variant, joined):
                            point(t0, back, zb), point(t0, recess, zt), point(t1, recess, zt),
                            point(t1, back, zt), point(t0, back, zt)]
                 module.block(corners, 'snow', (rng.uniform(0, SIDE_SPAN - 1), 0),
-                             bevel=BEVEL, segments=2, smooth=True)
+                             # The cap keeps two highlight bands. The lower
+                             # courses on exposed ends use a single chamfer.
+                             bevel=BEVEL, segments=1 if len(joined) < 2 else 2, smooth=True)
     # The through course: the same blocks laid across the whole wall, their
     # faces in line with the blocks below, so the top reads as more of them.
     z0, z1 = COURSES[-2], COURSES[-1]

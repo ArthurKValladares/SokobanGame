@@ -2,7 +2,7 @@
 import math
 
 from .kit import TAU, UP, V, clamp, fold, lumps, polar, rings, spline, step
-from .parts import Hull, boards, door, palm, registry, roof, window
+from .parts import Hull, boards, door, grove_palm, palm, registry, roof, window
 
 MODELS, model = registry()
 
@@ -14,9 +14,10 @@ def curved_palm(k):
 
 @model('palm_thicket')
 def palm_thicket(k):
-    palm(k, [(0, 0, -.05), (-.02, .04, .9), (.06, .08, 1.7), (.02, .12, 2.45)], .12, 1.22, fronds=13, fruit='coconut')
-    palm(k, [(-.16, -.02, -.05), (-.34, -.06, .5), (-.66, -.10, .95), (-1.0, -.14, 1.30)], .10, 1.0, fronds=11, fruit='coconut', dead=1)
-    palm(k, [(.16, -.04, -.05), (.30, -.12, .45), (.58, -.22, .85), (.90, -.32, 1.10)], .10, .95, fronds=11, dead=1)
+    grove_palm(k, [(0, 0, -.05), (-.02, .04, .9), (.06, .08, 1.7), (.02, .12, 2.45)], .12, 1.22, 23, fronds=9)
+    grove_palm(k, [(-.16, -.02, -.05), (-.34, -.06, .5), (-.66, -.10, .95), (-1.0, -.14, 1.30)], .10, 1.0, 94)
+    grove_palm(k, [(.16, -.04, -.05), (.30, -.12, .45), (.58, -.22, .85), (.90, -.32, 1.10)], .10, .95, 155)
+    k.separate_flat_uvs()
 
 
 @model('young_palm')

@@ -98,34 +98,31 @@ def smooth_body(pos, normals, triangles, verts, strength):
 
 
 def plaster_base(pos, normals, ids, bottom, body, joins):
-    """Restore the hidden base using the 23×23 source grid. The source
-    rounding collapses multiple rows of this grid onto the same perimeter,
-    creating zero-area triangles. Match the plaster's actual outer ring.
-    """
-    free = np.setdiff1d(ids[bottom], ids[~bottom])
-    assert len(free) >= 24**2 and bottom.sum() == 2 * 23**2
-    x, z = np.meshgrid(np.linspace(0, 1, 24), np.linspace(0, 1, 24))
-    base = np.stack((x, np.zeros_like(x), -z), -1)
-    side = pos[ids[body]]
-    ring = np.unique(side[side[..., 1] == 0], axis=0)
-    for axis, value in JOINS["Interior"]:
-        if (axis, value) in joins:
-            continue
+    """Keep the flat underside fan attached to the fitted plaster shell."""
+    floor = np.unique(ids[bottom])
+    # Blender splits the flat base from the smooth sides at the UV seam.
+    # Remember the original foot positions to find their matching copies.
+    foot = np.unique(ids[body])
+    foot = foot[pos[foot, 1] == 0]
+    source = pos[foot].copy()
+    fit_body(pos, normals, ids, body, joins, False)
+    base = pos[floor].copy()
+    assert len(base) == 1 + bottom.sum()
+    for axis, side in joins:
         cross = 2 - axis
-        diff = abs(ring[:, cross] - (.5 if cross == 0 else -.5))
-        exterior = ring[abs(ring[:, axis] - value) <= .5 - diff + 1e-6]
-        assert len(exterior) == 24
-        border = base[:, 23*value] if axis == 0 else base[-23*value, :]
-        border[:] = exterior[np.argsort(exterior[:, cross] * (1 if cross == 0 else -1))]
-    # Smoothly extend the corner offsets to the inside of the base.
-    for axis, lines in [(0, base), (2, base.transpose(1, 0, 2))]:
-        a, b = lines[1:-1, :1, axis], lines[1:-1, -1:, axis]
-        lines[1:-1, 1:-1, axis] = a + (b-a) * np.linspace(0, 1, 24)[None, 1:-1]
-    grid = free[:24**2].reshape(24, 24)
-    pos[grid] = base
-    normals[grid] = (0, -1, 0)
-    a, b, c, d = grid[:-1, :-1], grid[:-1, 1:], grid[1:, :-1], grid[1:, 1:]
-    ids[bottom] = np.stack((a, c, b, b, c, d), -1).reshape(-1, 3)
+        sign = 1 if cross == 0 else -1
+        low = 0 if (cross, 0) in joins else .03
+        high = 1 if (cross, sign) in joins else .97
+        edge = abs(base[:, axis] - side) < 1e-6
+        order = np.argsort(base[edge, cross] * sign)
+        np.testing.assert_allclose(base[edge, cross][order] * sign,
+                                   np.linspace(low, high, 24), atol=1e-6)
+        pos[floor[edge][order], cross] = sign * np.linspace(0, 1, 24)
+    if len(foot):
+        distance = np.linalg.norm(source[:, None] - base[None, :], axis=-1)
+        assert distance.min(1).max() < 1e-6
+        pos[floor[distance.argmin(1)]] = pos[foot]
+    normals[floor] = (0, -1, 0)
 
 
 def ropes(pos, normals, uv, joins):
@@ -155,7 +152,6 @@ def charts(name, pos, normals, ids, original):
     if kind == "adobe":
         bottom = pos[ids, 1].max(1) < 1e-6
         body = ((source_u < .4375) | (source_u > .5)) & ~bottom
-        fit_body(pos, normals, ids, body, joins, False)
         plaster_base(pos, normals, ids, bottom, body, joins)
         # Do not pull the vertical plaster normals down onto the underside.
         foot = np.unique(ids[body & (pos[ids, 1].min(1) == 0)])

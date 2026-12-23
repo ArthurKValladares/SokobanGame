@@ -207,6 +207,8 @@ def main():
         k = Kit(name)
         try:
             author(k)
+            if k.lighter:
+                k.separate_flat_uvs()
         except Exception:
             import traceback
             failed.append(name)

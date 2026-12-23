@@ -2,7 +2,7 @@
 import math
 
 from .kit import TAU, UP, V, clamp, polar, rings, step
-from .parts import face, ivy, registry, trunk
+from .parts import canopy, face, ivy, registry, trunk
 
 MODELS, model = registry()
 RUIN = ('stone_ruin', 'stone_ruin', 'stone_ruin_dark')
@@ -25,29 +25,31 @@ def liana(k, top, length, *, leaf=.12, every=.10, swatch=('leaf_jungle', 'leaf_d
 @model('kapok')
 def kapok(k):
     k.sway = k.tree(4.0, .7, .3)
-    path = trunk(k, [(0, 0, 0), (.03, 0, 1.2), (-.03, 0, 2.3), (0, 0, 2.9)], [.27, .22, .19, .17], 'bark_grey', roots=0, light=(.2, .98))
+    trunk(k, [(0, 0, 0), (.03, 0, 1.2), (-.03, 0, 2.3), (0, 0, 2.9)], [.27, .22, .19, .17], 'bark_grey', roots=0, sides=10, compact=True, light=(.2, .98))
     # Buttresses: thin walls of root that brace the stem.
-    for i in range(7):
-        a = i * 360 / 7 + k.rng.uniform(-8, 8)
+    for i in range(5):
+        a = i * 360 / 5 + k.rng.uniform(-8, 8)
         far, high, bend = k.rng.uniform(.72, 1.0), k.rng.uniform(.85, 1.35), k.rng.uniform(-14, 14)
-        n, ps, us, vs = 9, [], [], []
+        n, ps, us, vs = 6, [], [], []
         for j in range(n + 1):
             t = j / n
             r = .12 + far * t
             z = high * (1 - t) ** 2.1
             b = a + bend * t * t
-            w = .055 * (1 - .45 * t)
+            w = .075 * (1 - .45 * t)
             for s, zz, v in ((-1.5, -.06, .15), (-.55, z * .6, .50), (0, z + .02, .92), (.55, z * .6, .50), (1.5, -.06, .15)):
                 ps.append(polar(r, b, zz) + polar(w * s, b + 90))
                 us.append(t * 1.2 + zz * .3)
                 vs.append(v * (.9 - .2 * t))
-        k.mesh(ps, rings(n + 1, 5) + [tuple(range(5)), tuple(n * 5 + j for j in range(5))], 'bark_grey', us, vs)
+        cap = (2, 3, 4, 0, 1)
+        k.mesh(ps, rings(n + 1, 5) + [cap[::-1], tuple(n * 5 + j for j in cap)], 'bark_grey', us, vs, shade='auto')
     for a, r, z in ((10, .85, 3.25), (100, .75, 3.3), (190, .85, 3.2), (280, .75, 3.35)):
-        k.limb([(0, 0, 2.4), polar(r * .5, a, 2.95), polar(r, a, z)], [.12, .09, .05], 'bark_grey', bark=.1, light=(.2, .98))
-    k.crown((0, 0, 3.45), (3.0, 2.8, 1.25), GREENS, bunches=22, leaves=2300, leaf=.215, slim=.55, low=-.25, core='leaf_jungle', bunch=.46)
-    for i in range(13):
-        a = i * 137.5
-        liana(k, polar(.55 + .65 * (i % 5) / 4, a, 3.15), k.rng.uniform(.7, 1.5), leaf=.13)
+        k.limb([(0, 0, 2.4), polar(r * .5, a, 2.95), polar(r, a, z)], [.12, .09, .05], 'bark_grey', bark=.1, sides=7, steps=5, light=(.2, .98))
+    canopy(k, (0, 0, 3.69), (1.91, 1.79, .80), GREENS, count=7, sides=16)
+    for a, r, length in ((32, .96, 1.4), (115, 1.12, 1.75), (182, 1.21, 1.28),
+                         (209, .95, 1.67), (291, 1.01, 1.75), (309, 1.18, 1.36)):
+        liana(k, polar(r, a, 3.44), length, leaf=.18, every=.18)
+    k.separate_flat_uvs()
 
 
 def drum(k, at, r, h, *, rot=(0, 0, 0), carved=True, swatch='stone_ruin', broken=False):
@@ -66,24 +68,28 @@ def drum(k, at, r, h, *, rot=(0, 0, 0), carved=True, swatch='stone_ruin', broken
 @model('strangler_fig')
 def strangler_fig(k):
     k.sway = k.tree(3.3, .7, .5)
-    k.block((0, 0, .09), (.86, .86, .24), 'stone_ruin', bevel=.04, wear=.03, cuts=3)
-    z = .20
+    k.block((0, 0, .09), (.86, .86, .24), 'stone_ruin', bevel=.04, wear=.03, cuts=0)
+    # Keep the column legible through the roots with a single band of carved squares.
     for i in range(5):
-        drum(k, (.02 * math.sin(i * 2), .02 * math.cos(i * 3), z), .30, .40, rot=(0, 0, i * 31), carved=i % 2 == 0)
-        z += .40
-    k.block((0, 0, z + .07), (.78, .78, .16), 'stone_ruin', bevel=.035, wear=.03, cuts=3)
-    for i in range(12):         # roots that have run down it and gripped
-        a = i * 30 + k.rng.uniform(-9, 9)
-        w = k.rng.uniform(.034, .062)
-        twist = k.rng.uniform(-60, 60)
-        far = k.rng.uniform(.62, .92)
+        with k.at((0, 0, .20 + .40 * i)):
+            k.turned([(.27, 0), (.31, .04), (.31, .37), (.27, .40)], 'stone_ruin', sides=12, caps=False)
+            if i == 3:
+                for a in range(0, 360, 60):
+                    k.block(polar(.306, a, .20), (.035, .16, .16), 'stone_ruin_dark', rot=(45, 0, a), bevel=0)
+                    k.block(polar(.325, a, .20), (.02, .085, .085), 'stone_ruin', rot=(45, 0, a), bevel=0)
+    k.block((0, 0, 2.27), (.78, .78, .16), 'stone_ruin', bevel=.035, wear=.03, cuts=0)
+    for i, twist in enumerate((38, -41, 57, 72, -48, 33)):
+        a = i * 60 + k.rng.uniform(-9, 9)
+        w = k.rng.uniform(.060, .086)
+        far = k.rng.uniform(.69, .92)
         k.limb([polar(.14, a - twist, 2.55), polar(.42, a - twist * .8, 2.38), polar(.355, a - twist * .5, 1.75), polar(.345, a - twist * .15, 1.0), polar(.40, a, .42), polar(.52, a + 5, .16), polar(far, a + 12, -.05)],
-               [w * 1.2, w * 1.3, w, w * .95, w * 1.05, w, w * .4], 'bark_grey', sides=8, steps=22, bark=.14, light=(.12, .95))
+               [w * 1.2, w * 1.3, w, w * .95, w * 1.05, w, w * .4], 'bark_grey', sides=7, steps=13, bark=.14, light=(.12, .95))
     for a, r in ((20, .5), (140, .5), (260, .45)):
-        k.limb([polar(.05, a, 2.30), polar(r * .5, a, 2.60), polar(r, a, 2.85)], [.13, .09, .04], 'bark_grey', bark=.1, light=(.12, .95))
-    k.crown((0, 0, 2.95), (1.95, 1.85, 1.05), GREENS, bunches=16, leaves=1500, leaf=.19, slim=.55, core='leaf_jungle', bunch=.50)
-    for i in range(6):
-        liana(k, polar(.72, i * 60 + 25, 2.75), k.rng.uniform(.6, 1.2), leaf=.12)
+        k.limb([polar(.05, a, 2.30), polar(r * .5, a, 2.60), polar(r, a, 2.85)], [.13, .09, .04], 'bark_grey', bark=.1, sides=7, steps=5, light=(.12, .95))
+    canopy(k, (0, 0, 3.11), (1.27, 1.21, .70), GREENS, count=6)
+    for a, length in ((57, 1.22), (183, .96), (227, 1.25), (316, 1.02)):
+        liana(k, polar(.77, a, 2.92), length, leaf=.145, every=.16)
+    k.separate_flat_uvs()
 
 
 @model('banana_plant')
@@ -112,7 +118,7 @@ def banana_plant(k):
 @model('stone_head')
 def stone_head(k):
     with k.at((0, -.06, -.12), (-22, -4, 0)):
-        face(k, (0, 0, 0), (1.22, 1.08, 1.50), 'stone_ruin', eyes='open', lit='stone_ruin_dark', jaw=.86, nose=1.15, stern=1.1)
+        face(k, (0, 0, 0), (1.22, 1.08, 1.50), 'stone_ruin', eyes='open', lit='stone_ruin_dark', jaw=.86, nose=1.15, stern=1.1, rows=42, sides=50)
         k.block((0, .06, 1.38), (1.38, 1.12, .24), 'stone_ruin', bevel=.05, wear=.04, cuts=4, light=(.2, .95))
         k.block((0, .08, 1.58), (1.16, .96, .20), 'stone_ruin_dark', bevel=.05, wear=.04, cuts=4, light=(.2, .95), top='moss', thick=.05)
         for i in range(7):
@@ -286,12 +292,74 @@ def cane(k, x, y, high, r, lean, turn):
 @model('bamboo_clump')
 def bamboo_clump(k):
     k.sway = k.tree(2.8, .9, .05)
-    for i in range(16):
-        a, r = i * 137.5, .44 * math.sqrt((i + .5) / 16)
-        x, y = math.cos(math.radians(a)) * r * 1.15, math.sin(math.radians(a)) * r
-        cane(k, x, y, k.rng.uniform(1.7, 2.75), k.rng.uniform(.034, .050), k.rng.uniform(.05, .40), a + k.rng.uniform(-40, 40))
-    for i in range(5):          # shoots
-        k.limb([polar(.50, i * 72 + 20, -.03), polar(.51, i * 72 + 20, .16), polar(.52, i * 72 + 20, .30)], [.045, .035, .003], 'leaf_brown', sides=7, grain='up')
+
+    def leaf(root, yaw, length, rise, swatch):
+        # Two folded cross sections between the pointed ends of a curved blade.
+        across = polar(length * .24, yaw + 90, k.rng.uniform(-.04, .04))
+        path = polar(length, yaw, length * rise)
+        ps = []
+        for t, s in ((.30, 1), (.64, .69)):
+            p = root + path * t - UP * (.72 * length * t * t)
+            ridge = UP * (s * length * .070)
+            ps += [p - across * s, p + ridge, p + across * s, p - ridge * .36]
+        ps += [root, root + path - UP * (.72 * length)]
+        faces = rings(2, 4)
+        faces += [(8, (i + 1) % 4, i) for i in range(4)]
+        faces += [(9, 4 + i, 4 + (i + 1) % 4) for i in range(4)]
+        k.mesh(ps, faces, swatch, [.04, .5, .96, .5] * 2 + [.5, .5],
+               [.43, .68, .53, .26, .57, .77, .65, .37, .22, .72],
+               hints=UP, blend=.30, extra=[.04] * 4 + [.08] * 4 + [0, .13])
+
+    def spray(root, yaw, size):
+        # A short twig with two staggered pairs and one long, pointed tip.
+        # Keep outward fans short at the sides of the original clump.
+        if abs(root.x) > .30 and root.x * math.cos(math.radians(yaw)) > .15:
+            size *= .80
+        end = root + polar(.19 * size, yaw, .12 * size)
+        k.limb([root, end], [.018, .010], 'bamboo', sides=4, caps=(False, False))
+        for t, offset, length, rise in ((.32, -69, .33, .07), (.44, 71, .34, .20),
+                                        (.81, -31, .40, .39), (.90, 33, .39, .24), (1, 0, .45, .58)):
+            leaf(root.lerp(end, t), yaw + offset, length * size,
+                 rise + k.rng.uniform(-.08, .08), 'leaf_green' if t < .8 else 'leaf_lime')
+
+    # Hand-space the stems at the base and fan them out towards the light.
+    # Each twig attaches to a joint, counted down from the crown.
+    for x, y, high, radius, lean, turn, sprays in (
+        (.39, -.18, 1.67, .064, .22, -19, [(0, 56), (0, -40), (1, -101)]),
+        (.34, .15, 2.28, .060, .25, 45, [(0, 32), (0, -87), (1, 160), (2, 74)]),
+        (.08, -.31, 1.91, .062, .20, -114, [(0, -154), (0, -35), (1, -69)]),
+        (.00, .02, 2.66, .073, .10, 63, [(0, 16), (0, 150), (0, -61), (1, -127)]),
+        (-.07, .34, 1.89, .065, .22, 118, [(0, 110), (0, 1), (1, 34)]),
+        (-.34, -.17, 1.53, .060, .24, -123, [(0, -55), (0, -148), (1, -189)]),
+        (-.41, .15, 2.38, .065, .20, 161, [(0, 120), (0, -125), (1, 165), (2, -39)]),
+    ):
+        count = round(high / .43)
+
+        def axis(t):
+            return V((x, y, -.04)) + polar(lean * t * t, turn, high * t)
+
+        # Continuous tube. Each raised node has a bright lip and a dark seam.
+        sides = 6
+        ps, us, vs = [], [], []
+        for i in range(count + 1):
+            profile = ((0, 1, .22),) if i == 0 else ((-.040, 1, .67), (-.018, 1.20, .95), (0, 1, .13))
+            for dz, width, tone in profile:
+                t = i / count + dz / high
+                c = axis(t)
+                for j in range(sides):
+                    ps.append(c + polar(radius * (1 - .34 * t) * width, 360 * j / sides))
+                    us.append(j * 2 / sides)
+                    vs.append(tone * (.75 + .25 * t))
+        k.mesh(ps, rings(1 + count * 3, sides), 'bamboo', us, vs, shade='auto', closed=False)
+        k.disc(axis(0), -UP, ps[:sides], 'bamboo', light=(.1, .3))
+        k.disc(axis(1), UP, ps[-sides:], 'bamboo', light=(.2, .5))
+        leaf(axis(1), turn, .26, .98, 'leaf_lime')
+        for below, yaw in sprays:
+            spray(axis(1 - below / count), yaw, k.rng.uniform(.91, 1.08) if below == 0 else .92)
+
+    for a, h in ((21, .34), (125, .42), (217, .28), (291, .38)):
+        k.limb([polar(.48, a, -.03), polar(.50, a, h * .55), polar(.53, a, h)],
+               [.060, .047, .004], 'leaf_brown', sides=6, smooth=False, grain='up', cut='leaf_brown')
 
 
 @model('bamboo')

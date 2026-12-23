@@ -1,8 +1,8 @@
 """Highland: old stones, pines and heather on a windy hill."""
 import math
 
-from .kit import TAU, UP, V, clamp, polar, step
-from .parts import conifer, door, gable, ivy, masonry, registry, roof, round_wall, trunk, window
+from .kit import TAU, UP, V, clamp, polar, rings, step
+from .parts import bough, conifer, door, gable, ivy, registry, roof, round_wall, trunk, window
 
 MODELS, model = registry()
 STONES = ('stone', 'stone', 'stone_dark', 'stone_blue')
@@ -12,7 +12,46 @@ PINES = ('pine_green', 'pine_blue')
 @model('tall_pine')
 def tall_pine(k):
     k.sway = k.tree(3.7, .8, .2)
-    conifer(k, (0, 0, 0), 3.7, 1.75, PINES, tiers=10)
+    k.limb([(0, 0, -.03), (0, 0, .40), (.02, 0, 2.7), (0, 0, 3.39)],
+           [.217, .126, .077, .025], 'bark_pine', sides=9, smooth=False, bark=.08)
+    # Each skirt is a single volume. Split the ends of the boughs, leaving
+    # increasingly large openings between the topmost tiers.
+    for i in range(6):
+        t = i / 5
+        low = .28 + 2.67 * t
+        pine_skirt(k, low, .99 - .68 * t, 1.15 - .40 * t, 10 - i, i)
+    k.separate_flat_uvs()
+
+
+def pine_skirt(k, low, radius, high, branches, tier):
+    turn = k.rng.uniform(0, TAU)
+    sides = branches * 4
+    rows = ((.45, .01, .12), (1, -.09, .39), (.90, .04, .72),
+            (.60, .28, .64), (.25, .68, .38), (.09, .91, .63))
+    ps, us, vs, flutter = [], [], [], []
+    for row, (r, z, tone) in enumerate(rows):
+        for i in range(sides):
+            a = turn + i * TAU / sides
+            cleft = (.0, .16, .05, .32)[i % 4] + .055 * math.cos(3 * a) + .05 * math.sin(5 * a)
+            shape = cleft * (.30, 1, .85, .52, .26, .12)[row]
+            p = V((math.cos(a), math.sin(a), 0)) * (radius * r * (1 - shape))
+            ps.append(p + UP * (low + high * (z + .75 * shape)))
+            us.append(.63 * math.sin(2 * a + z) + turn)
+            vs.append(tone + .15 * math.sin(a * 4) - .35 * shape + .05 * tier / 5)
+            flutter.append(.11 * (1 - shape) if row in (1, 2) else .0)
+    end = len(ps)
+    ps.extend((UP * low, UP * (low + high)))
+    us.extend((turn, turn + .12))
+    vs.extend((.04, .88))
+    flutter.extend((0, .11))
+    faces = rings(len(rows), sides)
+    colors = [PINES[(i + 1) // 4 % 3 == tier % 3] for i in range(sides)]
+    cells = colors * (len(rows) - 1)
+    for i in range(sides):
+        j = (i + 1) % sides
+        faces.extend(((i, end, j), (end - sides + i, end - sides + j, end + 1)))
+        cells.extend((colors[i], colors[i]))
+    k.mesh(ps, faces, cells, us, vs, extra=flutter)
 
 
 @model('young_pine')
@@ -24,12 +63,16 @@ def young_pine(k):
 @model('wind_bent_pine')
 def wind_bent_pine(k):
     k.sway = k.tree(2.6, .9, .3)
-    path = trunk(k, [(0, 0, 0), (.06, 0, .55), (.38, .03, 1.15), (.95, 0, 1.65), (1.35, 0, 1.85)], [.20, .16, .12, .08, .04], 'bark_pine', roots=5)
-    pads = ((.05, .05, 1.28, .85), (.62, -.12, 1.80, 1.05), (1.30, .08, 2.0, 1.05), (.40, .18, 2.12, .72), (.98, .0, 2.32, .85))
+    path = trunk(k, [(0, 0, 0), (.06, 0, .55), (.38, .03, 1.15), (.95, 0, 1.65), (1.35, 0, 1.85)], [.20, .16, .12, .08, .04], 'bark_pine', roots=4, sides=9, compact=True)
+    pads = ((.04, .04, 1.32, .76), (.82, -.04, 1.90, 1.25), (.87, .05, 2.34, .89))
     for i, (x, y, z, s) in enumerate(pads):
         root = min(path, key=lambda p: (p - V((x - .25, y, z - .3))).length)
-        k.limb([root, root.lerp(V((x, y, z)), .55) - V((0, 0, .06)), (x, y, z)], [.06, .045, .02], 'bark_pine', sides=7, bark=.08)
-        k.crown((x + .10, y, z + .04), (1.15 * s, .92 * s, .34 * s), PINES, bunches=9, leaves=int(620 * s), leaf=.15, slim=.30, bunch=.62, low=-.2, core='pine_green', hang=.15, light=(.15, .98), detail=1, squash=.62)
+        k.limb([root, root.lerp(V((x, y, z)), .55) - V((0, 0, .06)), (x, y, z)], [.06, .045, .02], 'bark_pine', sides=7, steps=5, bark=.08)
+        # The pads stretch into the wind, with long tufted tips on the lee side.
+        for dx, dy, dz, r in ((-.36, .02, .04, .49), (.06, -.20, 0, .64), (.56, .07, .04, .50), (.06, .14, .12, .56)):
+            bough(k, (x + dx * s, y + dy * s, z + dz * s), (r * s, r * s * .76, r * s * .42),
+                  PINES[i % 2], tips='pine_blue', lean=.30, sides=12)
+    k.separate_flat_uvs()
 
 
 @model('standing_stone')
@@ -77,41 +120,94 @@ def heather(k):
     k.sway = lambda p: .45 * step(.05, .5, p.z)
     k.rock((.62, -.26, .13), (.52, .42, .40), 'stone', detail=3, top='moss', thick=.03, start=.6)
     k.rock((-.50, .34, .10), (.36, .32, .30), 'stone_dark', detail=2)
-    for x, y, s, h in ((-.18, -.05, .90, .42), (.30, .22, .70, .36), (-.55, -.18, .50, .26), (.22, -.34, .46, .24)):
-        k.crown((x, y, .06), (s, s * .85, h), ('leaf_olive', 'leaf_deep', 'heather'), bunches=8, leaves=int(260 * s), leaf=.10, slim=.4, low=0, bunch=.7, core='leaf_olive', detail=1)
-        items = []
-        for i in range(int(230 * s)):
-            a, r = k.rng.uniform(0, TAU), math.sqrt(k.rng.random())
-            z = .06 + h * .62 * math.sqrt(max(0, 1 - r * r * .85))
-            p = V((x + math.cos(a) * r * s * .50, y + math.sin(a) * r * s * .43, z))
-            d = V((math.cos(a) * r * .8 + k.rng.gauss(0, .2), math.sin(a) * r * .8 + k.rng.gauss(0, .2), 1))
-            for j in range(3):
-                items.append((p + d * .035 * j, d + polar(.7, j * 120 + i * 40), polar(1, j * 120 + i * 40, .6), .075, .045, 'heather', .42 + .16 * j + k.rng.uniform(-.1, .2), (d + UP).normalized()))
-        k.leaves(items, blend=.6, flutter=.3)
+    # Each hummock carries a single rosette of upright, folded bells.
+    for x, y, s, h in ((-.18, -.05, .94, .43), (.30, .23, .76, .36), (-.56, -.18, .56, .30), (.23, -.36, .54, .28)):
+        k.ball((x, y, .04), (.52 * s, .45 * s, .52 * h), 'leaf_olive', rough=.24, light=(.10, .68))
+        leaves = []
+        phase = k.rng.uniform(0, 360)
+        for i in range(9):
+            angle = phase + i * 40 + k.rng.uniform(-9, 9)
+            root = V((x, y, h * .28)) + polar(.34 * s, angle)
+            for tilt in (-22, 14):
+                direction = polar(.84, angle + tilt, k.rng.uniform(.25, 1.0))
+                leaves.append((root, direction, UP, .24 * s + .04, .145 * s + .02, 'leaf_deep',
+                               k.rng.uniform(.42, .70), polar(1, angle, .65)))
+        k.leaves(leaves, blend=.62, flutter=.035)
+
+        # Stagger the flower spikes from the centre to the edge. The large
+        # cupped petals share one violet bud, with the pale tips above them.
+        count = round(17 * s)
+        for j in range(count):
+            angle = j * 137.5 + phase
+            r = math.sqrt(j / count)
+            root = V((x, y, h * (.49 - .23 * r * r))) + polar(.39 * s * r, angle)
+            axis = polar(r * .62, angle, 1).normalized()
+            size = h * k.rng.uniform(.48, .68)
+            tone = k.rng.uniform(-.16, .03)
+            k.limb([root, root + axis * size * .62, root + axis * size],
+                   [.035, .056, .012], 'heather', sides=5, grain='up', light=(.26 + tone, .98 + tone),
+                   smooth=False, cut='heather')
+            k.flower(root + axis * size * .14, size * .65, 'heather', face=axis, petals=5, eye=None,
+                     cup=1.05, tone=.53 + tone)
+    k.separate_flat_uvs()
 
 
 @model('bothy')
 def bothy(k):
     L, W, H = 1.80, 1.15, .84
-    k.block((0, 0, H / 2), (L - .16, W - .16, H), 'stone_dark', bevel=0, light=(0, .3))
-    for y, turn, gaps in ((-W / 2, 0, ((.78, 1.16, .74),)), (W / 2, 180, ())):
-        with k.at((0, y, -.02), (0, 0, turn)), k.at((-L / 2, 0, 0)):
-            masonry(k, L, H, .24, STONES, stone=(.30, .19), gaps=gaps, moss='moss')
-    for x, turn in ((L / 2, 90), (-L / 2, -90)):
-        with k.at((x, 0, -.02), (0, 0, turn)), k.at((-W / 2, 0, 0)):
-            masonry(k, W, H + .60, .24, STONES, stone=(.28, .19), moss='moss', keep=lambda c, z: z < H - .1 + .60 * (1 - abs(c - W / 2) / (W / 2)) - .12)
-    door(k, (.07, -W / 2 - .02, 0), .34, .72, 'plank_grey', arch=False, frame='stone_warm')
-    window(k, (-.48, -W / 2 - .12, .50), .22, .20, frame='plank_grey')
+    k.block((0, 0, H / 2), (L, W, H), 'stone_dark', bevel=0, cuts=0, grain=2)
+    gable(k, (0, 0, H - .04), (L, W, .59), 'stone_dark')
+
+    # Three broken courses of dressed fieldstone. Stop the front course
+    # against each jamb and tuck the side returns between the corner stones.
+    def course(left, right, bottom, height, count):
+        width = (right - left) / count
+        a = left
+        for i in range(count):
+            b = right if i == count - 1 else left + width * (i + k.rng.uniform(.74, 1.22))
+            k.block(((a + b) * .5, k.rng.uniform(-.012, .012), bottom + height * .5),
+                    (b - a + .012, .245, height + .008), k.rng.choice(STONES),
+                    rot=(0, k.rng.uniform(-3, 3), k.rng.uniform(-3, 3)),
+                    wear=.026, bevel=.055, cuts=0)
+            a = b
+
+    for row in range(3):
+        z = -.015 + row * .275
+        with k.at((0, -W / 2, 0)):
+            course(-1, -.14, z, .275, 2 + row % 2)
+            course(.28, 1, z, .275, 2)
+        with k.at((0, W / 2, 0)):
+            course(-1, 1, z, .275, 5 - row % 2)
+        for side in (-1, 1):
+            with k.at((side * L / 2, 0, 0), (0, 0, 90)):
+                course(-.47, .47, z, .275, 2 + row % 2)
+    for side in (-1, 1):
+        with k.at((side * L / 2, 0, 0), (0, 0, 90)):
+            course(-.43, .43, .81, .24, 2)
+            course(-.22, .22, 1.05, .21, 1)
+
+    door(k, (.07, -W / 2 - .035, 0), .34, .72, 'plank_grey', arch=False, frame='stone_warm')
+    window(k, (-.48, -W / 2 - .15, .46), .22, .20, frame='plank_grey')
     roof(k, (0, 0, H - .02), (L, W, .58), 'turf', 'grass', over=.14, ends=.10, sag=.05)
-    for x in (-.55, -.05, .45):     # stones on ropes keep the turf on
+    # Round off the join between the two sides with a roll of turf.
+    ridge = [(x, 0, 1.435 - .05 * math.cos(x * math.pi / 2)) for x in (-.99, -.65, -.32, 0, .32, .65, .99)]
+    k.limb(ridge, .092, 'moss', sides=8, smooth=False, cut='moss', light=(.34, .90))
+    # Carry the rope over the ridge in one piece and hook it around the turf lip.
+    for x in (-.65, -.09, .425):
+        dip = .05 * math.cos(x * math.pi / 2)
+        half = [(.07, 1.51 - dip), (.44, 1.115 - dip * .65), (.765, .783 - dip * .35),
+                (.803, .71), (.80, .64)]
+        path = [(x, -y, z) for y, z in reversed(half)] + [(x, 0, 1.55 - dip)] + [(x, y, z) for y, z in half]
+        k.limb(path, .019, 'rope', sides=5, smooth=False, scale=.35, caps=(False, False))
         for s in (-1, 1):
-            k.rope([(x, 0, H + .74), (x, s * .36, H + .36), (x, s * (W / 2 + .15), H - .02)], .016)
-            k.rock((x, s * (W / 2 + .17), H - .12), (.15, .13, .17), 'stone_dark', detail=2)
-    with k.at((.66, .02, H + .30)):
-        for i in range(3):
-            for x, y in ((-.09, -.09), (.09, -.09), (.09, .09), (-.09, .09)):
-                k.rock((x, y, .10 + .19 * i), (.22, .22, .21), k.rng.choice(STONES), detail=2, chunky=.42, planes=5)
-        k.pool((0, 0, .62), .09, 'dark', sides=8)
+            k.rock((x, s * .80, .65), (.145, .13, .17), 'stone_dark', detail=1, chunky=.55)
+
+    with k.at((.68, .02, H + .30)):
+        k.block((0, 0, .22), (.33, .34, .46), 'stone_dark', bevel=.04, wear=.018, cuts=0)
+        k.block((0, 0, .465), (.26, .26, .07), 'dark', cuts=0)
+        for side in (-1, 1):
+            k.block((0, side * .15, .52), (.40, .115, .17), k.rng.choice(STONES), bevel=.025, wear=.018, cuts=0)
+            k.block((side * .15, 0, .52), (.12, .20, .175), 'stone', bevel=.025, wear=.014, cuts=0)
 
 
 @model('ruined_watchtower')

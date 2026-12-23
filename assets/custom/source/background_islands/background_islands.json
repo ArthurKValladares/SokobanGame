@@ -560,7 +560,7 @@
    "triangles": {
     "body": 1126,
     "rocks": 188,
-    "far": 16852
+    "far": 5647
    },
    "trees": [
     {
@@ -1097,7 +1097,7 @@
    "triangles": {
     "body": 800,
     "rocks": 210,
-    "far": 15461
+    "far": 5072
    },
    "trees": [
     {
@@ -1590,7 +1590,7 @@
    "triangles": {
     "body": 800,
     "rocks": 198,
-    "far": 16909
+    "far": 5647
    },
    "trees": [
     {
@@ -1719,27 +1719,27 @@
  "trees": [
   {
    "model": "BackgroundTree01",
-   "triangles": 3584
+   "triangles": 2330
   },
   {
    "model": "BackgroundTree02",
-   "triangles": 4333
+   "triangles": 2815
   },
   {
    "model": "BackgroundTree03",
-   "triangles": 3488
+   "triangles": 2266
   },
   {
    "model": "BackgroundTree04",
-   "triangles": 3827
+   "triangles": 2487
   },
   {
    "model": "BackgroundTree05",
-   "triangles": 3572
+   "triangles": 2322
   },
   {
    "model": "BackgroundTree06",
-   "triangles": 4280
+   "triangles": 2782
   }
  ],
  "pond": {

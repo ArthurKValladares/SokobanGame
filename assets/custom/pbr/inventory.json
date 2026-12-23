@@ -103,88 +103,88 @@
       "name": "HedgeWall01",
       "source": "custom/models/hedge_walls/hedge_wall_01.glb",
       "output": "custom/pbr/models/HedgeWall01.glb",
-      "triangles": 4080,
-      "source_vertices": 8970,
-      "output_vertices": 9342,
+      "triangles": 2526,
+      "source_vertices": 4856,
+      "output_vertices": 5094,
       "surface_triangles": {
-        "wall_hedge": 4080
+        "wall_hedge": 2526
       }
     },
     {
       "name": "HedgeWall02",
       "source": "custom/models/hedge_walls/hedge_wall_02.glb",
       "output": "custom/pbr/models/HedgeWall02.glb",
-      "triangles": 4128,
-      "source_vertices": 9068,
-      "output_vertices": 9412,
+      "triangles": 2550,
+      "source_vertices": 4906,
+      "output_vertices": 5132,
       "surface_triangles": {
-        "wall_hedge": 4128
+        "wall_hedge": 2550
       }
     },
     {
       "name": "HedgeWall03",
       "source": "custom/models/hedge_walls/hedge_wall_03.glb",
       "output": "custom/pbr/models/HedgeWall03.glb",
-      "triangles": 4040,
-      "source_vertices": 8922,
-      "output_vertices": 9228,
+      "triangles": 2506,
+      "source_vertices": 4824,
+      "output_vertices": 5038,
       "surface_triangles": {
-        "wall_hedge": 4040
+        "wall_hedge": 2506
       }
     },
     {
       "name": "HedgeWall04",
       "source": "custom/models/hedge_walls/hedge_wall_04.glb",
       "output": "custom/pbr/models/HedgeWall04.glb",
-      "triangles": 3952,
-      "source_vertices": 8668,
-      "output_vertices": 8966,
+      "triangles": 2462,
+      "source_vertices": 4680,
+      "output_vertices": 4890,
       "surface_triangles": {
-        "wall_hedge": 3952
+        "wall_hedge": 2462
       }
     },
     {
       "name": "HedgeWallEnd01",
       "source": "custom/models/hedge_walls/hedge_wall_end_01.glb",
       "output": "custom/pbr/models/HedgeWallEnd01.glb",
-      "triangles": 3374,
-      "source_vertices": 7478,
-      "output_vertices": 7725,
+      "triangles": 2092,
+      "source_vertices": 4016,
+      "output_vertices": 4177,
       "surface_triangles": {
-        "wall_hedge": 3374
+        "wall_hedge": 2092
       }
     },
     {
       "name": "HedgeWallEnd02",
       "source": "custom/models/hedge_walls/hedge_wall_end_02.glb",
       "output": "custom/pbr/models/HedgeWallEnd02.glb",
-      "triangles": 3294,
-      "source_vertices": 7260,
-      "output_vertices": 7531,
+      "triangles": 2052,
+      "source_vertices": 3922,
+      "output_vertices": 4091,
       "surface_triangles": {
-        "wall_hedge": 3294
+        "wall_hedge": 2052
       }
     },
     {
       "name": "HedgeWallEnd03",
       "source": "custom/models/hedge_walls/hedge_wall_end_03.glb",
       "output": "custom/pbr/models/HedgeWallEnd03.glb",
-      "triangles": 3318,
-      "source_vertices": 7270,
-      "output_vertices": 7521,
+      "triangles": 2064,
+      "source_vertices": 3920,
+      "output_vertices": 4083,
       "surface_triangles": {
-        "wall_hedge": 3318
+        "wall_hedge": 2064
       }
     },
     {
       "name": "HedgeWallEnd04",
       "source": "custom/models/hedge_walls/hedge_wall_end_04.glb",
       "output": "custom/pbr/models/HedgeWallEnd04.glb",
-      "triangles": 3294,
-      "source_vertices": 7200,
-      "output_vertices": 7455,
+      "triangles": 2052,
+      "source_vertices": 3902,
+      "output_vertices": 4073,
       "surface_triangles": {
-        "wall_hedge": 3294
+        "wall_hedge": 2052
       }
     },
     {
@@ -367,220 +367,220 @@
       "name": "SandstoneWall01",
       "source": "custom/models/sandstone_walls/sandstone_wall_01.glb",
       "output": "custom/pbr/models/SandstoneWall01.glb",
-      "triangles": 8712,
-      "source_vertices": 4579,
-      "output_vertices": 4760,
+      "triangles": 2592,
+      "source_vertices": 1419,
+      "output_vertices": 1531,
       "surface_triangles": {
-        "sandstone": 8712
+        "sandstone": 2592
       }
     },
     {
       "name": "SandstoneWall02",
       "source": "custom/models/sandstone_walls/sandstone_wall_02.glb",
       "output": "custom/pbr/models/SandstoneWall02.glb",
-      "triangles": 8712,
-      "source_vertices": 4579,
-      "output_vertices": 4831,
+      "triangles": 2592,
+      "source_vertices": 1419,
+      "output_vertices": 1561,
       "surface_triangles": {
-        "sandstone": 8712
+        "sandstone": 2592
       }
     },
     {
       "name": "SandstoneWall03",
       "source": "custom/models/sandstone_walls/sandstone_wall_03.glb",
       "output": "custom/pbr/models/SandstoneWall03.glb",
-      "triangles": 8712,
-      "source_vertices": 4579,
-      "output_vertices": 4732,
+      "triangles": 2592,
+      "source_vertices": 1419,
+      "output_vertices": 1503,
       "surface_triangles": {
-        "sandstone": 8712
+        "sandstone": 2592
       }
     },
     {
       "name": "SandstoneWall04",
       "source": "custom/models/sandstone_walls/sandstone_wall_04.glb",
       "output": "custom/pbr/models/SandstoneWall04.glb",
-      "triangles": 8712,
-      "source_vertices": 4579,
-      "output_vertices": 4742,
+      "triangles": 2592,
+      "source_vertices": 1419,
+      "output_vertices": 1509,
       "surface_triangles": {
-        "sandstone": 8712
+        "sandstone": 2592
       }
     },
     {
       "name": "SandstoneWallEnd01",
       "source": "custom/models/sandstone_walls/sandstone_wall_end_01.glb",
       "output": "custom/pbr/models/SandstoneWallEnd01.glb",
-      "triangles": 6776,
-      "source_vertices": 3589,
-      "output_vertices": 3695,
+      "triangles": 2066,
+      "source_vertices": 1169,
+      "output_vertices": 1234,
       "surface_triangles": {
-        "sandstone": 6776
+        "sandstone": 2066
       }
     },
     {
       "name": "SandstoneWallEnd02",
       "source": "custom/models/sandstone_walls/sandstone_wall_end_02.glb",
       "output": "custom/pbr/models/SandstoneWallEnd02.glb",
-      "triangles": 6776,
-      "source_vertices": 3589,
-      "output_vertices": 3757,
+      "triangles": 2066,
+      "source_vertices": 1169,
+      "output_vertices": 1264,
       "surface_triangles": {
-        "sandstone": 6776
+        "sandstone": 2066
       }
     },
     {
       "name": "SandstoneWallEnd03",
       "source": "custom/models/sandstone_walls/sandstone_wall_end_03.glb",
       "output": "custom/pbr/models/SandstoneWallEnd03.glb",
-      "triangles": 6776,
-      "source_vertices": 3589,
-      "output_vertices": 3691,
+      "triangles": 2066,
+      "source_vertices": 1169,
+      "output_vertices": 1228,
       "surface_triangles": {
-        "sandstone": 6776
+        "sandstone": 2066
       }
     },
     {
       "name": "SandstoneWallEnd04",
       "source": "custom/models/sandstone_walls/sandstone_wall_end_04.glb",
       "output": "custom/pbr/models/SandstoneWallEnd04.glb",
-      "triangles": 6776,
-      "source_vertices": 3589,
-      "output_vertices": 3667,
+      "triangles": 2066,
+      "source_vertices": 1169,
+      "output_vertices": 1212,
       "surface_triangles": {
-        "sandstone": 6776
+        "sandstone": 2066
       }
     },
     {
       "name": "SandstoneWallStrip01",
       "source": "custom/models/sandstone_walls/sandstone_wall_strip_01.glb",
       "output": "custom/pbr/models/SandstoneWallStrip01.glb",
-      "triangles": 4840,
-      "source_vertices": 2599,
-      "output_vertices": 2631,
+      "triangles": 1540,
+      "source_vertices": 919,
+      "output_vertices": 940,
       "surface_triangles": {
-        "sandstone": 4840
+        "sandstone": 1540
       }
     },
     {
       "name": "SandstoneWallStrip02",
       "source": "custom/models/sandstone_walls/sandstone_wall_strip_02.glb",
       "output": "custom/pbr/models/SandstoneWallStrip02.glb",
-      "triangles": 4840,
-      "source_vertices": 2599,
-      "output_vertices": 2670,
+      "triangles": 1540,
+      "source_vertices": 919,
+      "output_vertices": 954,
       "surface_triangles": {
-        "sandstone": 4840
+        "sandstone": 1540
       }
     },
     {
       "name": "SandstoneWallStrip03",
       "source": "custom/models/sandstone_walls/sandstone_wall_strip_03.glb",
       "output": "custom/pbr/models/SandstoneWallStrip03.glb",
-      "triangles": 4840,
-      "source_vertices": 2599,
-      "output_vertices": 2624,
+      "triangles": 1540,
+      "source_vertices": 919,
+      "output_vertices": 929,
       "surface_triangles": {
-        "sandstone": 4840
+        "sandstone": 1540
       }
     },
     {
       "name": "SandstoneWallStrip04",
       "source": "custom/models/sandstone_walls/sandstone_wall_strip_04.glb",
       "output": "custom/pbr/models/SandstoneWallStrip04.glb",
-      "triangles": 4840,
-      "source_vertices": 2599,
-      "output_vertices": 2651,
+      "triangles": 1540,
+      "source_vertices": 919,
+      "output_vertices": 942,
       "surface_triangles": {
-        "sandstone": 4840
+        "sandstone": 1540
       }
     },
     {
       "name": "SandstoneWallCorner01",
       "source": "custom/models/sandstone_walls/sandstone_wall_corner_01.glb",
       "output": "custom/pbr/models/SandstoneWallCorner01.glb",
-      "triangles": 4840,
-      "source_vertices": 2599,
-      "output_vertices": 2638,
+      "triangles": 1500,
+      "source_vertices": 879,
+      "output_vertices": 907,
       "surface_triangles": {
-        "sandstone": 4840
+        "sandstone": 1500
       }
     },
     {
       "name": "SandstoneWallCorner02",
       "source": "custom/models/sandstone_walls/sandstone_wall_corner_02.glb",
       "output": "custom/pbr/models/SandstoneWallCorner02.glb",
-      "triangles": 4840,
-      "source_vertices": 2599,
-      "output_vertices": 2671,
+      "triangles": 1500,
+      "source_vertices": 879,
+      "output_vertices": 916,
       "surface_triangles": {
-        "sandstone": 4840
+        "sandstone": 1500
       }
     },
     {
       "name": "SandstoneWallCorner03",
       "source": "custom/models/sandstone_walls/sandstone_wall_corner_03.glb",
       "output": "custom/pbr/models/SandstoneWallCorner03.glb",
-      "triangles": 4840,
-      "source_vertices": 2599,
-      "output_vertices": 2624,
+      "triangles": 1500,
+      "source_vertices": 879,
+      "output_vertices": 889,
       "surface_triangles": {
-        "sandstone": 4840
+        "sandstone": 1500
       }
     },
     {
       "name": "SandstoneWallCorner04",
       "source": "custom/models/sandstone_walls/sandstone_wall_corner_04.glb",
       "output": "custom/pbr/models/SandstoneWallCorner04.glb",
-      "triangles": 4840,
-      "source_vertices": 2599,
-      "output_vertices": 2629,
+      "triangles": 1500,
+      "source_vertices": 879,
+      "output_vertices": 898,
       "surface_triangles": {
-        "sandstone": 4840
+        "sandstone": 1500
       }
     },
     {
       "name": "SandstoneWallEdge01",
       "source": "custom/models/sandstone_walls/sandstone_wall_edge_01.glb",
       "output": "custom/pbr/models/SandstoneWallEdge01.glb",
-      "triangles": 2904,
-      "source_vertices": 1564,
-      "output_vertices": 1572,
+      "triangles": 934,
+      "source_vertices": 564,
+      "output_vertices": 568,
       "surface_triangles": {
-        "sandstone": 2904
+        "sandstone": 934
       }
     },
     {
       "name": "SandstoneWallEdge02",
       "source": "custom/models/sandstone_walls/sandstone_wall_edge_02.glb",
       "output": "custom/pbr/models/SandstoneWallEdge02.glb",
-      "triangles": 2904,
-      "source_vertices": 1564,
-      "output_vertices": 1597,
+      "triangles": 934,
+      "source_vertices": 564,
+      "output_vertices": 581,
       "surface_triangles": {
-        "sandstone": 2904
+        "sandstone": 934
       }
     },
     {
       "name": "SandstoneWallEdge03",
       "source": "custom/models/sandstone_walls/sandstone_wall_edge_03.glb",
       "output": "custom/pbr/models/SandstoneWallEdge03.glb",
-      "triangles": 2904,
-      "source_vertices": 1564,
-      "output_vertices": 1581,
+      "triangles": 934,
+      "source_vertices": 564,
+      "output_vertices": 574,
       "surface_triangles": {
-        "sandstone": 2904
+        "sandstone": 934
       }
     },
     {
       "name": "SandstoneWallEdge04",
       "source": "custom/models/sandstone_walls/sandstone_wall_edge_04.glb",
       "output": "custom/pbr/models/SandstoneWallEdge04.glb",
-      "triangles": 2904,
-      "source_vertices": 1564,
-      "output_vertices": 1582,
+      "triangles": 934,
+      "source_vertices": 564,
+      "output_vertices": 573,
       "surface_triangles": {
-        "sandstone": 2904
+        "sandstone": 934
       }
     },
     {
@@ -1335,77 +1335,77 @@
       "name": "MossyRuinWall01",
       "source": "custom/models/ruin_walls/ruin_wall_01.glb",
       "output": "custom/pbr/models/MossyRuinWall01.glb",
-      "triangles": 4844,
-      "source_vertices": 10560,
-      "output_vertices": 10578,
+      "triangles": 3180,
+      "source_vertices": 6400,
+      "output_vertices": 6412,
       "surface_triangles": {
-        "wall_ruin": 4844
+        "wall_ruin": 3180
       }
     },
     {
       "name": "MossyRuinWall02",
       "source": "custom/models/ruin_walls/ruin_wall_02.glb",
       "output": "custom/pbr/models/MossyRuinWall02.glb",
-      "triangles": 4800,
-      "source_vertices": 10464,
-      "output_vertices": 10484,
+      "triangles": 3152,
+      "source_vertices": 6344,
+      "output_vertices": 6356,
       "surface_triangles": {
-        "wall_ruin": 4800
+        "wall_ruin": 3152
       }
     },
     {
       "name": "MossyRuinWall03",
       "source": "custom/models/ruin_walls/ruin_wall_03.glb",
       "output": "custom/pbr/models/MossyRuinWall03.glb",
-      "triangles": 4932,
-      "source_vertices": 10752,
-      "output_vertices": 10760,
+      "triangles": 3236,
+      "source_vertices": 6512,
+      "output_vertices": 6526,
       "surface_triangles": {
-        "wall_ruin": 4932
+        "wall_ruin": 3236
       }
     },
     {
       "name": "MossyRuinWall04",
       "source": "custom/models/ruin_walls/ruin_wall_04.glb",
       "output": "custom/pbr/models/MossyRuinWall04.glb",
-      "triangles": 4624,
-      "source_vertices": 10080,
-      "output_vertices": 10084,
+      "triangles": 3056,
+      "source_vertices": 6160,
+      "output_vertices": 6164,
       "surface_triangles": {
-        "wall_ruin": 4624
+        "wall_ruin": 3056
       }
     },
     {
       "name": "MossyRuinWallEnd01",
       "source": "custom/models/ruin_walls/ruin_wall_end_01.glb",
       "output": "custom/pbr/models/MossyRuinWallEnd01.glb",
-      "triangles": 4228,
-      "source_vertices": 9216,
-      "output_vertices": 9238,
+      "triangles": 2788,
+      "source_vertices": 5616,
+      "output_vertices": 5632,
       "surface_triangles": {
-        "wall_ruin": 4228
+        "wall_ruin": 2788
       }
     },
     {
       "name": "MossyRuinWallEnd02",
       "source": "custom/models/ruin_walls/ruin_wall_end_02.glb",
       "output": "custom/pbr/models/MossyRuinWallEnd02.glb",
-      "triangles": 4008,
-      "source_vertices": 8736,
-      "output_vertices": 8750,
+      "triangles": 2648,
+      "source_vertices": 5336,
+      "output_vertices": 5344,
       "surface_triangles": {
-        "wall_ruin": 4008
+        "wall_ruin": 2648
       }
     },
     {
       "name": "MossyRuinWallEnd03",
       "source": "custom/models/ruin_walls/ruin_wall_end_03.glb",
       "output": "custom/pbr/models/MossyRuinWallEnd03.glb",
-      "triangles": 4096,
-      "source_vertices": 8928,
-      "output_vertices": 8942,
+      "triangles": 2704,
+      "source_vertices": 5448,
+      "output_vertices": 5464,
       "surface_triangles": {
-        "wall_ruin": 4096
+        "wall_ruin": 2704
       }
     },
     {
@@ -1599,528 +1599,528 @@
       "name": "LogPalisadeWall01",
       "source": "custom/models/palisade_walls/palisade_wall_01.glb",
       "output": "custom/pbr/models/LogPalisadeWall01.glb",
-      "triangles": 6865,
-      "source_vertices": 4921,
-      "output_vertices": 6785,
+      "triangles": 2911,
+      "source_vertices": 2677,
+      "output_vertices": 3497,
       "surface_triangles": {
-        "wall_palisade": 6865
+        "wall_palisade": 2911
       }
     },
     {
       "name": "LogPalisadeWall02",
       "source": "custom/models/palisade_walls/palisade_wall_02.glb",
       "output": "custom/pbr/models/LogPalisadeWall02.glb",
-      "triangles": 6865,
-      "source_vertices": 4921,
-      "output_vertices": 6767,
+      "triangles": 2911,
+      "source_vertices": 2677,
+      "output_vertices": 3488,
       "surface_triangles": {
-        "wall_palisade": 6865
+        "wall_palisade": 2911
       }
     },
     {
       "name": "LogPalisadeWall03",
       "source": "custom/models/palisade_walls/palisade_wall_03.glb",
       "output": "custom/pbr/models/LogPalisadeWall03.glb",
-      "triangles": 6865,
-      "source_vertices": 4921,
-      "output_vertices": 6791,
+      "triangles": 2911,
+      "source_vertices": 2677,
+      "output_vertices": 3500,
       "surface_triangles": {
-        "wall_palisade": 6865
+        "wall_palisade": 2911
       }
     },
     {
       "name": "LogPalisadeWall04",
       "source": "custom/models/palisade_walls/palisade_wall_04.glb",
       "output": "custom/pbr/models/LogPalisadeWall04.glb",
-      "triangles": 6865,
-      "source_vertices": 4921,
-      "output_vertices": 6779,
+      "triangles": 2911,
+      "source_vertices": 2677,
+      "output_vertices": 3494,
       "surface_triangles": {
-        "wall_palisade": 6865
+        "wall_palisade": 2911
       }
     },
     {
       "name": "LogPalisadeWallEnd01",
       "source": "custom/models/palisade_walls/palisade_wall_end_01.glb",
       "output": "custom/pbr/models/LogPalisadeWallEnd01.glb",
-      "triangles": 5905,
-      "source_vertices": 4347,
-      "output_vertices": 5883,
+      "triangles": 2719,
+      "source_vertices": 2551,
+      "output_vertices": 3299,
       "surface_triangles": {
-        "wall_palisade": 5905
+        "wall_palisade": 2719
       }
     },
     {
       "name": "LogPalisadeWallEnd02",
       "source": "custom/models/palisade_walls/palisade_wall_end_02.glb",
       "output": "custom/pbr/models/LogPalisadeWallEnd02.glb",
-      "triangles": 5905,
-      "source_vertices": 4347,
-      "output_vertices": 5865,
+      "triangles": 2719,
+      "source_vertices": 2551,
+      "output_vertices": 3290,
       "surface_triangles": {
-        "wall_palisade": 5905
+        "wall_palisade": 2719
       }
     },
     {
       "name": "LogPalisadeWallEnd03",
       "source": "custom/models/palisade_walls/palisade_wall_end_03.glb",
       "output": "custom/pbr/models/LogPalisadeWallEnd03.glb",
-      "triangles": 5905,
-      "source_vertices": 4347,
-      "output_vertices": 5889,
+      "triangles": 2719,
+      "source_vertices": 2551,
+      "output_vertices": 3302,
       "surface_triangles": {
-        "wall_palisade": 5905
+        "wall_palisade": 2719
       }
     },
     {
       "name": "LogPalisadeWallEnd04",
       "source": "custom/models/palisade_walls/palisade_wall_end_04.glb",
       "output": "custom/pbr/models/LogPalisadeWallEnd04.glb",
-      "triangles": 5905,
-      "source_vertices": 4347,
-      "output_vertices": 5877,
+      "triangles": 2719,
+      "source_vertices": 2551,
+      "output_vertices": 3296,
       "surface_triangles": {
-        "wall_palisade": 5905
+        "wall_palisade": 2719
       }
     },
     {
       "name": "LogPalisadeWallStrip01",
       "source": "custom/models/palisade_walls/palisade_wall_strip_01.glb",
       "output": "custom/pbr/models/LogPalisadeWallStrip01.glb",
-      "triangles": 4945,
-      "source_vertices": 3773,
-      "output_vertices": 4981,
+      "triangles": 2335,
+      "source_vertices": 2313,
+      "output_vertices": 2925,
       "surface_triangles": {
-        "wall_palisade": 4945
+        "wall_palisade": 2335
       }
     },
     {
       "name": "LogPalisadeWallStrip02",
       "source": "custom/models/palisade_walls/palisade_wall_strip_02.glb",
       "output": "custom/pbr/models/LogPalisadeWallStrip02.glb",
-      "triangles": 4945,
-      "source_vertices": 3773,
-      "output_vertices": 4963,
+      "triangles": 2335,
+      "source_vertices": 2313,
+      "output_vertices": 2916,
       "surface_triangles": {
-        "wall_palisade": 4945
+        "wall_palisade": 2335
       }
     },
     {
       "name": "LogPalisadeWallStrip03",
       "source": "custom/models/palisade_walls/palisade_wall_strip_03.glb",
       "output": "custom/pbr/models/LogPalisadeWallStrip03.glb",
-      "triangles": 4945,
-      "source_vertices": 3773,
-      "output_vertices": 4987,
+      "triangles": 2335,
+      "source_vertices": 2313,
+      "output_vertices": 2928,
       "surface_triangles": {
-        "wall_palisade": 4945
+        "wall_palisade": 2335
       }
     },
     {
       "name": "LogPalisadeWallStrip04",
       "source": "custom/models/palisade_walls/palisade_wall_strip_04.glb",
       "output": "custom/pbr/models/LogPalisadeWallStrip04.glb",
-      "triangles": 4945,
-      "source_vertices": 3773,
-      "output_vertices": 4975,
+      "triangles": 2335,
+      "source_vertices": 2313,
+      "output_vertices": 2922,
       "surface_triangles": {
-        "wall_palisade": 4945
+        "wall_palisade": 2335
       }
     },
     {
       "name": "LogPalisadeWallCorner01",
       "source": "custom/models/palisade_walls/palisade_wall_corner_01.glb",
       "output": "custom/pbr/models/LogPalisadeWallCorner01.glb",
-      "triangles": 4945,
-      "source_vertices": 3773,
-      "output_vertices": 4981,
+      "triangles": 2335,
+      "source_vertices": 2313,
+      "output_vertices": 2925,
       "surface_triangles": {
-        "wall_palisade": 4945
+        "wall_palisade": 2335
       }
     },
     {
       "name": "LogPalisadeWallCorner02",
       "source": "custom/models/palisade_walls/palisade_wall_corner_02.glb",
       "output": "custom/pbr/models/LogPalisadeWallCorner02.glb",
-      "triangles": 4945,
-      "source_vertices": 3773,
-      "output_vertices": 4963,
+      "triangles": 2335,
+      "source_vertices": 2313,
+      "output_vertices": 2916,
       "surface_triangles": {
-        "wall_palisade": 4945
+        "wall_palisade": 2335
       }
     },
     {
       "name": "LogPalisadeWallCorner03",
       "source": "custom/models/palisade_walls/palisade_wall_corner_03.glb",
       "output": "custom/pbr/models/LogPalisadeWallCorner03.glb",
-      "triangles": 4945,
-      "source_vertices": 3773,
-      "output_vertices": 4987,
+      "triangles": 2335,
+      "source_vertices": 2313,
+      "output_vertices": 2928,
       "surface_triangles": {
-        "wall_palisade": 4945
+        "wall_palisade": 2335
       }
     },
     {
       "name": "LogPalisadeWallCorner04",
       "source": "custom/models/palisade_walls/palisade_wall_corner_04.glb",
       "output": "custom/pbr/models/LogPalisadeWallCorner04.glb",
-      "triangles": 4945,
-      "source_vertices": 3773,
-      "output_vertices": 4975,
+      "triangles": 2335,
+      "source_vertices": 2313,
+      "output_vertices": 2922,
       "surface_triangles": {
-        "wall_palisade": 4945
+        "wall_palisade": 2335
       }
     },
     {
       "name": "LogPalisadeWallEdge01",
       "source": "custom/models/palisade_walls/palisade_wall_edge_01.glb",
       "output": "custom/pbr/models/LogPalisadeWallEdge01.glb",
-      "triangles": 3985,
-      "source_vertices": 3199,
-      "output_vertices": 4079,
+      "triangles": 1855,
+      "source_vertices": 2019,
+      "output_vertices": 2463,
       "surface_triangles": {
-        "wall_palisade": 3985
+        "wall_palisade": 1855
       }
     },
     {
       "name": "LogPalisadeWallEdge02",
       "source": "custom/models/palisade_walls/palisade_wall_edge_02.glb",
       "output": "custom/pbr/models/LogPalisadeWallEdge02.glb",
-      "triangles": 3985,
-      "source_vertices": 3199,
-      "output_vertices": 4061,
+      "triangles": 1855,
+      "source_vertices": 2019,
+      "output_vertices": 2454,
       "surface_triangles": {
-        "wall_palisade": 3985
+        "wall_palisade": 1855
       }
     },
     {
       "name": "LogPalisadeWallEdge03",
       "source": "custom/models/palisade_walls/palisade_wall_edge_03.glb",
       "output": "custom/pbr/models/LogPalisadeWallEdge03.glb",
-      "triangles": 3985,
-      "source_vertices": 3199,
-      "output_vertices": 4085,
+      "triangles": 1855,
+      "source_vertices": 2019,
+      "output_vertices": 2466,
       "surface_triangles": {
-        "wall_palisade": 3985
+        "wall_palisade": 1855
       }
     },
     {
       "name": "LogPalisadeWallEdge04",
       "source": "custom/models/palisade_walls/palisade_wall_edge_04.glb",
       "output": "custom/pbr/models/LogPalisadeWallEdge04.glb",
-      "triangles": 3985,
-      "source_vertices": 3199,
-      "output_vertices": 4073,
+      "triangles": 1855,
+      "source_vertices": 2019,
+      "output_vertices": 2460,
       "surface_triangles": {
-        "wall_palisade": 3985
+        "wall_palisade": 1855
       }
     },
     {
       "name": "LogPalisadeWallInterior01",
       "source": "custom/models/palisade_walls/palisade_wall_interior_01.glb",
       "output": "custom/pbr/models/LogPalisadeWallInterior01.glb",
-      "triangles": 3025,
-      "source_vertices": 2625,
-      "output_vertices": 3177,
+      "triangles": 1375,
+      "source_vertices": 1725,
+      "output_vertices": 2001,
       "surface_triangles": {
-        "wall_palisade": 3025
+        "wall_palisade": 1375
       }
     },
     {
       "name": "LogPalisadeWallInterior02",
       "source": "custom/models/palisade_walls/palisade_wall_interior_02.glb",
       "output": "custom/pbr/models/LogPalisadeWallInterior02.glb",
-      "triangles": 3025,
-      "source_vertices": 2625,
-      "output_vertices": 3159,
+      "triangles": 1375,
+      "source_vertices": 1725,
+      "output_vertices": 1992,
       "surface_triangles": {
-        "wall_palisade": 3025
+        "wall_palisade": 1375
       }
     },
     {
       "name": "LogPalisadeWallInterior03",
       "source": "custom/models/palisade_walls/palisade_wall_interior_03.glb",
       "output": "custom/pbr/models/LogPalisadeWallInterior03.glb",
-      "triangles": 3025,
-      "source_vertices": 2625,
-      "output_vertices": 3183,
+      "triangles": 1375,
+      "source_vertices": 1725,
+      "output_vertices": 2004,
       "surface_triangles": {
-        "wall_palisade": 3025
+        "wall_palisade": 1375
       }
     },
     {
       "name": "LogPalisadeWallInterior04",
       "source": "custom/models/palisade_walls/palisade_wall_interior_04.glb",
       "output": "custom/pbr/models/LogPalisadeWallInterior04.glb",
-      "triangles": 3025,
-      "source_vertices": 2625,
-      "output_vertices": 3171,
+      "triangles": 1375,
+      "source_vertices": 1725,
+      "output_vertices": 1998,
       "surface_triangles": {
-        "wall_palisade": 3025
+        "wall_palisade": 1375
       }
     },
     {
       "name": "AdobeWall01",
       "source": "custom/models/adobe_walls/adobe_wall_01.glb",
       "output": "custom/pbr/models/AdobeWall01.glb",
-      "triangles": 6848,
-      "source_vertices": 3971,
-      "output_vertices": 4337,
+      "triangles": 1578,
+      "source_vertices": 1143,
+      "output_vertices": 1328,
       "surface_triangles": {
-        "wall_adobe": 6848
+        "wall_adobe": 1578
       }
     },
     {
       "name": "AdobeWall02",
       "source": "custom/models/adobe_walls/adobe_wall_02.glb",
       "output": "custom/pbr/models/AdobeWall02.glb",
-      "triangles": 6848,
-      "source_vertices": 3980,
-      "output_vertices": 4335,
+      "triangles": 1578,
+      "source_vertices": 1141,
+      "output_vertices": 1322,
       "surface_triangles": {
-        "wall_adobe": 6848
+        "wall_adobe": 1578
       }
     },
     {
       "name": "AdobeWall03",
       "source": "custom/models/adobe_walls/adobe_wall_03.glb",
       "output": "custom/pbr/models/AdobeWall03.glb",
-      "triangles": 6898,
-      "source_vertices": 4023,
-      "output_vertices": 4398,
+      "triangles": 1628,
+      "source_vertices": 1172,
+      "output_vertices": 1378,
       "surface_triangles": {
-        "wall_adobe": 6898
+        "wall_adobe": 1628
       }
     },
     {
       "name": "AdobeWall04",
       "source": "custom/models/adobe_walls/adobe_wall_04.glb",
       "output": "custom/pbr/models/AdobeWall04.glb",
-      "triangles": 6748,
-      "source_vertices": 3889,
-      "output_vertices": 4219,
+      "triangles": 1478,
+      "source_vertices": 1059,
+      "output_vertices": 1212,
       "surface_triangles": {
-        "wall_adobe": 6748
+        "wall_adobe": 1478
       }
     },
     {
       "name": "AdobeWallEnd01",
       "source": "custom/models/adobe_walls/adobe_wall_end_01.glb",
       "output": "custom/pbr/models/AdobeWallEnd01.glb",
-      "triangles": 5690,
-      "source_vertices": 3300,
-      "output_vertices": 3539,
+      "triangles": 1332,
+      "source_vertices": 987,
+      "output_vertices": 1131,
       "surface_triangles": {
-        "wall_adobe": 5690
+        "wall_adobe": 1332
       }
     },
     {
       "name": "AdobeWallEnd02",
       "source": "custom/models/adobe_walls/adobe_wall_end_02.glb",
       "output": "custom/pbr/models/AdobeWallEnd02.glb",
-      "triangles": 5640,
-      "source_vertices": 3260,
-      "output_vertices": 3479,
+      "triangles": 1282,
+      "source_vertices": 936,
+      "output_vertices": 1062,
       "surface_triangles": {
-        "wall_adobe": 5640
+        "wall_adobe": 1282
       }
     },
     {
       "name": "AdobeWallEnd03",
       "source": "custom/models/adobe_walls/adobe_wall_end_03.glb",
       "output": "custom/pbr/models/AdobeWallEnd03.glb",
-      "triangles": 5690,
-      "source_vertices": 3299,
-      "output_vertices": 3544,
+      "triangles": 1332,
+      "source_vertices": 975,
+      "output_vertices": 1125,
       "surface_triangles": {
-        "wall_adobe": 5690
+        "wall_adobe": 1332
       }
     },
     {
       "name": "AdobeWallEnd04",
       "source": "custom/models/adobe_walls/adobe_wall_end_04.glb",
       "output": "custom/pbr/models/AdobeWallEnd04.glb",
-      "triangles": 5640,
-      "source_vertices": 3254,
-      "output_vertices": 3472,
+      "triangles": 1282,
+      "source_vertices": 942,
+      "output_vertices": 1066,
       "surface_triangles": {
-        "wall_adobe": 5640
+        "wall_adobe": 1282
       }
     },
     {
       "name": "AdobeWallStrip01",
       "source": "custom/models/adobe_walls/adobe_wall_strip_01.glb",
       "output": "custom/pbr/models/AdobeWallStrip01.glb",
-      "triangles": 4482,
-      "source_vertices": 2581,
-      "output_vertices": 2779,
+      "triangles": 1036,
+      "source_vertices": 782,
+      "output_vertices": 869,
       "surface_triangles": {
-        "wall_adobe": 4482
+        "wall_adobe": 1036
       }
     },
     {
       "name": "AdobeWallStrip02",
       "source": "custom/models/adobe_walls/adobe_wall_strip_02.glb",
       "output": "custom/pbr/models/AdobeWallStrip02.glb",
-      "triangles": 4432,
-      "source_vertices": 2540,
-      "output_vertices": 2719,
+      "triangles": 986,
+      "source_vertices": 725,
+      "output_vertices": 800,
       "surface_triangles": {
-        "wall_adobe": 4432
+        "wall_adobe": 986
       }
     },
     {
       "name": "AdobeWallStrip03",
       "source": "custom/models/adobe_walls/adobe_wall_strip_03.glb",
       "output": "custom/pbr/models/AdobeWallStrip03.glb",
-      "triangles": 4482,
-      "source_vertices": 2581,
-      "output_vertices": 2786,
+      "triangles": 1036,
+      "source_vertices": 774,
+      "output_vertices": 865,
       "surface_triangles": {
-        "wall_adobe": 4482
+        "wall_adobe": 1036
       }
     },
     {
       "name": "AdobeWallStrip04",
       "source": "custom/models/adobe_walls/adobe_wall_strip_04.glb",
       "output": "custom/pbr/models/AdobeWallStrip04.glb",
-      "triangles": 4532,
-      "source_vertices": 2628,
-      "output_vertices": 2832,
+      "triangles": 1086,
+      "source_vertices": 827,
+      "output_vertices": 922,
       "surface_triangles": {
-        "wall_adobe": 4532
+        "wall_adobe": 1086
       }
     },
     {
       "name": "AdobeWallCorner01",
       "source": "custom/models/adobe_walls/adobe_wall_corner_01.glb",
       "output": "custom/pbr/models/AdobeWallCorner01.glb",
-      "triangles": 4482,
-      "source_vertices": 2594,
-      "output_vertices": 2737,
+      "triangles": 1008,
+      "source_vertices": 756,
+      "output_vertices": 840,
       "surface_triangles": {
-        "wall_adobe": 4482
+        "wall_adobe": 1008
       }
     },
     {
       "name": "AdobeWallCorner02",
       "source": "custom/models/adobe_walls/adobe_wall_corner_02.glb",
       "output": "custom/pbr/models/AdobeWallCorner02.glb",
-      "triangles": 4432,
-      "source_vertices": 2549,
-      "output_vertices": 2679,
+      "triangles": 958,
+      "source_vertices": 699,
+      "output_vertices": 771,
       "surface_triangles": {
-        "wall_adobe": 4432
+        "wall_adobe": 958
       }
     },
     {
       "name": "AdobeWallCorner03",
       "source": "custom/models/adobe_walls/adobe_wall_corner_03.glb",
       "output": "custom/pbr/models/AdobeWallCorner03.glb",
-      "triangles": 4482,
-      "source_vertices": 2597,
-      "output_vertices": 2740,
+      "triangles": 1008,
+      "source_vertices": 748,
+      "output_vertices": 836,
       "surface_triangles": {
-        "wall_adobe": 4482
+        "wall_adobe": 1008
       }
     },
     {
       "name": "AdobeWallCorner04",
       "source": "custom/models/adobe_walls/adobe_wall_corner_04.glb",
       "output": "custom/pbr/models/AdobeWallCorner04.glb",
-      "triangles": 4532,
-      "source_vertices": 2639,
-      "output_vertices": 2791,
+      "triangles": 1058,
+      "source_vertices": 801,
+      "output_vertices": 893,
       "surface_triangles": {
-        "wall_adobe": 4532
+        "wall_adobe": 1058
       }
     },
     {
       "name": "AdobeWallEdge01",
       "source": "custom/models/adobe_walls/adobe_wall_edge_01.glb",
       "output": "custom/pbr/models/AdobeWallEdge01.glb",
-      "triangles": 3274,
-      "source_vertices": 1840,
-      "output_vertices": 1898,
+      "triangles": 684,
+      "source_vertices": 511,
+      "output_vertices": 547,
       "surface_triangles": {
-        "wall_adobe": 3274
+        "wall_adobe": 684
       }
     },
     {
       "name": "AdobeWallEdge02",
       "source": "custom/models/adobe_walls/adobe_wall_edge_02.glb",
       "output": "custom/pbr/models/AdobeWallEdge02.glb",
-      "triangles": 3274,
-      "source_vertices": 1842,
-      "output_vertices": 1900,
+      "triangles": 684,
+      "source_vertices": 507,
+      "output_vertices": 544,
       "surface_triangles": {
-        "wall_adobe": 3274
+        "wall_adobe": 684
       }
     },
     {
       "name": "AdobeWallEdge03",
       "source": "custom/models/adobe_walls/adobe_wall_edge_03.glb",
       "output": "custom/pbr/models/AdobeWallEdge03.glb",
-      "triangles": 3274,
-      "source_vertices": 1840,
-      "output_vertices": 1900,
+      "triangles": 684,
+      "source_vertices": 511,
+      "output_vertices": 549,
       "surface_triangles": {
-        "wall_adobe": 3274
+        "wall_adobe": 684
       }
     },
     {
       "name": "AdobeWallEdge04",
       "source": "custom/models/adobe_walls/adobe_wall_edge_04.glb",
       "output": "custom/pbr/models/AdobeWallEdge04.glb",
-      "triangles": 3324,
-      "source_vertices": 1885,
-      "output_vertices": 1953,
+      "triangles": 734,
+      "source_vertices": 556,
+      "output_vertices": 600,
       "surface_triangles": {
-        "wall_adobe": 3324
+        "wall_adobe": 734
       }
     },
     {
       "name": "AdobeWallInterior01",
       "source": "custom/models/adobe_walls/adobe_wall_interior_01.glb",
       "output": "custom/pbr/models/AdobeWallInterior01.glb",
-      "triangles": 2116,
-      "source_vertices": 1152,
-      "output_vertices": 1152,
+      "triangles": 382,
+      "source_vertices": 285,
+      "output_vertices": 285,
       "surface_triangles": {
-        "wall_adobe": 2116
+        "wall_adobe": 382
       }
     },
     {
       "name": "AdobeWallInterior02",
       "source": "custom/models/adobe_walls/adobe_wall_interior_02.glb",
       "output": "custom/pbr/models/AdobeWallInterior02.glb",
-      "triangles": 2116,
-      "source_vertices": 1152,
-      "output_vertices": 1152,
+      "triangles": 382,
+      "source_vertices": 285,
+      "output_vertices": 285,
       "surface_triangles": {
-        "wall_adobe": 2116
+        "wall_adobe": 382
       }
     },
     {
       "name": "AdobeWallInterior03",
       "source": "custom/models/adobe_walls/adobe_wall_interior_03.glb",
       "output": "custom/pbr/models/AdobeWallInterior03.glb",
-      "triangles": 2116,
-      "source_vertices": 1152,
-      "output_vertices": 1152,
+      "triangles": 382,
+      "source_vertices": 285,
+      "output_vertices": 285,
       "surface_triangles": {
-        "wall_adobe": 2116
+        "wall_adobe": 382
       }
     },
     {
       "name": "AdobeWallInterior04",
       "source": "custom/models/adobe_walls/adobe_wall_interior_04.glb",
       "output": "custom/pbr/models/AdobeWallInterior04.glb",
-      "triangles": 2116,
-      "source_vertices": 1152,
-      "output_vertices": 1152,
+      "triangles": 382,
+      "source_vertices": 285,
+      "output_vertices": 285,
       "surface_triangles": {
-        "wall_adobe": 2116
+        "wall_adobe": 382
       }
     },
     {
@@ -2655,88 +2655,88 @@
       "name": "PackedSnowWall01",
       "source": "custom/models/snow_walls/snow_wall_01.glb",
       "output": "custom/pbr/models/PackedSnowWall01.glb",
-      "triangles": 5088,
-      "source_vertices": 4348,
-      "output_vertices": 5100,
+      "triangles": 2336,
+      "source_vertices": 2471,
+      "output_vertices": 3333,
       "surface_triangles": {
-        "snow": 5088
+        "snow": 2336
       }
     },
     {
       "name": "PackedSnowWall02",
       "source": "custom/models/snow_walls/snow_wall_02.glb",
       "output": "custom/pbr/models/PackedSnowWall02.glb",
-      "triangles": 4980,
-      "source_vertices": 4256,
-      "output_vertices": 4992,
+      "triangles": 2292,
+      "source_vertices": 2421,
+      "output_vertices": 3265,
       "surface_triangles": {
-        "snow": 4980
+        "snow": 2292
       }
     },
     {
       "name": "PackedSnowWall03",
       "source": "custom/models/snow_walls/snow_wall_03.glb",
       "output": "custom/pbr/models/PackedSnowWall03.glb",
-      "triangles": 5088,
-      "source_vertices": 4348,
-      "output_vertices": 5100,
+      "triangles": 2336,
+      "source_vertices": 2463,
+      "output_vertices": 3376,
       "surface_triangles": {
-        "snow": 5088
+        "snow": 2336
       }
     },
     {
       "name": "PackedSnowWall04",
       "source": "custom/models/snow_walls/snow_wall_04.glb",
       "output": "custom/pbr/models/PackedSnowWall04.glb",
-      "triangles": 4980,
-      "source_vertices": 4256,
-      "output_vertices": 4992,
+      "triangles": 2292,
+      "source_vertices": 2416,
+      "output_vertices": 3295,
       "surface_triangles": {
-        "snow": 4980
+        "snow": 2292
       }
     },
     {
       "name": "PackedSnowWallEnd01",
       "source": "custom/models/snow_walls/snow_wall_end_01.glb",
       "output": "custom/pbr/models/PackedSnowWallEnd01.glb",
-      "triangles": 4332,
-      "source_vertices": 3704,
-      "output_vertices": 4344,
+      "triangles": 2028,
+      "source_vertices": 2132,
+      "output_vertices": 2832,
       "surface_triangles": {
-        "snow": 4332
+        "snow": 2028
       }
     },
     {
       "name": "PackedSnowWallEnd02",
       "source": "custom/models/snow_walls/snow_wall_end_02.glb",
       "output": "custom/pbr/models/PackedSnowWallEnd02.glb",
-      "triangles": 4116,
-      "source_vertices": 3520,
-      "output_vertices": 4128,
+      "triangles": 1940,
+      "source_vertices": 2042,
+      "output_vertices": 2736,
       "surface_triangles": {
-        "snow": 4116
+        "snow": 1940
       }
     },
     {
       "name": "PackedSnowWallEnd03",
       "source": "custom/models/snow_walls/snow_wall_end_03.glb",
       "output": "custom/pbr/models/PackedSnowWallEnd03.glb",
-      "triangles": 4008,
-      "source_vertices": 3428,
-      "output_vertices": 4020,
+      "triangles": 1896,
+      "source_vertices": 1985,
+      "output_vertices": 2685,
       "surface_triangles": {
-        "snow": 4008
+        "snow": 1896
       }
     },
     {
       "name": "PackedSnowWallEnd04",
       "source": "custom/models/snow_walls/snow_wall_end_04.glb",
       "output": "custom/pbr/models/PackedSnowWallEnd04.glb",
-      "triangles": 4116,
-      "source_vertices": 3520,
-      "output_vertices": 4128,
+      "triangles": 1940,
+      "source_vertices": 2033,
+      "output_vertices": 2743,
       "surface_triangles": {
-        "snow": 4116
+        "snow": 1940
       }
     },
     {
@@ -2919,22 +2919,22 @@
       "name": "Stone",
       "source": "custom/models/chunky_boulder.glb",
       "output": "custom/pbr/models/Stone.glb",
-      "triangles": 3798,
-      "source_vertices": 2677,
-      "output_vertices": 3200,
+      "triangles": 2056,
+      "source_vertices": 1814,
+      "output_vertices": 2263,
       "surface_triangles": {
-        "stone": 3798
+        "stone": 2056
       }
     },
     {
       "name": "RoundRock",
       "source": "custom/models/round_rock.glb",
       "output": "custom/pbr/models/RoundRock.glb",
-      "triangles": 3322,
-      "source_vertices": 1921,
-      "output_vertices": 2105,
+      "triangles": 1540,
+      "source_vertices": 1030,
+      "output_vertices": 1188,
       "surface_triangles": {
-        "stone": 3322
+        "stone": 1540
       }
     },
     {
@@ -3588,12 +3588,12 @@
       "name": "PulseButton",
       "source": "custom/models/pulse_button.glb",
       "output": "custom/pbr/models/PulseButton.glb",
-      "triangles": 5636,
-      "source_vertices": 16908,
-      "output_vertices": 16908,
+      "triangles": 2436,
+      "source_vertices": 7308,
+      "output_vertices": 7308,
       "surface_triangles": {
-        "ceramic": 1538,
-        "steel": 4098
+        "ceramic": 834,
+        "steel": 1602
       }
     },
     {
@@ -3626,13 +3626,13 @@
       "name": "EndPlate",
       "source": "custom/models/end_plate.glb",
       "output": "custom/pbr/models/EndPlate.glb",
-      "triangles": 6976,
-      "source_vertices": 20928,
-      "output_vertices": 20928,
+      "triangles": 2368,
+      "source_vertices": 7104,
+      "output_vertices": 7104,
       "surface_triangles": {
-        "ceramic": 1120,
-        "glass": 3456,
-        "steel": 2400
+        "ceramic": 480,
+        "glass": 800,
+        "steel": 1088
       }
     },
     {
@@ -5066,12 +5066,12 @@
       "name": "PulseButtonBase",
       "source": "custom/models/pulse_button_base.glb",
       "output": "custom/pbr/models/PulseButtonBase.glb",
-      "triangles": 5246,
-      "source_vertices": 15738,
-      "output_vertices": 15738,
+      "triangles": 1854,
+      "source_vertices": 5562,
+      "output_vertices": 5562,
       "surface_triangles": {
-        "ceramic": 1058,
-        "steel": 4188
+        "ceramic": 354,
+        "steel": 1500
       }
     },
     {
@@ -5861,11 +5861,11 @@
       "name": "TileDecorationFlowersCorner01",
       "source": "custom/models/tile_decorations/tile_flowers_corner_01.glb",
       "output": "custom/pbr/models/TileDecorationFlowersCorner01.glb",
-      "triangles": 4148,
-      "source_vertices": 2470,
-      "output_vertices": 6779,
+      "triangles": 1752,
+      "source_vertices": 3170,
+      "output_vertices": 3745,
       "surface_triangles": {
-        "land": 4148
+        "land": 1752
       }
     },
     {
@@ -5883,11 +5883,11 @@
       "name": "TileDecorationFlowersCorner03",
       "source": "custom/models/tile_decorations/tile_flowers_corner_03.glb",
       "output": "custom/pbr/models/TileDecorationFlowersCorner03.glb",
-      "triangles": 4352,
-      "source_vertices": 2592,
-      "output_vertices": 7149,
+      "triangles": 1774,
+      "source_vertices": 3208,
+      "output_vertices": 3744,
       "surface_triangles": {
-        "land": 4352
+        "land": 1774
       }
     },
     {
@@ -5927,66 +5927,66 @@
       "name": "TileDecorationFlowersStrip03",
       "source": "custom/models/tile_decorations/tile_flowers_strip_03.glb",
       "output": "custom/pbr/models/TileDecorationFlowersStrip03.glb",
-      "triangles": 4458,
-      "source_vertices": 2655,
-      "output_vertices": 7281,
+      "triangles": 1864,
+      "source_vertices": 3361,
+      "output_vertices": 3951,
       "surface_triangles": {
-        "land": 4458
+        "land": 1864
       }
     },
     {
       "name": "TileDecorationFlowersStrip04",
       "source": "custom/models/tile_decorations/tile_flowers_strip_04.glb",
       "output": "custom/pbr/models/TileDecorationFlowersStrip04.glb",
-      "triangles": 4042,
-      "source_vertices": 2407,
-      "output_vertices": 6603,
+      "triangles": 1774,
+      "source_vertices": 3201,
+      "output_vertices": 3756,
       "surface_triangles": {
-        "land": 4042
+        "land": 1774
       }
     },
     {
       "name": "TileDecorationFlowersEnd01",
       "source": "custom/models/tile_decorations/tile_flowers_end_01.glb",
       "output": "custom/pbr/models/TileDecorationFlowersEnd01.glb",
-      "triangles": 5532,
-      "source_vertices": 3294,
-      "output_vertices": 9040,
+      "triangles": 2454,
+      "source_vertices": 4403,
+      "output_vertices": 5217,
       "surface_triangles": {
-        "land": 5532
+        "land": 2454
       }
     },
     {
       "name": "TileDecorationFlowersEnd02",
       "source": "custom/models/tile_decorations/tile_flowers_end_02.glb",
       "output": "custom/pbr/models/TileDecorationFlowersEnd02.glb",
-      "triangles": 5930,
-      "source_vertices": 3531,
-      "output_vertices": 9692,
+      "triangles": 2528,
+      "source_vertices": 4548,
+      "output_vertices": 5339,
       "surface_triangles": {
-        "land": 5930
+        "land": 2528
       }
     },
     {
       "name": "TileDecorationFlowersEnd03",
       "source": "custom/models/tile_decorations/tile_flowers_end_03.glb",
       "output": "custom/pbr/models/TileDecorationFlowersEnd03.glb",
-      "triangles": 5536,
-      "source_vertices": 3296,
-      "output_vertices": 9020,
+      "triangles": 2458,
+      "source_vertices": 4420,
+      "output_vertices": 5236,
       "surface_triangles": {
-        "land": 5536
+        "land": 2458
       }
     },
     {
       "name": "TileDecorationFlowersEnd04",
       "source": "custom/models/tile_decorations/tile_flowers_end_04.glb",
       "output": "custom/pbr/models/TileDecorationFlowersEnd04.glb",
-      "triangles": 5696,
-      "source_vertices": 3392,
-      "output_vertices": 9287,
+      "triangles": 2346,
+      "source_vertices": 4224,
+      "output_vertices": 4949,
       "surface_triangles": {
-        "land": 5696
+        "land": 2346
       }
     },
     {
@@ -6037,22 +6037,22 @@
       "name": "TileDecorationHedgeCorner01",
       "source": "custom/models/tile_decorations/tile_hedge_corner_01.glb",
       "output": "custom/pbr/models/TileDecorationHedgeCorner01.glb",
-      "triangles": 3556,
-      "source_vertices": 7712,
-      "output_vertices": 8001,
+      "triangles": 2984,
+      "source_vertices": 6090,
+      "output_vertices": 6377,
       "surface_triangles": {
-        "land": 3556
+        "land": 2984
       }
     },
     {
       "name": "TileDecorationHedgeCorner02",
       "source": "custom/models/tile_decorations/tile_hedge_corner_02.glb",
       "output": "custom/pbr/models/TileDecorationHedgeCorner02.glb",
-      "triangles": 3516,
-      "source_vertices": 7616,
-      "output_vertices": 7899,
+      "triangles": 2984,
+      "source_vertices": 6150,
+      "output_vertices": 6427,
       "surface_triangles": {
-        "land": 3516
+        "land": 2984
       }
     },
     {
@@ -6125,44 +6125,44 @@
       "name": "TileDecorationHedgeEnd01",
       "source": "custom/models/tile_decorations/tile_hedge_end_01.glb",
       "output": "custom/pbr/models/TileDecorationHedgeEnd01.glb",
-      "triangles": 5168,
-      "source_vertices": 11096,
-      "output_vertices": 11536,
+      "triangles": 3480,
+      "source_vertices": 6404,
+      "output_vertices": 6788,
       "surface_triangles": {
-        "land": 5168
+        "land": 3480
       }
     },
     {
       "name": "TileDecorationHedgeEnd02",
       "source": "custom/models/tile_decorations/tile_hedge_end_02.glb",
       "output": "custom/pbr/models/TileDecorationHedgeEnd02.glb",
-      "triangles": 5060,
-      "source_vertices": 10864,
-      "output_vertices": 11298,
+      "triangles": 3480,
+      "source_vertices": 6456,
+      "output_vertices": 6838,
       "surface_triangles": {
-        "land": 5060
+        "land": 3480
       }
     },
     {
       "name": "TileDecorationHedgeEnd03",
       "source": "custom/models/tile_decorations/tile_hedge_end_03.glb",
       "output": "custom/pbr/models/TileDecorationHedgeEnd03.glb",
-      "triangles": 5232,
-      "source_vertices": 11270,
-      "output_vertices": 11695,
+      "triangles": 3480,
+      "source_vertices": 6398,
+      "output_vertices": 6781,
       "surface_triangles": {
-        "land": 5232
+        "land": 3480
       }
     },
     {
       "name": "TileDecorationHedgeEnd04",
       "source": "custom/models/tile_decorations/tile_hedge_end_04.glb",
       "output": "custom/pbr/models/TileDecorationHedgeEnd04.glb",
-      "triangles": 5336,
-      "source_vertices": 11584,
-      "output_vertices": 12026,
+      "triangles": 3480,
+      "source_vertices": 6418,
+      "output_vertices": 6808,
       "surface_triangles": {
-        "land": 5336
+        "land": 3480
       }
     },
     {
@@ -6213,308 +6213,308 @@
       "name": "TileDecorationSnowDriftCorner01",
       "source": "custom/models/tile_decorations/tile_snowdrift_corner_01.glb",
       "output": "custom/pbr/models/TileDecorationSnowDriftCorner01.glb",
-      "triangles": 3168,
-      "source_vertices": 1984,
-      "output_vertices": 2168,
+      "triangles": 1870,
+      "source_vertices": 1335,
+      "output_vertices": 1519,
       "surface_triangles": {
-        "snow": 3168
+        "snow": 1870
       }
     },
     {
       "name": "TileDecorationSnowDriftCorner02",
       "source": "custom/models/tile_decorations/tile_snowdrift_corner_02.glb",
       "output": "custom/pbr/models/TileDecorationSnowDriftCorner02.glb",
-      "triangles": 3168,
-      "source_vertices": 1986,
-      "output_vertices": 2239,
+      "triangles": 1870,
+      "source_vertices": 1337,
+      "output_vertices": 1590,
       "surface_triangles": {
-        "snow": 3168
+        "snow": 1870
       }
     },
     {
       "name": "TileDecorationSnowDriftCorner03",
       "source": "custom/models/tile_decorations/tile_snowdrift_corner_03.glb",
       "output": "custom/pbr/models/TileDecorationSnowDriftCorner03.glb",
-      "triangles": 3168,
-      "source_vertices": 1984,
-      "output_vertices": 2206,
+      "triangles": 1870,
+      "source_vertices": 1335,
+      "output_vertices": 1557,
       "surface_triangles": {
-        "snow": 3168
+        "snow": 1870
       }
     },
     {
       "name": "TileDecorationSnowDriftCorner04",
       "source": "custom/models/tile_decorations/tile_snowdrift_corner_04.glb",
       "output": "custom/pbr/models/TileDecorationSnowDriftCorner04.glb",
-      "triangles": 3168,
-      "source_vertices": 1986,
-      "output_vertices": 2124,
+      "triangles": 1870,
+      "source_vertices": 1337,
+      "output_vertices": 1475,
       "surface_triangles": {
-        "snow": 3168
+        "snow": 1870
       }
     },
     {
       "name": "TileDecorationSnowDriftStrip01",
       "source": "custom/models/tile_decorations/tile_snowdrift_strip_01.glb",
       "output": "custom/pbr/models/TileDecorationSnowDriftStrip01.glb",
-      "triangles": 3216,
-      "source_vertices": 2062,
-      "output_vertices": 2276,
+      "triangles": 1940,
+      "source_vertices": 1424,
+      "output_vertices": 1638,
       "surface_triangles": {
-        "snow": 3216
+        "snow": 1940
       }
     },
     {
       "name": "TileDecorationSnowDriftStrip02",
       "source": "custom/models/tile_decorations/tile_snowdrift_strip_02.glb",
       "output": "custom/pbr/models/TileDecorationSnowDriftStrip02.glb",
-      "triangles": 3216,
-      "source_vertices": 2072,
-      "output_vertices": 2267,
+      "triangles": 1940,
+      "source_vertices": 1434,
+      "output_vertices": 1629,
       "surface_triangles": {
-        "snow": 3216
+        "snow": 1940
       }
     },
     {
       "name": "TileDecorationSnowDriftStrip03",
       "source": "custom/models/tile_decorations/tile_snowdrift_strip_03.glb",
       "output": "custom/pbr/models/TileDecorationSnowDriftStrip03.glb",
-      "triangles": 3216,
-      "source_vertices": 2054,
-      "output_vertices": 2303,
+      "triangles": 1940,
+      "source_vertices": 1416,
+      "output_vertices": 1665,
       "surface_triangles": {
-        "snow": 3216
+        "snow": 1940
       }
     },
     {
       "name": "TileDecorationSnowDriftStrip04",
       "source": "custom/models/tile_decorations/tile_snowdrift_strip_04.glb",
       "output": "custom/pbr/models/TileDecorationSnowDriftStrip04.glb",
-      "triangles": 3216,
-      "source_vertices": 2070,
-      "output_vertices": 2259,
+      "triangles": 1940,
+      "source_vertices": 1432,
+      "output_vertices": 1621,
       "surface_triangles": {
-        "snow": 3216
+        "snow": 1940
       }
     },
     {
       "name": "TileDecorationSnowDriftEnd01",
       "source": "custom/models/tile_decorations/tile_snowdrift_end_01.glb",
       "output": "custom/pbr/models/TileDecorationSnowDriftEnd01.glb",
-      "triangles": 4728,
-      "source_vertices": 2952,
-      "output_vertices": 3240,
+      "triangles": 2770,
+      "source_vertices": 1973,
+      "output_vertices": 2261,
       "surface_triangles": {
-        "snow": 4728
+        "snow": 2770
       }
     },
     {
       "name": "TileDecorationSnowDriftEnd02",
       "source": "custom/models/tile_decorations/tile_snowdrift_end_02.glb",
       "output": "custom/pbr/models/TileDecorationSnowDriftEnd02.glb",
-      "triangles": 4728,
-      "source_vertices": 2952,
-      "output_vertices": 3276,
+      "triangles": 2770,
+      "source_vertices": 1973,
+      "output_vertices": 2297,
       "surface_triangles": {
-        "snow": 4728
+        "snow": 2770
       }
     },
     {
       "name": "TileDecorationSnowDriftEnd03",
       "source": "custom/models/tile_decorations/tile_snowdrift_end_03.glb",
       "output": "custom/pbr/models/TileDecorationSnowDriftEnd03.glb",
-      "triangles": 4728,
-      "source_vertices": 2934,
-      "output_vertices": 3208,
+      "triangles": 2770,
+      "source_vertices": 1955,
+      "output_vertices": 2229,
       "surface_triangles": {
-        "snow": 4728
+        "snow": 2770
       }
     },
     {
       "name": "TileDecorationSnowDriftEnd04",
       "source": "custom/models/tile_decorations/tile_snowdrift_end_04.glb",
       "output": "custom/pbr/models/TileDecorationSnowDriftEnd04.glb",
-      "triangles": 4728,
-      "source_vertices": 2936,
-      "output_vertices": 3304,
+      "triangles": 2770,
+      "source_vertices": 1957,
+      "output_vertices": 2325,
       "surface_triangles": {
-        "snow": 4728
+        "snow": 2770
       }
     },
     {
       "name": "TileDecorationSnowCapEdge01",
       "source": "custom/models/tile_decorations/tile_snowcap_edge_01.glb",
       "output": "custom/pbr/models/TileDecorationSnowCapEdge01.glb",
-      "triangles": 8096,
-      "source_vertices": 9428,
-      "output_vertices": 9558,
+      "triangles": 2592,
+      "source_vertices": 3150,
+      "output_vertices": 3205,
       "surface_triangles": {
-        "snow": 8096
+        "snow": 2592
       }
     },
     {
       "name": "TileDecorationSnowCapEdge02",
       "source": "custom/models/tile_decorations/tile_snowcap_edge_02.glb",
       "output": "custom/pbr/models/TileDecorationSnowCapEdge02.glb",
-      "triangles": 8096,
-      "source_vertices": 9408,
-      "output_vertices": 9701,
+      "triangles": 2464,
+      "source_vertices": 3003,
+      "output_vertices": 3068,
       "surface_triangles": {
-        "snow": 8096
+        "snow": 2464
       }
     },
     {
       "name": "TileDecorationSnowCapEdge03",
       "source": "custom/models/tile_decorations/tile_snowcap_edge_03.glb",
       "output": "custom/pbr/models/TileDecorationSnowCapEdge03.glb",
-      "triangles": 8096,
-      "source_vertices": 9273,
-      "output_vertices": 9476,
+      "triangles": 2506,
+      "source_vertices": 3014,
+      "output_vertices": 3091,
       "surface_triangles": {
-        "snow": 8096
+        "snow": 2506
       }
     },
     {
       "name": "TileDecorationSnowCapEdge04",
       "source": "custom/models/tile_decorations/tile_snowcap_edge_04.glb",
       "output": "custom/pbr/models/TileDecorationSnowCapEdge04.glb",
-      "triangles": 8096,
-      "source_vertices": 9312,
-      "output_vertices": 9586,
+      "triangles": 2548,
+      "source_vertices": 3098,
+      "output_vertices": 3194,
       "surface_triangles": {
-        "snow": 8096
+        "snow": 2548
       }
     },
     {
       "name": "TileDecorationSnowCapCorner01",
       "source": "custom/models/tile_decorations/tile_snowcap_corner_01.glb",
       "output": "custom/pbr/models/TileDecorationSnowCapCorner01.glb",
-      "triangles": 8096,
-      "source_vertices": 9282,
-      "output_vertices": 9528,
+      "triangles": 2548,
+      "source_vertices": 3068,
+      "output_vertices": 3184,
       "surface_triangles": {
-        "snow": 8096
+        "snow": 2548
       }
     },
     {
       "name": "TileDecorationSnowCapCorner02",
       "source": "custom/models/tile_decorations/tile_snowcap_corner_02.glb",
       "output": "custom/pbr/models/TileDecorationSnowCapCorner02.glb",
-      "triangles": 8096,
-      "source_vertices": 9336,
-      "output_vertices": 9603,
+      "triangles": 2464,
+      "source_vertices": 2957,
+      "output_vertices": 3060,
       "surface_triangles": {
-        "snow": 8096
+        "snow": 2464
       }
     },
     {
       "name": "TileDecorationSnowCapCorner03",
       "source": "custom/models/tile_decorations/tile_snowcap_corner_03.glb",
       "output": "custom/pbr/models/TileDecorationSnowCapCorner03.glb",
-      "triangles": 8096,
-      "source_vertices": 9280,
-      "output_vertices": 9599,
+      "triangles": 2506,
+      "source_vertices": 2992,
+      "output_vertices": 3087,
       "surface_triangles": {
-        "snow": 8096
+        "snow": 2506
       }
     },
     {
       "name": "TileDecorationSnowCapCorner04",
       "source": "custom/models/tile_decorations/tile_snowcap_corner_04.glb",
       "output": "custom/pbr/models/TileDecorationSnowCapCorner04.glb",
-      "triangles": 8096,
-      "source_vertices": 9291,
-      "output_vertices": 9514,
+      "triangles": 2548,
+      "source_vertices": 3050,
+      "output_vertices": 3173,
       "surface_triangles": {
-        "snow": 8096
+        "snow": 2548
       }
     },
     {
       "name": "TileDecorationSnowCapStrip01",
       "source": "custom/models/tile_decorations/tile_snowcap_strip_01.glb",
       "output": "custom/pbr/models/TileDecorationSnowCapStrip01.glb",
-      "triangles": 8096,
-      "source_vertices": 9208,
-      "output_vertices": 9558,
+      "triangles": 2548,
+      "source_vertices": 3054,
+      "output_vertices": 3196,
       "surface_triangles": {
-        "snow": 8096
+        "snow": 2548
       }
     },
     {
       "name": "TileDecorationSnowCapStrip02",
       "source": "custom/models/tile_decorations/tile_snowcap_strip_02.glb",
       "output": "custom/pbr/models/TileDecorationSnowCapStrip02.glb",
-      "triangles": 8096,
-      "source_vertices": 9282,
-      "output_vertices": 9613,
+      "triangles": 2464,
+      "source_vertices": 2997,
+      "output_vertices": 3129,
       "surface_triangles": {
-        "snow": 8096
+        "snow": 2464
       }
     },
     {
       "name": "TileDecorationSnowCapStrip03",
       "source": "custom/models/tile_decorations/tile_snowcap_strip_03.glb",
       "output": "custom/pbr/models/TileDecorationSnowCapStrip03.glb",
-      "triangles": 8096,
-      "source_vertices": 9337,
-      "output_vertices": 9794,
+      "triangles": 2464,
+      "source_vertices": 2963,
+      "output_vertices": 3129,
       "surface_triangles": {
-        "snow": 8096
+        "snow": 2464
       }
     },
     {
       "name": "TileDecorationSnowCapStrip04",
       "source": "custom/models/tile_decorations/tile_snowcap_strip_04.glb",
       "output": "custom/pbr/models/TileDecorationSnowCapStrip04.glb",
-      "triangles": 8096,
-      "source_vertices": 9312,
-      "output_vertices": 9705,
+      "triangles": 2592,
+      "source_vertices": 3122,
+      "output_vertices": 3295,
       "surface_triangles": {
-        "snow": 8096
+        "snow": 2592
       }
     },
     {
       "name": "TileDecorationSnowCapEnd01",
       "source": "custom/models/tile_decorations/tile_snowcap_end_01.glb",
       "output": "custom/pbr/models/TileDecorationSnowCapEnd01.glb",
-      "triangles": 8096,
-      "source_vertices": 9082,
-      "output_vertices": 9426,
+      "triangles": 2548,
+      "source_vertices": 3000,
+      "output_vertices": 3152,
       "surface_triangles": {
-        "snow": 8096
+        "snow": 2548
       }
     },
     {
       "name": "TileDecorationSnowCapEnd02",
       "source": "custom/models/tile_decorations/tile_snowcap_end_02.glb",
       "output": "custom/pbr/models/TileDecorationSnowCapEnd02.glb",
-      "triangles": 8096,
-      "source_vertices": 9088,
-      "output_vertices": 9453,
+      "triangles": 2506,
+      "source_vertices": 2914,
+      "output_vertices": 3072,
       "surface_triangles": {
-        "snow": 8096
+        "snow": 2506
       }
     },
     {
       "name": "TileDecorationSnowCapEnd03",
       "source": "custom/models/tile_decorations/tile_snowcap_end_03.glb",
       "output": "custom/pbr/models/TileDecorationSnowCapEnd03.glb",
-      "triangles": 8096,
-      "source_vertices": 9004,
-      "output_vertices": 9421,
+      "triangles": 2592,
+      "source_vertices": 3008,
+      "output_vertices": 3191,
       "surface_triangles": {
-        "snow": 8096
+        "snow": 2592
       }
     },
     {
       "name": "TileDecorationSnowCapEnd04",
       "source": "custom/models/tile_decorations/tile_snowcap_end_04.glb",
       "output": "custom/pbr/models/TileDecorationSnowCapEnd04.glb",
-      "triangles": 8096,
-      "source_vertices": 9269,
-      "output_vertices": 9754,
+      "triangles": 2464,
+      "source_vertices": 2913,
+      "output_vertices": 3096,
       "surface_triangles": {
-        "snow": 8096
+        "snow": 2464
       }
     },
     {
@@ -6565,132 +6565,132 @@
       "name": "TileDecorationReedsCorner01",
       "source": "custom/models/tile_decorations/tile_reeds_corner_01.glb",
       "output": "custom/pbr/models/TileDecorationReedsCorner01.glb",
-      "triangles": 6166,
-      "source_vertices": 3789,
-      "output_vertices": 9162,
+      "triangles": 2418,
+      "source_vertices": 3065,
+      "output_vertices": 4311,
       "surface_triangles": {
-        "land": 6166
+        "land": 2418
       }
     },
     {
       "name": "TileDecorationReedsCorner02",
       "source": "custom/models/tile_decorations/tile_reeds_corner_02.glb",
       "output": "custom/pbr/models/TileDecorationReedsCorner02.glb",
-      "triangles": 6146,
-      "source_vertices": 3783,
-      "output_vertices": 9083,
+      "triangles": 2408,
+      "source_vertices": 3102,
+      "output_vertices": 4278,
       "surface_triangles": {
-        "land": 6146
+        "land": 2408
       }
     },
     {
       "name": "TileDecorationReedsCorner03",
       "source": "custom/models/tile_decorations/tile_reeds_corner_03.glb",
       "output": "custom/pbr/models/TileDecorationReedsCorner03.glb",
-      "triangles": 5548,
-      "source_vertices": 3418,
-      "output_vertices": 8150,
+      "triangles": 2224,
+      "source_vertices": 2847,
+      "output_vertices": 3938,
       "surface_triangles": {
-        "land": 5548
+        "land": 2224
       }
     },
     {
       "name": "TileDecorationReedsCorner04",
       "source": "custom/models/tile_decorations/tile_reeds_corner_04.glb",
       "output": "custom/pbr/models/TileDecorationReedsCorner04.glb",
-      "triangles": 5610,
-      "source_vertices": 3443,
-      "output_vertices": 8269,
+      "triangles": 2152,
+      "source_vertices": 2787,
+      "output_vertices": 3856,
       "surface_triangles": {
-        "land": 5610
+        "land": 2152
       }
     },
     {
       "name": "TileDecorationReedsStrip01",
       "source": "custom/models/tile_decorations/tile_reeds_strip_01.glb",
       "output": "custom/pbr/models/TileDecorationReedsStrip01.glb",
-      "triangles": 6454,
-      "source_vertices": 3965,
-      "output_vertices": 9620,
+      "triangles": 2184,
+      "source_vertices": 2912,
+      "output_vertices": 3983,
       "surface_triangles": {
-        "land": 6454
+        "land": 2184
       }
     },
     {
       "name": "TileDecorationReedsStrip02",
       "source": "custom/models/tile_decorations/tile_reeds_strip_02.glb",
       "output": "custom/pbr/models/TileDecorationReedsStrip02.glb",
-      "triangles": 6660,
-      "source_vertices": 4110,
-      "output_vertices": 9828,
+      "triangles": 2262,
+      "source_vertices": 2964,
+      "output_vertices": 4106,
       "surface_triangles": {
-        "land": 6660
+        "land": 2262
       }
     },
     {
       "name": "TileDecorationReedsStrip03",
       "source": "custom/models/tile_decorations/tile_reeds_strip_03.glb",
       "output": "custom/pbr/models/TileDecorationReedsStrip03.glb",
-      "triangles": 5852,
-      "source_vertices": 3586,
-      "output_vertices": 8760,
+      "triangles": 2084,
+      "source_vertices": 2811,
+      "output_vertices": 3834,
       "surface_triangles": {
-        "land": 5852
+        "land": 2084
       }
     },
     {
       "name": "TileDecorationReedsStrip04",
       "source": "custom/models/tile_decorations/tile_reeds_strip_04.glb",
       "output": "custom/pbr/models/TileDecorationReedsStrip04.glb",
-      "triangles": 5896,
-      "source_vertices": 3612,
-      "output_vertices": 8759,
+      "triangles": 2270,
+      "source_vertices": 3001,
+      "output_vertices": 4139,
       "surface_triangles": {
-        "land": 5896
+        "land": 2270
       }
     },
     {
       "name": "TileDecorationReedsEnd01",
       "source": "custom/models/tile_decorations/tile_reeds_end_01.glb",
       "output": "custom/pbr/models/TileDecorationReedsEnd01.glb",
-      "triangles": 8316,
-      "source_vertices": 5106,
-      "output_vertices": 12169,
+      "triangles": 3304,
+      "source_vertices": 4313,
+      "output_vertices": 5907,
       "surface_triangles": {
-        "land": 8316
+        "land": 3304
       }
     },
     {
       "name": "TileDecorationReedsEnd02",
       "source": "custom/models/tile_decorations/tile_reeds_end_02.glb",
       "output": "custom/pbr/models/TileDecorationReedsEnd02.glb",
-      "triangles": 8340,
-      "source_vertices": 5126,
-      "output_vertices": 12280,
+      "triangles": 2962,
+      "source_vertices": 3923,
+      "output_vertices": 5311,
       "surface_triangles": {
-        "land": 8340
+        "land": 2962
       }
     },
     {
       "name": "TileDecorationReedsEnd03",
       "source": "custom/models/tile_decorations/tile_reeds_end_03.glb",
       "output": "custom/pbr/models/TileDecorationReedsEnd03.glb",
-      "triangles": 7894,
-      "source_vertices": 4845,
-      "output_vertices": 11484,
+      "triangles": 3098,
+      "source_vertices": 4086,
+      "output_vertices": 5552,
       "surface_triangles": {
-        "land": 7894
+        "land": 3098
       }
     },
     {
       "name": "TileDecorationReedsEnd04",
       "source": "custom/models/tile_decorations/tile_reeds_end_04.glb",
       "output": "custom/pbr/models/TileDecorationReedsEnd04.glb",
-      "triangles": 8590,
-      "source_vertices": 5297,
-      "output_vertices": 12584,
+      "triangles": 3136,
+      "source_vertices": 4089,
+      "output_vertices": 5600,
       "surface_triangles": {
-        "land": 8590
+        "land": 3136
       }
     },
     {
@@ -6741,308 +6741,308 @@
       "name": "TileDecorationDryStoneCorner01",
       "source": "custom/models/tile_decorations/tile_drystone_corner_01.glb",
       "output": "custom/pbr/models/TileDecorationDryStoneCorner01.glb",
-      "triangles": 6556,
-      "source_vertices": 14304,
-      "output_vertices": 14324,
+      "triangles": 2980,
+      "source_vertices": 5960,
+      "output_vertices": 6356,
       "surface_triangles": {
-        "land": 6556
+        "land": 2980
       }
     },
     {
       "name": "TileDecorationDryStoneCorner02",
       "source": "custom/models/tile_decorations/tile_drystone_corner_02.glb",
       "output": "custom/pbr/models/TileDecorationDryStoneCorner02.glb",
-      "triangles": 6644,
-      "source_vertices": 14496,
-      "output_vertices": 14516,
+      "triangles": 3020,
+      "source_vertices": 6040,
+      "output_vertices": 6458,
       "surface_triangles": {
-        "land": 6644
+        "land": 3020
       }
     },
     {
       "name": "TileDecorationDryStoneCorner03",
       "source": "custom/models/tile_decorations/tile_drystone_corner_03.glb",
       "output": "custom/pbr/models/TileDecorationDryStoneCorner03.glb",
-      "triangles": 6424,
-      "source_vertices": 14016,
-      "output_vertices": 14036,
+      "triangles": 2920,
+      "source_vertices": 5840,
+      "output_vertices": 6234,
       "surface_triangles": {
-        "land": 6424
+        "land": 2920
       }
     },
     {
       "name": "TileDecorationDryStoneCorner04",
       "source": "custom/models/tile_decorations/tile_drystone_corner_04.glb",
       "output": "custom/pbr/models/TileDecorationDryStoneCorner04.glb",
-      "triangles": 6556,
-      "source_vertices": 14304,
-      "output_vertices": 14340,
+      "triangles": 2980,
+      "source_vertices": 5960,
+      "output_vertices": 6362,
       "surface_triangles": {
-        "land": 6556
+        "land": 2980
       }
     },
     {
       "name": "TileDecorationDryStoneStrip01",
       "source": "custom/models/tile_decorations/tile_drystone_strip_01.glb",
       "output": "custom/pbr/models/TileDecorationDryStoneStrip01.glb",
-      "triangles": 7172,
-      "source_vertices": 15648,
-      "output_vertices": 15668,
+      "triangles": 3260,
+      "source_vertices": 6520,
+      "output_vertices": 6960,
       "surface_triangles": {
-        "land": 7172
+        "land": 3260
       }
     },
     {
       "name": "TileDecorationDryStoneStrip02",
       "source": "custom/models/tile_decorations/tile_drystone_strip_02.glb",
       "output": "custom/pbr/models/TileDecorationDryStoneStrip02.glb",
-      "triangles": 6908,
-      "source_vertices": 15072,
-      "output_vertices": 15086,
+      "triangles": 3140,
+      "source_vertices": 6280,
+      "output_vertices": 6710,
       "surface_triangles": {
-        "land": 6908
+        "land": 3140
       }
     },
     {
       "name": "TileDecorationDryStoneStrip03",
       "source": "custom/models/tile_decorations/tile_drystone_strip_03.glb",
       "output": "custom/pbr/models/TileDecorationDryStoneStrip03.glb",
-      "triangles": 7216,
-      "source_vertices": 15744,
-      "output_vertices": 15762,
+      "triangles": 3280,
+      "source_vertices": 6560,
+      "output_vertices": 7006,
       "surface_triangles": {
-        "land": 7216
+        "land": 3280
       }
     },
     {
       "name": "TileDecorationDryStoneStrip04",
       "source": "custom/models/tile_decorations/tile_drystone_strip_04.glb",
       "output": "custom/pbr/models/TileDecorationDryStoneStrip04.glb",
-      "triangles": 7348,
-      "source_vertices": 16032,
-      "output_vertices": 16082,
+      "triangles": 3340,
+      "source_vertices": 6680,
+      "output_vertices": 7150,
       "surface_triangles": {
-        "land": 7348
+        "land": 3340
       }
     },
     {
       "name": "TileDecorationDryStoneEnd01",
       "source": "custom/models/tile_decorations/tile_drystone_end_01.glb",
       "output": "custom/pbr/models/TileDecorationDryStoneEnd01.glb",
-      "triangles": 9680,
-      "source_vertices": 21120,
-      "output_vertices": 21154,
+      "triangles": 4400,
+      "source_vertices": 8800,
+      "output_vertices": 9384,
       "surface_triangles": {
-        "land": 9680
+        "land": 4400
       }
     },
     {
       "name": "TileDecorationDryStoneEnd02",
       "source": "custom/models/tile_decorations/tile_drystone_end_02.glb",
       "output": "custom/pbr/models/TileDecorationDryStoneEnd02.glb",
-      "triangles": 9680,
-      "source_vertices": 21120,
-      "output_vertices": 21160,
+      "triangles": 4400,
+      "source_vertices": 8800,
+      "output_vertices": 9416,
       "surface_triangles": {
-        "land": 9680
+        "land": 4400
       }
     },
     {
       "name": "TileDecorationDryStoneEnd03",
       "source": "custom/models/tile_decorations/tile_drystone_end_03.glb",
       "output": "custom/pbr/models/TileDecorationDryStoneEnd03.glb",
-      "triangles": 9328,
-      "source_vertices": 20352,
-      "output_vertices": 20398,
+      "triangles": 4240,
+      "source_vertices": 8480,
+      "output_vertices": 9054,
       "surface_triangles": {
-        "land": 9328
+        "land": 4240
       }
     },
     {
       "name": "TileDecorationDryStoneEnd04",
       "source": "custom/models/tile_decorations/tile_drystone_end_04.glb",
       "output": "custom/pbr/models/TileDecorationDryStoneEnd04.glb",
-      "triangles": 9372,
-      "source_vertices": 20448,
-      "output_vertices": 20486,
+      "triangles": 4260,
+      "source_vertices": 8520,
+      "output_vertices": 9112,
       "surface_triangles": {
-        "land": 9372
+        "land": 4260
       }
     },
     {
       "name": "TileDecorationSandDriftEdge01",
       "source": "custom/models/tile_decorations/tile_sanddrift_edge_01.glb",
       "output": "custom/pbr/models/TileDecorationSandDriftEdge01.glb",
-      "triangles": 2896,
-      "source_vertices": 1710,
-      "output_vertices": 1959,
+      "triangles": 1010,
+      "source_vertices": 767,
+      "output_vertices": 915,
       "surface_triangles": {
-        "sand": 2896
+        "sand": 1010
       }
     },
     {
       "name": "TileDecorationSandDriftEdge02",
       "source": "custom/models/tile_decorations/tile_sanddrift_edge_02.glb",
       "output": "custom/pbr/models/TileDecorationSandDriftEdge02.glb",
-      "triangles": 2896,
-      "source_vertices": 1710,
-      "output_vertices": 1837,
+      "triangles": 1010,
+      "source_vertices": 767,
+      "output_vertices": 851,
       "surface_triangles": {
-        "sand": 2896
+        "sand": 1010
       }
     },
     {
       "name": "TileDecorationSandDriftEdge03",
       "source": "custom/models/tile_decorations/tile_sanddrift_edge_03.glb",
       "output": "custom/pbr/models/TileDecorationSandDriftEdge03.glb",
-      "triangles": 2896,
-      "source_vertices": 1706,
-      "output_vertices": 1922,
+      "triangles": 1010,
+      "source_vertices": 763,
+      "output_vertices": 897,
       "surface_triangles": {
-        "sand": 2896
+        "sand": 1010
       }
     },
     {
       "name": "TileDecorationSandDriftEdge04",
       "source": "custom/models/tile_decorations/tile_sanddrift_edge_04.glb",
       "output": "custom/pbr/models/TileDecorationSandDriftEdge04.glb",
-      "triangles": 2896,
-      "source_vertices": 1704,
-      "output_vertices": 1864,
+      "triangles": 1010,
+      "source_vertices": 761,
+      "output_vertices": 842,
       "surface_triangles": {
-        "sand": 2896
+        "sand": 1010
       }
     },
     {
       "name": "TileDecorationSandDriftCorner01",
       "source": "custom/models/tile_decorations/tile_sanddrift_corner_01.glb",
       "output": "custom/pbr/models/TileDecorationSandDriftCorner01.glb",
-      "triangles": 5680,
-      "source_vertices": 3246,
-      "output_vertices": 3612,
+      "triangles": 1826,
+      "source_vertices": 1319,
+      "output_vertices": 1556,
       "surface_triangles": {
-        "sand": 5680
+        "sand": 1826
       }
     },
     {
       "name": "TileDecorationSandDriftCorner02",
       "source": "custom/models/tile_decorations/tile_sanddrift_corner_02.glb",
       "output": "custom/pbr/models/TileDecorationSandDriftCorner02.glb",
-      "triangles": 5680,
-      "source_vertices": 3244,
-      "output_vertices": 3664,
+      "triangles": 1826,
+      "source_vertices": 1317,
+      "output_vertices": 1580,
       "surface_triangles": {
-        "sand": 5680
+        "sand": 1826
       }
     },
     {
       "name": "TileDecorationSandDriftCorner03",
       "source": "custom/models/tile_decorations/tile_sanddrift_corner_03.glb",
       "output": "custom/pbr/models/TileDecorationSandDriftCorner03.glb",
-      "triangles": 5680,
-      "source_vertices": 3246,
-      "output_vertices": 3525,
+      "triangles": 1826,
+      "source_vertices": 1319,
+      "output_vertices": 1493,
       "surface_triangles": {
-        "sand": 5680
+        "sand": 1826
       }
     },
     {
       "name": "TileDecorationSandDriftCorner04",
       "source": "custom/models/tile_decorations/tile_sanddrift_corner_04.glb",
       "output": "custom/pbr/models/TileDecorationSandDriftCorner04.glb",
-      "triangles": 5680,
-      "source_vertices": 3244,
-      "output_vertices": 3595,
+      "triangles": 1826,
+      "source_vertices": 1317,
+      "output_vertices": 1540,
       "surface_triangles": {
-        "sand": 5680
+        "sand": 1826
       }
     },
     {
       "name": "TileDecorationSandDriftStrip01",
       "source": "custom/models/tile_decorations/tile_sanddrift_strip_01.glb",
       "output": "custom/pbr/models/TileDecorationSandDriftStrip01.glb",
-      "triangles": 5792,
-      "source_vertices": 3404,
-      "output_vertices": 3699,
+      "triangles": 2020,
+      "source_vertices": 1518,
+      "output_vertices": 1704,
       "surface_triangles": {
-        "sand": 5792
+        "sand": 2020
       }
     },
     {
       "name": "TileDecorationSandDriftStrip02",
       "source": "custom/models/tile_decorations/tile_sanddrift_strip_02.glb",
       "output": "custom/pbr/models/TileDecorationSandDriftStrip02.glb",
-      "triangles": 5792,
-      "source_vertices": 3408,
-      "output_vertices": 3717,
+      "triangles": 2020,
+      "source_vertices": 1522,
+      "output_vertices": 1721,
       "surface_triangles": {
-        "sand": 5792
+        "sand": 2020
       }
     },
     {
       "name": "TileDecorationSandDriftStrip03",
       "source": "custom/models/tile_decorations/tile_sanddrift_strip_03.glb",
       "output": "custom/pbr/models/TileDecorationSandDriftStrip03.glb",
-      "triangles": 5792,
-      "source_vertices": 3414,
-      "output_vertices": 3738,
+      "triangles": 2020,
+      "source_vertices": 1528,
+      "output_vertices": 1729,
       "surface_triangles": {
-        "sand": 5792
+        "sand": 2020
       }
     },
     {
       "name": "TileDecorationSandDriftStrip04",
       "source": "custom/models/tile_decorations/tile_sanddrift_strip_04.glb",
       "output": "custom/pbr/models/TileDecorationSandDriftStrip04.glb",
-      "triangles": 5792,
-      "source_vertices": 3408,
-      "output_vertices": 3779,
+      "triangles": 2020,
+      "source_vertices": 1522,
+      "output_vertices": 1756,
       "surface_triangles": {
-        "sand": 5792
+        "sand": 2020
       }
     },
     {
       "name": "TileDecorationSandDriftEnd01",
       "source": "custom/models/tile_decorations/tile_sanddrift_end_01.glb",
       "output": "custom/pbr/models/TileDecorationSandDriftEnd01.glb",
-      "triangles": 8464,
-      "source_vertices": 4758,
-      "output_vertices": 5153,
+      "triangles": 2642,
+      "source_vertices": 1847,
+      "output_vertices": 2093,
       "surface_triangles": {
-        "sand": 8464
+        "sand": 2642
       }
     },
     {
       "name": "TileDecorationSandDriftEnd02",
       "source": "custom/models/tile_decorations/tile_sanddrift_end_02.glb",
       "output": "custom/pbr/models/TileDecorationSandDriftEnd02.glb",
-      "triangles": 8464,
-      "source_vertices": 4776,
-      "output_vertices": 5205,
+      "triangles": 2642,
+      "source_vertices": 1865,
+      "output_vertices": 2142,
       "surface_triangles": {
-        "sand": 8464
+        "sand": 2642
       }
     },
     {
       "name": "TileDecorationSandDriftEnd03",
       "source": "custom/models/tile_decorations/tile_sanddrift_end_03.glb",
       "output": "custom/pbr/models/TileDecorationSandDriftEnd03.glb",
-      "triangles": 8464,
-      "source_vertices": 4768,
-      "output_vertices": 5122,
+      "triangles": 2642,
+      "source_vertices": 1857,
+      "output_vertices": 2085,
       "surface_triangles": {
-        "sand": 8464
+        "sand": 2642
       }
     },
     {
       "name": "TileDecorationSandDriftEnd04",
       "source": "custom/models/tile_decorations/tile_sanddrift_end_04.glb",
       "output": "custom/pbr/models/TileDecorationSandDriftEnd04.glb",
-      "triangles": 8464,
-      "source_vertices": 4776,
-      "output_vertices": 5207,
+      "triangles": 2642,
+      "source_vertices": 1865,
+      "output_vertices": 2141,
       "surface_triangles": {
-        "sand": 8464
+        "sand": 2642
       }
     },
     {
@@ -7060,11 +7060,11 @@
       "name": "TileDecorationFernsEdge02",
       "source": "custom/models/tile_decorations/tile_ferns_edge_02.glb",
       "output": "custom/pbr/models/TileDecorationFernsEdge02.glb",
-      "triangles": 4368,
-      "source_vertices": 2926,
-      "output_vertices": 7320,
+      "triangles": 1524,
+      "source_vertices": 2824,
+      "output_vertices": 3232,
       "surface_triangles": {
-        "land": 4368
+        "land": 1524
       }
     },
     {
@@ -7093,132 +7093,132 @@
       "name": "TileDecorationFernsCorner01",
       "source": "custom/models/tile_decorations/tile_ferns_corner_01.glb",
       "output": "custom/pbr/models/TileDecorationFernsCorner01.glb",
-      "triangles": 3740,
-      "source_vertices": 2438,
-      "output_vertices": 5664,
+      "triangles": 1476,
+      "source_vertices": 2370,
+      "output_vertices": 2916,
       "surface_triangles": {
-        "land": 3740
+        "land": 1476
       }
     },
     {
       "name": "TileDecorationFernsCorner02",
       "source": "custom/models/tile_decorations/tile_ferns_corner_02.glb",
       "output": "custom/pbr/models/TileDecorationFernsCorner02.glb",
-      "triangles": 4034,
-      "source_vertices": 2491,
-      "output_vertices": 5128,
+      "triangles": 1596,
+      "source_vertices": 2060,
+      "output_vertices": 2829,
       "surface_triangles": {
-        "land": 4034
+        "land": 1596
       }
     },
     {
       "name": "TileDecorationFernsCorner03",
       "source": "custom/models/tile_decorations/tile_ferns_corner_03.glb",
       "output": "custom/pbr/models/TileDecorationFernsCorner03.glb",
-      "triangles": 4514,
-      "source_vertices": 2885,
-      "output_vertices": 6756,
+      "triangles": 1488,
+      "source_vertices": 2371,
+      "output_vertices": 2942,
       "surface_triangles": {
-        "land": 4514
+        "land": 1488
       }
     },
     {
       "name": "TileDecorationFernsCorner04",
       "source": "custom/models/tile_decorations/tile_ferns_corner_04.glb",
       "output": "custom/pbr/models/TileDecorationFernsCorner04.glb",
-      "triangles": 8728,
-      "source_vertices": 5892,
-      "output_vertices": 15198,
+      "triangles": 2816,
+      "source_vertices": 5519,
+      "output_vertices": 6142,
       "surface_triangles": {
-        "land": 8728
+        "land": 2816
       }
     },
     {
       "name": "TileDecorationFernsStrip01",
       "source": "custom/models/tile_decorations/tile_ferns_strip_01.glb",
       "output": "custom/pbr/models/TileDecorationFernsStrip01.glb",
-      "triangles": 7364,
-      "source_vertices": 4988,
-      "output_vertices": 12967,
+      "triangles": 2380,
+      "source_vertices": 4918,
+      "output_vertices": 5365,
       "surface_triangles": {
-        "land": 7364
+        "land": 2380
       }
     },
     {
       "name": "TileDecorationFernsStrip02",
       "source": "custom/models/tile_decorations/tile_ferns_strip_02.glb",
       "output": "custom/pbr/models/TileDecorationFernsStrip02.glb",
-      "triangles": 6410,
-      "source_vertices": 4309,
-      "output_vertices": 10874,
+      "triangles": 2068,
+      "source_vertices": 3948,
+      "output_vertices": 4444,
       "surface_triangles": {
-        "land": 6410
+        "land": 2068
       }
     },
     {
       "name": "TileDecorationFernsStrip03",
       "source": "custom/models/tile_decorations/tile_ferns_strip_03.glb",
       "output": "custom/pbr/models/TileDecorationFernsStrip03.glb",
-      "triangles": 7242,
-      "source_vertices": 4761,
-      "output_vertices": 11725,
+      "triangles": 2408,
+      "source_vertices": 4402,
+      "output_vertices": 5074,
       "surface_triangles": {
-        "land": 7242
+        "land": 2408
       }
     },
     {
       "name": "TileDecorationFernsStrip04",
       "source": "custom/models/tile_decorations/tile_ferns_strip_04.glb",
       "output": "custom/pbr/models/TileDecorationFernsStrip04.glb",
-      "triangles": 5454,
-      "source_vertices": 3603,
-      "output_vertices": 8854,
+      "triangles": 1788,
+      "source_vertices": 3173,
+      "output_vertices": 3708,
       "surface_triangles": {
-        "land": 5454
+        "land": 1788
       }
     },
     {
       "name": "TileDecorationFernsEnd01",
       "source": "custom/models/tile_decorations/tile_ferns_end_01.glb",
       "output": "custom/pbr/models/TileDecorationFernsEnd01.glb",
-      "triangles": 11012,
-      "source_vertices": 7418,
-      "output_vertices": 19159,
+      "triangles": 3600,
+      "source_vertices": 7102,
+      "output_vertices": 7935,
       "surface_triangles": {
-        "land": 11012
+        "land": 3600
       }
     },
     {
       "name": "TileDecorationFernsEnd02",
       "source": "custom/models/tile_decorations/tile_ferns_end_02.glb",
       "output": "custom/pbr/models/TileDecorationFernsEnd02.glb",
-      "triangles": 7556,
-      "source_vertices": 4978,
-      "output_vertices": 12539,
+      "triangles": 2528,
+      "source_vertices": 4751,
+      "output_vertices": 5421,
       "surface_triangles": {
-        "land": 7556
+        "land": 2528
       }
     },
     {
       "name": "TileDecorationFernsEnd03",
       "source": "custom/models/tile_decorations/tile_ferns_end_03.glb",
       "output": "custom/pbr/models/TileDecorationFernsEnd03.glb",
-      "triangles": 8276,
-      "source_vertices": 5460,
-      "output_vertices": 13347,
+      "triangles": 2820,
+      "source_vertices": 4842,
+      "output_vertices": 5771,
       "surface_triangles": {
-        "land": 8276
+        "land": 2820
       }
     },
     {
       "name": "TileDecorationFernsEnd04",
       "source": "custom/models/tile_decorations/tile_ferns_end_04.glb",
       "output": "custom/pbr/models/TileDecorationFernsEnd04.glb",
-      "triangles": 9112,
-      "source_vertices": 6088,
-      "output_vertices": 15409,
+      "triangles": 2876,
+      "source_vertices": 5312,
+      "output_vertices": 6110,
       "surface_triangles": {
-        "land": 9112
+        "land": 2876
       }
     },
     {
@@ -7291,11 +7291,11 @@
       "name": "TileDecorationShoreCorner03",
       "source": "custom/models/tile_decorations/tile_shore_corner_03.glb",
       "output": "custom/pbr/models/TileDecorationShoreCorner03.glb",
-      "triangles": 4670,
-      "source_vertices": 2367,
-      "output_vertices": 5434,
+      "triangles": 2114,
+      "source_vertices": 1676,
+      "output_vertices": 3276,
       "surface_triangles": {
-        "land": 4670
+        "land": 2114
       }
     },
     {
@@ -7313,77 +7313,77 @@
       "name": "TileDecorationShoreStrip01",
       "source": "custom/models/tile_decorations/tile_shore_strip_01.glb",
       "output": "custom/pbr/models/TileDecorationShoreStrip01.glb",
-      "triangles": 5194,
-      "source_vertices": 2631,
-      "output_vertices": 5673,
+      "triangles": 2322,
+      "source_vertices": 1751,
+      "output_vertices": 3435,
       "surface_triangles": {
-        "land": 5194
+        "land": 2322
       }
     },
     {
       "name": "TileDecorationShoreStrip02",
       "source": "custom/models/tile_decorations/tile_shore_strip_02.glb",
       "output": "custom/pbr/models/TileDecorationShoreStrip02.glb",
-      "triangles": 6230,
-      "source_vertices": 3157,
-      "output_vertices": 6929,
+      "triangles": 2798,
+      "source_vertices": 2150,
+      "output_vertices": 4188,
       "surface_triangles": {
-        "land": 6230
+        "land": 2798
       }
     },
     {
       "name": "TileDecorationShoreStrip03",
       "source": "custom/models/tile_decorations/tile_shore_strip_03.glb",
       "output": "custom/pbr/models/TileDecorationShoreStrip03.glb",
-      "triangles": 5316,
-      "source_vertices": 2694,
-      "output_vertices": 5854,
+      "triangles": 2388,
+      "source_vertices": 1821,
+      "output_vertices": 3517,
       "surface_triangles": {
-        "land": 5316
+        "land": 2388
       }
     },
     {
       "name": "TileDecorationShoreStrip04",
       "source": "custom/models/tile_decorations/tile_shore_strip_04.glb",
       "output": "custom/pbr/models/TileDecorationShoreStrip04.glb",
-      "triangles": 4734,
-      "source_vertices": 2395,
-      "output_vertices": 5246,
+      "triangles": 2094,
+      "source_vertices": 1593,
+      "output_vertices": 3163,
       "surface_triangles": {
-        "land": 4734
+        "land": 2094
       }
     },
     {
       "name": "TileDecorationShoreEnd01",
       "source": "custom/models/tile_decorations/tile_shore_end_01.glb",
       "output": "custom/pbr/models/TileDecorationShoreEnd01.glb",
-      "triangles": 7466,
-      "source_vertices": 3781,
-      "output_vertices": 8327,
+      "triangles": 3334,
+      "source_vertices": 2543,
+      "output_vertices": 5032,
       "surface_triangles": {
-        "land": 7466
+        "land": 3334
       }
     },
     {
       "name": "TileDecorationShoreEnd02",
       "source": "custom/models/tile_decorations/tile_shore_end_02.glb",
       "output": "custom/pbr/models/TileDecorationShoreEnd02.glb",
-      "triangles": 4898,
-      "source_vertices": 2485,
-      "output_vertices": 5471,
+      "triangles": 2222,
+      "source_vertices": 1706,
+      "output_vertices": 3322,
       "surface_triangles": {
-        "land": 4898
+        "land": 2222
       }
     },
     {
       "name": "TileDecorationShoreEnd03",
       "source": "custom/models/tile_decorations/tile_shore_end_03.glb",
       "output": "custom/pbr/models/TileDecorationShoreEnd03.glb",
-      "triangles": 6592,
-      "source_vertices": 3342,
-      "output_vertices": 7390,
+      "triangles": 2972,
+      "source_vertices": 2342,
+      "output_vertices": 4493,
       "surface_triangles": {
-        "land": 6592
+        "land": 2972
       }
     },
     {
@@ -7621,33 +7621,33 @@
       "name": "TileDecorationTuftsCorner01",
       "source": "custom/models/tile_decorations/tile_tufts_corner_01.glb",
       "output": "custom/pbr/models/TileDecorationTuftsCorner01.glb",
-      "triangles": 4790,
-      "source_vertices": 2819,
-      "output_vertices": 8361,
+      "triangles": 1710,
+      "source_vertices": 2339,
+      "output_vertices": 3070,
       "surface_triangles": {
-        "land": 4790
+        "land": 1710
       }
     },
     {
       "name": "TileDecorationTuftsCorner02",
       "source": "custom/models/tile_decorations/tile_tufts_corner_02.glb",
       "output": "custom/pbr/models/TileDecorationTuftsCorner02.glb",
-      "triangles": 5768,
-      "source_vertices": 3404,
-      "output_vertices": 10314,
+      "triangles": 1896,
+      "source_vertices": 2688,
+      "output_vertices": 3471,
       "surface_triangles": {
-        "land": 5768
+        "land": 1896
       }
     },
     {
       "name": "TileDecorationTuftsCorner03",
       "source": "custom/models/tile_decorations/tile_tufts_corner_03.glb",
       "output": "custom/pbr/models/TileDecorationTuftsCorner03.glb",
-      "triangles": 4484,
-      "source_vertices": 2640,
-      "output_vertices": 7920,
+      "triangles": 1536,
+      "source_vertices": 2087,
+      "output_vertices": 2759,
       "surface_triangles": {
-        "land": 4484
+        "land": 1536
       }
     },
     {
@@ -7665,88 +7665,88 @@
       "name": "TileDecorationTuftsStrip01",
       "source": "custom/models/tile_decorations/tile_tufts_strip_01.glb",
       "output": "custom/pbr/models/TileDecorationTuftsStrip01.glb",
-      "triangles": 4408,
-      "source_vertices": 2592,
-      "output_vertices": 7776,
+      "triangles": 1680,
+      "source_vertices": 2254,
+      "output_vertices": 3020,
       "surface_triangles": {
-        "land": 4408
+        "land": 1680
       }
     },
     {
       "name": "TileDecorationTuftsStrip02",
       "source": "custom/models/tile_decorations/tile_tufts_strip_02.glb",
       "output": "custom/pbr/models/TileDecorationTuftsStrip02.glb",
-      "triangles": 6144,
-      "source_vertices": 3624,
-      "output_vertices": 11034,
+      "triangles": 2184,
+      "source_vertices": 3083,
+      "output_vertices": 4076,
       "surface_triangles": {
-        "land": 6144
+        "land": 2184
       }
     },
     {
       "name": "TileDecorationTuftsStrip03",
       "source": "custom/models/tile_decorations/tile_tufts_strip_03.glb",
       "output": "custom/pbr/models/TileDecorationTuftsStrip03.glb",
-      "triangles": 4982,
-      "source_vertices": 2921,
-      "output_vertices": 8687,
+      "triangles": 1968,
+      "source_vertices": 2525,
+      "output_vertices": 3391,
       "surface_triangles": {
-        "land": 4982
+        "land": 1968
       }
     },
     {
       "name": "TileDecorationTuftsStrip04",
       "source": "custom/models/tile_decorations/tile_tufts_strip_04.glb",
       "output": "custom/pbr/models/TileDecorationTuftsStrip04.glb",
-      "triangles": 5592,
-      "source_vertices": 3296,
-      "output_vertices": 10046,
+      "triangles": 2094,
+      "source_vertices": 2958,
+      "output_vertices": 3868,
       "surface_triangles": {
-        "land": 5592
+        "land": 2094
       }
     },
     {
       "name": "TileDecorationTuftsEnd01",
       "source": "custom/models/tile_decorations/tile_tufts_end_01.glb",
       "output": "custom/pbr/models/TileDecorationTuftsEnd01.glb",
-      "triangles": 8794,
-      "source_vertices": 5189,
-      "output_vertices": 15599,
+      "triangles": 3030,
+      "source_vertices": 4354,
+      "output_vertices": 5595,
       "surface_triangles": {
-        "land": 8794
+        "land": 3030
       }
     },
     {
       "name": "TileDecorationTuftsEnd02",
       "source": "custom/models/tile_decorations/tile_tufts_end_02.glb",
       "output": "custom/pbr/models/TileDecorationTuftsEnd02.glb",
-      "triangles": 7974,
-      "source_vertices": 4697,
-      "output_vertices": 13916,
+      "triangles": 3024,
+      "source_vertices": 4179,
+      "output_vertices": 5482,
       "surface_triangles": {
-        "land": 7974
+        "land": 3024
       }
     },
     {
       "name": "TileDecorationTuftsEnd03",
       "source": "custom/models/tile_decorations/tile_tufts_end_03.glb",
       "output": "custom/pbr/models/TileDecorationTuftsEnd03.glb",
-      "triangles": 7846,
-      "source_vertices": 4631,
-      "output_vertices": 13915,
+      "triangles": 2478,
+      "source_vertices": 3584,
+      "output_vertices": 4561,
       "surface_triangles": {
-        "land": 7846
+        "land": 2478
       }
     },
     {
       "name": "TileDecorationTuftsEnd04",
       "source": "custom/models/tile_decorations/tile_tufts_end_04.glb",
       "output": "custom/pbr/models/TileDecorationTuftsEnd04.glb",
-      "triangles": 7936,
-      "source_vertices": 4682,
-      "output_vertices": 14104,
+      "triangles": 2568,
+      "source_vertices": 3651,
+      "output_vertices": 4693,
       "surface_triangles": {
-        "land": 7936
+        "land": 2568
       }
     },
     {
@@ -7797,132 +7797,132 @@
       "name": "TileDecorationPineCorner01",
       "source": "custom/models/tile_decorations/tile_pine_corner_01.glb",
       "output": "custom/pbr/models/TileDecorationPineCorner01.glb",
-      "triangles": 5428,
-      "source_vertices": 11292,
-      "output_vertices": 11602,
+      "triangles": 1980,
+      "source_vertices": 4696,
+      "output_vertices": 4916,
       "surface_triangles": {
-        "land": 5428
+        "land": 1980
       }
     },
     {
       "name": "TileDecorationPineCorner02",
       "source": "custom/models/tile_decorations/tile_pine_corner_02.glb",
       "output": "custom/pbr/models/TileDecorationPineCorner02.glb",
-      "triangles": 5924,
-      "source_vertices": 12668,
-      "output_vertices": 12984,
+      "triangles": 2152,
+      "source_vertices": 5098,
+      "output_vertices": 5314,
       "surface_triangles": {
-        "land": 5924
+        "land": 2152
       }
     },
     {
       "name": "TileDecorationPineCorner03",
       "source": "custom/models/tile_decorations/tile_pine_corner_03.glb",
       "output": "custom/pbr/models/TileDecorationPineCorner03.glb",
-      "triangles": 6124,
-      "source_vertices": 13216,
-      "output_vertices": 13542,
+      "triangles": 2320,
+      "source_vertices": 5536,
+      "output_vertices": 5757,
       "surface_triangles": {
-        "land": 6124
+        "land": 2320
       }
     },
     {
       "name": "TileDecorationPineCorner04",
       "source": "custom/models/tile_decorations/tile_pine_corner_04.glb",
       "output": "custom/pbr/models/TileDecorationPineCorner04.glb",
-      "triangles": 5972,
-      "source_vertices": 12760,
-      "output_vertices": 13068,
+      "triangles": 2182,
+      "source_vertices": 5198,
+      "output_vertices": 5405,
       "surface_triangles": {
-        "land": 5972
+        "land": 2182
       }
     },
     {
       "name": "TileDecorationPineStrip01",
       "source": "custom/models/tile_decorations/tile_pine_strip_01.glb",
       "output": "custom/pbr/models/TileDecorationPineStrip01.glb",
-      "triangles": 5760,
-      "source_vertices": 12280,
-      "output_vertices": 12561,
+      "triangles": 2238,
+      "source_vertices": 5336,
+      "output_vertices": 5542,
       "surface_triangles": {
-        "land": 5760
+        "land": 2238
       }
     },
     {
       "name": "TileDecorationPineStrip02",
       "source": "custom/models/tile_decorations/tile_pine_strip_02.glb",
       "output": "custom/pbr/models/TileDecorationPineStrip02.glb",
-      "triangles": 5908,
-      "source_vertices": 12598,
-      "output_vertices": 12907,
+      "triangles": 2316,
+      "source_vertices": 5558,
+      "output_vertices": 5780,
       "surface_triangles": {
-        "land": 5908
+        "land": 2316
       }
     },
     {
       "name": "TileDecorationPineStrip03",
       "source": "custom/models/tile_decorations/tile_pine_strip_03.glb",
       "output": "custom/pbr/models/TileDecorationPineStrip03.glb",
-      "triangles": 5444,
-      "source_vertices": 11414,
-      "output_vertices": 11723,
+      "triangles": 1968,
+      "source_vertices": 4582,
+      "output_vertices": 4793,
       "surface_triangles": {
-        "land": 5444
+        "land": 1968
       }
     },
     {
       "name": "TileDecorationPineStrip04",
       "source": "custom/models/tile_decorations/tile_pine_strip_04.glb",
       "output": "custom/pbr/models/TileDecorationPineStrip04.glb",
-      "triangles": 5824,
-      "source_vertices": 12432,
-      "output_vertices": 12727,
+      "triangles": 2232,
+      "source_vertices": 5310,
+      "output_vertices": 5528,
       "surface_triangles": {
-        "land": 5824
+        "land": 2232
       }
     },
     {
       "name": "TileDecorationPineEnd01",
       "source": "custom/models/tile_decorations/tile_pine_end_01.glb",
       "output": "custom/pbr/models/TileDecorationPineEnd01.glb",
-      "triangles": 8208,
-      "source_vertices": 17202,
-      "output_vertices": 17695,
+      "triangles": 3034,
+      "source_vertices": 7172,
+      "output_vertices": 7521,
       "surface_triangles": {
-        "land": 8208
+        "land": 3034
       }
     },
     {
       "name": "TileDecorationPineEnd02",
       "source": "custom/models/tile_decorations/tile_pine_end_02.glb",
       "output": "custom/pbr/models/TileDecorationPineEnd02.glb",
-      "triangles": 8224,
-      "source_vertices": 17252,
-      "output_vertices": 17755,
+      "triangles": 3010,
+      "source_vertices": 7138,
+      "output_vertices": 7488,
       "surface_triangles": {
-        "land": 8224
+        "land": 3010
       }
     },
     {
       "name": "TileDecorationPineEnd03",
       "source": "custom/models/tile_decorations/tile_pine_end_03.glb",
       "output": "custom/pbr/models/TileDecorationPineEnd03.glb",
-      "triangles": 8604,
-      "source_vertices": 18208,
-      "output_vertices": 18685,
+      "triangles": 3142,
+      "source_vertices": 7460,
+      "output_vertices": 7792,
       "surface_triangles": {
-        "land": 8604
+        "land": 3142
       }
     },
     {
       "name": "TileDecorationPineEnd04",
       "source": "custom/models/tile_decorations/tile_pine_end_04.glb",
       "output": "custom/pbr/models/TileDecorationPineEnd04.glb",
-      "triangles": 7892,
-      "source_vertices": 16508,
-      "output_vertices": 16995,
+      "triangles": 2932,
+      "source_vertices": 6890,
+      "output_vertices": 7223,
       "surface_triangles": {
-        "land": 7892
+        "land": 2932
       }
     },
     {
@@ -8197,44 +8197,44 @@
       "name": "TileDecorationWattleSection01",
       "source": "custom/models/ground_fences/wattle_section_01.glb",
       "output": "custom/pbr/models/TileDecorationWattleSection01.glb",
-      "triangles": 6348,
-      "source_vertices": 3720,
-      "output_vertices": 5372,
+      "triangles": 2476,
+      "source_vertices": 1542,
+      "output_vertices": 2226,
       "surface_triangles": {
-        "fence": 6348
+        "fence": 2476
       }
     },
     {
       "name": "TileDecorationWattleSection02",
       "source": "custom/models/ground_fences/wattle_section_02.glb",
       "output": "custom/pbr/models/TileDecorationWattleSection02.glb",
-      "triangles": 6348,
-      "source_vertices": 3720,
-      "output_vertices": 5370,
+      "triangles": 2476,
+      "source_vertices": 1542,
+      "output_vertices": 2224,
       "surface_triangles": {
-        "fence": 6348
+        "fence": 2476
       }
     },
     {
       "name": "TileDecorationWattleSection03",
       "source": "custom/models/ground_fences/wattle_section_03.glb",
       "output": "custom/pbr/models/TileDecorationWattleSection03.glb",
-      "triangles": 6348,
-      "source_vertices": 3720,
-      "output_vertices": 5369,
+      "triangles": 2476,
+      "source_vertices": 1542,
+      "output_vertices": 2223,
       "surface_triangles": {
-        "fence": 6348
+        "fence": 2476
       }
     },
     {
       "name": "TileDecorationWattleSection04",
       "source": "custom/models/ground_fences/wattle_section_04.glb",
       "output": "custom/pbr/models/TileDecorationWattleSection04.glb",
-      "triangles": 5214,
-      "source_vertices": 3096,
-      "output_vertices": 4461,
+      "triangles": 2078,
+      "source_vertices": 1332,
+      "output_vertices": 1913,
       "surface_triangles": {
-        "fence": 5214
+        "fence": 2078
       }
     },
     {
@@ -8395,22 +8395,22 @@
       "name": "TileDecorationSnowFenceSection03",
       "source": "custom/models/ground_fences/snow_fence_section_03.glb",
       "output": "custom/pbr/models/TileDecorationSnowFenceSection03.glb",
-      "triangles": 2720,
-      "source_vertices": 1703,
-      "output_vertices": 2529,
+      "triangles": 1892,
+      "source_vertices": 1223,
+      "output_vertices": 1827,
       "surface_triangles": {
-        "fence": 2720
+        "fence": 1892
       }
     },
     {
       "name": "TileDecorationSnowFenceSection04",
       "source": "custom/models/ground_fences/snow_fence_section_04.glb",
       "output": "custom/pbr/models/TileDecorationSnowFenceSection04.glb",
-      "triangles": 3320,
-      "source_vertices": 2044,
-      "output_vertices": 2994,
+      "triangles": 2184,
+      "source_vertices": 1395,
+      "output_vertices": 2063,
       "surface_triangles": {
-        "fence": 3320
+        "fence": 2184
       }
     },
     {

@@ -85,11 +85,28 @@ def rings(count, sides, close=False):
 
 _spheres = {}
 
+# These models use the lighter construction below. Keep the original recipes
+# for small props and models whose ornaments depend on a particular ring.
+LIGHTER_MODELS = {
+    'anywhere_hot_air_balloon', 'anywhere_hot_air_balloon_blue', 'anywhere_rock_spire',
+    'autumn_barn', 'autumn_pumpkin_patch', 'beach_hut', 'beach_lighthouse',
+    'bog_glowing_mushrooms', 'canyon_broken_wagon', 'canyon_mine_entrance',
+    'desert_adobe_house', 'desert_stone_face', 'highland_ruined_watchtower',
+    'jungle_step_pyramid', 'jungle_stone_head', 'marble_round_temple',
+    'marble_triumphal_arch', 'meadow_well', 'meadow_windmill', 'snow_log_cabin',
+    'volcanic_stone_forge',
+}
+
 
 def sphere(detail):
     if detail not in _spheres:
         bm = bmesh.new()
-        bmesh.ops.create_icosphere(bm, subdivisions=detail, radius=1)
+        if detail == 'masonry':
+            # Three eight-sided courses give small stones broad flat faces.
+            bmesh.ops.create_uvsphere(bm, u_segments=8, v_segments=4, radius=1)
+            bm.verts.index_update()
+        else:
+            bmesh.ops.create_icosphere(bm, subdivisions=detail, radius=1)
         _spheres[detail] = [v.co.normalized() for v in bm.verts], [tuple(v.index for v in f.verts) for f in bm.faces]
         bm.free()
     return _spheres[detail]
@@ -98,6 +115,7 @@ def sphere(detail):
 class Kit:
     def __init__(self, seed):
         self.rng = random.Random(seed)
+        self.lighter = seed in LIGHTER_MODELS
         self.T = Matrix()
         self.sway = None    # a function of a point's place: how far the wind moves it
         self.points, self.uvs, self.winds, self.hints = [], [], [], []
@@ -145,6 +163,11 @@ class Kit:
         radii = radii if isinstance(radii, (list, tuple)) else [radii, radii]
         points = [V(p) for p in points]
         steps = steps or (2 if len(points) == 2 and not bark else max(len(points) * 3 - 2, 5))
+        if self.lighter:
+            # Leave the ends of poles, join points and cut faces in place.
+            steps = min(steps, max(len(points), round(steps * .60)))
+            diameter = max(radii) * 2
+            sides = min(sides, 5 if diameter < .07 else 8 if diameter < .25 else 12)
         path = spline(points, steps) if smooth else points
         steps = len(path)
         seed, shift = self.rng.uniform(0, 90), self.rng.uniform(0, 2)
@@ -233,6 +256,9 @@ class Kit:
         """A form turned round Z from (radius, height) rings, bottom to top.
         Corners sharper than `crisp` degrees stay sharp. grain 'up' lays the
         strokes up it, as bark on a stump."""
+        if self.lighter and (caps or swatch != 'iron'):
+            radius = max(p[0] for p in profile)
+            sides = min(sides, 10 if radius < .15 else 16 if radius < .5 else 28)
         prof = [V((r, z)) for r, z in profile]
         low, high = min(p.y for p in prof), max(p.y for p in prof)
         runs, run = [], [0]
@@ -268,6 +294,9 @@ class Kit:
                 self.disc(UP * prof[i].y, out, rim, swatch, light=(light[0] * .5 + light[1] * .35, light[1]) if i else (light[0], light[0] + .15))
 
     def ring(self, at, radius, thick, swatch, *, rot=(0, 0, 0), arc=(0, 360), count=20, sides=7, light=(.2, .9), grain='along', bump=None):
+        if self.lighter:
+            count = min(count, 12 if radius < .18 else 18 if radius < .55 else 24)
+            sides = min(sides, 5 if thick < .05 else 6)
         with self.at(at, rot):
             a, b = arc
             if b - a >= 360:
@@ -310,6 +339,11 @@ class Kit:
         rng, seed = self.rng, self.rng.uniform(0, 90)
         cuts = [(V((rng.gauss(0, 1), rng.gauss(0, 1), rng.gauss(.15, .7))).normalized(), rng.uniform(.70, .92)) for _ in range(planes)]
         turn = Matrix.Rotation(math.radians(rot) + rng.uniform(-.2, .2), 3, 'Z')
+        if self.lighter:
+            if detail == 2 and max(size) < .72:
+                detail = 'masonry'
+            elif detail > 3 or (detail == 3 and max(size) < .6):
+                detail -= 1
         dirs, faces = sphere(detail)
         ps, us, vs = [], [], []
         for n in dirs:
@@ -370,8 +404,23 @@ class Kit:
             for v in bm.verts:
                 v.co = V((v.co.x * size[0], v.co.y * size[1], v.co.z * size[2]))
             bevel = min(bevel, min(size) * .32)
+            bevel_axis = None
+            if self.lighter:
+                # Retain the bevel on structural pieces. Sub-pixel trim and
+                # narrow straps read as straight planks at board scale.
+                if min(size) < .038 or bevel < .0075 or max(size) < .16:
+                    bevel = 0
+                elif max(size) > 2 * min(size) or (cuts == 2 and swatch.startswith('stone_ruin')):
+                    # On planks and courses the two ends sit against other
+                    # pieces. Keep the long bevels and omit the end chamfers.
+                    bevel_axis = max(range(3), key=lambda i: size[i])
+                # Bisect only the long spans. This keeps grain changes along
+                # boards without cutting every bevel on all three axes.
+                limits = cuts if isinstance(cuts, (tuple, list)) else (3 if cuts is None else cuts,) * 3
+                cuts = tuple(min(int(s / .72), 3, n) for s, n in zip(size, limits))
             if bevel > 0:
-                bmesh.ops.bevel(bm, geom=list(bm.edges), offset=bevel, segments=1, affect='EDGES')
+                edges = [e for e in bm.edges if bevel_axis is None or e.verts[0].co[bevel_axis] != e.verts[1].co[bevel_axis]]
+                bmesh.ops.bevel(bm, geom=edges, offset=bevel, segments=1, affect='EDGES')
             for axis in range(3):
                 n = cuts if cuts is not None else min(int(size[axis] / .38), 6)
                 n = n[axis] if isinstance(n, (tuple, list)) else n
@@ -591,3 +640,20 @@ class Kit:
 
     def bounds(self):
         return [min(p[i] for p in self.points) for i in range(3)], [max(p[i] for p in self.points) for i in range(3)]
+
+    def separate_flat_uvs(self):
+        """Keep a tangent basis when cap or shaded corners sample a line of paint."""
+        for face in self.faces:
+            # Lift the opposite UV off the longest edge, without leaving its
+            # swatch or splitting the normal and wind data shared by neighbours.
+            a, b, c = (V(self.uvs[i]) for i in face)
+            if abs((b - a).cross(c - a)) > 1e-7:
+                continue
+            i, j, tip = max(((face[t - 2], face[t - 1], face[t]) for t in range(3)),
+                            key=lambda e: ((V(self.uvs[e[0]]) - V(self.uvs[e[1]])).length_squared, e[2]))
+            edge = V(self.uvs[j]) - V(self.uvs[i])
+            delta = V((-edge.y, edge.x)).normalized() * .012
+            uv = V(self.uvs[tip])
+            if delta.dot(uv - V((.5, .5))) > 0:
+                delta.negate()
+            self.uvs[tip] = tuple(clamp(x) for x in uv + delta)
