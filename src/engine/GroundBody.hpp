@@ -73,6 +73,20 @@ inline constexpr std::array<GroundRockColor, 10> groundRockColors {{
 }};
 inline constexpr Vec3 defaultGroundRockColor = groundRockColors[0].color;
 
+// The rock of one ground or cliff tile.
+struct GroundRock {
+    GroundBodySet body = GroundBodySet::Classic;
+    Vec3 color = defaultGroundRockColor;
+
+    // Classic is modelled in its own colours, so its tint says nothing.
+    [[nodiscard]] constexpr bool sameLook(const GroundRock& other) const
+    {
+        return body == other.body && (body == GroundBodySet::Classic || color == other.color);
+    }
+
+    bool operator==(const GroundRock&) const = default;
+};
+
 // Eight bits a channel pack exactly into the integer range of a float, which
 // is how the colour reaches the shader. Mirrors unpackGroundRockColor in
 // shaders/include/GroundBody.glsl.
@@ -113,14 +127,17 @@ enum class GroundBodyFace : uint32_t {
 // Mirrors the unpacking in GroundBody.glsl: neighbours in bits 0-7, the face
 // in 8-10, then whether the top is open, the cliff form and the underside,
 // the set in 14-16 and whether a lower block stands in front of the
-// underside. Fits a float exactly.
+// underside. The neighbours of another rock follow from
+// groundBodyMetShift on; the recorder sends those in another lane, so that
+// each lane fits a float exactly.
+inline constexpr uint32_t groundBodyMetShift = 18;
 [[nodiscard]] constexpr uint32_t packGroundBodyFlags(uint8_t neighbors, GroundBodyFace face,
-    bool capped, bool cliff, bool fringe, GroundBodySet set, bool abutted = false)
+    bool capped, bool cliff, bool fringe, GroundBodySet set, bool abutted = false, uint8_t met = 0)
 {
     return uint32_t { neighbors } | (static_cast<uint32_t>(face) << 8U) |
         (uint32_t { capped } << 11U) | (uint32_t { cliff } << 12U) |
         (uint32_t { fringe } << 13U) | (static_cast<uint32_t>(set) << 14U) |
-        (uint32_t { abutted } << 17U);
+        (uint32_t { abutted } << 17U) | (uint32_t { met } << groundBodyMetShift);
 }
 
 } // namespace sokoban

@@ -70,6 +70,7 @@ inline constexpr Row boardRows[] {
 };
 
 inline constexpr Row groundPaintRows[] {
+    { MakerHelpText::RockTypeAndTint, MakerHelpText::ClickTheSquareBesideGround },
     { MakerHelpText::GroundPaint,
       MakerHelpText::ChooseGroundPaintInTheTerrain },
     { MakerHelpText::TileAssignments, MakerHelpText::SelectAMapTurnOnPaint },

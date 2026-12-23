@@ -281,7 +281,34 @@ def bake(name):
     }
 
 
+def thumbnail(maps):
+    """One tile of the wall, cut out ragged at the foot, for the Maker's menu.
+
+    Neutral like the wall itself: the menu multiplies it by a tint.
+    """
+    size = 160
+    part = lambda kind: np.asarray(Image.fromarray(maps[kind][H // 2 - TILE:H // 2, :TILE]).resize(
+        (size, size), Image.LANCZOS), dtype=np.float32) / 255
+    colour, normal, orm, height = (part(kind) for kind in ('', '_normal', '_orm', '_height'))
+    normal = normal * 2 - 1
+    sun = np.array([-.55, .62, .56], dtype=np.float32)
+    lit = .42 + .95 * np.clip((normal * sun).sum(-1), 0, 1)
+    shade = colour * (lit * orm[..., 0] ** 1.5)[..., None]
+    shade = np.clip(shade / np.percentile(shade, 97), 0, 1) ** .62
+    v, u = np.mgrid[0:size, 0:size] / (size - 1)
+    # The corners and the foot follow the relief, as the block's outline does.
+    relief = (1 - height[..., 0]) * .05
+    side = np.minimum(u, 1 - u) - .02 - relief
+    foot = .985 - v - (1 - height[..., 1]) * .22 - relief
+    edge = np.minimum(np.minimum(side, foot), v - .012)
+    alpha = np.clip(edge * size + .5, 0, 1)
+    byte = lambda x: np.round(np.clip(x, 0, 1) * 255).astype(np.uint8)
+    return np.dstack((byte(shade), byte(alpha)))
+
+
 def target(name, kind):
+    if kind == '_thumbnail':
+        return ASSETS / f'custom/thumbnails/rock_{name}.png'
     folder = 'custom/pbr' if kind else 'custom/textures'
     return ASSETS / folder / f'ground_body_{name}{kind}.png'
 
@@ -293,7 +320,8 @@ def main():
     args = parser.parse_args()
     stale = False
     for name in [args.only] if args.only else SETS:
-        for kind, pixels in bake(name).items():
+        maps = bake(name)
+        for kind, pixels in {**maps, '_thumbnail': thumbnail(maps)}.items():
             path = target(name, kind)
             if path.exists() and np.array_equal(np.asarray(Image.open(path)), pixels):
                 continue

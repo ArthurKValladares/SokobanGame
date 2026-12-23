@@ -2093,18 +2093,21 @@ struct RecordLine {
     }
 };
 
+GroundBodySet parseGroundBody(const Json& object, const RecordLine& line)
+{
+    const std::string key =
+        object.value("body", std::string(groundBodySetKey(GroundBodySet::Classic)));
+    const auto set = groundBodySetFromKey(key);
+    if (!set) throw std::runtime_error("Unknown ground body '" + key + "' in " + line.source);
+    return *set;
+}
+
 void readGroundRecord(
     std::string_view body, bool splat, const RecordLine& line, Puzzle::Definition& definition)
 {
     try {
         const Json object = Json::parse(body);
         if (splat) {
-            const std::string bodyKey =
-                object.value("body", std::string(groundBodySetKey(GroundBodySet::Classic)));
-            const auto bodySet = groundBodySetFromKey(bodyKey);
-            if (!bodySet) {
-                throw std::runtime_error("Unknown ground body '" + bodyKey + "' in " + line.source);
-            }
             definition.groundSplats.push_back({
                 .name = object.at("name").get<std::string>(),
                 .base = object.at("base").get<std::string>(),
@@ -2115,15 +2118,25 @@ void readGroundRecord(
                 .texture3 = object.value("texture3", std::string {}),
                 .paintedMask = object.contains("maskPng") ? GroundBlendMask::fromPngHex(
                     object.at("maskPng").get_ref<const std::string&>()) : GroundBlendMask{},
-                .body = *bodySet,
+                .body = parseGroundBody(object, line),
                 .rockColor = object.contains("rock")
                     ? parseDecorationVec3(object, "rock", line.sourceName) : defaultGroundRockColor,
             });
         } else {
-            definition.groundPaint.push_back({
+            Puzzle::GroundPaint paint {
                 .cell = parseLinkedCell(object.at("cell"), "cell", line.sourceName, "Ground paint"),
-                .splat = object.at("splat").get<std::string>(),
-            });
+            };
+            if (object.contains("body")) {
+                paint.rock = GroundRock {
+                    .body = parseGroundBody(object, line),
+                    .color = object.contains("rock")
+                        ? parseDecorationVec3(object, "rock", line.sourceName) : defaultGroundRockColor,
+                };
+                paint.splat = object.value("splat", std::string {});
+            } else {
+                paint.splat = object.at("splat").get<std::string>();
+            }
+            definition.groundPaint.push_back(std::move(paint));
         }
     } catch (const Json::exception& error) {
         throw std::runtime_error("Invalid ground JSON in " + line.source + ": " + error.what());
@@ -2844,10 +2857,14 @@ std::vector<std::string> Puzzle::serializeDefinition(
         return a.cell.x < b.cell.x;
     });
     for (const GroundPaint& tile : paint) {
-        const Json object {
-            { "cell", { tile.cell.x, tile.cell.y, tile.cell.z } },
-            { "splat", tile.splat },
-        };
+        Json object { { "cell", { tile.cell.x, tile.cell.y, tile.cell.z } } };
+        if (!tile.splat.empty()) object["splat"] = tile.splat;
+        if (tile.rock) {
+            object["body"] = groundBodySetKey(tile.rock->body);
+            if (tile.rock->color != defaultGroundRockColor) {
+                object["rock"] = { tile.rock->color.x, tile.rock->color.y, tile.rock->color.z };
+            }
+        }
         lines.push_back(std::string(groundPaintPrefix) + object.dump());
     }
     std::vector<TileRotation> tileRotations = definition.tileRotations;
@@ -3151,6 +3168,16 @@ const Puzzle::GroundSplat* Puzzle::groundSplatAt(
     return found == splats.end() ? &splats.front() : &*found;
 }
 
+GroundRock Puzzle::groundRockAt(
+    const std::vector<GroundSplat>& splats,
+    const std::vector<GroundPaint>& paint, GridPosition3 cell)
+{
+    const auto own = std::ranges::find(paint, cell, &GroundPaint::cell);
+    if (own != paint.end() && own->rock) return *own->rock;
+    const GroundSplat* splat = groundSplatAt(splats, paint, cell);
+    return splat ? splat->rock() : GroundRock {};
+}
+
 void Puzzle::validateGroundSplats(const Definition& definition, std::string_view sourceName)
 {
     const auto fail = [&](const char* message) {
@@ -3179,8 +3206,17 @@ void Puzzle::validateGroundSplats(const Definition& definition, std::string_view
     }
     for (std::size_t i = 0; i < definition.groundPaint.size(); ++i) {
         const GroundPaint& paint = definition.groundPaint[i];
-        if (std::ranges::find(definition.groundSplats, paint.splat, &GroundSplat::name) == definition.groundSplats.end())
+        if (paint.splat.empty()) {
+            if (!paint.rock) fail("Ground paint must name a splat map or a rock");
+        } else if (std::ranges::find(definition.groundSplats, paint.splat, &GroundSplat::name) == definition.groundSplats.end()) {
             fail("Ground paint references an unknown splat map");
+        }
+        if (paint.rock) {
+            for (float component : { paint.rock->color.x, paint.rock->color.y, paint.rock->color.z }) {
+                if (!std::isfinite(component) || component < 0 || component > 1)
+                    fail("Ground rock colors must be finite and in [0, 1]");
+            }
+        }
         const GridPosition3 cell = paint.cell;
         if (cell.x < 0 || cell.y < 0 || cell.z < 0 ||
             static_cast<std::size_t>(cell.z) >= definition.layers.size() ||

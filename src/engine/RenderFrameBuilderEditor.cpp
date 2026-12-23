@@ -120,6 +120,12 @@ public:
                 tile.groundModuleSupported = pendingTileMoveSource() != below && groundTileBottomSupport(support);
             }
             if (tile.effect != RenderSurfaceEffect::GroundSplat) continue;
+            // A brush shows the rock it would place, a carried tile its own.
+            std::optional<GroundRock> rock;
+            if (tile.isEditorPreview && !input_.deleting) {
+                rock = pendingTileMoveSource() ? input_.editor.groundRockAt(*pendingTileMoveSource())
+                                               : input_.editor.selectedGroundRock();
+            }
             bool neighborTile = false;
             for (const auto& neighbor : input_.overworldNeighbors) {
                 if (neighbor.definition && tile.cell.x >= neighbor.origin.x && tile.cell.y >= neighbor.origin.y &&
@@ -127,7 +133,7 @@ public:
                     tile.cell.y < neighbor.origin.y + static_cast<int>(neighbor.height)) {
                     applyGroundSplat(frame, tile, input_.manifest, neighbor.definition->groundSplats,
                         neighbor.definition->groundPaint, neighbor.origin, input_.editor.showGroundAssignmentColors(),
-                        neighbor.screen, input_.groundMaskPreviews);
+                        neighbor.screen, input_.groundMaskPreviews, rock);
                     neighborTile = true;
                     break;
                 }
@@ -135,7 +141,7 @@ public:
             if (!neighborTile) {
                 applyGroundSplat(frame, tile, input_.manifest, input_.editor.groundSplats(),
                     input_.editor.groundPaint(), {}, input_.editor.showGroundAssignmentColors(),
-                    input_.overworldScreen.value_or(0), input_.groundMaskPreviews);
+                    input_.overworldScreen.value_or(0), input_.groundMaskPreviews, rock);
             }
         }
         processGroundBodyGeometry({ frame.tiles.data(), frame.tiles.size() }, arena_);

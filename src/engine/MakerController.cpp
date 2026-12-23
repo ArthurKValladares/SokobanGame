@@ -1257,7 +1257,7 @@ RenderFrameData MakerController::buildEditFrame(
     std::optional<LinkColorPreview> linkColorPreview;
     // UI input is processed before this frame is built, so a drag or
     // valid text edit reaches the scene on the same frame as the picker.
-    if (const auto& dialog = colorDialog_; dialog && !dialog->groundMap && !dialog->meshLight &&
+    if (const auto& dialog = colorDialog_; dialog && !dialog->groundMap && !dialog->groundRock && !dialog->meshLight &&
         !PuzzleEditor::sameLinkColor(dialog->initial, colorPicker_.color())) {
         const auto endpoint = dialog->endpoint;
         const auto color = colorPicker_.color();
@@ -1472,12 +1472,18 @@ void MakerController::drawColorDialog(
             applyMeshLightColor(action.color);
             return;
         }
+        if (colorDialog_->groundRock) {
+            session_->setSelectedGroundRock({ session_->editor().selectedGroundRock().body, action.color });
+            closeColorDialog();
+            queueSound(UiSound::Confirm);
+            return;
+        }
         if (colorDialog_->groundMap) {
             const auto index = *colorDialog_->groundMap;
             const auto& maps = session_->editor().groundSplats();
             if (index < maps.size()) {
                 auto edited = maps[index];
-                (colorDialog_->groundRock ? edited.rockColor : edited.color) = action.color;
+                edited.color = action.color;
                 if (edited == maps[index] || session_->updateGroundSplat(index, edited)) {
                     closeColorDialog();
                     queueSound(UiSound::Confirm);
@@ -4220,6 +4226,8 @@ void MakerController::drawWorkspaceView(WorkspaceFrame& frame)
         .interactive = !frame.modalOpen && !frame.navigating,
         .tileThumbnail =
             [this](TileType tile) { return host_.tileThumbnail(tile); },
+        .rockThumbnail =
+            [this](GroundBodySet rock) { return host_.rockThumbnail(rock); },
     };
     if (frame.variationMenuOpen) {
         frame.viewInput.navigation.previous |=
@@ -4282,6 +4290,7 @@ void MakerController::drawWorkspaceView(WorkspaceFrame& frame)
         .tileDecoration = maker.placingTileDecoration()
             ? std::optional { editor.tileDecorationBrush() } : std::nullopt,
         .randomTileVariation = maker.randomTileVariation(),
+        .groundRock = editor.selectedGroundRock(),
         .groundPaint = {
             .maps = editor.groundSplats(),
             .selected = editor.selectedGroundSplat()
@@ -4550,6 +4559,17 @@ bool MakerController::applyCommand(WorkspaceFrame& frame)
         if (frame.action.randomTileVariation || retainRandom)
             maker.setRandomTileVariation(
                 frame.action.randomTileVariation.value_or(retainRandom));
+        if (frame.action.groundRock) maker.setSelectedGroundRock(*frame.action.groundRock);
+        if (frame.action.applyRockEverywhere)
+            queueSound(maker.applyGroundRockEverywhere() ? UiSound::Confirm : UiSound::Error);
+        if (frame.action.editRockTint) {
+            (void)view_.closeVariationMenu();
+            host_.blurTextInput();
+            ui_.cancelPointerInteraction();
+            const Vec3 tint = editor.selectedGroundRock().color;
+            colorPicker_.open(tint, tr(MakerText::RockTint));
+            colorDialog_ = ColorDialog { .groundRock = true, .initial = tint };
+        }
         if ((frame.action.tile || frame.action.tileDecoration) &&
             frame.connecting && maker.linkLayerIsolated())
             viewport_.reset();

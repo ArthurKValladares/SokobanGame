@@ -290,10 +290,13 @@ void assignGroundBody(RenderFrameData::Tile& tile, const AssetManifest& manifest
     GridPosition3 cell)
 {
     const Puzzle::GroundSplat* splat = Puzzle::groundSplatAt(splats, paint, cell);
-    if (!splat || splat->body == GroundBodySet::Classic) return;
+    const GroundRock rock = Puzzle::groundRockAt(splats, paint, cell);
+    if (rock.body == GroundBodySet::Classic) return;
     const auto find = [&](std::string_view name) { return manifest.findTextureIdByName(name); };
-    tile.groundSplat = groundSplatTexturesForMaterials(find, splat->base, splat->detail,
-        find(splat->mask), splat->texture2, splat->texture3, splat->body, splat->rockColor);
+    tile.groundSplat = splat
+        ? groundSplatTexturesForMaterials(find, splat->base, splat->detail,
+              find(splat->mask), splat->texture2, splat->texture3, rock.body, rock.color)
+        : withGroundRock(groundSplatTexturesForPuzzle(find, std::nullopt), find, rock);
 }
 
 [[nodiscard]] ModuleTiles moduleTilesForPuzzle(
@@ -394,13 +397,17 @@ void requireSelectedModuleBodies(
 }
 
 void requireAuthoredGroundSplats(RenderAssetRequirements& requirements,
-    const AssetManifest& manifest, std::span<const Puzzle::GroundSplat> splats)
+    const AssetManifest& manifest, std::span<const Puzzle::GroundSplat> splats,
+    std::span<const Puzzle::GroundPaint> paint)
 {
     const auto find = [&](std::string_view name) { return manifest.findTextureIdByName(name); };
     for (const auto& splat : splats) {
         requirements.requireGroundSplat(groundSplatTexturesForMaterials(find,
             splat.base, splat.detail, find(splat.mask), splat.texture2, splat.texture3,
             splat.body, splat.rockColor));
+    }
+    for (const auto& tile : paint) {
+        if (tile.rock) requirements.requireGroundSplat(withGroundRock({}, find, *tile.rock));
     }
 }
 
@@ -467,7 +474,7 @@ RenderAssetRequirements puzzleAssetRequirements(
         location);
     requirements.requireGroundSplat(splat);
     requirements.requireTexture(manifest.findTextureIdByName(groundRockSideTextureName));
-    requireAuthoredGroundSplats(requirements, manifest, puzzle.groundSplats());
+    requireAuthoredGroundSplats(requirements, manifest, puzzle.groundSplats(), puzzle.groundPaint());
 
     for (uint32_t z = 0; z < puzzle.depth(); ++z) {
         for (uint32_t y = 0; y < puzzle.height(); ++y) {
@@ -646,7 +653,8 @@ RenderAssetRequirements puzzleAssetRequirements(
                 }, screen));
         }
         if (const auto* component = map.screen(screen)) {
-            requireAuthoredGroundSplats(requirements, manifest, component->definition.groundSplats);
+            requireAuthoredGroundSplats(requirements, manifest, component->definition.groundSplats,
+                component->definition.groundPaint);
             // A composed overworld's islands stand on the world's grid and
             // take the biome of whichever screen is the active one.
             if (component->definition.levelType == LevelType::Floating) {

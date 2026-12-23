@@ -351,6 +351,22 @@ void MakerSession::setRandomTileVariation(bool enabled)
         editorTilePalette::isTerrain(editor_.selectedTile());
 }
 
+void MakerSession::setSelectedGroundRock(GroundRock rock)
+{
+    endStroke();
+    editor_.setSelectedGroundRock(rock);
+}
+
+bool MakerSession::applyGroundRockEverywhere()
+{
+    const TileType tile = editor_.selectedTile();
+    if (!tileTypeHasSplatTop(tile)) return false;
+    endStroke();
+    const bool changed = finishEditorEdit(editor_.applySelectedGroundRock(!tileTypeIsGround(tile)));
+    status_ = tr(changed ? MakerText::ChangedPlacedRock : MakerText::PlacedTilesAlreadyHaveThisRock);
+    return changed;
+}
+
 bool MakerSession::randomizeVariations(VariationTarget target, std::optional<uint32_t> seed)
 {
     endStroke();
@@ -584,6 +600,7 @@ bool MakerSession::pickTile(GridPosition3 cell)
             editor_.rotateSelectedTile(
                 static_cast<int>(neighbor.selectedTileQuarterTurns()) -
                 static_cast<int>(editor_.selectedTileQuarterTurns()));
+            if (tileTypeHasSplatTop(*tile)) editor_.setSelectedGroundRock(neighbor.selectedGroundRock());
             status_ = neighbor.status();
             return true;
         }
@@ -3775,6 +3792,7 @@ bool MakerSession::visitOverworldCell(GridPosition3 cell)
         otherEditor->setSelectedTile(editor_.selectedTile());
         otherEditor->rotateSelectedTile(
             static_cast<int>(editor_.selectedTileQuarterTurns()));
+        otherEditor->setSelectedGroundRock(editor_.selectedGroundRock());
         if (placingTileDecoration_) {
             otherEditor->setLayerLocked(editor_.layerLocked());
             otherEditor->setActiveLayer(

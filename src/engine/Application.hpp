@@ -311,6 +311,7 @@ private:
     [[nodiscard]] std::optional<UiRect> primaryPlayerBounds() override;
     [[nodiscard]] bool boardAssetsLoading() override;
     [[nodiscard]] RenderTexture tileThumbnail(TileType tile) override;
+    [[nodiscard]] RenderTexture rockThumbnail(GroundBodySet rock) override;
     [[nodiscard]] std::filesystem::path sourceCampaignPublishRoot() const override;
 #if SOKOBAN_ENABLE_DEBUG_UI
     void publishSourceCampaign(const CampaignLibrary& library, const CampaignInfo& campaign,

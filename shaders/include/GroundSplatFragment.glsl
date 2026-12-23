@@ -286,25 +286,25 @@ void main()
         vec2 inCell = clamp(inRestPosition.xy - body.cell, 0.0, 1.0);
         vec4 away = vec4(inCell.y, 1.0 - inCell.x, 1.0 - inCell.y, inCell.x);
         float nearest = 1.0;
-        if ((body.neighbors & BODY_N) == 0u) nearest = min(nearest, away.x);
-        if ((body.neighbors & BODY_E) == 0u) nearest = min(nearest, away.y);
-        if ((body.neighbors & BODY_S) == 0u) nearest = min(nearest, away.z);
-        if ((body.neighbors & BODY_W) == 0u) nearest = min(nearest, away.w);
-        if ((body.neighbors & BODY_NW) == 0u) nearest = min(nearest, length(away.xw));
-        if ((body.neighbors & BODY_NE) == 0u) nearest = min(nearest, length(away.xy));
-        if ((body.neighbors & BODY_SE) == 0u) nearest = min(nearest, length(away.zy));
-        if ((body.neighbors & BODY_SW) == 0u) nearest = min(nearest, length(away.zw));
-        pastLip = -nearest;
+        if (bodyOpen(body, BODY_N)) nearest = min(nearest, away.x);
+        if (bodyOpen(body, BODY_E)) nearest = min(nearest, away.y);
+        if (bodyOpen(body, BODY_S)) nearest = min(nearest, away.z);
+        if (bodyOpen(body, BODY_W)) nearest = min(nearest, away.w);
+        if (bodyOpen(body, BODY_NW)) nearest = min(nearest, length(away.xw));
+        if (bodyOpen(body, BODY_NE)) nearest = min(nearest, length(away.xy));
+        if (bodyOpen(body, BODY_SE)) nearest = min(nearest, length(away.zy));
+        if (bodyOpen(body, BODY_SW)) nearest = min(nearest, length(away.zw));
+        pastLip = -min(nearest / max(bodyFreedom(body, inRestPosition.xy), 0.001), 1.0);
     }
-    float bodyHang = bodyPaintHang(body, draw.passData[3].z, inRestPosition.xy, pastLip, 0.0);
+    float bodyHang = bodyPaintHang(body, body.heightHandle, inRestPosition.xy, pastLip, 0.0);
     float bodyPaint = body.capped && !body.fringe
         ? bodyPaintCoverage(pastLip, bodyHang, max(0.010, fwidth(pastLip)))
         : body.face == 0 ? 1.0 : 0.0;
     vec2 rockUv = bodyRockUv(inRestPosition.xy, body.top - pastLip);
     vec3 rockColor = unpackGroundRockColor(draw.passData[3].y) * 1.45;
     if (body.cliff) rockColor *= vec3(0.62, 0.64, 0.69);
-    float stones = draw.passData[3].z < 0.5 ? 0.0
-        : texture(modelTextures[nonuniformEXT(max(int(draw.passData[3].z - 0.5), 0))], rockUv).b;
+    float stones = body.heightHandle < 0.5 ? 0.0
+        : texture(modelTextures[nonuniformEXT(max(int(body.heightHandle - 0.5), 0))], rockUv).b;
     // Stones bedded in soil are the same rock, paler and greyer.
     vec3 stoneColor = min(mix(vec3(dot(rockColor, vec3(0.2126, 0.7152, 0.0722))),
         rockColor, 0.60) * 1.35 + 0.02, vec3(0.9));

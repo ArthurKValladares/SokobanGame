@@ -6,6 +6,7 @@
 #include "engine/GroundBodyGeometry.hpp"
 #include "engine/GroundTileGeometry.hpp"
 #include "engine/Puzzle.hpp"
+#include "engine/PuzzleEditor.hpp"
 #include "engine/RenderFrameBuilder.hpp"
 #include "engine/render/IsoScenePreparer.hpp"
 #include "engine/render/RenderAssetRequirements.hpp"
@@ -43,6 +44,85 @@ RenderFrameData::Tile cellTile(const AssetManifest& manifest, GridPosition3 cell
     tile.effect = RenderSurfaceEffect::GroundSplat;
     tile.groundSplat = texturesFor(manifest, body);
     return tile;
+}
+
+void testTilesKeepTheirOwnRock(const AssetManifest& manifest)
+{
+    TEST("tilesKeepTheirOwnRock");
+    const GroundRock crags { GroundBodySet::Crags, { 0.25f, 0.5f, 0.75f } };
+    const GroundRock earth { GroundBodySet::Earth, groundRockColors[1].color };
+    Puzzle::Definition definition;
+    definition.layers = { { "....", "...." }, { "    ", "C   " } };
+    definition.layers[1][0][0] = tileTypeToChar(TileType::CliffWall);
+    definition.groundSplats = { splatMap(GroundBodySet::Crags), splatMap(GroundBodySet::Boulders) };
+    definition.groundSplats[1].name = "Path";
+    definition.groundSplats[1].color = { 1, 0, 0 };
+    PuzzleEditor editor;
+    editor.loadDraft(definition);
+    const auto rockAt = [&](GridPosition3 cell) { return editor.groundRockAt(cell); };
+
+    // Nothing chosen: a repainted tile keeps following its map.
+    editor.setSelectedTile(TileType::Ground);
+    CHECK(rockAt({ 0, 0, 0 }) == crags && editor.selectedGroundRock() == crags);
+    CHECK(!editor.paintCell({ 0, 0, 0 }) && editor.groundPaint().empty());
+
+    editor.setSelectedGroundRock(earth);
+    CHECK(editor.paintCell({ 1, 0, 0 }) && !editor.paintCell({ 1, 0, 0 }));
+    CHECK(rockAt({ 1, 0, 0 }) == earth && rockAt({ 0, 0, 0 }) == crags);
+    CHECK(editor.tryUndoEdit() && rockAt({ 1, 0, 0 }) == crags && editor.tryRedoEdit());
+
+    // Painting another map on the top leaves the rock, both ways.
+    editor.selectGroundSplat(1);
+    CHECK(editor.paintGroundSplat({ 0, 0, 0 }) && editor.paintGroundSplat({ 1, 0, 0 }));
+    CHECK(rockAt({ 0, 0, 0 }) == crags && rockAt({ 1, 0, 0 }) == earth);
+    CHECK(editor.removeGroundSplat(1));
+    CHECK(rockAt({ 0, 0, 0 }) == crags && rockAt({ 1, 0, 0 }) == earth);
+    CHECK(editor.groundPaint().size() == 1);
+
+    // Files, and boards without any map.
+    const auto saved = editor.documentDefinition();
+    CHECK(Puzzle::parseDefinition(Puzzle::serializeDefinition(saved), "rock").groundPaint == saved.groundPaint);
+    CHECK(Puzzle::loadFromDefinition(saved, "rock").groundPaint() == saved.groundPaint);
+
+    // The eyedropper, moving, and copying to a board of another rock.
+    CHECK(editor.pickTile({ 2, 1, 0 }) && editor.selectedGroundRock() == crags);
+    CHECK(editor.pickTile({ 1, 0, 0 }) && editor.selectedGroundRock() == earth);
+    const auto copied = editor.copyRegion({ 0, 0, 0 }, { 1, 0, 0 });
+    PuzzleEditor other;
+    other.newDocument(4, 4, false);
+    CHECK(copied && other.pasteRegion({ 2, 2, 0 }, *copied));
+    CHECK((other.groundRockAt({ 2, 2, 0 }) == crags && other.groundRockAt({ 3, 2, 0 }) == earth));
+    CHECK(other.groundPaint().size() == 2);
+    other.setSelectedTile(TileType::Ground);
+    CHECK(other.selectedGroundRock() == GroundRock {});
+    CHECK(other.paintCell({ 2, 2, 0 }) && other.groundPaint().size() == 1);
+
+    // Every tile of one kind, leaving the other.
+    CHECK(editor.applySelectedGroundRock(false) && !editor.applySelectedGroundRock(false));
+    CHECK(rockAt({ 3, 1, 0 }) == earth && rockAt({ 0, 0, 1 }) == crags);
+    editor.setSelectedGroundRock({ GroundBodySet::Classic, earth.color });
+    CHECK(editor.applySelectedGroundRock(true) && rockAt({ 0, 0, 1 }) == GroundRock {});
+
+    // A tile that is gone leaves no rock behind.
+    CHECK(editor.eraseCell({ 0, 0, 1 }));
+    CHECK(std::ranges::none_of(editor.groundPaint(), [](const auto& paint) { return paint.cell.z == 1; }));
+
+    // A board without maps still loads the rock its tiles chose.
+    Puzzle::Definition plain;
+    plain.layers = { { "..", ".." }, { "C ", "  " } };
+    const auto needs = [&] {
+        return renderAssetRequirementsForPuzzle(Puzzle::loadFromDefinition(plain, "plain"), manifest)
+            .contains(manifest.textureIdByName("GroundBodyEarth"));
+    };
+    CHECK(!needs());
+    plain.groundPaint = { { .cell = { 1, 1, 0 }, .splat = {}, .rock = earth } };
+    CHECK(needs());
+
+    auto bad = definition;
+    bad.groundPaint = { { .cell = { 0, 0, 0 } } };
+    bool threw = false;
+    try { Puzzle::validateGroundSplats(bad, "bad"); } catch (const std::runtime_error&) { threw = true; }
+    CHECK(threw);
 }
 
 void testBoardFilesKeepTheBody()
@@ -124,6 +204,12 @@ void testNeighboursAndSupport(const AssetManifest& manifest)
     CHECK(tiles[1].groundBodyCapped);
     CHECK(tiles[3].groundBodyCapped && !tiles[3].groundModuleBottom);
     CHECK(tiles[4].groundBodyNeighbors == 0);
+    // The crag stands flush against every ledge and the kit cell around it,
+    // and they against it; ground beside a cliff of its own set does not.
+    CHECK(tiles[4].groundBodyMet == (groundNorthSide | groundWestSide | groundSouthSide | (1U << 4) | (1U << 5)));
+    CHECK(tiles[0].groundBodyMet == (1U << 6));
+    CHECK(tiles[1].groundBodyMet == groundSouthSide);
+    CHECK(tiles[3].groundBodyMet == 0);
     CHECK(tiles[5].groundBodyCliff && !tiles[5].cliffWall && tiles[5].groundBodyNeighbors == 0);
     CHECK(!tiles[5].groundModuleBottom);
     CHECK(!tiles[6].groundBody && tiles[6].groundModule);
@@ -230,6 +316,7 @@ int main()
     const AssetManifest manifest =
         AssetManifest::loadFromFile(testAssetRoot() / "manifest.json");
     testBoardFilesKeepTheBody();
+    testTilesKeepTheirOwnRock(manifest);
     testManifestSuppliesEverySet(manifest);
     testNeighboursAndSupport(manifest);
     testPreparedFaces(manifest);

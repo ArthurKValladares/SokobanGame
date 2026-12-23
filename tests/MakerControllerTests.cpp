@@ -153,6 +153,7 @@ struct FakeHost final : MakerHost {
     }
     bool boardAssetsLoading() override { return false; }
     RenderTexture tileThumbnail(TileType) override { return {}; }
+    RenderTexture rockThumbnail(GroundBodySet) override { return {}; }
 
     SDL_Window* window() override { return nullptr; }
     Vec2 windowSize() override { return pixelSize / pixelDensity; }
@@ -2562,18 +2563,18 @@ void testTileVariationPopupOwnsBoardInput(const FontAtlas& font)
     fixture.frame(rotate);
     CHECK(maker.dialogOpen());
     CHECK(session.editor().selectedTileQuarterTurns() == 2);
-    fixture.clickUi(popup->position + Vec2 { 187, 81 });
+    fixture.clickUi(popup->position + Vec2 { 187, 195 });
     CHECK(session.editor().selectedTile() == TileType::GroundRock04);
-    fixture.clickUi(popup->position + Vec2 { 137, 81 });
+    fixture.clickUi(popup->position + Vec2 { 137, 195 });
     CHECK(session.editor().selectedTile() == TileType::GroundRock03);
     CHECK(session.editor().selectedTileQuarterTurns() == 2);
-    fixture.clickUi(popup->position + Vec2 { 187, 81 });
+    fixture.clickUi(popup->position + Vec2 { 187, 195 });
     CHECK(session.editor().selectedTile() == TileType::GroundRock04);
     CHECK(session.editor().selectedTileQuarterTurns() == 2);
-    fixture.clickUi(popup->position + Vec2 { 137, 181 });
+    fixture.clickUi(popup->position + Vec2 { 137, 295 });
     CHECK(session.randomTileVariation());
     CHECK(session.editor().selectedTileQuarterTurns() == 2);
-    fixture.clickUi(popup->position + Vec2 { 187, 81 });
+    fixture.clickUi(popup->position + Vec2 { 187, 195 });
     CHECK(!session.randomTileVariation());
     CHECK(maker.handleBack());
     CHECK(!maker.dialogOpen() && maker.boardCursorFocused());
@@ -2589,6 +2590,38 @@ void testTileVariationPopupOwnsBoardInput(const FontAtlas& font)
     fixture.click({ 8, 6 });
     CHECK(tileAt(session, { 8, 6, 1 }) == TileType::GroundRock04);
     CHECK(session.editor().tileRotationQuarterTurns({ 8, 6, 1 }) == 2);
+}
+
+void testRockIsChosenInTheTileMenu(const FontAtlas& font)
+{
+    TEST("rockIsChosenInTheTileMenu");
+    Fixture fixture(font);
+    auto& maker = fixture.maker;
+    auto& session = maker.session();
+    session.selectTile(TileType::Ground);
+    fixture.frame({});
+    const auto layout = MakerView::layout(viewportSize);
+    const Vec2 dot = layout.palette.position + Vec2 { layout.palette.size.x - 31.0f, 135.0f };
+    fixture.clickUi(dot);
+    const auto panel = [&] { return fixture.variationPanel().value_or(UiRect {}).position; };
+    fixture.clickUi(panel() + Vec2 { 137, 81 });
+    CHECK(session.editor().selectedGroundRock().body == GroundBodySet::Crags);
+    CHECK(session.editor().selectedTile() == TileType::Ground && maker.dialogOpen());
+    // The third tint, slate, then the button below the tints.
+    fixture.clickUi(panel() + Vec2 { 116, 146 });
+    CHECK((session.editor().selectedGroundRock() == GroundRock { GroundBodySet::Crags, groundRockColors[2].color }));
+    CHECK(session.editor().groundPaint().empty());
+    fixture.clickUi(panel() + Vec2 { 137, 228 });
+    CHECK(session.editor().groundRockAt({ 0, 0, 0 }).sameLook(session.editor().selectedGroundRock()));
+    CHECK(session.undo());
+    CHECK(session.editor().groundPaint().empty());
+    // Mixing a tint takes the menu's place, and leaving it keeps the tint.
+    fixture.clickUi(panel() + Vec2 { 200, 186 });
+    CHECK(maker.dialogOpen() && !maker.variationMenuOpen());
+    CHECK(maker.handleBack());
+    fixture.frame({});
+    CHECK(!maker.dialogOpen());
+    CHECK(session.editor().selectedGroundRock().color == groundRockColors[2].color);
 }
 
 void testConnectButtonPistonsDisconnectAndDeselectThroughNativeControls(const FontAtlas& font)
@@ -3191,6 +3224,7 @@ int main()
     testDecorationPalettePaintAndErase(font);
     testUnderwaterDecorationPopupHasNoLayout(font);
     testTileVariationPopupOwnsBoardInput(font);
+    testRockIsChosenInTheTileMenu(font);
     testConnectRedEmitterColorsGatesInEitherOrder(font);
     testConnectButtonPistonsDisconnectAndDeselectThroughNativeControls(font);
     testConnectInspectorCommandsConsumeSimultaneousBoardActivation(font);

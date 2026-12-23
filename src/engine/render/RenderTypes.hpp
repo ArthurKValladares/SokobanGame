@@ -155,6 +155,27 @@ struct GroundSplatTextures {
     }
 };
 
+// The same paint over another rock.
+template <typename FindTextureByName>
+[[nodiscard]] GroundSplatTextures withGroundRock(
+    GroundSplatTextures textures, FindTextureByName findTextureByName, const GroundRock& rock)
+{
+    const std::string_view name = groundBodyTextureNames[static_cast<std::size_t>(rock.body)];
+    const auto map = [&](const char* suffix) {
+        if (name.empty()) return noTexture;
+        char mapName[64] {};
+        std::snprintf(mapName, sizeof(mapName), "%.*s%s", static_cast<int>(name.size()), name.data(), suffix);
+        return findTextureByName(std::string_view(mapName));
+    };
+    textures.rock = map("");
+    textures.rockNormal = map("Normal");
+    textures.rockOrm = map("Orm");
+    textures.rockHeight = map("Height");
+    textures.body = rock.body;
+    textures.rockColor = rock.color;
+    return textures;
+}
+
 // Optional terrain data maps follow their albedo's manifest name: FooNormal
 // and FooOrm. Resolve in one place for default layers and editor assignments.
 // The stack buffer keeps this on the allocation-free frame-building path.
@@ -169,7 +190,6 @@ template <typename FindTextureByName>
     GroundBodySet body = GroundBodySet::Classic,
     Vec3 rockColor = defaultGroundRockColor)
 {
-    const std::string_view rockName = groundBodyTextureNames[static_cast<std::size_t>(body)];
     if (texture2Name.empty()) texture2Name = groundSplatTexture2Name;
     if (texture3Name.empty()) texture3Name = groundSplatTexture3Name;
     const auto dataMap = [&](std::string_view name, const char* suffix) {
@@ -182,7 +202,7 @@ template <typename FindTextureByName>
             ? findTextureByName(std::string_view(mapName, static_cast<std::size_t>(length)))
             : noTexture;
     };
-    return {
+    return withGroundRock({
         .base = findTextureByName(baseName),
         .detail = findTextureByName(detailName),
         .splatMap = splatMap,
@@ -199,13 +219,7 @@ template <typename FindTextureByName>
         .texture3Normal = dataMap(texture3Name, "Normal"),
         .texture2Orm = dataMap(texture2Name, "Orm"),
         .texture3Orm = dataMap(texture3Name, "Orm"),
-        .rock = rockName.empty() ? noTexture : findTextureByName(rockName),
-        .rockNormal = dataMap(rockName, "Normal"),
-        .rockOrm = dataMap(rockName, "Orm"),
-        .rockHeight = dataMap(rockName, "Height"),
-        .body = body,
-        .rockColor = rockColor,
-    };
+    }, findTextureByName, { body, rockColor });
 }
 
 // Single definition of "which textures does splatted ground sample", shared by
@@ -655,6 +669,8 @@ struct RenderFrameData {
         bool groundBodyCliff = false;
         bool groundBodyCapped = true;
         uint8_t groundBodyNeighbors = 0;
+        // Neighbours of another rock. The edge shared with one stays flush.
+        uint8_t groundBodyMet = 0;
         // Sides where a block stands a layer lower, right in front of this
         // cell's underside. The gap between the two shows from above.
         uint8_t groundBodyAbutted = 0;

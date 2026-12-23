@@ -250,6 +250,7 @@ public:
     [[nodiscard]] VkDescriptorSet tileThumbnail(TileType tile);
     // Native UI picture for the tile, or noTexture while loading/unavailable.
     [[nodiscard]] RenderTexture makerTileThumbnail(TileType tile);
+    [[nodiscard]] RenderTexture makerRockThumbnail(GroundBodySet rock);
     // Drops loaded thumbnails so a re-bake is picked up without restarting.
     void invalidateTileThumbnails();
 #ifdef SOKOBAN_ENABLE_TEST_HOOKS
@@ -521,7 +522,10 @@ private:
     RenderAssetRequirements frameAssetRequirements_;
     RenderAssetRequirements previewAssetRequirements_;
     RenderAssetRequirements makerThumbnailRequirements_;
+    [[nodiscard]] RenderTexture makerThumbnail(
+        std::optional<RenderTexture>& entry, std::string_view name, const std::string& path);
     std::array<std::optional<RenderTexture>, tileTypeCount> makerTileThumbnails_ {};
+    std::array<std::optional<RenderTexture>, groundBodySets.size()> makerRockThumbnails_ {};
     // Kept separate from asset loading: frame preparation waits for this
     // worker every frame and must not sit behind texture/model jobs.
     TaskSystem framePreparationTasks_ { 1 };

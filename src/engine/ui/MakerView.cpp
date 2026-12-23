@@ -2449,17 +2449,6 @@ void appendGroundPaintControls(
         const auto label = std::string(channelNames[i]) + "   " + std::string(textures[i]);
         inspector.action(control(label, { Command::ChooseTexture, i }));
     }
-    // The rock on the sides of the tiles this map is painted on.
-    constexpr std::array rockNames { MakerText::RockClassic, MakerText::RockLedges,
-        MakerText::RockCrags, MakerText::RockBoulders, MakerText::RockEarth };
-    static_assert(rockNames.size() == groundBodySets.size());
-    inspector.action(control(
-        trf(MakerText::RockNamed, { { "name", tr(rockNames[static_cast<std::size_t>(map->body)]) } }),
-        { Command::NextRock }));
-    if (map->body != GroundBodySet::Classic) {
-        inspector.action(control(
-            tr(MakerText::RockColor), { Command::EditRockColor }, true, Tone::Normal, map->rockColor));
-    }
     inspector.action(
         control(tr(MakerText::ChooseBlendMask), { Command::ChooseTexture, 4 }));
     inspector.action(
@@ -3219,6 +3208,11 @@ MakerViewAction MakerView::drawVariationMenu(
         std::string label;
         bool selected = false;
         bool orientation = false;
+        std::optional<GroundRock> rock {};
+        // Picks the tint alone, so it shows only that.
+        bool tint = false;
+        bool mixTint = false;
+        bool everywhere = false;
     };
     const bool decorating = variationDecoration_.has_value();
     // A fence follows its wall and an underwater piece fills its tile, so
@@ -3251,7 +3245,15 @@ MakerViewAction MakerView::drawVariationMenu(
         makerPaletteVariants::supportsRandomTileVariation(current);
     const std::size_t variantRows =
         (variants.size() + (randomMeshes ? 1U : 0U) + 3) / 4;
-    const float wantedHeight = decorating ? (oneLayout ? 126.0f : 194.0f) * scale
+    // Ground and cliffs choose their rock first. Its baked sets have no mesh
+    // variations, and Classic no tint, so each shows only what it can vary.
+    const bool rocky = !decorating && tileTypeHasSplatTop(current);
+    const bool classicRock = state.groundRock.body == GroundBodySet::Classic;
+    const float meshTop = rocky ? 156.0f : 42.0f;
+    const float everywhereTop = classicRock
+        ? meshTop + 24.0f + static_cast<float>(variantRows) * 50.0f : 214.0f;
+    const float wantedHeight = rocky ? (everywhereTop + 60.0f) * scale
+        : decorating ? (oneLayout ? 126.0f : 194.0f) * scale
         : beam                            ? 126.0f * scale
                : (94.0f + static_cast<float>(variantRows) * 50.0f) * scale;
     const float viewportHeight = layout.footer.position.y;
@@ -3371,15 +3373,59 @@ MakerViewAction MakerView::drawVariationMenu(
                   .selected = tile == current });
         }
     } else {
-        sectionLabels.emplace_back(
-            42.0f * scale,
+        if (rocky) {
+            sectionLabels.emplace_back(42.0f * scale, tr(MakerText::RockType));
+            constexpr std::array rockNames { MakerText::RockClassic, MakerText::RockLedges,
+                MakerText::RockCrags, MakerText::RockBoulders, MakerText::RockEarth };
+            static_assert(rockNames.size() == groundBodySets.size());
+            for (std::size_t index = 0; index < groundBodySets.size(); ++index) {
+                const GroundRock rock { groundBodySets[index], state.groundRock.color };
+                options.push_back({ .bounds = bounds(60.0f * scale, index), .tile = current,
+                    .label = std::string(tr(rockNames[index])),
+                    .selected = rock.body == state.groundRock.body, .rock = rock });
+            }
+            sectionLabels.emplace_back(112.0f * scale, tr(MakerText::RockTint));
+        }
+        if (rocky && classicRock) {
+            sectionLabels.emplace_back(130.0f * scale, tr(MakerText::ClassicRockKeepsItsColors));
+        } else if (rocky) {
+            constexpr std::array tintNames { MakerText::TintSandstone, MakerText::TintLoam,
+                MakerText::TintSlate, MakerText::TintFrost, MakerText::TintRedRock,
+                MakerText::TintBasalt, MakerText::TintBeach, MakerText::TintMarble,
+                MakerText::TintMossyStone, MakerText::TintDusk };
+            static_assert(tintNames.size() == groundRockColors.size());
+            const auto tintBounds = [&](std::size_t index) {
+                return UiRect { panel.position +
+                        Vec2 { inset + static_cast<float>(index % 6) * 42.0f * scale,
+                            (130.0f + static_cast<float>(index / 6) * 40.0f) * scale },
+                    Vec2 { 32.0f, 32.0f } * scale };
+            };
+            bool preset = false;
+            for (std::size_t index = 0; index < groundRockColors.size(); ++index) {
+                const Vec3 tint = groundRockColors[index].color;
+                const Vec3 shown = ui::color::displayLinear(tint);
+                const bool selected = PuzzleEditor::sameLinkColor(tint, state.groundRock.color);
+                preset = preset || selected;
+                options.push_back({ .bounds = tintBounds(index), .tile = current,
+                    .color = Vec4 { shown.x, shown.y, shown.z, 1.0f },
+                    .label = std::string(tr(tintNames[index])), .selected = selected,
+                    .rock = GroundRock { state.groundRock.body, tint }, .tint = true });
+            }
+            const Vec3 own = ui::color::displayLinear(state.groundRock.color);
+            options.push_back({ .bounds = tintBounds(groundRockColors.size()), .tile = current,
+                .color = preset ? std::nullopt : std::optional(Vec4 { own.x, own.y, own.z, 1.0f }),
+                .label = std::string(tr(MakerText::TintYourOwn)), .selected = !preset,
+                .tint = true, .mixTint = true });
+        }
+        if (!rocky || classicRock) sectionLabels.emplace_back(
+            meshTop * scale,
             randomMeshes ? tr(MakerText::MeshVariation)
                          : tr(MakerText::Variation));
-        for (std::size_t index = 0; index < variants.size(); ++index) {
+        for (std::size_t index = 0; (!rocky || classicRock) && index < variants.size(); ++index) {
             const auto tile = variants[index];
             options.push_back(
                 { .bounds = bounds(
-                      (60.0f + static_cast<float>(index / 4) * 50.0f) * scale,
+                      (meshTop + 18.0f + static_cast<float>(index / 4) * 50.0f) * scale,
                       index % 4),
                   .tile = tile,
                   .randomVariation =
@@ -3389,10 +3435,10 @@ MakerViewAction MakerView::drawVariationMenu(
                   .selected = tile == current &&
                       !(randomMeshes && state.randomTileVariation) });
         }
-        if (randomMeshes) {
+        if (randomMeshes && (!rocky || classicRock)) {
             options.push_back(
                 { .bounds = bounds(
-                      (60.0f +
+                      (meshTop + 18.0f +
                        static_cast<float>(variants.size() / 4) * 50.0f) *
                           scale,
                       variants.size() % 4),
@@ -3400,6 +3446,14 @@ MakerViewAction MakerView::drawVariationMenu(
                   .randomVariation = true,
                   .label = std::string(tr(MakerText::Random)),
                   .selected = state.randomTileVariation });
+        }
+        if (rocky) {
+            options.push_back({ .bounds = { panel.position + Vec2 { inset, everywhereTop * scale },
+                    { width - inset * 2, 28.0f * scale } },
+                .tile = current,
+                .label = trf(MakerText::UseRockOnAllPlaced,
+                    { { "tile", makerPaletteVariants::tileFamilyLabel(current) } }),
+                .everywhere = true });
         }
     }
     variationScroll_.setExtents(
@@ -3464,6 +3518,15 @@ MakerViewAction MakerView::drawVariationMenu(
         const auto& option = options[index];
         const auto id = 100 + index;
         const bool focused = interaction.focused == id;
+        if (option.everywhere) {
+            if (uiControls::button(ui, interaction, id, option.bounds, option.label,
+                    uiControls::ButtonTone::Normal, scale * 0.54f)) {
+                result.tile = option.tile;
+                result.applyRockEverywhere = true;
+                ui.cancelPointerInteraction();
+            }
+            continue;
+        }
         const auto face = makerControls::choiceTile(
             ui, interaction, id, option.bounds, option.selected, focused, 0.65f * scale);
         const UiRect icon { option.bounds.position + Vec2 { 5, 5 } * scale,
@@ -3473,6 +3536,19 @@ MakerViewAction MakerView::drawVariationMenu(
                 icon, tr(MakerText::Random), accentInk, 10.0f * scale);
         } else if (option.color) {
             ui.paperRect(icon, *option.color, UiPaper::Swatch, scale);
+        } else if (option.mixTint) {
+            ui.centeredText(icon, "+", face.ink, 18.0f * scale);
+        } else if (option.rock) {
+            // Classic is what the plain tile's picture shows.
+            const auto texture = option.rock->body == GroundBodySet::Classic || !input.rockThumbnail
+                ? noTexture : input.rockThumbnail(option.rock->body);
+            const Vec3 tint = ui::color::displayLinear(option.rock->color);
+            if (option.rock->body == GroundBodySet::Classic)
+                drawTileThumbnail(ui, icon, makerPaletteVariants::tileFamily(current), 24.0f * scale, input);
+            else if (!texture.isNone())
+                ui.textureImage(icon, texture, { {}, { 1.0f, 1.0f } }, { tint.x, tint.y, tint.z, 1.0f });
+            else
+                ui.rect(icon, { tint.x, tint.y, tint.z, 1.0f });
         } else if (option.decoration && option.orientation) {
             makerPaletteVariants::drawDecorationOrientation(
                 ui, icon, *option.decoration, option.selected);
@@ -3492,6 +3568,8 @@ MakerViewAction MakerView::drawVariationMenu(
             result.tile = option.tile;
             result.tileDecoration = option.decoration;
             result.randomTileVariation = option.randomVariation;
+            result.groundRock = option.rock;
+            result.editRockTint = option.mixTint;
             if (result.tile) variationTile_ = result.tile;
             ui.cancelPointerInteraction();
         }

@@ -252,6 +252,9 @@ public:
     }
     // Uses the selected art mesh as the next stable placement preview.
     void setRandomTileVariation(bool enabled);
+    void setSelectedGroundRock(GroundRock rock);
+    // Every placed tile of the brush's kind, ground or cliff, on this board.
+    bool applyGroundRockEverywhere();
     // Rerolls existing pieces on all layers of the current screen in one edit.
     bool randomizeVariations(VariationTarget target, std::optional<uint32_t> seed = std::nullopt);
     void selectTileDecoration(TileDecorations::Brush brush);

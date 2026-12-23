@@ -31,6 +31,7 @@
 #include "engine/ui/MakerElevatorShaft.hpp"
 #include "engine/ui/MakerScreenBoundaries.hpp"
 #include "engine/ui/MakerOptions.hpp"
+#include "engine/ui/MakerPaletteVariants.hpp"
 #include "engine/ui/MakerView.hpp"
 #include "engine/ui/SelectorPrompt.hpp"
 #include "engine/ui/Ui.hpp"
@@ -702,6 +703,7 @@ void verifyMakerVariationMenus(SDL_Window* window, const std::filesystem::path& 
         const auto draw = [&](UiPointerInput pointer = {}, MakerViewInput input = {},
                               MakerOptions* options = nullptr, int percent = 100) {
             input.tileThumbnail = [&](TileType tile) { return renderer.makerTileThumbnail(tile); };
+            input.rockThumbnail = [&](GroundBodySet rock) { return renderer.makerRockThumbnail(rock); };
             ui.beginFrame(viewport, pointer, animated ? 1.0f / 60.0f : 0.0f);
             if (options) {
                 options->update(ui, viewport, 1.0f, percent, {}, 0);
@@ -723,6 +725,7 @@ void verifyMakerVariationMenus(SDL_Window* window, const std::filesystem::path& 
             }
             if (action.tileDecoration) state.tileDecoration = action.tileDecoration;
             if (action.randomTileVariation) state.randomTileVariation = *action.randomTileVariation;
+            if (action.groundRock) state.groundRock = *action.groundRock;
             return action;
         };
         const auto capture = [&] {
@@ -1000,6 +1003,58 @@ void verifyMakerVariationMenus(SDL_Window* window, const std::filesystem::path& 
         save("fence-mesh.png", capture());
         verify(view.closeVariationMenu(), "Fence variation popup could not close");
 
+        // Rock is chosen in the tile's menu, and tiles of different rock stand
+        // side by side on one board without any splat map.
+        PuzzleEditor rocks;
+        rocks.newDocument(6, 5, false);
+        const auto place = [&](TileType tile, GroundRock rock, std::initializer_list<GridPosition3> cells) {
+            rocks.setSelectedTile(tile);
+            rocks.setSelectedGroundRock(rock);
+            for (const auto cell : cells) (void)rocks.paintCell(cell);
+        };
+        const auto tint = [](std::size_t index) { return groundRockColors[index].color; };
+        place(TileType::Ground, { GroundBodySet::Ledges, tint(4) }, { { 1, 4, 0 }, { 1, 3, 0 } });
+        place(TileType::Ground, { GroundBodySet::Crags, tint(2) }, { { 2, 4, 0 }, { 2, 3, 0 } });
+        place(TileType::Ground, { GroundBodySet::Crags, tint(9) }, { { 3, 4, 0 }, { 3, 3, 0 } });
+        place(TileType::Ground, { GroundBodySet::Boulders, tint(8) }, { { 4, 4, 0 }, { 4, 3, 0 } });
+        place(TileType::Ground, { GroundBodySet::Earth, tint(1) }, { { 5, 4, 0 }, { 5, 3, 0 } });
+        place(TileType::CliffWall, { GroundBodySet::Boulders, tint(7) }, { { 1, 1, 1 }, { 2, 1, 1 } });
+        place(TileType::CliffWall, { GroundBodySet::Ledges, tint(4) }, { { 3, 1, 1 }, { 4, 1, 1 } });
+        sceneFrame = RenderFrameBuilder::buildEditor({
+            .manifest = manifest, .editor = rocks, .settings = settings, .allowBoardExpansion = false,
+        });
+        sceneFrame.skyCloudsEnabled = false;
+        // Even, white light, so the tints read as they were chosen.
+        sceneFrame.lighting = {
+            .sun = { .direction = normalize(Vec3 { -0.35f, 0.65f, 0.9f }), .color = { 1, 1, 1 }, .intensity = 1.4f },
+            .ambient = { .color = { 1, 1, 1 }, .intensity = 0.7f },
+        };
+        verify(std::ranges::count_if(sceneFrame.tiles, [](const auto& tile) { return tile.groundBody; }) == 14,
+            "Tiles did not take the rock they were painted with");
+        renderer.waitForAssets(renderAssetRequirementsForFrame(sceneFrame));
+        state.tileDecoration.reset();
+        state.brush = TileType::Ground;
+        search("ground");
+        (void)click(dot);
+        for (const GroundBodySet rock : groundBodySets) {
+            for (int frame = 0; rock != GroundBodySet::Classic && frame < 200 &&
+                 renderer.makerRockThumbnail(rock).isNone(); ++frame) {
+                (void)draw();
+                SDL_Delay(5);
+            }
+            verify(rock == GroundBodySet::Classic || !renderer.makerRockThumbnail(rock).isNone(),
+                "A rock type has no picture");
+        }
+        for (const TileType tile : makerPaletteVariants::tileVariants(TileType::Ground)) waitForThumbnail(tile);
+        save("rock-classic.png", capture());
+        const Vec2 rockMenu = panelBounds().position;
+        verify(click(rockMenu + Vec2 { 137, 81 }).groundRock.has_value(), "Crags could not be chosen");
+        (void)click(rockMenu + Vec2 { 116, 146 });
+        verify((state.groundRock == GroundRock { GroundBodySet::Crags, tint(2) }), "Slate could not be chosen");
+        save("rock-crags-slate.png", capture());
+        state.groundRock = {};
+        verify(view.closeVariationMenu(), "Fence variation popup could not close");
+
         state.tileDecoration = TileDecorations::Brush { .style = TileDecorations::Style::Kelp };
         search("underwater");
         save("underwater-palette.png", capture());
@@ -1068,12 +1123,12 @@ void verifyMakerVariationMenus(SDL_Window* window, const std::filesystem::path& 
                 ui.contains(groundPanel, command.rect.position + command.rect.size * 0.5f);
         }) >= 10, "Ground variation popup did not draw all ten staged thumbnails");
         save("ground-variations.png", groundImage);
-        const auto randomGround = click(groundPanel.position + Vec2 { 137, 181 });
+        const auto randomGround = click(groundPanel.position + Vec2 { 137, 295 });
         verify(randomGround.randomTileVariation == true &&
                 randomGround.tile == TileType::GroundRock04,
             "Ground variation popup could not select the Random mesh brush");
         save("ground-random.png", capture());
-        const auto fixedGround = click(groundPanel.position + Vec2 { 87, 81 });
+        const auto fixedGround = click(groundPanel.position + Vec2 { 87, 195 });
         verify(fixedGround.randomTileVariation == false &&
                 fixedGround.tile == TileType::GroundRock02,
             "Choosing a fixed ground mesh did not disable Random");

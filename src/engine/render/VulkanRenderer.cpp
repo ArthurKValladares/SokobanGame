@@ -1210,11 +1210,23 @@ RenderTexture VulkanRenderer::makerTileThumbnail(TileType tile)
     if (index >= makerTileThumbnails_.size() || !tileThumbnails::shouldBake(tile)) {
         return noTexture;
     }
-    auto& entry = makerTileThumbnails_[index];
+    return makerThumbnail(makerTileThumbnails_[index], tileTypeName(tile), tileThumbnails::assetPathFor(tile));
+}
+
+RenderTexture VulkanRenderer::makerRockThumbnail(GroundBodySet rock)
+{
+    const auto index = static_cast<std::size_t>(rock);
+    if (index >= makerRockThumbnails_.size() || rock == GroundBodySet::Classic) return noTexture;
+    return makerThumbnail(makerRockThumbnails_[index], groundBodySetKey(rock), tileThumbnails::assetPathFor(rock));
+}
+
+RenderTexture VulkanRenderer::makerThumbnail(
+    std::optional<RenderTexture>& entry, std::string_view name, const std::string& path)
+{
     if (!entry) {
         entry = modelResources_.registerOptionalTexture({
-            .name = std::string(tileTypeName(tile)),
-            .path = tileThumbnails::assetPathFor(tile),
+            .name = std::string(name),
+            .path = path,
             .filter = TextureFilter::Linear,
         });
     }

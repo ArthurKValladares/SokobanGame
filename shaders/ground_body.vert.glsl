@@ -58,7 +58,7 @@ float insetAt(vec2 xy, float z, float hanging)
         float hang = bodyPaintHang(body, heightHandle, xy, below, HEIGHT_LOD);
         inset = mix(inset, max(inset - thickness, 0.004), bodyPaintCoverage(below, hang, 0.03));
     }
-    return min(inset + (body.abutted ? 0.0 : hanging * hanging * 0.11), 0.27);
+    return min(inset + (body.abutted ? 0.0 : hanging * hanging * 0.11), 0.27) * bodyFreedom(body, xy);
 }
 
 void main()
@@ -67,7 +67,7 @@ void main()
         ivec2(0, 0), ivec2(1, 0), ivec2(1, 1), ivec2(0, 0), ivec2(1, 1), ivec2(0, 1));
     outDrawInstance = uint(gl_InstanceIndex);
     body = groundBodyOf(draw.passData[3], vec2(draw.materialOptions.x, draw.textureOptions.w));
-    heightHandle = draw.passData[3].z;
+    heightHandle = body.heightHandle;
 
     int quad = gl_VertexIndex / 6;
     vec2 grid = vec2(ivec2(quad % GROUND_BODY_GRID, quad / GROUND_BODY_GRID) +
@@ -113,25 +113,25 @@ void main()
         insetAt(low, rest.z, hanging), insetAt(vec2(high.x, low.y), rest.z, hanging),
         insetAt(high, rest.z, hanging), insetAt(vec2(low.x, high.y), rest.z, hanging));
     if (e < 0.5) {
-        if (away.y < BODY_FALLOFF) shift.x -= insetAt(vec2(high.x, rest.y), rest.z, hanging) * fall(away.y);
+        if (bodyOpen(body, BODY_E) && away.y < BODY_FALLOFF) shift.x -= insetAt(vec2(high.x, rest.y), rest.z, hanging) * fall(away.y);
     } else {
         shift.x += fall(away.y) *
             ((ne - n) * cornerInset.y * fall(away.x) + (se - s) * cornerInset.z * fall(away.z));
     }
     if (w < 0.5) {
-        if (away.w < BODY_FALLOFF) shift.x += insetAt(vec2(low.x, rest.y), rest.z, hanging) * fall(away.w);
+        if (bodyOpen(body, BODY_W) && away.w < BODY_FALLOFF) shift.x += insetAt(vec2(low.x, rest.y), rest.z, hanging) * fall(away.w);
     } else {
         shift.x += fall(away.w) *
             ((n - nw) * cornerInset.x * fall(away.x) + (s - sw) * cornerInset.w * fall(away.z));
     }
     if (n < 0.5) {
-        if (away.x < BODY_FALLOFF) shift.y += insetAt(vec2(rest.x, low.y), rest.z, hanging) * fall(away.x);
+        if (bodyOpen(body, BODY_N) && away.x < BODY_FALLOFF) shift.y += insetAt(vec2(rest.x, low.y), rest.z, hanging) * fall(away.x);
     } else {
         shift.y += fall(away.x) *
             ((w - nw) * cornerInset.x * fall(away.w) + (e - ne) * cornerInset.y * fall(away.y));
     }
     if (s < 0.5) {
-        if (away.z < BODY_FALLOFF) shift.y -= insetAt(vec2(rest.x, high.y), rest.z, hanging) * fall(away.z);
+        if (bodyOpen(body, BODY_S) && away.z < BODY_FALLOFF) shift.y -= insetAt(vec2(rest.x, high.y), rest.z, hanging) * fall(away.z);
     } else {
         shift.y += fall(away.z) *
             ((sw - w) * cornerInset.w * fall(away.w) + (se - e) * cornerInset.z * fall(away.y));
@@ -141,13 +141,14 @@ void main()
     vec3 normal = bodyFaceNormal(body.face);
     float drop = 0.0;
     if (body.capped) {
-        vec4 open = vec4(1.0 - n, 1.0 - e, 1.0 - s, 1.0 - w);
+        vec4 open = vec4(bodyOpen(body, BODY_N), bodyOpen(body, BODY_E),
+            bodyOpen(body, BODY_S), bodyOpen(body, BODY_W)) * bodyFreedom(body, rest.xy);
         vec4 near = open * vec4(lip(away.x), lip(away.y), lip(away.z), lip(away.w));
         drop = max(max(near.x, near.y), max(near.z, near.w));
-        if (n * w > 0.5 && nw < 0.5) drop = max(drop, lip(length(away.xw)));
-        if (n * e > 0.5 && ne < 0.5) drop = max(drop, lip(length(away.xy)));
-        if (s * e > 0.5 && se < 0.5) drop = max(drop, lip(length(away.zy)));
-        if (s * w > 0.5 && sw < 0.5) drop = max(drop, lip(length(away.zw)));
+        if (n * w > 0.5 && bodyOpen(body, BODY_NW)) drop = max(drop, lip(length(away.xw)));
+        if (n * e > 0.5 && bodyOpen(body, BODY_NE)) drop = max(drop, lip(length(away.xy)));
+        if (s * e > 0.5 && bodyOpen(body, BODY_SE)) drop = max(drop, lip(length(away.zy)));
+        if (s * w > 0.5 && bodyOpen(body, BODY_SW)) drop = max(drop, lip(length(away.zw)));
         if (body.face == 0) {
             normal = normalize(vec3((near.y - near.w) * 0.55, (near.z - near.x) * 0.55, 1.0));
         } else {

@@ -837,17 +837,30 @@ void testPaletteVariationMenus(const FontAtlas& font)
     search("ground");
     CHECK(click(dot).tile == TileType::GroundRock04);
     CHECK(view.variationMenuOpen());
-    const auto ground = click(popup + Vec2 { 87, 81 });
+    const auto ground = click(popup + Vec2 { 87, 195 });
     CHECK(ground.tile == TileType::GroundRock02);
     CHECK(ground.randomTileVariation == false);
     if (ground.tile) state.brush = *ground.tile;
-    const auto randomGround = click(popup + Vec2 { 137, 181 });
+    const auto randomGround = click(popup + Vec2 { 137, 295 });
     CHECK(randomGround.tile == TileType::GroundRock02);
     CHECK(randomGround.randomTileVariation == true);
     state.randomTileVariation = true;
-    const auto fixedGround = click(popup + Vec2 { 187, 81 });
+    const auto fixedGround = click(popup + Vec2 { 187, 195 });
     CHECK(fixedGround.tile == TileType::GroundRock04);
     CHECK(fixedGround.randomTileVariation == false);
+
+    // The rock comes first; a baked one trades the mesh variations for tints.
+    const auto boulders = click(popup + Vec2 { 187, 81 });
+    CHECK(boulders.tile == state.brush && !boulders.randomTileVariation);
+    CHECK((boulders.groundRock == GroundRock { GroundBodySet::Boulders, state.groundRock.color }));
+    if (boulders.groundRock) state.groundRock = *boulders.groundRock;
+    const auto frost = click(popup + Vec2 { 158, 146 });
+    CHECK((frost.groundRock == GroundRock { GroundBodySet::Boulders, groundRockColors[3].color }));
+    const auto mixed = click(popup + Vec2 { 200, 186 });
+    CHECK(mixed.editRockTint && !mixed.groundRock);
+    const auto everywhere = click(popup + Vec2 { 137, 228 });
+    CHECK(everywhere.applyRockEverywhere && everywhere.tile == state.brush);
+    state.groundRock = {};
     CHECK(view.closeVariationMenu());
     CHECK(!view.closeVariationMenu());
 
@@ -2939,7 +2952,6 @@ void testMakerGroundPaint(const FontAtlas& font)
     std::array<bool, 4> paintChannels {};
     std::array<bool, 3> numericFields {};
     bool sawUndo = false, sawSave = false, sawRemove = false;
-    bool sawRock = false, sawRockColor = false;
     for (int i = 0; i < 60 && !sawRemove; ++i) {
         action = draw({}, { .next = true, .activate = true });
         if (action.command != MakerCommand::GroundPaint) continue;
@@ -2953,8 +2965,6 @@ void testMakerGroundPaint(const FontAtlas& font)
         case Command::UndoStroke: sawUndo = true; break;
         case Command::SaveMask: sawSave = true; break;
         case Command::RemoveMap: sawRemove = true; break;
-        case Command::NextRock: sawRock = true; break;
-        case Command::EditRockColor: sawRockColor = true; break;
         default: break;
         }
     }
@@ -2962,7 +2972,6 @@ void testMakerGroundPaint(const FontAtlas& font)
     CHECK(std::ranges::all_of(paintChannels, std::identity {}));
     CHECK(std::ranges::all_of(numericFields, std::identity {}));
     CHECK(sawUndo && sawSave && sawRemove);
-    CHECK(sawRock && sawRockColor);
 
     // The drag range stays usable at ordinary radii; exact entry can reach 64 tiles.
     constexpr Vec2 tallViewport {1280, 1080};

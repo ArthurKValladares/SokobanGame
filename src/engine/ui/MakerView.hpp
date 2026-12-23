@@ -135,7 +135,7 @@ struct MakerGroundPaintAction {
     enum class Command : uint8_t {
         SelectMap, AddMap, RemoveMap, RenameMap, EditColor, ChooseTexture,
         NewMask, ToggleAssignments, ToggleColors, ToggleMask, SaveMask,
-        UndoStroke, SetBrush, EditBrushValue, NextRock, EditRockColor
+        UndoStroke, SetBrush, EditBrushValue
     };
     Command command = Command::SelectMap;
     std::size_t index = 0;
@@ -229,6 +229,8 @@ struct MakerViewState { // NOLINT(clang-analyzer-optin.performance.Padding)
     std::string_view boardCursorHint;
     std::optional<TileDecorations::Brush> tileDecoration;
     bool randomTileVariation = false;
+    // What the ground and cliff brushes place.
+    GroundRock groundRock;
     MakerGroundPaintPanel groundPaint;
     MakerMeshDecorationPanel meshDecorations;
 };
@@ -240,6 +242,7 @@ struct MakerViewInput {
     bool extendTextSelection = false;
     bool interactive = true;
     std::function<RenderTexture(TileType)> tileThumbnail;
+    std::function<RenderTexture(GroundBodySet)> rockThumbnail;
     int pickerRowActionStep = 0;
     std::uint8_t primaryReleaseClicks = 0;
 };
@@ -343,6 +346,11 @@ struct MakerViewAction {
     std::optional<std::size_t> problem;
     std::optional<TileDecorations::Brush> tileDecoration;
     std::optional<bool> randomTileVariation;
+    std::optional<GroundRock> groundRock;
+    // Mix a tint of one's own for the brush's rock.
+    bool editRockTint = false;
+    // Give the brush's rock to every placed tile of the brush's kind.
+    bool applyRockEverywhere = false;
     std::optional<BoardLighting> lighting;
     std::optional<BoardWater> water;
     // A slider still held: show the value, and record it once it is let go.

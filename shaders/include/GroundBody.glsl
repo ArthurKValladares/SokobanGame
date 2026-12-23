@@ -10,7 +10,8 @@
 // Needs `modelTextures`, and `draw` defined. Lanes, written by
 // drawGroundBodyFace in VulkanSceneRecorder.cpp:
 //   passData[2].xyz   rock albedo, normal and ORM handles
-//   passData[3]       flags, rock colour, height handle, base elevation
+//   passData[3]       flags, rock colour, height handle (its low 16 bits) and
+//                     the neighbours of another rock, base elevation
 //   materialOptions.x, textureOptions.w   the cell
 
 // Mirror engine/GroundBody.hpp and tools/make_ground_bodies.py.
@@ -30,6 +31,8 @@ const float BODY_LIP_DROP = 0.045;
 struct GroundBody
 {
     uint neighbors;
+    // Neighbours of another rock, in the same bits.
+    uint met;
     // 0 the top, then N, E, S, W.
     int face;
     bool capped;
@@ -40,14 +43,40 @@ struct GroundBody
     bool abutted;
     vec2 cell;
     float top;
+    float heightHandle;
 };
 
 GroundBody groundBodyOf(vec4 lane, vec2 cell)
 {
     uint flags = uint(lane.x + 0.5);
-    return GroundBody(flags & 255u, int((flags >> 8u) & 7u),
+    uint heightAndMet = uint(lane.z); // exact: half more would round above 2^23
+    return GroundBody(flags & 255u, heightAndMet >> 16u, int((flags >> 8u) & 7u),
         (flags & 2048u) != 0u, (flags & 4096u) != 0u, (flags & 8192u) != 0u,
-        int((flags >> 14u) & 7u), (flags & 131072u) != 0u, cell, lane.w + 1.0);
+        int((flags >> 14u) & 7u), (flags & 131072u) != 0u, cell, lane.w + 1.0,
+        float(heightAndMet & 65535u));
+}
+
+// How freely the outline moves at a point: nothing at a corner where two
+// rocks meet, so that both stand flush there, and fully a little way off. It
+// depends on the place alone, so every cell around the corner agrees.
+float bodyFreedom(GroundBody body, vec2 xy)
+{
+    if (body.met == 0u) return 1.0;
+    vec2 low = xy - body.cell;
+    vec2 high = 1.0 - low;
+    float freedom = 1.0;
+    if ((body.met & (BODY_N | BODY_W | BODY_NW)) != 0u) freedom *= smoothstep(0.0, BODY_FALLOFF, length(low));
+    if ((body.met & (BODY_N | BODY_E | BODY_NE)) != 0u) freedom *= smoothstep(0.0, BODY_FALLOFF, length(vec2(high.x, low.y)));
+    if ((body.met & (BODY_S | BODY_E | BODY_SE)) != 0u) freedom *= smoothstep(0.0, BODY_FALLOFF, length(high));
+    if ((body.met & (BODY_S | BODY_W | BODY_SW)) != 0u) freedom *= smoothstep(0.0, BODY_FALLOFF, length(vec2(low.x, high.y)));
+    return freedom;
+}
+
+// Whether the cell has an edge of its own on this side: neither joined to
+// its like nor up against another rock.
+bool bodyOpen(GroundBody body, uint bit)
+{
+    return ((body.neighbors | body.met) & bit) == 0u;
 }
 
 float bodySolid(GroundBody body, uint bit)

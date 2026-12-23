@@ -47,7 +47,9 @@ void applyGroundSplat(
     const std::vector<Puzzle::GroundSplat>& splats,
     const std::vector<Puzzle::GroundPaint>& paint,
     GridPosition origin = {}, bool showColors = false, OverworldScreenId screen = 0,
-    std::span<const GroundMaskPreview> previews = {});
+    std::span<const GroundMaskPreview> previews = {},
+    // The rock of a tile that is not placed yet, instead of its cell's.
+    std::optional<GroundRock> rock = std::nullopt);
 
 // ---------------------------------------------- Small shared shaping helpers
 //

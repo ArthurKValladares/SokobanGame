@@ -136,6 +136,13 @@ public:
     [[nodiscard]] uint32_t selectedTileQuarterTurns() const;
     [[nodiscard]] uint32_t tileRotationQuarterTurns(GridPosition3 cell) const;
     [[nodiscard]] const std::vector<Puzzle::TileRotation>& tileRotations() const;
+    // The rock painted ground and cliff tiles take. Until one is chosen, new
+    // tiles follow the rock of the splat map they land on.
+    void setSelectedGroundRock(GroundRock rock);
+    [[nodiscard]] GroundRock selectedGroundRock() const;
+    [[nodiscard]] GroundRock groundRockAt(GridPosition3 cell) const;
+    // Gives every placed ground tile, or every cliff tile, the selected rock.
+    bool applySelectedGroundRock(bool cliffs);
     void setTool(Tool tool);
     // Tiles -> Decorations -> TileDecorations -> Selectors (overworld only) -> Tiles.
     void cycleTool();
@@ -580,6 +587,7 @@ private:
         std::string status;
         TileType selectedTile = TileType::Wall;
         uint32_t selectedTileQuarterTurns = 0;
+        std::optional<GroundRock> selectedGroundRock;
         Tool tool = Tool::Tiles;
         std::string selectedDecorationModel;
         bool meshDecorationPlacementEnabled = true;

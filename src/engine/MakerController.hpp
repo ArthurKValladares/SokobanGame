@@ -99,6 +99,7 @@ public:
     [[nodiscard]] virtual std::optional<UiRect> primaryPlayerBounds() = 0;
     [[nodiscard]] virtual bool boardAssetsLoading() = 0;
     [[nodiscard]] virtual RenderTexture tileThumbnail(TileType tile) = 0;
+    [[nodiscard]] virtual RenderTexture rockThumbnail(GroundBodySet rock) = 0;
     // Developer builds can also register source meshes in the installed catalog.
     [[nodiscard]] virtual std::vector<std::filesystem::path> unregisteredDecorationMeshes() { return {}; }
     [[nodiscard]] virtual std::optional<std::string> registerDecorationMesh(const std::filesystem::path&) { return {}; }
@@ -391,7 +392,7 @@ private:
     struct ColorDialog {
         PuzzleEditor::LinkEndpoint endpoint;
         std::optional<std::size_t> groundMap;
-        // The map's rock colour rather than its assignment colour.
+        // The tint of the rock the brush places.
         bool groundRock = false;
         std::optional<std::size_t> meshLight;
         Vec3 initial;

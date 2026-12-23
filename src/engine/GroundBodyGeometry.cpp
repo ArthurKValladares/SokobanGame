@@ -26,6 +26,8 @@ uint32_t bodyKind(const RenderFrameData::Tile& tile)
 // Kept apart from every set: a block no body joins, though one may hang
 // right behind it.
 constexpr uint32_t otherBlock = std::numeric_limits<uint32_t>::max();
+// Ground or cliff of the modelled kit, which a body meets without a gap.
+constexpr uint32_t kitBlock = otherBlock - 1U;
 
 // Anything that fills its cell for good. What moves is left out, or an
 // underside would change shape as a crate passes below it.
@@ -85,7 +87,9 @@ void processGroundBodyGeometry(std::span<RenderFrameData::Tile> tiles, FrameAren
     std::size_t next = 0;
     for (const auto& tile : tiles) {
         if (tile.groundBody && !tile.isEditorPreview) storage[next++] = { tile.cell, bodyKind(tile) };
-        else if (isOtherBlock(tile)) storage[next++] = { tile.cell, otherBlock };
+        else if (isOtherBlock(tile)) {
+            storage[next++] = { tile.cell, tile.groundModule || tile.cliffWall ? kitBlock : otherBlock };
+        }
     }
     const std::span cells(storage, next);
     std::ranges::sort(cells, {}, cellKey);
@@ -94,7 +98,13 @@ void processGroundBodyGeometry(std::span<RenderFrameData::Tile> tiles, FrameAren
     };
     const auto hasAny = [&](GridPosition3 cell) {
         const auto found = std::ranges::lower_bound(cells, cellKey({ cell, 0 }), {}, cellKey);
-        return found != cells.end() && found->cell == cell && found->kind != otherBlock;
+        return found != cells.end() && found->cell == cell && found->kind < kitBlock;
+    };
+    // Ground or cliff of another set: the two do not join, but close up.
+    const auto hasOtherRock = [&](GridPosition3 cell, uint32_t kind) {
+        const auto found = std::ranges::lower_bound(cells, cellKey({ cell, 0 }), {}, cellKey);
+        return found != cells.end() && found->cell == cell && found->kind != otherBlock &&
+            found->kind / 2U != kind / 2U;
     };
     const auto hasBlock = [&](GridPosition3 cell) {
         const auto found = std::ranges::lower_bound(cells, cellKey({ cell, 0 }), {}, cellKey);
@@ -113,14 +123,17 @@ void processGroundBodyGeometry(std::span<RenderFrameData::Tile> tiles, FrameAren
         if (!tile.groundBody) continue;
         const uint32_t kind = bodyKind(tile);
         uint8_t neighbors = 0;
+        uint8_t met = 0;
         for (std::size_t bit = 0; bit < groundBodyNeighborOffsets.size(); ++bit) {
             const auto offset = groundBodyNeighborOffsets[bit];
             const auto cell = shifted(tile.cell, offset.x, offset.y, 0);
             if (cell && has(*cell, kind)) neighbors |= static_cast<uint8_t>(1U << bit);
+            else if (cell && hasOtherRock(*cell, kind)) met |= static_cast<uint8_t>(1U << bit);
         }
         const auto above = shifted(tile.cell, 0, 0, 1);
         const auto below = shifted(tile.cell, 0, 0, -1);
         tile.groundBodyNeighbors = neighbors;
+        tile.groundBodyMet = met;
         tile.groundBodyCapped = !(above && hasAny(*above));
         // A cliff stands on something by design, as the modelled one does.
         tile.groundModuleBottom = !tile.groundBodyCliff && !tile.groundModuleSupported &&

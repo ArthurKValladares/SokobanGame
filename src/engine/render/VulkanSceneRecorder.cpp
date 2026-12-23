@@ -5015,9 +5015,11 @@ private:
                     : Vec4 { wallHandle(textures.rimWall), wallHandle(textures.rimWallNormal),
                           wallHandle(textures.rimWallOrm), layerTextures },
                 bodyFace
-                    ? Vec4 { static_cast<float>(bodyFace->groundBodyFlags),
+                    ? Vec4 { static_cast<float>(bodyFace->groundBodyFlags & ((1U << groundBodyMetShift) - 1U)),
                           packGroundRockColor(textures.rockColor),
-                          rockHandle(textures.rockHeight), bodyFace->groundBodyBase }
+                          rockHandle(textures.rockHeight) +
+                              65536.0f * static_cast<float>(bodyFace->groundBodyFlags >> groundBodyMetShift),
+                          bodyFace->groundBodyBase }
                     : Vec4 { rimWallCoverage[0], rimWallCoverage[1],
                           rimWallCoverage[2], rimWallCoverage[3] },
             },

@@ -730,18 +730,17 @@ private:
     // generates, not third-party content that arrives with a licence.
     void addTileThumbnails()
     {
-        for (const TileTypeDefinition& definition : tileTypeDefinitions()) {
-            if (!tileThumbnails::shouldBake(definition.type)) {
-                continue;
-            }
-            const std::filesystem::path relative =
-                tileThumbnails::assetPathFor(definition.type);
+        const auto add = [&](const std::filesystem::path& relative) {
             std::error_code error;
-            if (!std::filesystem::is_regular_file(
-                    roots_.assets / relative, error)) {
-                continue;
-            }
-            addFile(roots_.assets, relative, relative, "tile thumbnail", false);
+            if (std::filesystem::is_regular_file(roots_.assets / relative, error))
+                addFile(roots_.assets, relative, relative, "tile thumbnail", false);
+        };
+        for (const TileTypeDefinition& definition : tileTypeDefinitions()) {
+            if (tileThumbnails::shouldBake(definition.type))
+                add(tileThumbnails::assetPathFor(definition.type));
+        }
+        for (const GroundBodySet rock : groundBodySets) {
+            if (rock != GroundBodySet::Classic) add(tileThumbnails::assetPathFor(rock));
         }
     }
 

@@ -1872,15 +1872,20 @@ silhouettes through solid geometry in the 3D editor.
   New maps offer `GroundGrass`, `GroundRock`, `GroundAutumnGrass`, and
   `GroundAutumnRock`; the autumn set adds golden-orange turf and pale warm
   limestone. Legacy documents without definitions keep the fallback ground map.
-  **Rock** picks what the sides of the map's ground and cliff tiles are made
-  of: the classic sandstone kit, or one of four sets that run on unbroken
-  across tiles, round corners and between layers (`ledges`, `crags`,
-  `boulders`, `earth`). Those take a **Rock Color**, so one set can suit any
-  biome, and the paint hangs over their edges.
+  Every ground and cliff tile chooses its own rock: the classic sandstone kit,
+  or one of four sets that run on unbroken across tiles, round corners and
+  between layers (`ledges`, `crags`, `boulders`, `earth`). Those take a tint, so
+  one set can suit any biome, and the paint hangs over their edges. In Maker,
+  click the square beside **Ground** or **Cliff Wall**, choose a **Rock type**
+  and a **Rock tint** (**+** mixes your own), then paint. **Use on all placed**
+  gives that rock to every tile of the kind on the board, and picking a placed
+  tile copies its rock. The level editor has the same choice under the selected
+  tile, and its **Rock** in a splat map sets what tiles that never chose show.
   Board files store definitions as `@groundsplat` JSON records with `name`,
   `base` (texture 0), `detail` (texture 1), optional `texture2` and `texture3`,
-  `mask`, RGB `color`, and optional `body` and `rock`, and assignments as `@groundpaint`
-  records with `cell: [x,y,z]` and `splat` (the map name), before `@layer 0`.
+  `mask`, RGB `color`, and optional `body` and `rock`, and tile choices as `@groundpaint`
+  records with `cell: [x,y,z]` and `splat` (the map name), `body` and `rock` (the
+  tile's own rock and tint), or both, before `@layer 0`.
 - The Mesh Decorations tool scans source `assets/` for `.gltf` and `.glb`
   files in developer builds. Any discovered mesh can be selected: an unregistered
   mesh is automatically added to the source and staged manifests, along with

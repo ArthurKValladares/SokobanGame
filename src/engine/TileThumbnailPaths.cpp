@@ -43,6 +43,12 @@ std::string assetPathFor(TileType tile)
     return "custom/thumbnails/tile_" + slug(tileTypeName(tile)) + ".png";
 }
 
+std::string assetPathFor(GroundBodySet rock)
+{
+    if (rock == GroundBodySet::Classic) return {};
+    return "custom/thumbnails/rock_" + std::string(groundBodySetKey(rock)) + ".png";
+}
+
 bool shouldBake(TileType tile)
 {
     return tile != TileType::Air;

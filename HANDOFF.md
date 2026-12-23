@@ -159,10 +159,27 @@ remains release-signoff work in
   All tests pass on MSVC but `background_island_bake`, which fails as before
   on line endings. `puzzle_editor_debug_ui` passes again: its counts of
   terrain icons and directional brushes predated the newer walls and fences.
+- Rock type and tint per tile, 2026-12-23, at the owner's asking: chosen in
+  the Maker's tile menu while placing, not per level. A tile's rock is an
+  optional `rock` on `Puzzle::GroundPaint` (`body` and `rock` in
+  `@groundpaint`, whose `splat` is then optional). `Puzzle::groundRockAt` is
+  the one resolver: the tile's own, else its splat map's, else Classic. The
+  editor stores a tile's rock only where it differs from its map's, so boards
+  that never choose are written and drawn as before; the 20 themed boards
+  captured the same to the pixel. Until a rock is chosen the brush follows
+  the board; the choice lasts across overworld screens and ends when another
+  board loads. Assigning or removing a splat map keeps each tile's rock, and
+  a copied area carries it to boards of another rock. The Maker's Ground Paint
+  panel no longer has the per-map Rock and Rock Color. The menu's pictures
+  (`custom/thumbnails/rock_*.png`) are neutral cut-outs written by
+  `tools/make_ground_bodies.py` and tinted when drawn. Tiles of one set but
+  different tints join as one rock, with the colour changing at the tile edge.
+  Tiles of different sets, or of a set and the kit, used to leave a crack
+  that showed the sky; `groundBodyMet` now keeps their shared edge flush.
+  All 169 tests pass on MSVC. Seen in captures, not in the running Maker.
 - Four recolourable ground and cliff bodies, 2026-12-21, at the owner's
   asking: Ledges, Crags, Boulders and Earth, chosen per splat map (`body`
-  and `rock` in `@groundsplat`, Rock and Rock Color in the editor and the
-  Maker). See Ground body contracts under Renderer contracts. The 20
+  and `rock` in `@groundsplat`, Rock and Rock Color in the editor). See Ground body contracts under Renderer contracts. The 20
   themed campaign boards use them, five to a set, each with its own tint;
   only their `@groundsplat` lines changed, and `--bake-background-islands`
   placed the islands of seven of them anew. The default is still the
@@ -1993,7 +2010,9 @@ local edits to the bundled campaign under the save directory.
 - Palette variations. Tiles and decorations with alternatives expose a dot at
   the bottom right of their palette entry. Its popup uses tile thumbnails and
   color swatches for beam emitters. Art-only ground, stone wall and cliff wall
-  meshes offer Random without changing rotation. Decoration popups show four
+  meshes offer Random without changing rotation. Ground and cliff popups begin
+  with the rock type; a baked type shows tints in place of the mesh
+  variations, which only the classic kit has. Decoration popups show four
   tile-edge layout icons, four mesh versions and Random; fence popups contain
   only mesh choices. The remappable Rotate action owns rotation, so tiles with
   only directional alternatives have no submenu. Layout changes preserve the
@@ -3580,6 +3599,11 @@ each list of `GroundBody.hpp`; the paint's reach is in
   of the point's place on the undisturbed board and the cell's eight
   neighbours, never of the face, or neighbouring faces would part. The wall
   coordinate is `x + y`, which both faces of a corner share.
+- Beside ground or cliff of another set or of the kit (`groundBodyMet`) the
+  outline does not move, and it eases back to the baked shape within
+  `BODY_FALLOFF` of such a corner (`bodyFreedom`). The mask travels above the
+  low 16 bits of the height handle's lane. Ground beside a cliff of its own
+  set is left as it was.
 - A body that hangs right behind a block a layer lower (`groundBodyAbutted`)
   goes straight down on that side instead of ending ragged. The wall stands
   back from its cell, so from above the background would show in the gap.

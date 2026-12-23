@@ -278,6 +278,23 @@ PaintedCell stackPaint(PaintedCell current, TileType tile)
     return { .top = tile };
 }
 
+// Gives a cell a rock of its own, or none when its splat map already has it.
+void assignGroundRock(Puzzle::Definition& definition, GridPosition3 cell, std::optional<GroundRock> rock)
+{
+    auto& paint = definition.groundPaint;
+    const auto* splat = Puzzle::groundSplatAt(definition.groundSplats, paint, cell);
+    if (rock && rock->sameLook(splat ? splat->rock() : GroundRock {})) rock.reset();
+    if (rock && rock->body == GroundBodySet::Classic) rock->color = defaultGroundRockColor;
+    const auto found = std::ranges::find(paint, cell, &Puzzle::GroundPaint::cell);
+    if (found == paint.end()) {
+        if (rock) paint.push_back({ .cell = cell, .splat = {}, .rock = rock });
+    } else if (rock || !found->splat.empty()) {
+        found->rock = rock;
+    } else {
+        paint.erase(found);
+    }
+}
+
 // Removes every legacy Player tile (the overworld has exactly one). A Player
 // standing on a plate leaves that plate behind in the grid.
 bool removePlayerTiles(
@@ -1058,6 +1075,46 @@ void PuzzleEditor::setTileRotation(GridPosition3 cell, uint32_t quarterTurns)
     }
 }
 
+void PuzzleEditor::setSelectedGroundRock(GroundRock rock)
+{
+    document_.selectedGroundRock = rock;
+}
+
+GroundRock PuzzleEditor::selectedGroundRock() const
+{
+    if (document_.selectedGroundRock) return *document_.selectedGroundRock;
+    return document_.groundSplats.empty() ? GroundRock {} : document_.groundSplats.front().rock();
+}
+
+GroundRock PuzzleEditor::groundRockAt(GridPosition3 cell) const
+{
+    return Puzzle::groundRockAt(document_.groundSplats, document_.groundPaint, cell);
+}
+
+bool PuzzleEditor::applySelectedGroundRock(bool cliffs)
+{
+    endStroke();
+    auto before = captureBeforeDocumentChange();
+    const GroundRock rock = selectedGroundRock();
+    std::size_t changed = 0;
+    for (std::size_t z = 0; z < document_.layers.size(); ++z) {
+        for (std::size_t y = 0; y < document_.layers[z].size(); ++y) {
+            for (std::size_t x = 0; x < document_.layers[z][y].size(); ++x) {
+                const auto tile = charToTileType(document_.layers[z][y][x]).value_or(TileType::Air);
+                if (!tileTypeHasSplatTop(tile) || tileTypeIsGround(tile) == cliffs) continue;
+                const GridPosition3 cell { static_cast<int>(x), static_cast<int>(y), static_cast<int>(z) };
+                if (groundRockAt(cell).sameLook(rock)) continue;
+                assignGroundRock(document_, cell, rock);
+                ++changed;
+            }
+        }
+    }
+    if (changed == 0) return false;
+    pendingMove_.reset();
+    recordDocumentChange(std::move(before));
+    return true;
+}
+
 void PuzzleEditor::setTool(Tool tool)
 {
     document_.tool = tool;
@@ -1160,6 +1217,7 @@ std::optional<TileType> PuzzleEditor::pickTile(GridPosition3 pickedCell)
         "Picked " + std::string(tileTypeDisplayName(*picked)) + ".";
     if (tileTypeIsFence(*picked)) return picked;
     document_.selectedTileQuarterTurns = tileRotationQuarterTurns(selectedCell);
+    if (tileTypeHasSplatTop(*picked)) document_.selectedGroundRock = groundRockAt(selectedCell);
     // Picking a pressure plate, device, or linked movable object also picks
     // up its link color.
     for (int z = static_cast<int>(documentDepth()) - 1; z >= 0; --z) {
@@ -1997,6 +2055,17 @@ std::optional<PuzzleEditor::RegionClipboard> PuzzleEditor::copyRegion(GridPositi
     std::ranges::copy_if(document_.groundSplats, std::back_inserter(contents.groundSplats), [&](const auto& splat) {
         return std::ranges::find(contents.groundPaint, splat.name, &Puzzle::GroundPaint::splat) != contents.groundPaint.end();
     });
+    // The board it lands on may have another rock, so every tile carries its own.
+    for (int y = min.y; y <= max.y; ++y) {
+        for (int x = min.x; x <= max.x; ++x) {
+            const GridPosition3 cell { x, y, min.z };
+            if (!tileTypeHasSplatTop(authoredTileAt(cell))) continue;
+            const GroundRock rock = groundRockAt(cell);
+            const auto found = std::ranges::find(contents.groundPaint, cell, &Puzzle::GroundPaint::cell);
+            if (found != contents.groundPaint.end()) found->rock = rock;
+            else contents.groundPaint.push_back({ .cell = cell, .splat = {}, .rock = rock });
+        }
+    }
     return clipboard;
 }
 
@@ -2101,11 +2170,13 @@ bool PuzzleEditor::pasteRegion(GridPosition3 origin, const RegionClipboard& clip
     for (std::size_t row = 0; row < rows.size(); ++row) {
         destination.layers[origin.z][origin.y + row].replace(origin.x, clipboard.width, rows[row]);
     }
-    std::erase_if(pasted.groundPaint, [&](const Puzzle::GroundPaint& paint) {
+    for (auto& paint : pasted.groundPaint) {
         const auto splat = std::ranges::find(pasted.groundSplats, paint.splat, &Puzzle::GroundSplat::name);
-        return splat == pasted.groundSplats.end() ||
-            std::ranges::find(destination.groundSplats, *splat) == destination.groundSplats.end();
-    });
+        if (splat == pasted.groundSplats.end() ||
+            std::ranges::find(destination.groundSplats, *splat) == destination.groundSplats.end())
+            paint.splat.clear();
+    }
+    const auto pastedRocks = pasted.groundPaint;
     forEachLinkedDevice(pasted, [&](auto& device) {
         for (auto& sourceCell : device.pressurePlates) translate(sourceCell);
     });
@@ -2120,6 +2191,12 @@ bool PuzzleEditor::pasteRegion(GridPosition3 origin, const RegionClipboard& clip
         decoration.position.y += static_cast<float>(offset.y);
         decoration.position.z += static_cast<float>(offset.z);
         destination.decorations.push_back(std::move(decoration));
+    }
+    // Stored only where it differs from the rock of the map it landed on.
+    for (const auto& paint : pastedRocks) {
+        GridPosition3 cell = paint.cell;
+        translate(cell);
+        assignGroundRock(destination, cell, paint.rock);
     }
     for (auto& group : pasted.linkGroupNames) destination.linkGroupNames.push_back(std::move(group));
     sortLinkColors(destination.linkColors);
@@ -2631,9 +2708,13 @@ bool PuzzleEditor::moveObject(GridPosition3 destination)
     setTileRotation(destination,
         rotation == before.tileRotations.end() ? 0U : rotation->quarterTurns);
     if (tileTypeHasSplatTop(move->tile)) {
+        // Placing it above gave the cell the brush's rock; a moved tile keeps its own.
+        std::erase_if(document_.groundPaint, [&](const Puzzle::GroundPaint& paint) {
+            return paint.cell == destination;
+        });
         const auto paint = std::ranges::find(before.groundPaint, move->source, &Puzzle::GroundPaint::cell);
         if (paint != before.groundPaint.end()) {
-            document_.groundPaint.push_back({ .cell = destination, .splat = paint->splat });
+            document_.groundPaint.push_back({ .cell = destination, .splat = paint->splat, .rock = paint->rock });
         }
     }
     restoreRecordAfterMove(
@@ -3171,7 +3252,12 @@ bool PuzzleEditor::setCellWithRotation(GridPosition3 position, TileType tile, ui
         const PaintedCell painted = stackPaint(current, tile);
         const uint32_t rotation = painted.top != tile && painted.top == current.top
             ? tileRotationQuarterTurns(translatedPosition) : quarterTurns;
-        if (painted == current && rotation == tileRotationQuarterTurns(translatedPosition)) {
+        const bool sameRock = !tileTypeHasSplatTop(tile) || (document_.selectedGroundRock
+            ? groundRockAt(translatedPosition).sameLook(*document_.selectedGroundRock)
+            : std::ranges::none_of(document_.groundPaint, [&](const Puzzle::GroundPaint& paint) {
+                  return paint.cell == translatedPosition && paint.rock;
+              }));
+        if (painted == current && sameRock && rotation == tileRotationQuarterTurns(translatedPosition)) {
             // Painting a pressure plate, device or movable object over itself
             // gives it the active link color. This is how an ordinary object
             // first joins a linked group.
@@ -3405,6 +3491,8 @@ bool PuzzleEditor::setCellWithRotation(GridPosition3 position, TileType tile, ui
         std::erase_if(document_.groundPaint, [&](const Puzzle::GroundPaint& paint) {
             return paint.cell == translatedPosition;
         });
+    } else {
+        assignGroundRock(document_, translatedPosition, document_.selectedGroundRock);
     }
     document_.layers[static_cast<size_t>(translatedPosition.z)]
         [static_cast<size_t>(translatedPosition.y)]
@@ -5072,6 +5160,7 @@ std::optional<OverworldScreenId> PuzzleEditor::overworldScreenIdForPath(
 void PuzzleEditor::newDocument(int width, int height, bool recordHistory)
 {
     setGroundAssignmentPainting(false);
+    document_.selectedGroundRock.reset();
     auto before = recordHistory ? captureBeforeDocumentChange() : std::nullopt;
     pendingMove_.reset();
     width = std::max(width, 1);
@@ -5558,6 +5647,7 @@ bool PuzzleEditor::loadDocument(const std::filesystem::path& path, bool recordHi
     }
 
     installDocument(std::move(definition), path);
+    document_.selectedGroundRock.reset();
     if (recordHistory) {
         recordDocumentChange(std::move(before));
     }
@@ -5568,6 +5658,8 @@ void PuzzleEditor::loadDraft(Puzzle::Definition definition)
 {
     expandLegacyPlayerStarts(definition);
     installDraft(std::move(definition), std::nullopt);
+    // Another board: painting starts from the rock it already has.
+    document_.selectedGroundRock.reset();
 }
 
 void PuzzleEditor::loadOverworldDraft(Puzzle::Definition definition, OverworldScreenId screen)
@@ -6324,7 +6416,14 @@ bool PuzzleEditor::removeGroundSplat(std::size_t index)
     }
     auto before = captureBeforeDocumentChange();
     const std::string name = document_.groundSplats[index].name;
-    std::erase_if(document_.groundPaint, [&](const Puzzle::GroundPaint& paint) { return paint.splat == name; });
+    // Losing the map must not change the rock a tile stands on.
+    for (std::size_t at = document_.groundPaint.size(); at-- > 0;) {
+        if (document_.groundPaint[at].splat != name) continue;
+        const GridPosition3 cell = document_.groundPaint[at].cell;
+        const GroundRock rock = groundRockAt(cell);
+        document_.groundPaint[at].splat.clear();
+        assignGroundRock(document_, cell, rock);
+    }
     document_.groundSplats.erase(document_.groundSplats.begin() + static_cast<std::ptrdiff_t>(index));
     recordDocumentChange(std::move(before));
     return true;
@@ -6339,16 +6438,18 @@ bool PuzzleEditor::paintGroundSplat(GridPosition3 cell)
         !tileTypeHasSplatTop(charToTileType(document_.layers[static_cast<std::size_t>(cell.z)][static_cast<std::size_t>(cell.y)][static_cast<std::size_t>(cell.x)]).value_or(TileType::Air))) return false;
     const auto found = std::ranges::find(document_.groundPaint, cell, &Puzzle::GroundPaint::cell);
     const bool isDefault = splat == &document_.groundSplats.front();
-    if ((found == document_.groundPaint.end() && isDefault) ||
-        (found != document_.groundPaint.end() && found->splat == splat->name)) return false;
+    if (splat == Puzzle::groundSplatAt(document_.groundSplats, document_.groundPaint, cell)) return false;
     auto before = captureBeforeDocumentChange();
+    // A map paints the top; the rock under it stays what it was.
+    const GroundRock rock = groundRockAt(cell);
     if (isDefault) {
-        document_.groundPaint.erase(found);
+        found->splat.clear();
     } else if (found == document_.groundPaint.end()) {
         document_.groundPaint.push_back({ .cell = cell, .splat = splat->name });
     } else {
         found->splat = splat->name;
     }
+    assignGroundRock(document_, cell, rock);
     recordDocumentChange(std::move(before));
     return true;
 }

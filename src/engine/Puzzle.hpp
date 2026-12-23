@@ -296,16 +296,21 @@ public:
         std::string texture2;
         std::string texture3;
         GroundBlendMask paintedMask {};
-        // The rock under the paint, and its colour when the set takes one.
+        // The rock of tiles this map covers that choose none themselves.
         GroundBodySet body = GroundBodySet::Classic;
         Vec3 rockColor = defaultGroundRockColor;
+
+        [[nodiscard]] GroundRock rock() const { return { body, rockColor }; }
 
         bool operator==(const GroundSplat&) const = default;
     };
 
+    // What one ground or cliff tile chooses for itself. No splat name leaves it
+    // on the first map, and no rock leaves it on its map's rock.
     struct GroundPaint {
         GridPosition3 cell {};
         std::string splat;
+        std::optional<GroundRock> rock {};
 
         bool operator==(const GroundPaint&) const = default;
     };
@@ -438,6 +443,10 @@ public:
     [[nodiscard]] static std::optional<BoardZoom> automaticZoom(const Definition& definition);
     static void validateGroundSplats(const Definition& definition, std::string_view sourceName);
     [[nodiscard]] static const GroundSplat* groundSplatAt(
+        const std::vector<GroundSplat>& splats,
+        const std::vector<GroundPaint>& paint, GridPosition3 cell);
+    // The rock a tile shows: its own, else its map's, else the classic one.
+    [[nodiscard]] static GroundRock groundRockAt(
         const std::vector<GroundSplat>& splats,
         const std::vector<GroundPaint>& paint, GridPosition3 cell);
     [[nodiscard]] static LayerRows parseLayerRows(const std::vector<std::string>& lines, std::string_view sourceName);

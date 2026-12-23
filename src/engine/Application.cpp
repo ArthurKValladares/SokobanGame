@@ -1228,6 +1228,11 @@ RenderTexture Application::tileThumbnail(TileType tile)
     return renderer_.makerTileThumbnail(tile);
 }
 
+RenderTexture Application::rockThumbnail(GroundBodySet rock)
+{
+    return renderer_.makerRockThumbnail(rock);
+}
+
 SDL_Window* Application::window()
 {
     return window_.nativeHandle();

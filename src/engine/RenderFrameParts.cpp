@@ -22,24 +22,31 @@ void applyGroundSplat(
     const std::vector<Puzzle::GroundSplat>& splats,
     const std::vector<Puzzle::GroundPaint>& paint,
     GridPosition origin, bool showColors, OverworldScreenId screen,
-    std::span<const GroundMaskPreview> previews)
+    std::span<const GroundMaskPreview> previews, std::optional<GroundRock> rock)
 {
     if (tile.effect != RenderSurfaceEffect::GroundSplat) return;
-    const Puzzle::GroundSplat* splat = Puzzle::groundSplatAt(splats, paint,
-        { tile.cell.x - origin.x, tile.cell.y - origin.y, tile.cell.z });
+    const GridPosition3 local { tile.cell.x - origin.x, tile.cell.y - origin.y, tile.cell.z };
+    const Puzzle::GroundSplat* splat = Puzzle::groundSplatAt(splats, paint, local);
+    if (!rock) rock = Puzzle::groundRockAt(splats, paint, local);
+    const auto findTexture = [&manifest](std::string_view name) { return manifest.findTextureIdByName(name); };
+    if (!splat && rock->body != GroundBodySet::Classic) {
+        // The board's default paint, which only the frame knows, on this rock.
+        const auto* region = frame.groundSplatRegionAt(tile.cell);
+        tile.groundSplat = withGroundRock(region ? region->textures : frame.groundSplat, findTexture, *rock);
+        tile.groundSplatOrigin = origin;
+    }
     if (!splat && previews.empty()) return;
     const auto mapIndex = splat ? static_cast<std::size_t>(splat - splats.data()) : 0;
     const auto preview = std::ranges::find_if(previews, [&](const GroundMaskPreview& item) {
         return item.screen == screen && item.mapIndex == mapIndex;
     });
     if (splat) {
-        tile.groundSplat = groundSplatTexturesForMaterials(
-            [&manifest](std::string_view name) { return manifest.findTextureIdByName(name); },
+        tile.groundSplat = groundSplatTexturesForMaterials(findTexture,
             splat->base, splat->detail, manifest.findTextureIdByName(splat->mask),
-            splat->texture2, splat->texture3, splat->body, splat->rockColor);
+            splat->texture2, splat->texture3, rock->body, rock->color);
     } else if (preview != previews.end()) {
         const auto* region = frame.groundSplatRegionAt(tile.cell);
-        tile.groundSplat = region ? region->textures : frame.groundSplat;
+        tile.groundSplat = withGroundRock(region ? region->textures : frame.groundSplat, findTexture, *rock);
     } else {
         return;
     }
