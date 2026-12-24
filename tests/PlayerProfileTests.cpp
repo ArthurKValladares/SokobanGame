@@ -1021,6 +1021,7 @@ void testPreviousSaveMigratesToIndependentPuzzles()
     auto& bindings = old["settings"]["input"];
     bindings["previewScreen"] = std::move(bindings.at("previewPuzzle"));
     bindings.erase("previewPuzzle");
+    bindings.erase("brushSwapTexture");
     auto& progress = old["progress"];
     progress["currentLevel"] = 0;
     progress["currentScreen"] = 1;
@@ -1811,6 +1812,24 @@ void testKeyboardChordsAndEditorBindingsRoundTrip()
     }, "an unknown action is rejected");
 }
 
+// Formats 41 to 44 were written before the brush had keys.
+void testBrushBindingsMigration()
+{
+    using namespace sokoban;
+    PlayerProfile profile;
+    profile.settings.input.forAction(InputAction::EditorSave) = { KeyboardBinding { "F9" } };
+    auto old = nlohmann::json::parse(profile.serialize());
+    for (const char* name : { "brushSmaller", "brushLarger", "brushSofter", "brushHarder", "brushSwapTexture" }) {
+        CHECK(old["settings"]["input"].erase(name) == 1);
+    }
+    for (const int format : { 42, 43, 44 }) {
+        old["format"] = format;
+        CHECK(decodePlayerProfile(old.dump()) == profile);
+    }
+    old["format"] = 45;
+    checkThrows([&] { (void)decodePlayerProfile(old.dump()); }, "the current format has the brush keys");
+}
+
 sokoban::PlayerProfile longHistoryProfile()
 {
     constexpr int actionCount = 2048;
@@ -2034,6 +2053,7 @@ int main(int argc, char** argv)
         testPuzzleProgressAndOverworldCheckpoint();
         testPreviousSaveMigratesToIndependentPuzzles();
         testKeyboardChordsAndEditorBindingsRoundTrip();
+    testBrushBindingsMigration();
         testStoreBackupsAndRecovery();
         testUnchangedSaveKeepsPrimaryAndRepairsBackup();
         testSaveRetriesInstalledBytesAfterSyncFailure();

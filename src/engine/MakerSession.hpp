@@ -256,6 +256,11 @@ public:
         const GroundMaskLoader& load);
     bool continueGroundMaskStroke(std::optional<Vec2> position);
     [[nodiscard]] bool groundMaskStrokeActive() const { return maskStroke_.has_value(); }
+    // Where the last stroke of this screen ended, for a line on from there.
+    [[nodiscard]] std::optional<Vec2> lastGroundMaskPoint() const;
+    // The strongest texture at a position, in the maps a stroke would paint.
+    [[nodiscard]] std::optional<SplatCanvas::BrushColor> groundMaskColorAt(
+        Vec2 position, const GroundMaskLoader& load) const;
     [[nodiscard]] std::span<const GroundMaskTarget> groundMaskTargets() const;
     void setTool(Tool tool);
     void selectTile(TileType tile);
@@ -597,19 +602,33 @@ private:
         Vec2 origin {};
         Puzzle::GroundSplat splat;
         std::optional<SplatCanvas> canvas;
+        // Since its preview was made.
+        bool changed = false;
     };
     struct GroundMaskStroke {
         GroundMaskLoader load;
-        SplatCanvas::Brush brush;
-        std::optional<Vec2> last;
+        SplatStroke path;
         std::vector<GroundMaskCanvas> maps;
         std::vector<GroundMaskTarget> previews;
     };
     [[nodiscard]] bool groundMaskFitsBoard() const;
-    // Paints one map's part of a stroke. False when that is not on its board.
-    bool stampGroundMask(GroundMaskCanvas& map, Vec2 from, Vec2 to);
+    // The maps a stroke of the selected map can reach, that one first.
+    [[nodiscard]] std::vector<GroundMaskCanvas> groundMaskCanvases() const;
+    void openGroundMask(GroundMaskCanvas& map, const GroundMaskLoader& load) const;
+    // Paints with what `move` does to the path of the stroke, and shows it.
+    bool drawGroundDabs(const auto& move);
+    // The same for a change of any kind to the maps of the stroke.
+    bool editGroundMasks(const auto& edit);
     bool finishGroundMaskStroke();
     std::optional<GroundMaskStroke> maskStroke_;
+    // Each stroke scatters its dabs in a way of its own.
+    uint32_t maskStrokeCount_ = 0;
+    // Where the last stroke was, on the screen it was painted from.
+    struct GroundMaskEnd {
+        OverworldScreenId screen = 0;
+        Vec2 position {};
+    };
+    std::optional<GroundMaskEnd> maskStrokeEnd_;
 
     struct DecorationPreviewKey {
         uint64_t revision = 0;

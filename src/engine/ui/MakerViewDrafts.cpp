@@ -219,10 +219,7 @@ NamePrompt namePrompt(const MakerDraftDialogState& state)
         return { makerMeshFieldInfo(state.meshField).label,
                  tr(MakerText::EnterANumber) };
     case Mode::GroundBrushValue: {
-        constexpr std::array labels { MakerText::RadiusRange,
-                                      MakerText::HardnessRange,
-                                      MakerText::OpacityRange };
-        return { tr(labels[std::min(state.groundField, labels.size() - 1)]),
+        return { splatBrushFieldName(static_cast<SplatBrushField>(state.groundField)),
                  tr(MakerText::EnterANumber) };
     }
     case Mode::NewCampaign:

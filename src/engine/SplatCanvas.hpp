@@ -1,8 +1,10 @@
 #pragma once
 
 #include "engine/Math.hpp"
+#include "engine/SplatBrush.hpp"
 #include "engine/render/ImageData.hpp"
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -24,27 +26,10 @@ public:
     // and rescales every painted stroke.
     static constexpr uint32_t texelsPerTile = 32;
     static constexpr uint32_t layerCount = 4;
+    static_assert(SplatDabShape::texelsPerTile == static_cast<float>(texelsPerTile));
 
-    enum class BrushColor : uint8_t {
-        Layer0 = 0,
-        Layer1 = 1,
-        Layer2 = 2,
-        Layer3 = 3,
-        // Legacy names retained for callers painting the original two layers.
-        Black = Layer0,
-        White = Layer1,
-    };
-
-    struct Brush {
-        // Radius in board tiles, so a brush keeps its physical size no matter
-        // how far the camera is zoomed or how large the board is.
-        float radiusTiles = 1.0f;
-        // 0 = fully feathered from the centre out, 1 = hard edge.
-        float hardness = 0.5f;
-        // Maximum weight change a single stroke can apply at full strength.
-        float opacity = 1.0f;
-        BrushColor color = BrushColor::White;
-    };
+    using Brush = SplatBrush;
+    using BrushColor = SplatBrush::Color;
 
     // A board-sized canvas with the legacy layer-1 `initialWeight`; the rest
     // starts in layer 0. New blank canvases are therefore solid red.
@@ -89,29 +74,41 @@ public:
     // frames, while opacity merely saturated. Overlapping passes within one
     // stroke are likewise flat, and releasing and pressing again builds up,
     // which is how painting tools generally behave.
-    void beginStroke();
+    //
+    // A brush with less than full flow is the exception it asks for: each dab
+    // adds a part, up to the same limit.
+    //
+    // The brush's grain is laid out from `patternOrigin`, which is where this
+    // canvas starts. Maps side by side pass their places to share one pattern.
+    void beginStroke(Vec2 patternOrigin = {});
     void endStroke();
     [[nodiscard]] bool strokeActive() const { return strokeActive_; }
 
-    // Coverage the brush applies at `distanceTiles` from its centre, in 0..1 -
-    // the same value a stamp would write there.
+    // Coverage the brush applies at an offset from its centre, in 0..1 - the
+    // same value a stamp would write there, but for the brush's grain, which
+    // depends on the place.
     //
     // Exposed so the editor's preview can be drawn from the real brush profile
     // instead of an approximation of it. An independently written preview
     // would drift from what painting actually does, which is worse than no
     // preview: it would look correct and be wrong.
-    [[nodiscard]] static float coverageAt(
-        float distanceTiles, const Brush& brush);
+    [[nodiscard]] static float coverageAt(Vec2 offsetTiles, const Brush& brush);
 
-    // Stamps the brush centred on a board-tile position. Returns true when any
-    // texel actually changed, so callers can skip re-uploading and skip
-    // recording an undo step for a no-op stroke. Outside a stroke this behaves
-    // as a stroke containing a single stamp.
-    bool stamp(Vec2 centerTiles, const Brush& brush);
+    // Applies one dab, or the brush as it is centred on a board-tile position.
+    // Smooths instead of painting when that is the brush's tool. Returns true
+    // when any texel actually changed, so callers can skip re-uploading and
+    // skip recording an undo step for a no-op stroke. Outside a stroke this
+    // behaves as a stroke containing a single stamp.
+    bool stampDab(const SplatDab& dab, const Brush& brush);
+    bool stamp(Vec2 centerTiles, const Brush& brush) { return stampDab(SplatDab::of(brush, centerTiles), brush); }
 
-    // Stamps along a segment, spacing stamps closely enough that a fast mouse
-    // drag paints a continuous line rather than a dotted one.
-    bool stampLine(Vec2 fromTiles, Vec2 toTiles, const Brush& brush);
+    // Gives the brush's texture the weight of the strongest one at a position,
+    // over the whole patch that has it. Soft borders keep their blend. False
+    // off the canvas, on the brush's own texture and on a protected one.
+    bool fill(Vec2 positionTiles, const Brush& brush);
+
+    // The strongest layer at a position on the canvas.
+    [[nodiscard]] std::optional<BrushColor> strongestAt(Vec2 positionTiles) const;
 
     // Rescales the canvas to cover a different board, keeping what is already
     // painted on the cells it was painted on: growing fills the new strip with
@@ -135,6 +132,12 @@ public:
     bool restore(const std::vector<uint8_t>& snapshot);
 
 private:
+    [[nodiscard]] std::optional<std::size_t> texelAt(Vec2 positionTiles) const;
+    [[nodiscard]] bool setWeights(std::size_t offset, const std::array<uint8_t, layerCount>& weights);
+    [[nodiscard]] bool paintTexel(std::size_t offset, uint32_t coverage, const Brush& brush);
+    [[nodiscard]] bool smoothTexel(int x, int y, int reach, uint32_t coverage, const Brush& brush);
+    void sumStrokeBase();
+
     uint32_t width_ = 0;
     uint32_t height_ = 0;
     std::vector<uint8_t> weights_;
@@ -142,7 +145,11 @@ private:
     // coverage applied to each texel so far during it.
     bool strokeActive_ = false;
     std::vector<uint8_t> strokeBase_;
-    std::vector<uint8_t> strokeCoverage_;
+    std::vector<float> strokeCoverage_;
+    Vec2 patternOrigin_ {};
+    // For smoothing: the sums of the stroke's base over everything above and
+    // to the left, with a row and a column of zeros before it.
+    std::vector<uint32_t> baseSums_;
 };
 
 } // namespace sokoban

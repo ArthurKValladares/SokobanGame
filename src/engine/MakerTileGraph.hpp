@@ -34,13 +34,13 @@ public:
         uint32_t puzzles = 0;
     };
 
-    // Ground, walls and ends are in nearly every puzzle, so they would be
-    // linked to everything.
-    [[nodiscard]] static bool isBasic(TileType tile);
+    // One entry for all the variants of a tile, as in MakerPuzzleTiles.
+    [[nodiscard]] static MakerPuzzleTiles allTiles();
 
-    // Tiles that no puzzle uses are nodes too, after the others, so that a
-    // list of the nodes tells what is missing. They have no links.
-    void build(std::span<const Puzzle> puzzles, bool includeBasic);
+    // Tiles out of `shown` that no puzzle uses are nodes too, after the
+    // others, so that a list of the nodes tells what is missing. They are in
+    // no pair.
+    void build(std::span<const Puzzle> puzzles, const MakerPuzzleTiles& shown);
 
     // Places the used nodes inside `size`, with those that are often together
     // near each other. `boxes` has what each node takes up around its
@@ -54,20 +54,26 @@ public:
         return nodes().first(used_);
     }
     // From the most puzzles to the fewest.
-    [[nodiscard]] std::span<const Link> links() const { return links_; }
+    [[nodiscard]] std::span<const Link> links() const
+    {
+        return pairs().first(linked_);
+    }
+    // The links, and then the used tiles that no puzzle has together.
+    [[nodiscard]] std::span<const Link> pairs() const { return pairs_; }
     [[nodiscard]] uint32_t mostPuzzles() const
     {
         return nodes_.empty() ? 0 : nodes_.front().puzzles;
     }
     [[nodiscard]] uint32_t mostShared() const
     {
-        return links_.empty() ? 0 : links_.front().puzzles;
+        return linked_ == 0 ? 0 : pairs_.front().puzzles;
     }
 
 private:
     std::vector<Node> nodes_;
     std::size_t used_ = 0;
-    std::vector<Link> links_;
+    std::vector<Link> pairs_;
+    std::size_t linked_ = 0;
 };
 
 } // namespace sokoban

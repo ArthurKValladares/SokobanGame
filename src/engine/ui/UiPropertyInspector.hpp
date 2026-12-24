@@ -49,6 +49,10 @@ public:
     void sliderRow(Action decrease, std::string_view dragKey, float& value,
                    float minimum, float maximum, Action increase);
 
+    // Shades of ink from 0 to 1 on a strip of paper, row by row. The caller
+    // keeps them until draw() finishes.
+    void previewRow(std::span<const float> shades, std::size_t columns);
+
     // Preceding controls share this scope, so keyboard focus can enter the
     // inspector from the rest of the view without resolving input twice.
     [[nodiscard]] UiInteraction resolve(
@@ -76,8 +80,11 @@ private:
             float maximum;
         };
         std::optional<Slider> slider = std::nullopt;
+        std::span<const float> shades {};
+        std::size_t shadeColumns = 0;
     };
 
+    void drawShades(UiRect bounds, std::span<const float> shades, std::size_t columns) const;
     void addText(std::string_view text, bool heading);
     [[nodiscard]] UiRect displayRect(UiRect logical) const;
 

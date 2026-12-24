@@ -25,6 +25,38 @@ Vec2 roundCircle(std::size_t segment, std::size_t segments)
 
 } // namespace
 
+bool EditorInteraction::adjustBrush(
+    SplatBrush& brush, SplatTextureSwap& textures, const InputRouter::EditorInput& keys)
+{
+    textures.follow(brush.color);
+    if (keys.brushSizeStep) {
+        stepSplatBrush(brush, SplatBrushField::Radius, keys.brushSizeStep);
+    } else if (keys.brushHardnessStep) {
+        stepSplatBrush(brush, SplatBrushField::Hardness, keys.brushHardnessStep * 2);
+    } else if (keys.swapBrushTexturePressed) {
+        brush.color = textures.other;
+    } else if (keys.recentTileSlot) {
+        // The slots past the textures do nothing here.
+        if (*keys.recentTileSlot < SplatCanvas::layerCount)
+            brush.color = static_cast<SplatBrush::Color>(*keys.recentTileSlot);
+    } else if (keys.rotateTilePressed) {
+        turnSplatBrush(brush, splatBrushField(SplatBrushField::Angle).step);
+    } else if (keys.cycleToolPressed) {
+        brush.tool = static_cast<SplatBrush::Tool>((static_cast<int>(brush.tool) + 1) % SplatBrush::toolCount);
+    } else {
+        return false;
+    }
+    textures.follow(brush.color);
+    return true;
+}
+
+Vec2 EditorInteraction::brushRim(const SplatBrush& brush, std::size_t segment, std::size_t segments)
+{
+    const Vec2 direction = roundCircle(segment, segments);
+    const SplatDabShape shape(SplatDab::of(brush, {}), brush);
+    return direction * (shape.edgeTexels(direction) / SplatDabShape::texelsPerTile);
+}
+
 std::optional<EditorInteraction::BrushPreview> EditorInteraction::brushPreview(
     const SplatCanvas::Brush& brush,
     Vec3 brushPoint,
@@ -32,16 +64,15 @@ std::optional<EditorInteraction::BrushPreview> EditorInteraction::brushPreview(
 {
     if (brush.radiusTiles <= 0.0f) return std::nullopt;
     BrushPreview preview;
-    for (std::size_t ring = 0; ring < BrushPreview::rings; ++ring) {
-        const float radius = brush.radiusTiles *
-            (static_cast<float>(ring) / static_cast<float>(BrushPreview::rings - 1));
-        const float opacity = std::clamp(
-            SplatCanvas::coverageAt(radius, brush) * brushPreviewAlpha, 0.0f, 1.0f);
-        for (std::size_t segment = 0; segment < BrushPreview::segments; ++segment) {
-            const Vec2 offset = roundCircle(segment, BrushPreview::segments) * radius;
+    for (std::size_t segment = 0; segment < BrushPreview::segments; ++segment) {
+        const Vec2 rim = brushRim(brush, segment, BrushPreview::segments);
+        for (std::size_t ring = 0; ring < BrushPreview::rings; ++ring) {
+            const Vec2 offset =
+                rim * (static_cast<float>(ring) / static_cast<float>(BrushPreview::rings - 1));
             preview.vertices[ring * BrushPreview::segments + segment] = {
                 .position = project(brushPoint + Vec3 { offset.x, offset.y, 0.0f }).value_or(Vec2 {}),
-                .opacity = opacity,
+                .opacity = std::clamp(
+                    SplatCanvas::coverageAt(offset, brush) * brushPreviewAlpha, 0.0f, 1.0f),
             };
         }
     }

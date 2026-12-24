@@ -333,9 +333,8 @@ void ApplicationTools::undoOrRedo(bool undo)
     groundAssignmentLast_.reset();
     if (!splatPainter.active()) {
         (void)(undo ? puzzleEditor.tryUndoEdit() : puzzleEditor.tryRedoEdit());
-    } else if (undo) {
-        // Ground painting keeps an undo stack only.
-        (void)splatPainter.undo();
+    } else {
+        (void)(undo ? splatPainter.undo() : splatPainter.redo());
         uploadPaint();
     }
 }
@@ -349,6 +348,9 @@ void ApplicationTools::handleEditorShortcuts(const InputRouter::EditorInput& inp
             puzzleEditorDebugUi.syncDocumentPath(puzzleEditor);
         }
     }
+    // These keys are the brush's while it paints a blend mask.
+    if (splatPainter.active() &&
+        EditorInteraction::adjustBrush(splatPainter.brush(), brushTextures_, input)) return;
     if (input.layerUpPressed) puzzleEditor.stepActiveLayer(1);
     if (input.layerDownPressed) puzzleEditor.stepActiveLayer(-1);
     if (input.cycleToolPressed) {
@@ -386,6 +388,12 @@ void ApplicationTools::updateHeldTool(const InputRouter::EditorInput& input,
     const auto pointer = boardPointer(input, shownFrame, windowSize, pixelSize);
     if (!pointer) return;
     // hoverCell stays empty: neither tool shows a tile preview.
+    if (eyedropper && splatPainter.active()) {
+        const auto point = input.primaryPressed
+            ? renderer_.pickIsoGroundPoint(*shownFrame, *pointer) : std::nullopt;
+        if (point) (void)splatPainter.pickColor(xy(*point));
+        return;
+    }
     pickedCell = renderer_.pickIsoGridCell(*shownFrame, *pointer);
     if (!pickedCell) return;
     if (eyedropper) {
@@ -551,8 +559,18 @@ bool ApplicationTools::updateGroundPainting(const InputRouter::EditorInput& inpu
     if (!input.primaryDown) {
         splatPainter.endStroke();
     } else if (brushPoint_) {
-        if (splatPainter.strokeInProgress()) (void)splatPainter.paintTo(xy(*brushPoint_));
-        else (void)splatPainter.beginStroke(xy(*brushPoint_));
+        const Vec2 point = xy(*brushPoint_);
+        if (splatPainter.strokeInProgress()) {
+            (void)splatPainter.paintTo(point);
+        } else if (splatPainter.brush().tool != SplatBrush::Tool::Fill) {
+            // A line on from the last stroke.
+            const auto from = input.lineConstraint && input.primaryPressed
+                ? splatPainter.lastStrokeEnd() : std::nullopt;
+            (void)splatPainter.beginStroke(from.value_or(point));
+            if (from) (void)splatPainter.paintTo(point);
+        } else if (input.primaryPressed) {
+            (void)splatPainter.beginStroke(point);
+        }
     }
     uploadPaint();
     return true;

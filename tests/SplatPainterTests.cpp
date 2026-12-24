@@ -225,12 +225,16 @@ void testTiledStrokesKeepOpacityAndUndoTogether()
     const Vec2 samples[] { { -2, 1.5f }, { 2, 1.5f }, { 6, 1.5f }, { 4, 3.5f } };
     SplatCanvas reference = SplatCanvas::createForBoard(12, 9);
     reference.beginStroke();
-    CHECK(reference.stamp(samples[0] + Vec2 { 4, 3 }, painter.brush()));
+    // The same path as the painter's, in one canvas.
+    SplatStroke path(painter.brush(), 1);
+    const auto paint = [&](const SplatDab& dab) {
+        (void)reference.stampDab(dab.movedBy({ 4, 3 }), painter.brush());
+    };
+    path.moveTo(samples[0], paint);
     CHECK(painter.beginStroke(samples[0]));
     for (std::size_t index = 1; index < std::size(samples); ++index) {
         CHECK(painter.paintTo(samples[index]));
-        CHECK(reference.stampLine(samples[index - 1] + Vec2 { 4, 3 },
-            samples[index] + Vec2 { 4, 3 }, painter.brush()));
+        path.moveTo(samples[index], paint);
     }
     const uint64_t revision = painter.revision();
     for (int repeat = 0; repeat < 30; ++repeat) {
@@ -238,7 +242,9 @@ void testTiledStrokesKeepOpacityAndUndoTogether()
     }
     CHECK(painter.revision() == revision);
     painter.endStroke();
+    path.lift(paint);
     reference.endStroke();
+    CHECK(painter.lastStrokeEnd() == samples[3]);
     CHECK(matchesContinuousCanvas(painter, request, reference));
     for (std::size_t index = 0; index < painter.mapCount(); ++index) {
         const auto& map = painter.mapCanvas(index);
@@ -252,6 +258,23 @@ void testTiledStrokesKeepOpacityAndUndoTogether()
     CHECK(painter.undo());
     CHECK(painter.dirty());
     CHECK(painter.undoDepth() == 0);
+    CHECK(matchesContinuousCanvas(painter, request, SplatCanvas::createForBoard(12, 9)));
+    CHECK(painter.redoDepth() == 1 && painter.redo());
+    CHECK(painter.undoDepth() == 1 && painter.redoDepth() == 0 && !painter.redo());
+    CHECK(matchesContinuousCanvas(painter, request, reference));
+    CHECK(painter.undo());
+    // Another stroke leaves nothing to redo.
+    painter.brush().tool = SplatBrush::Tool::Fill;
+    painter.brush().opacity = 1.0f;
+    CHECK(painter.beginStroke({ 6, 1.5f }));
+    CHECK(!painter.paintTo({ 1, 1.5f }));
+    painter.endStroke();
+    CHECK(painter.redoDepth() == 0);
+    // A fill stays in the map it began in.
+    CHECK(painter.pickColor({ 1, 1.5f }) && painter.brush().color == SplatBrush::Color::Black);
+    CHECK(painter.pickColor({ 6, 1.5f }) && painter.brush().color == SplatBrush::Color::White);
+    CHECK(!painter.pickColor({ 100, 1.5f }));
+    CHECK(painter.undo());
     CHECK(matchesContinuousCanvas(painter, request, SplatCanvas::createForBoard(12, 9)));
     CHECK(painter.save());
     // Every affected neighbour is saved again after undo, not only the main map.

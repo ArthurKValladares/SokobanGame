@@ -80,7 +80,7 @@ struct PanelBuilder {
 
 // The sliders write here while the panel is drawn.
 struct SliderValues {
-    SplatCanvas::Brush brush;
+    SplatBrush brush;
     BoardLighting lighting;
     BoardWater water;
 };
@@ -484,24 +484,8 @@ std::string_view splatLabel(PanelBuilder& panel, const SplatTextures& textures, 
     return joinText(panel.arena(), { splatChannels[channel], "   ", textures[channel] });
 }
 
-// A size of the paint brush. Typing may go further than the slider does.
-struct BrushField {
-    MakerText name;
-    std::string_view dragKey;
-    float SplatCanvas::Brush::* value;
-    float step;
-    float minimum;
-    float sliderMaximum;
-    float maximum;
-};
-constexpr std::array brushFields {
-    BrushField { MakerText::RadiusTiles, "maker.ground.radius",
-                 &SplatCanvas::Brush::radiusTiles, 0.25f, 0.1f, 8.0f, 64.0f },
-    BrushField { MakerText::Hardness, "maker.ground.hardness",
-                 &SplatCanvas::Brush::hardness, 0.05f, 0.0f, 1.0f, 1.0f },
-    BrushField { MakerText::Opacity, "maker.ground.opacity",
-                 &SplatCanvas::Brush::opacity, 0.05f, 0.01f, 1.0f, 1.0f },
-};
+constexpr UiControlId firstMaskBrushId = 1000;
+constexpr UiControlId firstMapSettingId = 1200;
 
 Control groundControl(
     PanelBuilder& panel,
@@ -512,39 +496,119 @@ Control groundControl(
     return panel.control(label, { .command = MakerCommand::GroundPaint, .ground = action }, look);
 }
 
+// The names of splatBrushPresets.
+constexpr std::array brushPresetNames {
+    MakerText::BrushSoftRound, MakerText::BrushHardRound, MakerText::BrushSquare,
+    MakerText::BrushRough, MakerText::BrushSplatter, MakerText::BrushDry,
+};
+static_assert(brushPresetNames.size() == splatBrushPresets.size());
+
+constexpr std::array<std::string_view, splatBrushFields.size()> brushSliderKeys {
+    "maker.ground.radius", "maker.ground.hardness", "maker.ground.opacity", "maker.ground.flow",
+    "maker.ground.spacing", "maker.ground.scatter", "maker.ground.sizeJitter", "maker.ground.angle",
+    "maker.ground.angleJitter", "maker.ground.grain", "maker.ground.grainSize", "maker.ground.smoothing",
+};
+
 void appendMaskBrush(
     PanelBuilder& panel,
     const MakerViewState& state,
+    const MakerViewInput& input,
     const SplatTextures& textures,
-    SplatCanvas::Brush& slider)
+    SplatBrush& slider)
 {
     using Command = MakerGroundPaintAction::Command;
+    using Tool = SplatBrush::Tool;
+    using enum SplatBrushField;
     const auto& current = state.groundPaint.brush;
     auto& rows = panel.rows;
-    const auto setBrush = [&](std::string_view label, const SplatCanvas::Brush& brush, const ControlLook& look) {
+    panel.nextId = firstMaskBrushId;
+    const auto setBrush = [&](std::string_view label, const SplatBrush& brush, const ControlLook& look) {
         return groundControl(panel, label, { .command = Command::SetBrush, .brush = brush }, look);
     };
-    rows.heading(tr(MakerText::PaintTexture));
-    for (std::size_t i = 0; i < textures.size(); ++i) {
+    const auto swatch = [&](std::size_t texture) {
+        return input.groundTexture ? input.groundTexture(textures[texture]) : noTexture;
+    };
+    const auto sliders = [&](std::initializer_list<SplatBrushField> fields) {
+        for (const auto id : fields) {
+            const auto& field = splatBrushField(id);
+            const auto index = static_cast<std::size_t>(id);
+            const float value = current.*field.value;
+            auto lower = current;
+            auto higher = current;
+            lower.*field.value = std::max(field.minimum, value - field.step);
+            higher.*field.value = std::min(field.maximum, value + field.step);
+            const auto name = splatBrushFieldName(id);
+            rows.action(groundControl(panel,
+                id == Angle ? panel.valueText("  %.0f\xc2\xb0", name, value) : panel.valueText("  %.2f", name, value),
+                { Command::EditBrushValue, index }));
+            const auto decrease = setBrush("-", lower, { .enabled = value > field.minimum });
+            const auto increase = setBrush("+", higher, { .enabled = value < field.maximum });
+            rows.sliderRow(decrease, brushSliderKeys[index], slider.*field.value,
+                field.minimum, field.sliderMaximum, increase);
+        }
+    };
+
+    constexpr std::array tools { std::pair { Tool::Paint, MakerText::BrushTool },
+        std::pair { Tool::Smooth, MakerText::SmoothTool }, std::pair { Tool::Fill, MakerText::Fill } };
+    std::array<Control, tools.size()> toolRow;
+    for (std::size_t i = 0; i < tools.size(); ++i) {
         auto brush = current;
-        brush.color = static_cast<SplatCanvas::BrushColor>(i);
-        rows.action(setBrush(splatLabel(panel, textures, i), brush,
-            { .tone = selectedTone(current.color == brush.color) }));
+        brush.tool = tools[i].first;
+        toolRow[i] = setBrush(tr(tools[i].second), brush, { .tone = selectedTone(current.tool == brush.tool) });
     }
-    for (std::size_t i = 0; i < brushFields.size(); ++i) {
-        const auto& field = brushFields[i];
-        const float value = current.*field.value;
-        auto lower = current;
-        auto higher = current;
-        lower.*field.value = std::max(field.minimum, value - field.step);
-        higher.*field.value = std::min(field.maximum, value + field.step);
-        rows.action(groundControl(panel, panel.valueText("  %.2f", tr(field.name), value),
-            { Command::EditBrushValue, i }));
-        const auto decrease = setBrush("-", lower, { .enabled = value > field.minimum });
-        const auto increase = setBrush("+", higher, { .enabled = value < field.maximum });
-        rows.sliderRow(decrease, field.dragKey, slider.*field.value,
-            field.minimum, field.sliderMaximum, increase);
+    rows.actionRow(toolRow, 53.0f);
+
+    if (current.tool != Tool::Smooth) {
+        // Numbered as the keys that choose them.
+        std::array<Control, textures.size()> swatches;
+        for (std::size_t i = 0; i < swatches.size(); ++i) {
+            auto brush = current;
+            brush.color = static_cast<SplatBrush::Color>(i);
+            swatches[i] = setBrush(joinText(panel.arena(), { i + 1 }), brush,
+                { .tone = selectedTone(current.color == brush.color), .thumbnail = swatch(i) });
+        }
+        rows.actionRow(swatches, 43.0f);
+        rows.note(textures[static_cast<std::size_t>(current.color)]);
     }
+
+    if (current.tool != Tool::Fill) {
+        std::array<Control, splatBrushPresets.size()> presets;
+        for (std::size_t i = 0; i < presets.size(); ++i) {
+            const auto brush = withSplatPreset(current, splatBrushPresets[i]);
+            presets[i] = setBrush(tr(brushPresetNames[i]), brush, { .tone = selectedTone(brush == current) });
+        }
+        rows.actionRow(presets, 70.0f);
+        rows.previewRow(state.groundPaint.stroke, SplatBrushPreview::columns);
+        sliders({ Radius, Hardness, Opacity, Flow });
+    } else {
+        sliders({ Opacity });
+    }
+
+    const bool open = state.groundPaint.showBrushOptions;
+    rows.action(groundControl(panel, tr(MakerText::BrushOptions),
+        { Command::ToggleBrushOptions }, { .tone = selectedTone(open) }));
+    if (open) {
+        if (current.tool != Tool::Fill) {
+            sliders({ Spacing, Scatter, SizeJitter, Angle, AngleJitter });
+            auto follow = current;
+            follow.followStroke = !current.followStroke;
+            rows.action(setBrush(tr(MakerText::BrushFollowStroke), follow,
+                { .tone = selectedTone(current.followStroke) }));
+        }
+        sliders({ Grain, GrainSize });
+        if (current.tool != Tool::Fill) sliders({ Smoothing });
+        rows.heading(tr(MakerText::ProtectTextures));
+        std::array<Control, textures.size()> layers;
+        for (std::size_t i = 0; i < layers.size(); ++i) {
+            auto brush = current;
+            brush.protectedLayers = static_cast<uint8_t>(current.protectedLayers ^ 1u << i);
+            layers[i] = setBrush(joinText(panel.arena(), { i + 1 }), brush,
+                { .tone = selectedTone(current.protects(static_cast<uint32_t>(i))), .thumbnail = swatch(i) });
+        }
+        rows.actionRow(layers, 43.0f);
+        rows.note(tr(MakerText::ProtectedTexturesKeepTheirPlace));
+    }
+
     const auto undo = groundControl(panel, tr(MakerText::Undo),
         { Command::UndoStroke }, { .enabled = state.canUndo });
     const auto save = groundControl(panel, tr(MakerText::SaveDraft),
@@ -555,7 +619,8 @@ void appendMaskBrush(
 void appendGroundPaint(
     PanelBuilder& panel,
     const MakerViewState& state,
-    SplatCanvas::Brush& slider)
+    const MakerViewInput& input,
+    SplatBrush& slider)
 {
     using Command = MakerGroundPaintAction::Command;
     const auto& paint = state.groundPaint;
@@ -592,7 +657,9 @@ void appendGroundPaint(
         if (!map->texture2.empty()) textures[2] = map->texture2;
         if (!map->texture3.empty()) textures[3] = map->texture3;
     }
-    if (paint.paintingMask) appendMaskBrush(panel, state, textures, slider);
+    if (paint.paintingMask) appendMaskBrush(panel, state, input, textures, slider);
+    // Past the controls of the brush, of which there are not always as many.
+    panel.nextId = firstMapSettingId;
 
     if (!map) {
         rows.note(tr(MakerText::AddASplatMapToChoose));
@@ -881,10 +948,7 @@ std::optional<MakerViewAction> sliderAction(
         return MakerViewAction { .command = MakerCommand::SetWaterLook,
                                  .water = sliders.water, .sliding = sliding };
     }
-    const auto& brush = state.groundPaint.brush;
-    if (std::ranges::any_of(brushFields, [&](const BrushField& field) {
-            return sliders.brush.*field.value != brush.*field.value;
-        })) {
+    if (sliders.brush != state.groundPaint.brush) {
         return MakerViewAction { .command = MakerCommand::GroundPaint,
             .ground = { .command = MakerGroundPaintAction::Command::SetBrush, .brush = sliders.brush } };
     }
@@ -999,6 +1063,17 @@ void drawProblem(
 
 } // namespace
 
+std::string_view splatBrushFieldName(SplatBrushField field)
+{
+    constexpr std::array names {
+        MakerText::RadiusTiles, MakerText::Hardness, MakerText::Opacity, MakerText::BrushFlow,
+        MakerText::BrushSpacing, MakerText::BrushScatter, MakerText::BrushSizeJitter, MakerText::BrushAngle,
+        MakerText::BrushAngleJitter, MakerText::BrushGrain, MakerText::BrushGrainSize, MakerText::BrushSmoothing,
+    };
+    static_assert(names.size() == splatBrushFields.size());
+    return tr(names[static_cast<std::size_t>(field)]);
+}
+
 MakerViewAction drawDetailsPanel(const PanelFrame& frame)
 {
     auto& ui = frame.ui;
@@ -1017,7 +1092,7 @@ MakerViewAction drawDetailsPanel(const PanelFrame& frame)
         appendLayers(panel, state);
         break;
     case MakerPanel::GroundPaint:
-        appendGroundPaint(panel, state, sliders.brush);
+        appendGroundPaint(panel, state, input, sliders.brush);
         break;
     case MakerPanel::MeshDecorations:
     case MakerPanel::TileDecorations:

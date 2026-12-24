@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/DecorationGizmo.hpp"
+#include "engine/InputRouter.hpp"
 #include "engine/SplatCanvas.hpp"
 
 #include <array>
@@ -40,6 +41,14 @@ public:
         // The two triangles of every quad between two rings.
         [[nodiscard]] static std::span<const std::uint16_t> indices();
     };
+
+    // What the brush's keys do while it paints a blend mask: size, hardness,
+    // angle, tool and texture. False if none of them was pressed.
+    static bool adjustBrush(SplatBrush& brush, SplatTextureSwap& textures, const InputRouter::EditorInput& keys);
+
+    // From the centre of the brush to a point on its outline, in tiles.
+    [[nodiscard]] static Vec2 brushRim(
+        const SplatBrush& brush, std::size_t segment, std::size_t segments);
 
     // Nothing for a brush without a size.
     [[nodiscard]] static std::optional<BrushPreview> brushPreview(

@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <utility>
 
 namespace sokoban {
@@ -23,17 +24,26 @@ using Command = MakerTileGraphAction::Command;
 using Tone = uiControls::ButtonTone;
 
 constexpr UiControlId closeId = 1;
-constexpr UiControlId basicId = 2;
+constexpr UiControlId graphId = 2;
 constexpr UiControlId fewerId = 3;
 constexpr UiControlId moreId = 4;
 constexpr UiControlId allTilesId = 5;
 constexpr UiControlId loadId = 6;
 constexpr UiControlId canvasId = 7;
-constexpr std::size_t buttonCount = 6;
+constexpr UiControlId listId = 8;
+constexpr UiControlId fewestId = 9;
+constexpr UiControlId tilesTabId = 10;
+constexpr UiControlId puzzlesTabId = 11;
+constexpr UiControlId onlyWithId = 12;
+constexpr UiControlId withoutId = 13;
+constexpr UiControlId firstKindId = 100;
+constexpr UiControlId firstFilterId = 200;
+// More would leave their buttons too narrow to read.
+constexpr std::size_t maximumFilters = 6;
 // The rows of the list: a tile by its type, or a puzzle by its index.
 constexpr UiControlId firstTileRowId = 1000;
 constexpr UiControlId firstPuzzleRowId = 2000;
-// What is under the pointer in the graph, by the types of its tiles.
+// A tile or a pair in the graph, or a pair in its list, by its tiles.
 constexpr UiControlId firstSubjectId = UiControlId { 1 } << 32;
 
 constexpr float inset = 18.0f;
@@ -49,6 +59,16 @@ constexpr float thickestLine = 11.0f;
 constexpr float lineReach = 5.0f;
 constexpr std::size_t tooltipNames = 10;
 
+struct Button {
+    UiControlId id;
+    UiRect bounds;
+    std::string_view label;
+    Tone tone = Tone::Normal;
+    bool enabled = true;
+    bool selected = false;
+    bool choice = false;
+};
+
 Vec4 faded(Vec4 color, float alpha)
 {
     return toVec4(xyz(color), color.w * alpha);
@@ -61,20 +81,49 @@ struct MakerTileGraphView::Layout {
     float scale;
     UiRect panel;
     UiRect canvas;
-    // Beside the graph, and the list in it.
     UiRect side;
-    UiRect list;
+};
+
+// A tile, a pair of them, or a puzzle.
+struct MakerTileGraphView::Row {
+    UiControlId id;
+    Subject subject;
+    std::string_view puzzle;
+    uint32_t puzzles = 0;
+    bool selected = false;
+};
+
+struct MakerTileGraphView::Pane {
+    UiRect bounds;
+    std::string_view scrollId;
+    UiScroll& scroll;
+    ArenaArray<Row> rows;
+    // Whether a row tells its share of the puzzles too.
+    bool shares = false;
+
+    [[nodiscard]] UiRect rowBounds(std::size_t index, float scale) const
+    {
+        const float pitch = rowPitch * scale;
+        return {
+            bounds.position +
+                Vec2 { 0.0f,
+                       static_cast<float>(index) * pitch -
+                           scroll.offset() * scale },
+            { bounds.size.x - 10.0f * scale, pitch - 3.0f * scale },
+        };
+    }
 };
 
 void MakerTileGraphView::open(
     std::vector<MakerTileGraph::Puzzle> puzzles,
     std::size_t unreadable)
 {
-    puzzles_ = std::move(puzzles);
+    allPuzzles_ = std::move(puzzles);
     unreadable_ = unreadable;
     error_.clear();
-    selectedPuzzle_.reset();
     scroll_ = {};
+    tileScroll_ = {};
+    pairScroll_ = {};
     focus_ = 0;
     rebuild();
 }
@@ -88,7 +137,20 @@ bool MakerTileGraphView::clearSelection()
 
 void MakerTileGraphView::rebuild()
 {
-    graph_.build(puzzles_, showBasic_);
+    puzzles_.clear();
+    std::ranges::copy_if(
+        allPuzzles_, std::back_inserter(puzzles_), [&](const auto& puzzle) {
+            return std::ranges::all_of(filters_, [&](const Filter& filter) {
+                return uses(puzzle, { filter.tile }) != filter.without;
+            });
+        });
+    selectedPuzzle_.reset();
+    MakerPuzzleTiles shown;
+    for (const auto& definition : tileTypeDefinitions()) {
+        if (showsKind(static_cast<std::size_t>(tileKind(definition.type))))
+            shown.set(static_cast<std::size_t>(definition.type));
+    }
+    graph_.build(puzzles_, shown);
     minimumShared_ =
         std::clamp(minimumShared_, 1U, std::max(1U, graph_.mostShared()));
     arrangement_.reset();
@@ -103,9 +165,26 @@ void MakerTileGraphView::select(std::optional<Subject> subject)
 {
     if (subject == selected_) return;
     selected_ = subject;
+    // A pair chosen among those with one tile leaves that list as it is.
+    if (!subject || !subject->pair() || !subject->has(pairsWith_)) {
+        pairsWith_ =
+            subject && !subject->pair() ? subject->first : TileType::Air;
+        pairScroll_ = {};
+    }
     selectedPuzzle_.reset();
     scroll_ = {};
     error_.clear();
+}
+
+bool MakerTileGraphView::filteredBy(TileType tile) const
+{
+    return findIn(filters_, tile, &Filter::tile) != nullptr;
+}
+
+void MakerTileGraphView::addFilter(TileType tile, bool without)
+{
+    if (filteredBy(tile) || filters_.size() >= maximumFilters) return;
+    filters_.push_back({ tile, without });
 }
 
 const MakerTileGraph::Node* MakerTileGraphView::nodeFor(TileType tile) const
@@ -253,13 +332,17 @@ void MakerTileGraphView::drawGraph(
     UiContext& ui,
     const Layout& layout,
     std::optional<Subject> pointed,
+    const MakerTileGraph::Puzzle* puzzle,
     const MakerViewInput& input) const
 {
     const float scale = layout.scale;
-    const auto subject = pointed ? pointed : selected_;
+    // A puzzle that is pointed at or chosen shows its own tiles.
+    if (pointed) puzzle = nullptr;
+    const auto subject = pointed ? pointed : puzzle ? std::nullopt : selected_;
     const auto lit = [&](const MakerTileGraph::Link& link) {
-        if (!subject) return false;
         const auto ends = subjectOf(link);
+        if (puzzle) return uses(*puzzle, ends);
+        if (!subject) return false;
         return ends.has(subject->first) &&
             (!subject->pair() || ends.has(subject->second));
     };
@@ -269,11 +352,11 @@ void MakerTileGraphView::drawGraph(
             const float share = static_cast<float>(link.puzzles) /
                 static_cast<float>(graph_.mostShared());
             const float strength = drawLit ? 0.9f
-                : subject                  ? 0.08f
+                : subject || puzzle        ? 0.08f
                                            : 0.22f + 0.4f * share;
             ui.line(
-                layout.canvas.position + graph_.nodes()[link.from].position,
-                layout.canvas.position + graph_.nodes()[link.to].position,
+                canvas_.position + graph_.nodes()[link.from].position,
+                canvas_.position + graph_.nodes()[link.to].position,
                 faded(drawLit ? uiTheme::brass : accentInk, strength),
                 thickness(link));
         }
@@ -284,14 +367,16 @@ void MakerTileGraphView::drawGraph(
     // The tiles that share a puzzle with the subject stay clear with it.
     ArenaArray<bool> near(ui.frameArena(), graph_.usedNodes().size());
     for (const auto& node : graph_.usedNodes())
-        near.push_back(!subject || subject->has(node.tile));
+        near.push_back(
+            puzzle ? uses(*puzzle, { node.tile })
+                   : !subject || subject->has(node.tile));
     if (subject && !subject->pair() && near.full()) {
         for (const auto& link : shownLinks())
             if (lit(link)) near[link.from] = near[link.to] = true;
     }
     for (std::size_t i = 0; i < near.size(); ++i) {
         const auto& node = graph_.nodes()[i];
-        const Vec2 center = layout.canvas.position + node.position;
+        const Vec2 center = canvas_.position + node.position;
         const float reach = radius(node);
         const auto circle = [&](float size, Vec4 color) {
             ui.rect(
@@ -382,6 +467,89 @@ void MakerTileGraphView::drawTooltip(
     ui.popClip();
 }
 
+void MakerTileGraphView::drawPane(
+    UiContext& ui,
+    const UiInteraction& interaction,
+    const Pane& pane,
+    float scale,
+    const MakerViewInput& input) const
+{
+    auto& arena = ui.frameArena();
+    const float textSize = 15.0f * scale;
+    ui.pushClip(pane.bounds);
+    for (std::size_t i = 0; i < pane.rows.size(); ++i) {
+        const auto& row = pane.rows[i];
+        const UiRect bounds = pane.rowBounds(i, scale);
+        if (ui.visibleRect(bounds).size.y <= 0.0f) continue;
+        const auto face = makerControls::choiceTile(
+            ui,
+            interaction,
+            row.id,
+            bounds,
+            row.selected,
+            interaction.focused == row.id,
+            scale);
+        UiRect label = uiControls::buttonLabelBounds(bounds, scale);
+        const float textTop = bounds.position.y + 6.5f * scale;
+        if (!row.puzzle.empty()) {
+            ui.text(
+                { label.position.x, textTop },
+                row.puzzle,
+                face.ink,
+                fitLabel(ui, row.puzzle, textSize, label.size.x));
+            continue;
+        }
+        const auto thumbnail = [&](TileType tile) {
+            const float side = 23.0f * scale;
+            drawTileThumbnail(
+                ui,
+                { { label.position.x,
+                    bounds.position.y + (bounds.size.y - side) * 0.5f },
+                  { side, side } },
+                tile,
+                14.0f * scale,
+                input);
+            label.position.x += side + 6.0f * scale;
+            label.size.x -= side + 6.0f * scale;
+        };
+        thumbnail(row.subject.first);
+        if (row.subject.pair()) thumbnail(row.subject.second);
+        // Right-aligned, so that the digits of all the rows line up.
+        const auto number = [&](std::string_view text, float width) {
+            ui.text(
+                { label.position.x + label.size.x -
+                      ui.measureText(text, textSize).x,
+                  textTop },
+                text,
+                row.puzzles > 0 ? accentInk : mutedInk,
+                textSize);
+            label.size.x -= width;
+        };
+        if (pane.shares) {
+            const float share = static_cast<float>(row.puzzles) /
+                static_cast<float>(std::max<std::size_t>(1, puzzles_.size()));
+            const float thick = 3.0f * scale;
+            ui.rect(
+                { { bounds.position.x,
+                    bounds.position.y + bounds.size.y - thick },
+                  { bounds.size.x * share, thick } },
+                accentInk);
+            number(
+                joinText(arena, { std::lround(share * 100.0f), "%" }),
+                50.0f * scale);
+        }
+        const auto count = joinText(arena, { row.puzzles });
+        number(count, ui.measureText(count, textSize).x + 6.0f * scale);
+        const auto name = title(arena, row.subject);
+        ui.text(
+            { label.position.x, textTop },
+            name,
+            row.puzzles == 0 ? mutedInk : face.ink,
+            fitLabel(ui, name, textSize, label.size.x));
+    }
+    ui.popClip();
+}
+
 MakerTileGraphAction MakerTileGraphView::draw(
     UiContext& ui,
     Vec2 viewport,
@@ -393,8 +561,8 @@ MakerTileGraphAction MakerTileGraphView::draw(
     scale = std::min({ scale, viewport.x / 820.0f, viewport.y / 480.0f });
     if (!std::isfinite(scale) || scale <= 0.0f) return {};
     auto& arena = ui.frameArena();
-    const auto rect = [scale](Vec2 position, float width, float height) {
-        return UiRect { position, Vec2 { width, height } * scale };
+    const auto rect = [scale](float x, float y, float width, float height) {
+        return UiRect { { x, y }, { width, height * scale } };
     };
 
     Layout layout { .viewport = viewport, .scale = scale };
@@ -406,18 +574,15 @@ MakerTileGraphAction MakerTileGraphView::draw(
     const Vec2 start = layout.panel.position + Vec2 { inset, inset } * scale;
     const Vec2 end =
         layout.panel.position + size - Vec2 { inset, inset } * scale;
-    const float top = layout.panel.position.y + 88.0f * scale;
+    const float space = gap * scale;
+    const float controlsTop = layout.panel.position.y + 46.0f * scale;
+    const float kindsTop = controlsTop + (buttonHeight + gap) * scale;
+    const float top = kindsTop + (28.0f + gap) * scale;
     const float sideWidth = std::min(270.0f * scale, size.x * 0.30f);
     layout.side = { { end.x - sideWidth, top }, { sideWidth, end.y - top } };
     layout.canvas = { { start.x, top },
                       { end.x - sideWidth - 12.0f * scale - start.x,
                         end.y - top } };
-    const float rowsTop = top + (selected_ ? 86.0f : 32.0f) * scale;
-    const float rowsBottom =
-        end.y - (selected_ ? buttonHeight + gap : 0.0f) * scale;
-    layout.list = { { layout.side.position.x, rowsTop },
-                    { sideWidth - 10.0f * scale,
-                      std::max(0.0f, rowsBottom - rowsTop) } };
     const float edge = 8.0f * scale;
     arrange(
         ui,
@@ -425,126 +590,278 @@ MakerTileGraphAction MakerTileGraphView::draw(
           layout.canvas.size - Vec2 { edge, edge } * 2.0f },
         scale);
 
-    struct Button {
-        UiControlId id;
-        UiRect bounds;
-        std::string_view label;
-        Tone tone = Tone::Normal;
-        bool enabled = true;
-        bool selected = false;
-    };
-    const float controlsTop = layout.panel.position.y + 46.0f * scale;
-    const float moreLeft = end.x - buttonHeight * scale;
-    const float minimumWidth = 168.0f * scale;
-    const float fewerLeft =
-        moreLeft - minimumWidth - (buttonHeight + 2.0f * gap) * scale;
-    const UiRect minimumBounds {
-        { fewerLeft + (buttonHeight + gap) * scale, controlsTop },
-        { minimumWidth, buttonHeight * scale },
-    };
-    const std::array<Button, buttonCount> buttons { {
+    // In the order that the keyboard goes through them, except that Load comes
+    // after the rows.
+    ArenaArray<Button> buttons(arena, 14 + tileKindCount + maximumFilters);
+    const float closeLeft = end.x - 115.0f * scale;
+    buttons.push_back(
         { closeId,
-          rect(
-              { end.x - 115.0f * scale, start.y - 8.0f * scale },
-              115.0f,
-              30.0f),
-          tr(MakerText::BackToBoard) },
-        { basicId,
-          rect(
-              { fewerLeft - 246.0f * scale, controlsTop },
-              234.0f,
+          rect(closeLeft, start.y - 8.0f * scale, 115.0f * scale, 30.0f),
+          tr(MakerText::BackToBoard) });
+    const float viewWidth = 74.0f * scale;
+    buttons.push_back(
+        { .id = graphId,
+          .bounds = rect(start.x, controlsTop, viewWidth, buttonHeight),
+          .label = tr(MakerText::TileUsageGraph),
+          .selected = !listView_,
+          .choice = true });
+    buttons.push_back(
+        { .id = listId,
+          .bounds = rect(
+              start.x + viewWidth + space,
+              controlsTop,
+              viewWidth,
               buttonHeight),
-          tr(MakerText::TileUsageShowBasic),
-          Tone::Normal,
-          true,
-          showBasic_ },
-        { fewerId,
-          rect({ fewerLeft, controlsTop }, buttonHeight, buttonHeight),
-          "-",
-          Tone::Normal,
-          minimumShared_ > 1 },
-        { moreId,
-          rect({ moreLeft, controlsTop }, buttonHeight, buttonHeight),
-          "+",
-          Tone::Normal,
-          minimumShared_ < graph_.mostShared() },
-        { allTilesId,
-          selected_
-              ? UiRect { layout.side.position, { sideWidth, 28.0f * scale } }
-              : UiRect {},
-          tr(MakerText::TileUsageAllTiles) },
-        { loadId,
-          selected_ ? UiRect { { layout.side.position.x,
-                                 end.y - buttonHeight * scale },
-                               { sideWidth, buttonHeight * scale } }
-                    : UiRect {},
-          tr(MakerText::TileUsageLoadPuzzle),
-          Tone::Accent,
-          selectedPuzzle_.has_value() },
-    } };
+          .label = tr(MakerText::TileUsageList),
+          .selected = listView_,
+          .choice = true });
+    // At the right end, what changes the view that is open.
+    const float square = buttonHeight * scale;
+    const float minimumWidth = 150.0f * scale;
+    const float optionsLeft = end.x - minimumWidth - 2.0f * (square + space);
 
-    // The list holds every tile, or the puzzles of what is selected.
-    struct Row {
-        UiControlId id;
-        std::string_view label;
-        TileType tile = TileType::Air;
-        uint32_t puzzles = 0;
-        bool selected = false;
+    const bool warns = !error_.empty() || unreadable_ > 0;
+    UiRect note = rect(
+        start.x + 2.0f * viewWidth + 3.0f * space,
+        controlsTop,
+        0.0f,
+        buttonHeight);
+    note.size.x = optionsLeft - 2.0f * space - note.position.x;
+    if (!filters_.empty()) {
+        // The filters are where the hint is without any.
+        const float room = note.size.x * (warns ? 0.6f : 1.0f);
+        const float width = std::min(
+            170.0f * scale, room / static_cast<float>(filters_.size()) - space);
+        for (std::size_t i = 0; i < filters_.size(); ++i) {
+            const auto name = trf(
+                arena,
+                filters_[i].without ? MakerText::TileUsageWithout
+                                    : MakerText::TileUsageWith,
+                { { "tile", makerTileGuide::familyName(filters_[i].tile) } });
+            buttons.push_back(
+                { .id = firstFilterId + i,
+                  .bounds =
+                      rect(note.position.x, controlsTop, width, buttonHeight),
+                  .label = joinText(arena, { name, "  \xc3\x97" }),
+                  .selected = true });
+            note.position.x += width + space;
+            note.size.x -= width + space;
+        }
+    }
+    if (listView_) {
+        buttons.push_back(
+            { .id = fewestId,
+              .bounds = rect(
+                  optionsLeft, controlsTop, end.x - optionsLeft, buttonHeight),
+              .label = tr(MakerText::TileUsageFewestFirst),
+              .selected = fewestFirst_,
+              .choice = true });
+    } else {
+        buttons.push_back(
+            { .id = fewerId,
+              .bounds = rect(optionsLeft, controlsTop, square, buttonHeight),
+              .label = "-",
+              .enabled = minimumShared_ > 1 });
+        buttons.push_back(
+            { .id = moreId,
+              .bounds = rect(end.x - square, controlsTop, square, buttonHeight),
+              .label = "+",
+              .enabled = minimumShared_ < graph_.mostShared() });
+    }
+    const float kindPitch =
+        (end.x - start.x + space) / static_cast<float>(tileKindCount);
+    for (std::size_t kind = 0; kind < tileKindCount; ++kind) {
+        buttons.push_back(
+            { .id = firstKindId + kind,
+              .bounds = rect(
+                  start.x + kindPitch * static_cast<float>(kind),
+                  kindsTop,
+                  kindPitch - space,
+                  28.0f),
+              .label = tileKindName(static_cast<TileKind>(kind)),
+              .selected = showsKind(kind),
+              .choice = true });
+    }
+    const float sideLeft = layout.side.position.x;
+    const float halfWidth = (sideWidth - space) * 0.5f;
+    const auto sideHalves = [&](float y, Button first, Button second) {
+        first.bounds = rect(sideLeft, y, halfWidth, 28.0f);
+        second.bounds = rect(sideLeft + halfWidth + space, y, halfWidth, 28.0f);
+        buttons.push_back(first);
+        buttons.push_back(second);
     };
-    ArenaArray<Row> rows(
-        arena, selected_ ? puzzles_.size() : graph_.nodes().size());
+    // Beside the graph are the puzzles of what is selected, or a choice of all
+    // the tiles and all the puzzles. The other view has the tiles already.
+    const bool listsPuzzles = selected_ || listView_ || sidePuzzles_;
+    float sideTextTop = top + 4.0f * scale;
+    float rowsTop = top + 32.0f * scale;
     if (selected_) {
-        for (std::size_t i = 0; i < puzzles_.size(); ++i) {
-            if (!uses(puzzles_[i], *selected_)) continue;
+        sideTextTop = top + 36.0f * scale;
+        rowsTop = top + 120.0f * scale;
+        buttons.push_back(
+            { allTilesId,
+              rect(sideLeft, top, sideWidth, 28.0f),
+              tr(MakerText::TileUsageAllTiles) });
+        const float filterTop = top + 86.0f * scale;
+        const bool room = filters_.size() < maximumFilters;
+        if (selected_->pair()) {
+            const auto wanted =
+                static_cast<std::size_t>(!filteredBy(selected_->first)) +
+                static_cast<std::size_t>(!filteredBy(selected_->second));
+            buttons.push_back(
+                { .id = onlyWithId,
+                  .bounds = rect(sideLeft, filterTop, sideWidth, 28.0f),
+                  .label = tr(MakerText::TileUsageOnlyWithBoth),
+                  .enabled = wanted > 0 &&
+                      filters_.size() + wanted <= maximumFilters });
+        } else {
+            const bool enabled = room && !filteredBy(selected_->first);
+            sideHalves(
+                filterTop,
+                { .id = onlyWithId,
+                  .label = tr(MakerText::TileUsageOnlyWith),
+                  .enabled = enabled },
+                { .id = withoutId,
+                  .label = tr(MakerText::TileUsageExclude),
+                  .enabled = enabled });
+        }
+    } else if (!listView_) {
+        sideTextTop = top + 36.0f * scale;
+        rowsTop = top + 62.0f * scale;
+        sideHalves(
+            top,
+            { .id = tilesTabId,
+              .label = tr(MakerText::Tiles),
+              .selected = !sidePuzzles_,
+              .choice = true },
+            { .id = puzzlesTabId,
+              .label = tr(MakerText::TileUsagePuzzlesTab),
+              .selected = sidePuzzles_,
+              .choice = true });
+    }
+    if (listsPuzzles) {
+        buttons.push_back(
+            { .id = loadId,
+              .bounds = rect(sideLeft, end.y - square, sideWidth, buttonHeight),
+              .label = tr(MakerText::TileUsageLoadPuzzle),
+              .tone = Tone::Accent,
+              .enabled = selectedPuzzle_.has_value() });
+    }
+
+    // The lists: beside the graph, and in its place.
+    const auto addTiles = [&](ArenaArray<Row>& rows) {
+        const auto nodes = graph_.nodes();
+        for (std::size_t i = 0; i < nodes.size(); ++i) {
+            const auto& node =
+                nodes[listView_ && fewestFirst_ ? nodes.size() - 1 - i : i];
             rows.push_back(
+                { .id = firstTileRowId + static_cast<UiControlId>(node.tile),
+                  .subject = { node.tile },
+                  .puzzles = node.puzzles,
+                  .selected = selected_ == Subject { node.tile } });
+        }
+    };
+    const auto pairId = [](Subject subject) {
+        return firstSubjectId +
+            static_cast<UiControlId>(subject.first) * tileTypeCount +
+            static_cast<UiControlId>(subject.second);
+    };
+    ArenaArray<Pane> panes(arena, 3);
+    if (listView_) {
+        const float headingHeight = 32.0f * scale;
+        const float columns = layout.canvas.size.x - 12.0f * scale;
+        const float height = layout.canvas.size.y - headingHeight;
+        const float tilesWidth = columns * 0.42f;
+        panes.push_back(
+            { .bounds = { { start.x, top + headingHeight },
+                          { tilesWidth, height } },
+              .scrollId = "maker.tile.usage.tiles",
+              .scroll = tileScroll_,
+              .rows = ArenaArray<Row>(arena, graph_.nodes().size()),
+              .shares = true });
+        addTiles(panes.back().rows);
+        const auto pairs = graph_.pairs();
+        panes.push_back(
+            { .bounds = { { start.x + tilesWidth + 12.0f * scale,
+                            top + headingHeight },
+                          { columns - tilesWidth, height } },
+              .scrollId = "maker.tile.usage.pairs",
+              .scroll = pairScroll_,
+              .rows = ArenaArray<Row>(arena, pairs.size()),
+              .shares = true });
+        for (std::size_t i = 0; i < pairs.size(); ++i) {
+            const auto& pair = pairs[fewestFirst_ ? pairs.size() - 1 - i : i];
+            const auto subject = subjectOf(pair);
+            if (pairsWith_ != TileType::Air && !subject.has(pairsWith_))
+                continue;
+            panes.back().rows.push_back(
+                { .id = pairId(subject),
+                  .subject = subject,
+                  .puzzles = pair.puzzles,
+                  .selected = selected_ == subject });
+        }
+    }
+    const float rowsBottom = end.y - (listsPuzzles ? square + space : 0.0f);
+    panes.push_back(
+        { .bounds = { { sideLeft, rowsTop },
+                      { sideWidth, std::max(0.0f, rowsBottom - rowsTop) } },
+          .scrollId = "maker.tile.graph.scroll",
+          .scroll = scroll_,
+          .rows = ArenaArray<Row>(
+              arena, listsPuzzles ? puzzles_.size() : graph_.nodes().size()) });
+    if (listsPuzzles) {
+        for (std::size_t i = 0; i < puzzles_.size(); ++i) {
+            if (selected_ && !uses(puzzles_[i], *selected_)) continue;
+            panes.back().rows.push_back(
                 { .id = firstPuzzleRowId + i,
-                  .label = puzzles_[i].name,
+                  .puzzle = puzzles_[i].name,
                   .selected = selectedPuzzle_ == i });
         }
     } else {
-        for (const auto& node : graph_.nodes()) {
-            rows.push_back(
-                { .id = firstTileRowId + static_cast<UiControlId>(node.tile),
-                  .label = makerTileGuide::familyName(node.tile),
-                  .tile = node.tile,
-                  .puzzles = node.puzzles });
-        }
+        addTiles(panes.back().rows);
     }
+    std::size_t rowCount = 0;
+    for (const auto& pane : panes)
+        rowCount += pane.rows.size();
 
     const UiContext::Popup popup(ui, UiPopup::MakerTileGraph);
     ui.rect({ {}, viewport }, uiTheme::veil);
     ui.panel(layout.panel, UiPanelPattern::Diamonds);
     ui.pushClip(layout.panel);
-    const float pitch = rowPitch * scale;
-    scroll_.setExtents(
-        layout.list.size.y / scale, rowPitch * static_cast<float>(rows.size()));
-    scroll_.scrollWheel(ui, layout.side, input.wheelY, input.wheelPosition);
-    scroll_.drawScrollbar(
-        ui,
-        "maker.tile.graph.scroll",
-        { layout.list.position +
-              Vec2 { layout.list.size.x + 3.0f * scale, 0.0f },
-          { 7.0f * scale, layout.list.size.y } });
+    for (auto& pane : panes) {
+        pane.scroll.setExtents(
+            pane.bounds.size.y / scale,
+            rowPitch * static_cast<float>(pane.rows.size()));
+        pane.scroll.scrollWheel(
+            ui, pane.bounds, input.wheelY, input.wheelPosition);
+        pane.scroll.drawScrollbar(
+            ui,
+            pane.scrollId,
+            { pane.bounds.position +
+                  Vec2 { pane.bounds.size.x - 7.0f * scale, 0.0f },
+              { 7.0f * scale, pane.bounds.size.y } });
+    }
 
     // The keyboard also reaches the rows that are scrolled out of view.
     UiNavigation navigation = input.navigation;
     if (movesFocus(ui, navigation)) {
-        ArenaArray<UiControlId> order(arena, buttons.size() + rows.size());
+        ArenaArray<UiControlId> order(arena, buttons.size() + rowCount);
         for (const auto& button : buttons) {
-            if (button.id != loadId && button.enabled &&
-                button.bounds.size.x > 0.0f)
+            if (button.id != loadId && button.enabled)
                 order.push_back(button.id);
         }
-        for (const auto& row : rows)
-            order.push_back(row.id);
-        if (buttons.back().enabled && buttons.back().bounds.size.x > 0.0f)
+        for (const auto& pane : panes)
+            for (const auto& row : pane.rows)
+                order.push_back(row.id);
+        if (buttons.back().id == loadId && buttons.back().enabled)
             order.push_back(loadId);
         focus_ = steppedFocus(order, focus_, navigation.next);
-        const auto row = std::ranges::find(rows, focus_, &Row::id);
-        if (row != rows.end()) {
+        for (auto& pane : panes) {
+            const auto row = std::ranges::find(pane.rows, focus_, &Row::id);
+            if (row == pane.rows.end()) continue;
             const float rowTop =
-                rowPitch * static_cast<float>(row - rows.begin());
-            scroll_.reveal(rowTop, rowTop + rowPitch);
+                rowPitch * static_cast<float>(row - pane.rows.begin());
+            pane.scroll.reveal(rowTop, rowTop + rowPitch);
         }
         navigation.previous = navigation.next = false;
     }
@@ -553,33 +870,21 @@ MakerTileGraphAction MakerTileGraphView::draw(
     // A press and its release must then be on the same tile or line.
     const Vec2 pointer = ui.mouseReleasePosition().value_or(
         ui.mousePressPosition().value_or(ui.mousePosition()));
-    const auto under = subjectAt(pointer);
-    const UiControlId underId = !under ? canvasId
-                                       : firstSubjectId +
-            static_cast<UiControlId>(under->first) * tileTypeCount +
-            static_cast<UiControlId>(under->second);
-    ArenaArray<UiControlRegion> regions(
-        arena, buttons.size() + rows.size() + 1);
-    regions.push_back({ underId, layout.canvas, true, false });
-    for (const auto& button : buttons) {
-        if (button.bounds.size.x > 0.0f)
-            regions.push_back({ button.id, button.bounds, button.enabled });
+    const auto under = listView_ ? std::nullopt : subjectAt(pointer);
+    const UiControlId underId = under ? pairId(*under) : canvasId;
+    ArenaArray<UiControlRegion> regions(arena, buttons.size() + rowCount + 1);
+    if (!listView_) regions.push_back({ underId, layout.canvas, true, false });
+    for (const auto& button : buttons)
+        regions.push_back({ button.id, button.bounds, button.enabled });
+    for (const auto& pane : panes) {
+        ui.pushClip(pane.bounds);
+        for (std::size_t i = 0; i < pane.rows.size(); ++i) {
+            const UiRect visible = ui.visibleRect(pane.rowBounds(i, scale));
+            if (visible.size.y > 0.0f)
+                regions.push_back({ pane.rows[i].id, visible });
+        }
+        ui.popClip();
     }
-    const auto rowBounds = [&](std::size_t index) {
-        return UiRect {
-            layout.list.position +
-                Vec2 { 0.0f,
-                       static_cast<float>(index) * pitch -
-                           scroll_.offset() * scale },
-            { layout.list.size.x, pitch - 3.0f * scale },
-        };
-    };
-    ui.pushClip(layout.list);
-    for (std::size_t i = 0; i < rows.size(); ++i) {
-        const UiRect visible = ui.visibleRect(rowBounds(i));
-        if (visible.size.y > 0.0f) regions.push_back({ rows[i].id, visible });
-    }
-    ui.popClip();
     UiInteraction interaction;
     if (input.interactive) {
         interaction = ui.resolveControls(
@@ -590,20 +895,32 @@ MakerTileGraphAction MakerTileGraphView::draw(
         focus_ = interaction.focused;
     }
 
-    // What is pointed at: in the graph, or a tile's row in the list.
-    std::optional<Subject> pointed;
-    if (under && interaction.hovered == underId) pointed = under;
+    // The tile or pair of a control, in the graph or in a list. Nothing for one
+    // that no puzzle has, which there is nothing to show of.
+    const auto subjectOfControl =
+        [&](UiControlId id) -> std::optional<Subject> {
+        Subject subject;
+        if (id >= firstSubjectId) {
+            const auto tiles = id - firstSubjectId;
+            subject = { static_cast<TileType>(tiles / tileTypeCount),
+                        static_cast<TileType>(tiles % tileTypeCount) };
+        } else if (id >= firstTileRowId && id < firstPuzzleRowId) {
+            subject = { static_cast<TileType>(id - firstTileRowId) };
+        } else {
+            return std::nullopt;
+        }
+        return count(subject) > 0 ? std::optional { subject } : std::nullopt;
+    };
+    const auto pointed = subjectOfControl(interaction.hovered);
     // The puzzles of what is selected are in the list already.
-    const bool showTooltip = pointed && pointed != selected_;
-    if (!selected_ && interaction.hovered >= firstTileRowId &&
-        interaction.hovered < firstPuzzleRowId) {
-        const auto tile =
-            static_cast<TileType>(interaction.hovered - firstTileRowId);
-        if (const auto* node = nodeFor(tile); node && node->puzzles > 0)
-            pointed = Subject { tile };
-    }
+    const bool showTooltip = pointed && pointed != selected_ &&
+        (listView_ || interaction.hovered >= firstSubjectId);
+    const MakerTileGraph::Puzzle* shownPuzzle =
+        selectedPuzzle_ ? &puzzles_[*selectedPuzzle_] : nullptr;
+    if (interaction.hovered >= firstPuzzleRowId &&
+        interaction.hovered < firstSubjectId)
+        shownPuzzle = &puzzles_[interaction.hovered - firstPuzzleRowId];
 
-    const float closeLeft = buttons.front().bounds.position.x;
     drawFittedHeading(
         ui,
         layout.panel.position + Vec2 { inset, 13.0f } * scale,
@@ -614,113 +931,105 @@ MakerTileGraphAction MakerTileGraphView::draw(
         24.0f * scale,
         closeLeft - start.x - 12.0f * scale);
     const float noteSize = 15.0f * scale;
-    const UiRect note { { start.x, controlsTop },
-                        { buttons[1].bounds.position.x - start.x - 8.0f * scale,
-                          buttonHeight * scale } };
-    ui.pushClip(note);
-    const std::string_view noteText = !error_.empty() ? std::string_view(error_)
-        : unreadable_ > 0 ? trn(arena,
-                                MakerText::TileUsageUnreadable,
-                                static_cast<long long>(unreadable_))
-                          : tr(MakerText::TileUsageHint);
-    ui.text(
-        note.position + Vec2 { 0.0f, 7.0f * scale },
-        noteText,
-        error_.empty() && unreadable_ == 0 ? mutedInk : errorInk,
-        fitLabel(ui, noteText, noteSize, note.size.x));
-    ui.popClip();
-    const auto minimum = trf(
-        arena, MakerText::TileUsageMinimum, { { "count", minimumShared_ } });
-    ui.centeredText(
-        minimumBounds,
-        minimum,
-        ink,
-        fitLabel(ui, minimum, noteSize, minimumBounds.size.x));
-
-    ui.paperRect(layout.canvas, background, UiPaper::Inset, scale);
-    ui.pushClip(layout.canvas);
-    if (graph_.usedNodes().empty()) {
-        ui.centeredText(
-            layout.canvas,
-            puzzles_.empty() ? tr(MakerText::TileUsageNoPuzzles)
-                             : tr(MakerText::NoTilesUsed),
-            mutedInk,
-            17.0f * scale);
-    } else {
-        drawGraph(ui, layout, pointed, input);
+    if (warns || filters_.empty()) {
+        ui.pushClip(note);
+        const std::string_view text = !error_.empty() ? std::string_view(error_)
+            : unreadable_ > 0 ? trn(arena,
+                                    MakerText::TileUsageUnreadable,
+                                    static_cast<long long>(unreadable_))
+                              : tr(MakerText::TileUsageHint);
+        ui.text(
+            note.position + Vec2 { 0.0f, 7.0f * scale },
+            text,
+            warns ? errorInk : mutedInk,
+            fitLabel(ui, text, noteSize, note.size.x));
+        ui.popClip();
     }
-    ui.popClip();
+
+    const bool empty = graph_.usedNodes().empty();
+    if (listView_) {
+        const auto columnHeading = [&](const Pane& pane,
+                                       std::string_view text) {
+            ui.text(
+                pane.bounds.position - Vec2 { 0.0f, 26.0f * scale },
+                text,
+                ink,
+                fitLabel(ui, text, 17.0f * scale, pane.bounds.size.x));
+        };
+        columnHeading(panes[0], tr(MakerText::Tiles));
+        columnHeading(
+            panes[1],
+            pairsWith_ == TileType::Air
+                ? tr(MakerText::TileUsageCombinations)
+                : trf(arena,
+                      MakerText::TileUsageCombinationsWith,
+                      { { "tile", makerTileGuide::familyName(pairsWith_) } }));
+    } else {
+        const auto minimum =
+            trf(arena,
+                MakerText::TileUsageMinimum,
+                { { "count", minimumShared_ } });
+        const UiRect bounds = rect(
+            optionsLeft + square + space,
+            controlsTop,
+            minimumWidth,
+            buttonHeight);
+        ui.centeredText(
+            bounds,
+            minimum,
+            ink,
+            fitLabel(ui, minimum, noteSize, bounds.size.x));
+        ui.paperRect(layout.canvas, background, UiPaper::Inset, scale);
+        ui.pushClip(layout.canvas);
+        if (empty) {
+            const auto text =
+                tr(allPuzzles_.empty()    ? MakerText::TileUsageNoPuzzles
+                       : puzzles_.empty() ? MakerText::TileUsageNoMatch
+                                          : MakerText::NoTilesUsed);
+            ui.centeredText(
+                layout.canvas,
+                text,
+                mutedInk,
+                fitLabel(ui, text, 17.0f * scale, layout.canvas.size.x));
+        } else {
+            drawGraph(ui, layout, pointed, shownPuzzle, input);
+        }
+        ui.popClip();
+    }
 
     // Beside it, what the list is of.
     if (selected_) {
-        const float headingTop = layout.side.position.y + 36.0f * scale;
         const auto heading = title(arena, *selected_);
         ui.text(
-            { layout.side.position.x, headingTop },
+            { sideLeft, sideTextTop },
             heading,
             ink,
             fitLabel(ui, heading, 18.0f * scale, sideWidth));
         ui.text(
-            { layout.side.position.x, headingTop + 24.0f * scale },
+            { sideLeft, sideTextTop + 24.0f * scale },
             trn(arena,
                 MakerText::TileUsagePuzzles,
-                static_cast<long long>(rows.size())),
+                static_cast<long long>(panes.back().rows.size())),
             accentInk,
             noteSize);
     } else {
+        const auto text = filters_.empty()
+            ? trn(arena,
+                  MakerText::TileUsageOfPuzzles,
+                  static_cast<long long>(puzzles_.size()))
+            : trf(arena,
+                  MakerText::TileUsageMatching,
+                  { { "count", puzzles_.size() },
+                    { "total", allPuzzles_.size() } });
         ui.text(
-            layout.side.position + Vec2 { 0.0f, 4.0f * scale },
-            trn(arena,
-                MakerText::TileUsageOfPuzzles,
-                static_cast<long long>(puzzles_.size())),
+            { sideLeft, sideTextTop },
+            text,
             accentInk,
-            noteSize);
+            fitLabel(ui, text, noteSize, sideWidth));
     }
-    ui.pushClip(layout.list);
-    for (std::size_t i = 0; i < rows.size(); ++i) {
-        const auto& row = rows[i];
-        const UiRect bounds = rowBounds(i);
-        if (ui.visibleRect(bounds).size.y <= 0.0f) continue;
-        const auto face = makerControls::choiceTile(
-            ui,
-            interaction,
-            row.id,
-            bounds,
-            row.selected,
-            interaction.focused == row.id,
-            scale);
-        UiRect label = uiControls::buttonLabelBounds(bounds, scale);
-        if (row.tile != TileType::Air) {
-            const float side = 23.0f * scale;
-            drawTileThumbnail(
-                ui,
-                { { label.position.x,
-                    bounds.position.y + (bounds.size.y - side) * 0.5f },
-                  { side, side } },
-                row.tile,
-                14.0f * scale,
-                input);
-            label.position.x += side + 6.0f * scale;
-            label.size.x -= side + 6.0f * scale;
-            const auto number = joinText(arena, { row.puzzles });
-            const float width = ui.measureText(number, noteSize).x;
-            ui.text(
-                { label.position.x + label.size.x - width,
-                  bounds.position.y + 6.5f * scale },
-                number,
-                row.puzzles > 0 ? accentInk : mutedInk,
-                noteSize);
-            label.size.x -= width + 6.0f * scale;
-        }
-        ui.text(
-            { label.position.x, bounds.position.y + 6.5f * scale },
-            row.label,
-            row.tile != TileType::Air && row.puzzles == 0 ? mutedInk : face.ink,
-            fitLabel(ui, row.label, noteSize, label.size.x));
-    }
-    ui.popClip();
+    for (const auto& pane : panes)
+        drawPane(ui, interaction, pane, scale, input);
     for (const auto& button : buttons) {
-        if (button.bounds.size.x <= 0.0f) continue;
         const auto face = uiControls::drawButtonSurface(
             ui,
             interaction,
@@ -729,7 +1038,7 @@ MakerTileGraphAction MakerTileGraphView::draw(
             { .tone = button.tone,
               .selected = button.selected,
               .enabled = button.enabled,
-              .choice = button.id == basicId },
+              .choice = button.choice },
             scale);
         const auto label = uiControls::buttonLabelBounds(button.bounds, scale);
         ui.centeredText(
@@ -747,10 +1056,30 @@ MakerTileGraphAction MakerTileGraphView::draw(
         return {};
     case closeId:
         return { .command = Command::Close };
-    case basicId:
-        showBasic_ = !showBasic_;
+    case graphId:
+    case listId:
+        listView_ = activated == listId;
+        scroll_ = {};
+        return {};
+    case fewestId:
+        fewestFirst_ = !fewestFirst_;
+        tileScroll_ = {};
+        pairScroll_ = {};
+        return {};
+    case tilesTabId:
+    case puzzlesTabId:
+        sidePuzzles_ = activated == puzzlesTabId;
+        selectedPuzzle_.reset();
+        scroll_ = {};
+        return {};
+    case onlyWithId:
+    case withoutId: {
+        const auto subject = *selected_;
+        addFilter(subject.first, activated == withoutId);
+        if (subject.pair()) addFilter(subject.second, false);
         rebuild();
         return {};
+    }
     case fewerId:
         --minimumShared_;
         return {};
@@ -767,9 +1096,11 @@ MakerTileGraphAction MakerTileGraphView::draw(
     default:
         break;
     }
-    if (activated >= firstSubjectId) {
-        select(under);
-    } else if (activated >= firstPuzzleRowId) {
+    if (const auto subject = subjectOfControl(activated)) {
+        select(subject);
+        // The row it was chosen with is gone when the puzzles replace it.
+        if (!listView_ && activated < firstSubjectId) focus_ = allTilesId;
+    } else if (activated >= firstPuzzleRowId && activated < firstSubjectId) {
         // As in the other lists of puzzles, a second click or Enter opens it.
         const auto index =
             static_cast<std::size_t>(activated - firstPuzzleRowId);
@@ -778,12 +1109,14 @@ MakerTileGraphAction MakerTileGraphView::draw(
         selectedPuzzle_ = index;
         if (again && (!pointerClick || input.primaryReleaseClicks > 1))
             return { .command = Command::Load, .puzzle = puzzles_[index].id };
-    } else {
-        const auto tile = static_cast<TileType>(activated - firstTileRowId);
-        if (const auto* node = nodeFor(tile); node && node->puzzles > 0) {
-            select(Subject { tile });
-            focus_ = allTilesId;
-        }
+    } else if (activated >= firstFilterId && activated < firstTileRowId) {
+        filters_.erase(
+            filters_.begin() +
+            static_cast<std::ptrdiff_t>(activated - firstFilterId));
+        rebuild();
+    } else if (activated >= firstKindId && activated < firstFilterId) {
+        hiddenKinds_ ^= 1U << (activated - firstKindId);
+        rebuild();
     }
     return {};
 }

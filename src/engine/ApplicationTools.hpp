@@ -224,6 +224,7 @@ private:
     std::optional<OverworldLayout> paintedLayout_;
     std::uint64_t uploadedPaintRevision_ = 0;
     std::optional<Vec3> brushPoint_;
+    SplatTextureSwap brushTextures_;
 
     std::optional<TileStroke> tileStroke_;
     // The last tile of a held-button link-color brush drag: every linkable

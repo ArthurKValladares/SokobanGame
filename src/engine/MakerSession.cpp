@@ -441,6 +441,7 @@ bool MakerSession::stepHistory(bool (PuzzleEditor::*step)())
         clearSelection();
         clearTileInspection();
         clearLinkSelection();
+        maskStrokeEnd_.reset();
     }
     clearMismatchedDecorationSelection();
     updateUnsavedChanges();

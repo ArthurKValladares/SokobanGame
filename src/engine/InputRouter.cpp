@@ -30,6 +30,9 @@ InputRouter::EditorInput editorControls(const InputState& input, bool shortcuts)
     const auto pressed = [&](InputAction action) {
         return shortcuts && input.actionPressed(action);
     };
+    const auto step = [&](InputAction down, InputAction up) {
+        return static_cast<int>(pressed(up)) - static_cast<int>(pressed(down));
+    };
     std::optional<std::size_t> recentTileSlot;
     for (int slot = 0; slot < editorRecentTileActionCount; ++slot) {
         if (pressed(editorRecentTileAction(slot))) {
@@ -56,6 +59,9 @@ InputRouter::EditorInput editorControls(const InputState& input, bool shortcuts)
         .replaceLayer = input.actionDown(InputAction::EditorReplaceTile),
         .moving = input.actionDown(InputAction::EditorMoveTile),
         .rotateTilePressed = pressed(InputAction::EditorRotateTile),
+        .brushSizeStep = step(InputAction::BrushSmaller, InputAction::BrushLarger),
+        .brushHardnessStep = step(InputAction::BrushSofter, InputAction::BrushHarder),
+        .swapBrushTexturePressed = pressed(InputAction::BrushSwapTexture),
     };
 }
 
@@ -90,6 +96,8 @@ bool makerNavigationPressed(const InputState& input, InputAction navigationActio
         InputAction::EditorStraightLine, InputAction::EditorDeleteTile, InputAction::EditorReplaceTile,
         InputAction::EditorMoveTile, InputAction::EditorPlayDraft,
         InputAction::ShowTopDownView, InputAction::MakerFrameSelection, InputAction::MakerBoardFocus,
+        InputAction::BrushSmaller, InputAction::BrushLarger, InputAction::BrushSofter,
+        InputAction::BrushHarder, InputAction::BrushSwapTexture,
     };
     const auto& navigation = input.bindings().forAction(navigationAction);
     const auto sharesPressedBinding = [&](InputAction shortcut) {

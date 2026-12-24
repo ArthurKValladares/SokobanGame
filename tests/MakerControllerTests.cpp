@@ -433,7 +433,9 @@ void testGroundPaintThroughMaker(const FontAtlas& font)
 
     control(229); // Paint Blend Mask switches away from tile assignment.
     CHECK(!editor.groundAssignmentPainting());
-    control(358); // Blue channel
+    InputRouter::Frame blue;
+    blue.makerEditor.recentTileSlot = 2;
+    fixture.frame(blue);
     fixture.click({ 4, 4 });
     const auto painted = editor.documentDefinition();
     CHECK(painted.layers == originalTiles && painted.groundPaint == assigned.groundPaint);
@@ -462,6 +464,81 @@ void testGroundPaintThroughMaker(const FontAtlas& font)
     CHECK(maker.handleTextResult(submit, SdlTextInputResult::Submit).value_or(false));
     fixture.frame({});
     CHECK(MakerDraftStore(fixture.directory.root / "maker-drafts").load("Painted clearing") == painted);
+}
+
+void testGroundBrushKeysAndTools(const FontAtlas& font)
+{
+    TEST("groundBrushKeysAndTools");
+    Fixture fixture(font);
+    auto& maker = fixture.maker;
+    auto& session = maker.session();
+    CHECK(session.addGroundSplat());
+    const auto panel = MakerView::layout(viewportSize).palette;
+    CHECK(maker.focusSearch());
+    if (!maker.activeTextEdit()) return;
+    maker.activeTextEdit()->setText("splat mask");
+    fixture.frame({});
+    fixture.clickUi(panel.position + Vec2 { 86.0f, 132.0f });
+    fixture.clickUi(textPosition(fixture, font, "Paint Blend Mask"));
+
+    const auto weight = [&](Vec2 position, uint32_t layer) {
+        const auto canvas = SplatCanvas::fromImage(session.editor().groundSplats()[0].paintedMask.image());
+        return canvas ? canvas->weightAt(static_cast<uint32_t>(position.x * SplatCanvas::texelsPerTile),
+            static_cast<uint32_t>(position.y * SplatCanvas::texelsPerTile), layer) : uint8_t { 0 };
+    };
+    const auto press = [&](const auto& change) {
+        InputRouter::Frame input;
+        change(input.makerEditor);
+        fixture.frame(input);
+        fixture.frame({});
+    };
+    using Keys = InputRouter::EditorInput;
+    const auto clickWith = [&](GridPosition cell, const auto& change) {
+        InputRouter::Frame input;
+        change(input.makerEditor);
+        fixture.click(cell, input);
+    };
+    const auto shows = [&](std::string_view text) { return uiTextSearch::find(fixture.ui, font, text).has_value(); };
+
+    CHECK(shows("Radius (tiles)  1.00"));
+    press([](Keys& keys) { keys.brushSizeStep = -1; });
+    CHECK(shows("Radius (tiles)  0.87"));
+    press([](Keys& keys) { keys.brushSizeStep = 1; });
+    const auto terrain = session.editor().documentLayers();
+
+    // A slot key takes a texture, and a line goes on from the last stroke.
+    press([](Keys& keys) { keys.recentTileSlot = 2; });
+    fixture.click({ 1, 1 });
+    CHECK(weight({ 1.5f, 1.5f }, 2) == 255 && weight({ 4.5f, 1.5f }, 2) == 0);
+    clickWith({ 6, 1 }, [](Keys& keys) { keys.lineConstraint = true; });
+    CHECK(weight({ 4.0f, 1.5f }, 2) == 255 && weight({ 6.5f, 1.5f }, 2) == 255);
+    CHECK(session.undo() && weight({ 4.0f, 1.5f }, 2) == 0);
+    CHECK(session.redo());
+
+    // Held, the delete key paints the first texture back.
+    clickWith({ 4, 1 }, [](Keys& keys) { keys.deleting = true; });
+    CHECK(weight({ 4.5f, 1.5f }, 0) == 255);
+
+    // Swap, then pick the painted texture up again from the ground.
+    press([](Keys& keys) { keys.swapBrushTexturePressed = true; });
+    fixture.click({ 1, 4 });
+    CHECK(weight({ 1.5f, 4.5f }, 1) == 255);
+    const auto before = session.editRevision();
+    clickWith({ 1, 1 }, [](Keys& keys) { keys.pickModifier = true; });
+    CHECK(session.editRevision() == before);
+    fixture.click({ 4, 4 });
+    CHECK(weight({ 4.5f, 4.5f }, 2) == 255);
+
+    // The next tool key goes through the paint tools: smooth, then fill.
+    press([](Keys& keys) { keys.cycleToolPressed = true; });
+    CHECK(shows("Hardness") && !shows("GroundAutumnGrass"));
+    press([](Keys& keys) { keys.cycleToolPressed = true; });
+    press([](Keys& keys) { keys.recentTileSlot = 3; });
+    fixture.click({ 1, 1 });
+    CHECK(weight({ 1.5f, 1.5f }, 3) == 255 && weight({ 4.5f, 4.5f }, 2) == 255);
+    fixture.clickUi(textPosition(fixture, font, "Brush options"));
+    CHECK(shows("Grain"));
+    CHECK(session.editor().documentLayers() == terrain);
 }
 
 void testRightClickProperties(const FontAtlas& font)
@@ -3008,6 +3085,7 @@ int main()
     testScreenBoundariesAreAnOverworldViewSetting(font);
     testDebugViewTogglesEditorOverlays(font);
     testPointerPaintsThePickedCell(font);
+    testGroundBrushKeysAndTools(font);
     testGroundPaintThroughMaker(font);
     testRightClickProperties(font);
     testPlaceElevatorStopsOnTheBoard(font);

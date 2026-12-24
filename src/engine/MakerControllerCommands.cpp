@@ -211,6 +211,7 @@ bool MakerController::applyCommand(WorkspaceFrame& frame)
         return true;
     }
 
+    if (action.command == MakerCommand::None && handleGroundBrushKeys(frame.input)) return true;
     const MakerCommand command = action.command == MakerCommand::None
         ? shortcutCommand(frame.input, maker)
         : action.command;

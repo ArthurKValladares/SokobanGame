@@ -1850,9 +1850,10 @@ and the required real-device checks are recorded.
   may request snapshots through the documented synchronized boundary. Flush and
   channel replacement return revisions and a typed durable/retryable outcome;
   an empty queue is not evidence that bytes reached storage.
-- The player profile writer uses format 44, which adds `settings.video.makerUiScalePercent`.
-  Profiles without that key inherit their saved UI scale. The reader accepts formats 41–43,
-  including format 41 puzzle progress and checkpoints and format 43's `settings.locale`.
+- The player profile writer uses format 45, which adds the ground paint brush's bindings.
+  Every action needs a binding, so an older profile is given the default ones as it is read.
+  Format 44 added `settings.video.makerUiScalePercent`; profiles without that key inherit
+  their saved UI scale. The reader accepts formats 41–44, including format 41 puzzle progress and checkpoints and format 43's `settings.locale`.
   Bump `currentPlayerProfileFormat`
   when the document shape or meaning changes. `SaveStore` renames files older than `oldestReadablePlayerProfileFormat` (41)
   to `.obsolete-format-<N>-<stamp>`.
@@ -1962,6 +1963,17 @@ local edits to the bundled campaign under the save directory.
   snapshot all use the puzzle codec. Named masks supplied by the game stay
   editable through a board-local copy. Neighboring overworld screens blend across
   matching material sets using their layout offsets.
+- Mask brushes. `SplatBrush` is the one description of a brush for Maker and
+  the debug editor. `splatBrushFields` holds each number's limits and
+  `splatBrushPresets` the brushes offered. `SplatStroke` turns pointer
+  positions into evenly spaced dabs, with the scatter, variation and smoothing;
+  `SplatDabShape` is the coverage of one dab, and `SplatCanvas` puts it on the
+  mask. The stroke works on board positions, so each screen of an overworld is
+  given the same dabs and seams match. Grain comes from the board position
+  too, so going over a spot again does not fill its gaps unless flow is under 1.
+  The dabs of a stroke allocate nothing (`maker_frame_allocations`).
+  `sokoban_preview_rendering_tests --maker-ground-brushes <dir>` writes captures
+  of a stroke of every preset and of the panel.
 - Play storage. `active-campaign.txt` identifies the title selection. Original
   official progress keeps its historical filenames. Other campaigns use
   `campaign-progress/<id>/` for their slots and active-slot marker. A changed
@@ -2090,6 +2102,9 @@ local edits to the bundled campaign under the save directory.
   the puzzle that is open counts as it is on its board. The boards are read
   once, when the graph opens. Nodes are placed again only when the graph, the
   room for it, its scale or the language changes, never in a steady frame. The
+  filters choose which puzzles are counted, and the kinds which tiles are;
+  both rebuild the graph and stay for the next time it opens. The kinds are the
+  palette's sections (`makerView::tileKind`), with rocks under Objects. The
   graph is one control whose ID is the tile or line under the pointer, so a
   press and its release have to be on the same one. Loading goes through
   `MakerController::loadTileGraphPuzzle`, which asks before it discards edits

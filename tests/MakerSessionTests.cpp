@@ -1988,6 +1988,42 @@ void testMakerGroundMapsAndMaskStrokes()
     CHECK(reopened.resetGroundMask() && reopened.editor().groundSplats()[1].paintedMask == edited.paintedMask);
 }
 
+void testMakerFillsAndPicksGroundTextures()
+{
+    TEST("makerFillsAndPicksGroundTextures");
+    using enum SplatBrush::Color;
+    MakerSession maker;
+    CHECK(maker.newDraft(9, 7));
+    CHECK(maker.addGroundSplat());
+    CHECK(!maker.lastGroundMaskPoint());
+    CHECK(maker.groundMaskColorAt({ 2, 2 }, {}) == Layer0);
+    CHECK(!maker.groundMaskColorAt({ 9.5f, 2 }, {}));
+    CHECK(maker.beginGroundMaskStroke({ 2, 2 }, { .hardness = 1, .color = Layer2, .smoothing = 1.0f }, {}));
+    CHECK(maker.continueGroundMaskStroke(Vec2 { 6, 2 }));
+    CHECK(maker.endStroke());
+    // Lifting the brush brings the smoothed paint to the pointer.
+    CHECK(maker.groundMaskColorAt({ 6.5f, 2 }, {}) == Layer2);
+    CHECK(maker.lastGroundMaskPoint() == Vec2(6.0f, 2.0f));
+    const auto stroke = maker.editor().groundSplats().at(0).paintedMask;
+
+    const SplatBrush fill { .color = Layer3, .tool = SplatBrush::Tool::Fill };
+    CHECK(maker.beginGroundMaskStroke({ 3, 2 }, fill, {}));
+    CHECK(!maker.continueGroundMaskStroke(Vec2 { 8, 6 }));
+    CHECK(maker.endStroke());
+    CHECK(maker.groundMaskColorAt({ 6, 2 }, {}) == Layer3);
+    CHECK(maker.groundMaskColorAt({ 8, 6 }, {}) == Layer0);
+    CHECK(maker.undo() && maker.editor().groundSplats().at(0).paintedMask == stroke);
+    // A fill that finds its own texture is no edit.
+    CHECK(maker.beginGroundMaskStroke({ 3, 2 }, { .color = Layer2, .tool = SplatBrush::Tool::Fill }, {}));
+    CHECK(!maker.endStroke());
+    CHECK(maker.canRedo());
+    CHECK(!maker.beginGroundMaskStroke({ 3, 2 }, { .flow = 0.0f }, {}));
+    // Where the last stroke ended moves with the ground, and goes with it.
+    CHECK(maker.resizeDraft({ .origin = { -1, 0 }, .size = { 10, 7 } }, false, {}));
+    CHECK(maker.lastGroundMaskPoint() == Vec2(7.0f, 2.0f));
+    CHECK(maker.newDraft(9, 7) && !maker.lastGroundMaskPoint());
+}
+
 void testMakerOverworldBlendMaskSeam()
 {
     TEST("makerOverworldBlendMaskSeam");
@@ -4093,6 +4129,7 @@ int main()
     testMakerWaterLookFollowsTheDraft();
     testMakerZoomFollowsTheDraft();
     testMakerGroundMapsAndMaskStrokes();
+    testMakerFillsAndPicksGroundTextures();
     testMakerOverworldBlendMaskSeam();
     testMakerClonesNamedMaskOnFirstStroke();
     testMakerWorldSaveRefreshesEveryLinkedScreen();

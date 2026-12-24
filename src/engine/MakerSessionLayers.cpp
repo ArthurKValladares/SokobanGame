@@ -273,6 +273,7 @@ bool MakerSession::resizeDraft(
     if (selection_) selection_ = Region { selection_->min - board.origin, selection_->max - board.origin };
     if (inspectedCell_) inspectedCell_ = *inspectedCell_ - board.origin;
     if (selectedLinkEndpoint_) selectedLinkEndpoint_->cell = selectedLinkEndpoint_->cell - board.origin;
+    if (maskStrokeEnd_) maskStrokeEnd_->position -= toVec2(board.origin);
     if (!selection()) clearSelection();
     updateUnsavedChanges();
     status_ = tr(MakerText::ResizedBoard);

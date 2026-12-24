@@ -2153,7 +2153,7 @@ void testResizeFromTheLeftKeepsGroundBlendsInPlace()
     TEST("resizeFromTheLeftKeepsGroundBlendsInPlace");
     // Red up to the third column, so where it ends shows where it moved.
     auto canvas = SplatCanvas::createForBoard(4, 3, 0);
-    canvas.stampLine({ 0.5f, 1.5f }, { 1.5f, 1.5f }, { .radiusTiles = 0.4f, .hardness = 1.0f, .opacity = 1.0f,
+    for (const float x : { 0.5f, 1.0f, 1.5f }) canvas.stamp({ x, 1.5f }, { .radiusTiles = 0.4f, .hardness = 1.0f, .opacity = 1.0f,
         .color = SplatCanvas::BrushColor::White });
     const auto texel = [](const GroundBlendMask& mask, float x, float y) {
         const auto painted = SplatCanvas::fromImage(mask.image());

@@ -210,11 +210,44 @@ void PuzzleEditorDebugUi::drawMaskPainting(const PuzzleEditor& editor, SplatPain
     text(painter.dirty() ? "unsaved" : "saved");
 
     SplatCanvas::Brush& brush = painter.brush();
-    // Radius is in board tiles, so the brush keeps its size on the ground
-    // regardless of camera distance or board dimensions.
-    brushValue("Size (tiles)", brush.radiusTiles, 0.1f, 8.0f, 64.0f);
-    brushValue("Hardness", brush.hardness, 0.0f, 1.0f, 1.0f);
-    brushValue("Opacity", brush.opacity, 0.01f, 1.0f, 1.0f);
+    static constexpr std::array tools { "Brush", "Smooth", "Fill" };
+    static_assert(tools.size() == SplatBrush::toolCount);
+    for (std::size_t i = 0; i < tools.size(); ++i) {
+        const auto tool = static_cast<SplatBrush::Tool>(i);
+        if (i > 0) ImGui::SameLine();
+        if (ImGui::RadioButton(tools[i], brush.tool == tool)) brush.tool = tool;
+    }
+    for (std::size_t i = 0; i < splatBrushPresets.size(); ++i) {
+        if (i % 3 != 0) ImGui::SameLine();
+        if (ImGui::Button(splatBrushPresets[i].name.data())) brush = withSplatPreset(brush, splatBrushPresets[i]);
+    }
+    // In the order of the fields.
+    static constexpr std::array fieldLabels {
+        "Size (tiles)", "Hardness", "Opacity", "Flow", "Spacing", "Scatter", "Size Variation", "Angle",
+        "Angle Variation", "Grain", "Grain Size (tiles)", "Stroke Smoothing",
+    };
+    static_assert(fieldLabels.size() == splatBrushFields.size());
+    const auto drawFields = [&](std::size_t from, std::size_t to) {
+        for (std::size_t i = from; i < to; ++i) {
+            const auto& field = splatBrushFields[i];
+            brushValue(fieldLabels[i], brush.*field.value, field.minimum, field.sliderMaximum, field.maximum);
+        }
+    };
+    constexpr std::size_t mainFields = 4;
+    drawFields(0, mainFields);
+    if (ImGui::TreeNode("Brush Options")) {
+        drawFields(mainFields, splatBrushFields.size());
+        ImGui::Checkbox("Turn with the Stroke", &brush.followStroke);
+        for (uint32_t i = 0; i < SplatCanvas::layerCount; ++i) {
+            static constexpr std::array protectLabels {
+                "Protect Texture 0", "Protect Texture 1", "Protect Texture 2", "Protect Texture 3",
+            };
+            bool kept = brush.protects(i);
+            if (ImGui::Checkbox(protectLabels[i], &kept))
+                brush.protectedLayers = static_cast<uint8_t>(brush.protectedLayers ^ 1u << i);
+        }
+        ImGui::TreePop();
+    }
 
     text("Paint Texture");
     static constexpr std::array labels {
@@ -237,7 +270,9 @@ void PuzzleEditorDebugUi::drawMaskPainting(const PuzzleEditor& editor, SplatPain
 
     if (ImGui::Button("Undo Stroke")) (void)painter.undo();
     ImGui::SameLine();
-    ImGui::TextDisabled("%zu stroke(s) undoable", painter.undoDepth());
+    if (ImGui::Button("Redo Stroke")) (void)painter.redo();
+    ImGui::SameLine();
+    ImGui::TextDisabled("%zu to undo, %zu to redo", painter.undoDepth(), painter.redoDepth());
     if (!painter.status().empty()) paragraph(painter.status());
 }
 

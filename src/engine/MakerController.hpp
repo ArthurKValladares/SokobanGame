@@ -720,8 +720,11 @@ private:
         Puzzle::GroundSplat& map);
     void handleGroundPaintPointer(WorkspaceFrame& frame);
     void paintGroundMask(const WorkspaceFrame& frame);
+    // The keys that belong to the brush while it paints a mask. False if none
+    // of them was pressed.
+    bool handleGroundBrushKeys(const InputRouter::Frame& input);
     void paintGroundAssignment(const WorkspaceFrame& frame);
-    void drawGroundBrush(UiRect scene, Vec3 center, float scale);
+    void drawGroundBrush(const WorkspaceFrame& frame);
 
     // MakerControllerMeshDecorations.cpp and MakerControllerMeshViewport.cpp.
     void populateMeshModels(DraftDialog& dialog);
@@ -779,8 +782,20 @@ private:
     uint64_t soundRevision_ = 0;
     bool handlingDraftAction_ = false;
     MakerPanel panel_ = MakerPanel::Palette;
-    SplatCanvas::Brush groundBrush_;
+    SplatBrush groundBrush_;
+    SplatTextureSwap groundTextures_;
+    SplatBrushPreview groundBrushPreview_;
+    bool groundBrushOptions_ = false;
     bool paintingGroundMask_ = false;
+    // The drag over the ground that is under way.
+    struct GroundDrag {
+        // The eyedropper, a fill and a line have done their work on the press.
+        bool done = false;
+        std::optional<Vec2> anchor {};
+        // Which way a straight drag goes, once it has gone far enough to tell.
+        std::optional<bool> alongX {};
+    };
+    std::optional<GroundDrag> groundDrag_;
     DecorationGizmo meshGizmo_;
     std::optional<DecorationGizmo::Geometry> meshHandles_;
     std::optional<std::size_t> hoveredMesh_;

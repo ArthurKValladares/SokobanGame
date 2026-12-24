@@ -115,6 +115,10 @@ public:
         // placing, leaving the selected decoration's gizmo mode unchanged.
         bool rotateTileDecorationPressed = false;
         bool scaleGizmoPressed = false;
+        // For the ground paint brush: a step down, none or a step up.
+        int brushSizeStep = 0;
+        int brushHardnessStep = 0;
+        bool swapBrushTexturePressed = false;
         bool pointerCaptured = false;
     };
 

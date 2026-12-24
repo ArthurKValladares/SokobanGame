@@ -123,3 +123,14 @@ SOKOBAN_INPUT_ACTION(MakerBoardRight, "makerBoardRight", "Maker: board cursor ri
 SOKOBAN_INPUT_ACTION(HandleGem, "handleGem", "Pick up / place gem", "Handle gem", Gameplay, Controls, 11,
     KeyboardBinding { "V" },
     GamepadAxisBinding { "righttrigger", AxisDirection::Positive, 0.5f })
+// Painting a blend mask, in the Maker and the puzzle editor.
+SOKOBAN_INPUT_ACTION(BrushSmaller, "brushSmaller", "Smaller brush", "", Editor, EditorEditing, 28,
+    KeyboardBinding { "[" })
+SOKOBAN_INPUT_ACTION(BrushLarger, "brushLarger", "Larger brush", "", Editor, EditorEditing, 29,
+    KeyboardBinding { "]" })
+SOKOBAN_INPUT_ACTION(BrushSofter, "brushSofter", "Softer brush", "", Editor, EditorEditing, 30,
+    KeyboardBinding { "[", keyModifierShift })
+SOKOBAN_INPUT_ACTION(BrushHarder, "brushHarder", "Harder brush", "", Editor, EditorEditing, 31,
+    KeyboardBinding { "]", keyModifierShift })
+SOKOBAN_INPUT_ACTION(BrushSwapTexture, "brushSwapTexture", "Brush: last texture", "", Editor, EditorEditing, 32,
+    KeyboardBinding { "X" })

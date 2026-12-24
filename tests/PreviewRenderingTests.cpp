@@ -1,4 +1,5 @@
 #include "ScopedTestDirectory.hpp"
+#include "UiTextSearch.hpp"
 #include "GroundGpuFixture.hpp"
 #include "engine/AssetManifest.hpp"
 #include "engine/CampaignLibrary.hpp"
@@ -663,7 +664,7 @@ int patchColorRange(const ImageData& image, UiRect patch)
 }
 
 // The Maker's tile graph with the shipped campaign: as it opens, with a tile and
-// a line pointed at, and with a tile selected.
+// a line pointed at, with a tile selected, filtered, and as lists.
 void captureTileUsage(SDL_Window* window, const std::filesystem::path& root,
     FontAtlas& font, const AssetManifest& manifest, const std::filesystem::path& scratch,
     const std::filesystem::path& evidence)
@@ -703,7 +704,7 @@ void captureTileUsage(SDL_Window* window, const std::filesystem::path& root,
         };
         const auto capture = [&](std::string_view name, UiPointerInput pointer) {
             // Thumbnails are baked over several frames.
-            for (int frame = 0; frame < 90; ++frame) {
+            for (int frame = 0; frame < 45; ++frame) {
                 ui.beginFrame(viewport, pointer);
                 ui.setSceneViewport(MakerView::layout(viewport).board);
                 (void)view.draw(ui, viewport, 1.0f, campaigns.front().name, input);
@@ -735,6 +736,90 @@ void captureTileUsage(SDL_Window* window, const std::filesystem::path& root,
         capture("tile", { .position = *rock });
         capture("line", { .position = *line });
         capture("selected", { .position = *rock, .pressedAt = *rock, .releasedAt = *rock });
+        const auto press = [&](std::string_view text) {
+            const auto at = uiTextSearch::find(ui, font, text);
+            verify(at.has_value(), "A control of the tile graph is missing");
+            return UiPointerInput { .position = *at, .pressedAt = *at, .releasedAt = *at };
+        };
+        capture("filtered", press("Only With"));
+        capture("list-tile", press("List"));
+        (void)view.clearSelection();
+        capture("list", { .position = { 1, 1 } });
+        capture("list-fewest", press("Fewest First"));
+        capture("back", press("Graph"));
+        capture("puzzles", press("Puzzles"));
+        capture("puzzle", press("Icy River"));
+    }
+}
+
+// A stroke of every preset brush on the ground, and the Maker's panel for them:
+// as it opens, with the brush options, and for the fill tool.
+void captureGroundBrushes(SDL_Window* window, const std::filesystem::path& root,
+    FontAtlas& font, const AssetManifest& manifest, const std::filesystem::path& scratch,
+    const std::filesystem::path& evidence)
+{
+    std::filesystem::create_directories(evidence);
+    MakerSession maker;
+    verify(maker.newDraft(16, 14) && maker.addGroundSplat(), "Could not prepare a board to paint");
+    for (std::size_t i = 0; i < splatBrushPresets.size(); ++i) {
+        auto brush = withSplatPreset({ .radiusTiles = 0.75f, .color = SplatBrush::Color::Layer1 }, splatBrushPresets[i]);
+        const float y = 1.4f + 2.2f * static_cast<float>(i);
+        verify(maker.beginGroundMaskStroke({ 1.5f, y }, brush, {}), "A brush could not paint");
+        for (int step = 1; step <= 40; ++step) {
+            const float along = static_cast<float>(step) / 40.0f;
+            (void)maker.continueGroundMaskStroke(
+                Vec2 { 1.5f + 13.0f * along, y + 0.5f * std::sin(along * twoPi) });
+        }
+        verify(maker.endStroke(), "A brush left no paint");
+    }
+    const auto& splat = maker.editor().groundSplats().front();
+    for (const Vec2 size : { Vec2 { 1920, 1080 }, Vec2 { 1280, 720 }, Vec2 { 640, 480 } }) {
+        verify(SDL_SetWindowSize(window, static_cast<int>(size.x), static_cast<int>(size.y)), SDL_GetError());
+        SDL_PumpEvents();
+        VulkanRenderer renderer(window, root, scratch / "cache.bin", manifest, font,
+            AntiAliasingMode::None, 100, { .vsync = false }, {}, false, true, true, false);
+        const auto extent = renderer.renderExtent();
+        const Vec2 viewport { static_cast<float>(extent.width), static_cast<float>(extent.height) };
+        const PresentationSettings settings;
+        auto scene = RenderFrameBuilder::buildEditor({
+            .manifest = manifest, .editor = maker.editor(), .settings = settings,
+            .allowBoardExpansion = false,
+        });
+        scene.skyCloudsEnabled = false;
+        renderer.waitForAssets(renderAssetRequirementsForFrame(scene));
+        const auto layout = MakerView::layout(viewport);
+        UiContext ui(font);
+        const auto capture = [&](std::string_view name, SplatBrush brush, bool options, float wheel) {
+            MakerView view;
+            SplatBrushPreview preview;
+            const MakerViewState state {
+                .canUndo = true,
+                .draftName = "Brushes",
+                .panel = MakerPanel::GroundPaint,
+                .groundPaint = { .maps = { &splat, 1 }, .paintingMask = true, .showBrushOptions = options,
+                    .brush = brush, .stroke = preview.stroke(brush) },
+            };
+            for (int frame = 0; frame < 45; ++frame) {
+                ui.beginFrame(viewport, {});
+                ui.setSceneViewport(layout.board);
+                (void)view.draw(ui, layout, state, {
+                    .wheelY = frame == 1 ? wheel : 0.0f,
+                    .wheelPosition = layout.palette.position + layout.palette.size * 0.5f,
+                    .groundTexture = [&](std::string_view texture) { return manifest.findTextureIdByName(texture); },
+                });
+                ui.endFrame();
+                renderer.beginDebugUiFrame();
+                renderer.drawFrame(renderer.prepareFrame(scene), ui.drawData(), true);
+                verify(!renderer.hasFatalFailure(), "The brush panel failed to render");
+            }
+            verify(ui.drawData().commands.size() < config::uiFrameCommandBudget / 2, "The brush panel draws too much");
+            saveRippleEvidence(evidence / (std::to_string(extent.width) + "-" + std::string(name) + ".png"),
+                renderer.captureRenderedFrame());
+            std::cout << name << ": " << ui.drawData().commands.size() << " UI commands\n";
+        };
+        for (const auto& preset : splatBrushPresets) capture(preset.name, withSplatPreset({}, preset), false, 0.0f);
+        capture("options", withSplatPreset({}, splatBrushPresets.back()), true, -14.0f);
+        capture("fill", { .tool = SplatBrush::Tool::Fill }, true, 0.0f);
     }
 }
 
@@ -4887,6 +4972,11 @@ int main(int argc, char** argv)
             std::cout << (capture == MakerCapture::GuideMotion ? "Maker guide motion GPU regression passed\n" :
                 capture == MakerCapture::GroupMotion ? "Maker group motion GPU regression passed\n" :
                                                        "Maker variation popup GPU regression passed\n");
+            return 0;
+        }
+        if (makerMode == "--maker-ground-brushes") {
+            verify(argc > 2, "--maker-ground-brushes requires an output directory");
+            captureGroundBrushes(window.get(), root, font, manifest, temp.path(), argv[2]);
             return 0;
         }
         if (makerMode == "--maker-tile-usage") {

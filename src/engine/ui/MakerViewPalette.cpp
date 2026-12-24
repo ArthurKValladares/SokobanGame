@@ -680,6 +680,23 @@ void drawTileGuide(
 
 } // namespace
 
+TileKind makerView::tileKind(TileType tile)
+{
+    if (tile == TileType::Rock) return TileKind::Objects;
+    for (std::size_t kind = 0; kind < tileKindCount; ++kind) {
+        if (std::ranges::find(groups[kind].tiles, tile) !=
+            groups[kind].tiles.end())
+            return static_cast<TileKind>(kind);
+    }
+    // What only an overworld has: the Lorekeeper and the wardrobes.
+    return TileKind::Overworld;
+}
+
+std::string_view makerView::tileKindName(TileKind kind)
+{
+    return groups[static_cast<std::size_t>(kind)].label.view();
+}
+
 PaletteSplit MakerView::advancePaletteSplit(
     const MakerLayout& layout,
     const MakerAreaViewState& area,

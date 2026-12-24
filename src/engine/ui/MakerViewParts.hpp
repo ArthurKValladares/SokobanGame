@@ -42,6 +42,9 @@ inline constexpr UiControlId firstDecorationControlId = 200;
 // The first choice of the variation menu.
 inline constexpr UiControlId firstVariationId = 100;
 
+// What a number of the ground paint brush is called.
+[[nodiscard]] std::string_view splatBrushFieldName(SplatBrushField field);
+
 // Text and pictures.
 
 // The size at which `label` fits, no larger than `textSize`.
@@ -66,6 +69,14 @@ float drawWrappedText(
     Vec4 color,
     float size);
 void drawColorSwatch(UiContext& ui, UiRect bounds, Vec3 color, float scale);
+// The kinds of tiles, named as the palette's sections. Ground, walls and ends
+// are Basics, and unlike there rocks are Objects.
+enum class TileKind : std::uint8_t {
+    Basics, Terrain, Characters, Overworld, Objects, Mechanisms, Rails, Powerups,
+};
+inline constexpr std::size_t tileKindCount = 8;
+[[nodiscard]] TileKind tileKind(TileType tile);
+[[nodiscard]] std::string_view tileKindName(TileKind kind);
 void drawTileThumbnail(
     UiContext& ui,
     UiRect bounds,

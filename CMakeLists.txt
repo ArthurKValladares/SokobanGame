@@ -733,6 +733,7 @@ add_library(sokoban_core STATIC
     src/engine/SettingsCoordinator.cpp
     src/engine/SettingsTypes.cpp
     src/engine/ShaderHotReload.cpp
+    src/engine/SplatBrush.cpp
     src/engine/SplatCanvas.cpp
     src/engine/SplatPainter.cpp
     src/engine/StateDelta.cpp

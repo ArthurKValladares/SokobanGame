@@ -75,6 +75,20 @@ inline constexpr Row groundPaintRows[] {
       MakerHelpText::ChooseGroundPaintInTheTerrain },
     { MakerHelpText::TileAssignments, MakerHelpText::SelectAMapTurnOnPaint },
     { MakerHelpText::BlendMask, MakerHelpText::ChoosePaintBlendMaskAndSelect },
+    { MakerHelpText::BrushTools, MakerHelpText::CycleBrushSmoothAndFill, InputAction::EditorCycleTool },
+    { MakerHelpText::BrushesAndOptions, MakerHelpText::PickABrushThenOpenBrushOptions },
+    { MakerHelpText::ChooseAPaintTexture, MakerHelpText::TheFirstFourSlotsPickTextures, {}, {}, true },
+    { MakerHelpText::LastPaintTexture, MakerHelpText::SwapBetweenTwoTextures, InputAction::BrushSwapTexture },
+    { MakerHelpText::PickATextureFromTheGround, MakerHelpText::HoldAndClickToPickTheTexture,
+      InputAction::EditorPickTile },
+    { MakerHelpText::StraightBrushStroke, MakerHelpText::HoldAndClickForALine, InputAction::EditorStraightLine },
+    { MakerHelpText::PaintBackTheFirstTexture, MakerHelpText::HoldToPaintWithTheFirstTexture,
+      InputAction::EditorDeleteTile },
+    { MakerHelpText::BrushSmaller, MakerHelpText::AdjustTheBrushWhilePainting, InputAction::BrushSmaller },
+    { MakerHelpText::BrushLarger, MakerHelpText::AdjustTheBrushWhilePainting, InputAction::BrushLarger },
+    { MakerHelpText::BrushSofter, MakerHelpText::AdjustTheBrushWhilePainting, InputAction::BrushSofter },
+    { MakerHelpText::BrushHarder, MakerHelpText::AdjustTheBrushWhilePainting, InputAction::BrushHarder },
+    { MakerHelpText::TurnTheBrush, MakerHelpText::TurnTheBrushTip, InputAction::EditorRotateTile },
 };
 
 inline constexpr Row decorationRows[] {

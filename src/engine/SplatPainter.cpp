@@ -341,7 +341,9 @@ void SplatPainter::close()
     strokeChanged_ = false;
     location_.reset();
     maps_.clear();
+    lastStrokeEnd_.reset();
     undoHistory_.clear();
+    redoHistory_.clear();
     strokeSnapshot_.clear();
     runtimeAssetRoot_.clear();
     documentPath_.clear();
@@ -357,6 +359,34 @@ bool SplatPainter::dirty() const
 {
     return std::any_of(maps_.begin(), maps_.end(),
         [](const Map& map) { return map.dirty; });
+}
+
+bool SplatPainter::drawDabs(const auto& move)
+{
+    bool changed = false;
+    move([&](const SplatDab& dab) {
+        for (Map& map : maps_) {
+            const bool mapChanged = map.canvas.stampDab(dab.movedBy(-map.originTiles), stroke_.brush());
+            map.dirty |= mapChanged;
+            changed |= mapChanged;
+        }
+    });
+    if (changed) {
+        strokeChanged_ = true;
+        ++revision_;
+    }
+    return changed;
+}
+
+bool SplatPainter::pickColor(Vec2 worldTile)
+{
+    for (const Map& map : maps_) {
+        if (const auto color = map.canvas.strongestAt(worldTile - map.originTiles)) {
+            brush_.color = *color;
+            return true;
+        }
+    }
+    return false;
 }
 
 bool SplatPainter::beginStroke(Vec2 worldTile)
@@ -379,41 +409,29 @@ bool SplatPainter::beginStroke(Vec2 worldTile)
     strokeSnapshot_.reserve(maps_.size());
     for (Map& map : maps_) {
         strokeSnapshot_.push_back(map.canvas.snapshot());
-        map.canvas.beginStroke();
+        map.canvas.beginStroke(map.originTiles);
     }
     strokeActive_ = true;
     strokeChanged_ = false;
-    lastPosition_ = worldTile;
-
-    for (Map& map : maps_) {
-        const bool changed = map.canvas.stamp(worldTile - map.originTiles, brush_);
-        map.dirty |= changed;
-        strokeChanged_ |= changed;
+    stroke_ = SplatStroke(brush_, ++strokeCount_);
+    if (brush_.tool == SplatBrush::Tool::Fill) {
+        for (Map& map : maps_) {
+            const bool changed = map.canvas.fill(worldTile - map.originTiles, brush_);
+            map.dirty |= changed;
+            strokeChanged_ |= changed;
+        }
+        revision_ += strokeChanged_;
+        return strokeChanged_;
     }
-    if (strokeChanged_) {
-        ++revision_;
-    }
-    return strokeChanged_;
+    return drawDabs([&](const auto& paint) { stroke_.moveTo(worldTile, paint); });
 }
 
 bool SplatPainter::paintTo(Vec2 worldTile)
 {
-    if (!active_ || !strokeActive_) {
+    if (!active_ || !strokeActive_ || stroke_.brush().tool == SplatBrush::Tool::Fill) {
         return false;
     }
-    bool changed = false;
-    for (Map& map : maps_) {
-        const bool mapChanged = map.canvas.stampLine(
-            lastPosition_ - map.originTiles, worldTile - map.originTiles, brush_);
-        map.dirty |= mapChanged;
-        changed |= mapChanged;
-    }
-    lastPosition_ = worldTile;
-    if (changed) {
-        strokeChanged_ = true;
-        ++revision_;
-    }
-    return changed;
+    return drawDabs([&](const auto& paint) { stroke_.moveTo(worldTile, paint); });
 }
 
 void SplatPainter::endStroke()
@@ -421,6 +439,8 @@ void SplatPainter::endStroke()
     if (!strokeActive_) {
         return;
     }
+    if (stroke_.pointer()) lastStrokeEnd_ = stroke_.pointer();
+    drawDabs([&](const auto& paint) { stroke_.lift(paint); });
     strokeActive_ = false;
     for (Map& map : maps_) {
         map.canvas.endStroke();
@@ -437,6 +457,7 @@ void SplatPainter::endStroke()
 
 void SplatPainter::recordUndoSnapshot()
 {
+    redoHistory_.clear();
     undoHistory_.push_back(std::move(strokeSnapshot_));
     if (undoHistory_.size() > maxUndoSteps) {
         undoHistory_.erase(undoHistory_.begin());
@@ -464,6 +485,8 @@ bool SplatPainter::followBoardResize(
     // that would silently fail, or resizing history to a state that never
     // existed.
     undoHistory_.clear();
+    redoHistory_.clear();
+    lastStrokeEnd_.reset();
     strokeSnapshot_.clear();
     strokeActive_ = false;
     strokeChanged_ = false;
@@ -476,27 +499,43 @@ bool SplatPainter::followBoardResize(
 
 bool SplatPainter::undo()
 {
+    if (!stepHistory(undoHistory_, redoHistory_)) return false;
+    status_ = "Undid a paint stroke.";
+    return true;
+}
+
+bool SplatPainter::redo()
+{
+    if (!stepHistory(redoHistory_, undoHistory_)) return false;
+    status_ = "Redid a paint stroke.";
+    return true;
+}
+
+bool SplatPainter::stepHistory(std::vector<Snapshot>& from, std::vector<Snapshot>& to)
+{
     if (!active_) {
         return false;
     }
-    // Undoing mid-stroke would restore under the brush; finish first.
+    // Stepping mid-stroke would restore under the brush; finish first.
     if (strokeActive_) {
         endStroke();
     }
-    if (undoHistory_.empty()) {
+    if (from.empty()) {
         return false;
     }
-    const Snapshot& snapshot = undoHistory_.back();
+    const Snapshot snapshot = std::move(from.back());
+    from.pop_back();
+    Snapshot& present = to.emplace_back();
+    present.reserve(maps_.size());
     for (std::size_t index = 0; index < maps_.size(); ++index) {
         Map& map = maps_[index];
+        present.push_back(map.canvas.snapshot());
         if (map.canvas.weights() != snapshot[index]) {
             (void)map.canvas.restore(snapshot[index]);
             map.dirty = true;
         }
     }
-    undoHistory_.pop_back();
     ++revision_;
-    status_ = "Undid a paint stroke.";
     return true;
 }
 

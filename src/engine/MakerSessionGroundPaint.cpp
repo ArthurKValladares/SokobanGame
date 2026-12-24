@@ -114,53 +114,130 @@ std::optional<GridPosition3> MakerSession::groundPaintCell(GridPosition3 cell) c
     return std::nullopt;
 }
 
+std::vector<MakerSession::GroundMaskCanvas> MakerSession::groundMaskCanvases() const
+{
+    const auto implicit = PuzzleEditor::defaultGroundSplat();
+    const auto* selected = editor_.selectedGroundSplat();
+    const auto& active = selected ? *selected : implicit;
+    std::vector<GroundMaskCanvas> maps;
+    maps.push_back({ .screen = currentScreen_,
+        .mapIndex = editor_.selectedGroundSplatIndex().value_or(0), .splat = active });
+    if (!overworld_) return maps;
+    const auto origin = currentScreenSlot();
+    for (const auto& screen : overworld_->layout.screens) {
+        if (screen.id == currentScreen_) continue;
+        const auto& splats = overworldDefinition(screen.id)->groundSplats;
+        const std::span<const Puzzle::GroundSplat> palette = splats.empty()
+            ? std::span(&implicit, 1) : std::span(splats);
+        const auto* map = matchingGroundSplat(palette, active);
+        if (!map) continue;
+        maps.push_back({ .screen = screen.id, .mapIndex = static_cast<std::size_t>(map - palette.data()),
+            .origin = toVec2(overworldLayout().screenOrigin(screen.slot, origin)), .splat = *map });
+    }
+    return maps;
+}
+
+void MakerSession::openGroundMask(GroundMaskCanvas& map, const GroundMaskLoader& load) const
+{
+    if (map.canvas) return;
+    if (map.splat.paintedMask) {
+        map.canvas = SplatCanvas::fromImage(map.splat.paintedMask.image());
+    } else if (load) {
+        if (const auto image = load(map.splat.mask)) map.canvas = SplatCanvas::fromImage(*image);
+    }
+    if (!map.canvas) throw std::runtime_error("Could not load blend mask " + map.splat.mask + ".");
+    map.canvas->resizeToBoard(editor_.documentWidth(), editor_.documentHeight());
+}
+
+std::optional<Vec2> MakerSession::lastGroundMaskPoint() const
+{
+    return maskStrokeEnd_ && maskStrokeEnd_->screen == currentScreen_
+        ? std::optional(maskStrokeEnd_->position) : std::nullopt;
+}
+
+std::optional<SplatCanvas::BrushColor> MakerSession::groundMaskColorAt(
+    Vec2 position, const GroundMaskLoader& load) const
+{
+    if (!groundMaskFitsBoard() || !finite(position)) return std::nullopt;
+    const Vec2 size { static_cast<float>(editor_.documentWidth()), static_cast<float>(editor_.documentHeight()) };
+    for (auto& map : groundMaskCanvases()) {
+        const Vec2 local = position - map.origin;
+        if (local.x < 0 || local.y < 0 || local.x >= size.x || local.y >= size.y) continue;
+        try {
+            openGroundMask(map, load);
+        } catch (const std::exception&) {
+            return std::nullopt;
+        }
+        return map.canvas->strongestAt(local);
+    }
+    return std::nullopt;
+}
+
 bool MakerSession::beginGroundMaskStroke(Vec2 position, const SplatCanvas::Brush& brush,
     const GroundMaskLoader& load)
 {
     endStroke();
     if (!groundMaskFitsBoard()) return refuse(MakerText::ThisBoardExceedsTheBlendMask);
-    if (!finite(position) || !std::isfinite(brush.radiusTiles) || brush.radiusTiles <= 0 ||
-        brush.radiusTiles > 64 || !std::isfinite(brush.opacity) || !std::isfinite(brush.hardness)) return false;
+    if (!finite(position) || !validSplatBrush(brush)) return false;
     status_.clear();
-    const auto implicit = PuzzleEditor::defaultGroundSplat();
-    const auto* selected = editor_.selectedGroundSplat();
-    const auto& active = selected ? *selected : implicit;
-    auto& stroke = maskStroke_.emplace();
-    stroke.load = load;
-    stroke.brush = brush;
-    stroke.maps.push_back({ .screen = currentScreen_,
-        .mapIndex = editor_.selectedGroundSplatIndex().value_or(0), .splat = active });
-    if (overworld_) {
-        const auto origin = currentScreenSlot();
-        for (const auto& screen : overworld_->layout.screens) {
-            if (screen.id == currentScreen_) continue;
-            const auto& splats = overworldDefinition(screen.id)->groundSplats;
-            const std::span<const Puzzle::GroundSplat> palette = splats.empty()
-                ? std::span(&implicit, 1) : std::span(splats);
-            const auto* map = matchingGroundSplat(palette, active);
-            if (!map) continue;
-            stroke.maps.push_back({ .screen = screen.id, .mapIndex = static_cast<std::size_t>(map - palette.data()),
-                .origin = toVec2(overworldLayout().screenOrigin(screen.slot, origin)), .splat = *map });
-        }
+    maskStroke_ = GroundMaskStroke { .load = load, .path = SplatStroke(brush, ++maskStrokeCount_),
+        .maps = groundMaskCanvases(), .previews = {} };
+    if (brush.tool != SplatBrush::Tool::Fill) {
+        (void)continueGroundMaskStroke(position);
+        return groundMaskStrokeActive();
     }
-    (void)continueGroundMaskStroke(position);
+    (void)editGroundMasks([&] {
+        const Vec2 size { static_cast<float>(editor_.documentWidth()), static_cast<float>(editor_.documentHeight()) };
+        for (auto& map : maskStroke_->maps) {
+            const Vec2 local = position - map.origin;
+            if (local.x < 0 || local.y < 0 || local.x >= size.x || local.y >= size.y) continue;
+            openGroundMask(map, maskStroke_->load);
+            map.canvas->beginStroke(map.origin);
+            map.changed = map.canvas->fill(local, brush);
+        }
+    });
     return groundMaskStrokeActive();
 }
 
 bool MakerSession::continueGroundMaskStroke(std::optional<Vec2> position)
 {
-    if (!maskStroke_) return false;
+    if (!maskStroke_ || maskStroke_->path.brush().tool == SplatBrush::Tool::Fill) return false;
+    auto& path = maskStroke_->path;
+    if (!position || !finite(*position)) return drawGroundDabs([&](const auto& paint) { path.lift(paint); });
+    if (path.pointer() == position) return false;
+    maskStrokeEnd_ = GroundMaskEnd { currentScreen_, *position };
+    return drawGroundDabs([&](const auto& paint) { path.moveTo(*position, paint); });
+}
+
+bool MakerSession::drawGroundDabs(const auto& move)
+{
+    return editGroundMasks([&] {
+        const auto& brush = maskStroke_->path.brush();
+        const Vec2 size { static_cast<float>(editor_.documentWidth()), static_cast<float>(editor_.documentHeight()) };
+        move([&](const SplatDab& dab) {
+            const float reach = SplatDabShape(dab, brush).extentTexels() / SplatDabShape::texelsPerTile;
+            for (auto& map : maskStroke_->maps) {
+                const auto local = dab.movedBy(-map.origin);
+                if (local.center.x + reach <= 0 || local.center.y + reach <= 0 ||
+                    local.center.x - reach >= size.x || local.center.y - reach >= size.y) continue;
+                if (!map.canvas) {
+                    openGroundMask(map, maskStroke_->load);
+                    map.canvas->beginStroke(map.origin);
+                }
+                map.changed |= map.canvas->stampDab(local, brush);
+            }
+        });
+    });
+}
+
+bool MakerSession::editGroundMasks(const auto& edit)
+{
     auto& stroke = *maskStroke_;
-    if (!position || !finite(*position)) {
-        stroke.last.reset();
-        return false;
-    }
-    if (stroke.last == position) return false;
-    const Vec2 previous = stroke.last.value_or(*position);
     bool changed = false;
     try {
+        edit();
         for (auto& map : stroke.maps) {
-            if (!stampGroundMask(map, previous - map.origin, *position - map.origin)) continue;
+            if (!std::exchange(map.changed, false)) continue;
             auto mask = GroundBlendMask::fromImage(map.canvas->toImage());
             if (auto* preview = findIn(stroke.previews, map.screen, &GroundMaskTarget::screen))
                 preview->mask = std::move(mask);
@@ -173,31 +250,8 @@ bool MakerSession::continueGroundMaskStroke(std::optional<Vec2> position)
         strokeChanged_ = false;
         return refuse(error.what());
     }
-    stroke.last = position;
     strokeChanged_ |= changed;
     return changed;
-}
-
-bool MakerSession::stampGroundMask(GroundMaskCanvas& map, Vec2 from, Vec2 to)
-{
-    const auto& brush = maskStroke_->brush;
-    const auto width = editor_.documentWidth();
-    const auto height = editor_.documentHeight();
-    const auto misses = [radius = brush.radiusTiles](float a, float b, uint32_t length) {
-        return std::max(a, b) + radius <= 0 || std::min(a, b) - radius >= static_cast<float>(length);
-    };
-    if (misses(from.x, to.x, width) || misses(from.y, to.y, height)) return false;
-    if (!map.canvas) {
-        if (map.splat.paintedMask) {
-            map.canvas = SplatCanvas::fromImage(map.splat.paintedMask.image());
-        } else if (maskStroke_->load) {
-            if (const auto image = maskStroke_->load(map.splat.mask)) map.canvas = SplatCanvas::fromImage(*image);
-        }
-        if (!map.canvas) throw std::runtime_error("Could not load blend mask " + map.splat.mask + ".");
-        map.canvas->resizeToBoard(width, height);
-        map.canvas->beginStroke();
-    }
-    return map.canvas->stampLine(from, to, brush);
 }
 
 std::span<const MakerSession::GroundMaskTarget> MakerSession::groundMaskTargets() const
@@ -236,6 +290,9 @@ std::size_t MakerSession::changedMaskBytes(const OverworldState& before, const O
 
 bool MakerSession::finishGroundMaskStroke()
 {
+    // The paint may still trail the pointer.
+    (void)continueGroundMaskStroke(std::nullopt);
+    if (!maskStroke_) return false;
     auto previews = std::move(maskStroke_->previews);
     maskStroke_.reset();
     strokeChanged_ = false;

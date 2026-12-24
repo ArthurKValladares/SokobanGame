@@ -258,6 +258,15 @@ void PuzzleEditorDebugUi::drawEditingHelp(const InputBindings& bindings)
             "tool: nothing is placed, deleted, moved or ground-painted, and "
             "the tile preview is hidden" },
         { EditorRedo, ": redo" },
+        { BrushSmaller, ": smaller ground paint brush" },
+        { BrushLarger, ": larger ground paint brush" },
+        { BrushSofter, ": softer ground paint brush" },
+        { BrushHarder, ": harder ground paint brush" },
+        { BrushSwapTexture, ": back to the texture painted with before" },
+        { {},
+            "While painting a blend mask, the eyedropper picks the texture under the pointer, the straight "
+            "drag key and a click draw a line from the last stroke, the next tool key goes through the paint "
+            "tools, rotate turns the brush, and the first four recent tile keys choose the texture" },
         { EditorSave, ": save the document (or the ground paint)" },
         { EditorPlayDraft, ": play the draft, and again to return" },
         { EditorPlayFromCursor, ": play with the hero moved to the pointer" },

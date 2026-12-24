@@ -509,6 +509,20 @@ void migrateFormat41(ProfileJson& root)
 
 constexpr JsonPlace documentPlace { .name = "player profile" };
 
+// Format 45 added the keys of the ground paint brush. An older document has
+// none, and every action needs a binding, so it is given the default ones.
+void addBrushBindings(ProfileJson& root)
+{
+    if (!root.contains("settings")) return;
+    ProfileJson& input = root.at("settings").at("input");
+    const ProfileJson defaults = ProfileJson::parse(PlayerProfile {}.serialize(ProfileSections::SettingsOnly));
+    for (const InputAction action : { InputAction::BrushSmaller, InputAction::BrushLarger,
+             InputAction::BrushSofter, InputAction::BrushHarder, InputAction::BrushSwapTexture }) {
+        const std::string name(inputActionName(action));
+        if (!input.contains(name)) input[name] = defaults.at("settings").at("input").at(name);
+    }
+}
+
 } // namespace
 
 std::string PlayerProfile::serialize(ProfileSections sections) const
@@ -571,6 +585,7 @@ PlayerProfile decodePlayerProfile(std::string_view text)
             if (format < 1 || format > currentPlayerProfileFormat) throw UnsupportedPlayerProfileFormat(format);
             if (format < oldestReadablePlayerProfileFormat) throw ObsoletePlayerProfileFormat(format);
             if (format == 41) migrateFormat41(root);
+            if (format < 45) addBrushBindings(root);
         }
         readJsonObject<SaveJson>(root, documentPlace, [&](auto& json) {
             json("format", format);

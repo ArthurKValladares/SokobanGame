@@ -139,11 +139,14 @@ std::optional<MakerText> boardHint(const MakerViewState& state)
     case MakerPanel::TileDecorations:
         return MakerText::SelectAPlacedPieceOnThe;
     case MakerPanel::GroundPaint:
-        return state.groundPaint.assigning
-            ? MakerText::DragToAssignTheSelectedMap
-            : state.groundPaint.paintingMask
-            ? MakerText::DragToPaintTheSelectedTexture
-            : MakerText::ChooseAGroundPaintTool;
+        if (state.groundPaint.assigning) return MakerText::DragToAssignTheSelectedMap;
+        if (!state.groundPaint.paintingMask) return MakerText::ChooseAGroundPaintTool;
+        switch (state.groundPaint.brush.tool) {
+        case SplatBrush::Tool::Paint: return MakerText::DragToPaintTheSelectedTexture;
+        case SplatBrush::Tool::Smooth: return MakerText::DragToSmoothTheBlend;
+        case SplatBrush::Tool::Fill: return MakerText::ClickToFillWithTheTexture;
+        }
+        break;
     case MakerPanel::LevelProperties:
         return MakerText::LevelPropertiesHint;
     case MakerPanel::TileProperties:

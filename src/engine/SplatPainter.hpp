@@ -94,11 +94,17 @@ public:
 
     // A stroke is one press-drag-release, and one undo step. `paintTo` may be
     // called any number of times between begin and end; it interpolates from
-    // the previous position so a fast drag stays continuous.
+    // the previous position so a fast drag stays continuous. The fill tool
+    // does its work at the first position, in the map that is there.
     bool beginStroke(Vec2 worldTile);
     bool paintTo(Vec2 worldTile);
     void endStroke();
     [[nodiscard]] bool strokeInProgress() const { return strokeActive_; }
+    // Where the last stroke ended, for a straight line on from there.
+    [[nodiscard]] std::optional<Vec2> lastStrokeEnd() const { return lastStrokeEnd_; }
+
+    // Takes the strongest texture at a position into the brush.
+    bool pickColor(Vec2 worldTile);
 
     // Grows or crops every canvas to a board that changed size underneath the
     // session, keeping existing paint anchored at each local origin. Explicit
@@ -109,6 +115,8 @@ public:
     // nothing to undo.
     bool undo();
     [[nodiscard]] std::size_t undoDepth() const { return undoHistory_.size(); }
+    bool redo();
+    [[nodiscard]] std::size_t redoDepth() const { return redoHistory_.size(); }
 
     // Writes the active map and changed tiled neighbours to the source assets
     // tree, and mirrors them into the staged tree when one was given. Returns
@@ -127,16 +135,23 @@ private:
     using Snapshot = std::vector<std::vector<uint8_t>>;
 
     void recordUndoSnapshot();
+    // Puts back the last state of one history, and the present one on the other.
+    bool stepHistory(std::vector<Snapshot>& from, std::vector<Snapshot>& to);
+    // Paints with what `move` does to the stroke. True if a map changed.
+    bool drawDabs(const auto& move);
 
     bool active_ = false;
     bool strokeActive_ = false;
     bool strokeChanged_ = false;
-    Vec2 lastPosition_ {};
+    SplatStroke stroke_;
+    uint32_t strokeCount_ = 0;
+    std::optional<Vec2> lastStrokeEnd_;
     std::optional<PuzzleId> location_;
     std::vector<Map> maps_;
     SplatCanvas emptyCanvas_;
     SplatCanvas::Brush brush_;
     std::vector<Snapshot> undoHistory_;
+    std::vector<Snapshot> redoHistory_;
     Snapshot strokeSnapshot_;
     std::filesystem::path runtimeAssetRoot_;
     std::filesystem::path documentPath_;

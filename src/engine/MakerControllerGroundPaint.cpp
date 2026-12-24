@@ -1,3 +1,4 @@
+#include "engine/EditorInteraction.hpp"
 #include "engine/MakerControllerParts.hpp"
 
 #include "engine/text/MakerText.hpp"
@@ -16,17 +17,6 @@ constexpr std::array textureFields {
     &Puzzle::GroundSplat::base,     &Puzzle::GroundSplat::detail,
     &Puzzle::GroundSplat::texture2, &Puzzle::GroundSplat::texture3,
     &Puzzle::GroundSplat::mask,
-};
-
-struct BrushField {
-    float SplatCanvas::Brush::* value;
-    float min;
-    float max;
-};
-constexpr std::array brushFields {
-    BrushField { &SplatCanvas::Brush::radiusTiles, 0.1f, 64.0f },
-    BrushField { &SplatCanvas::Brush::hardness, 0.0f, 1.0f },
-    BrushField { &SplatCanvas::Brush::opacity, 0.01f, 1.0f },
 };
 
 } // namespace
@@ -96,10 +86,13 @@ void MakerController::handleGroundPaintAction(const MakerGroundPaintAction& acti
     case Command::SetBrush:
         groundBrush_ = action.brush;
         break;
+    case Command::ToggleBrushOptions:
+        groundBrushOptions_ = !groundBrushOptions_;
+        break;
     case Command::EditBrushValue:
-        if (action.index < brushFields.size()) {
+        if (action.index < splatBrushFields.size()) {
             openDraftDialog(MakerDraftDialogMode::GroundBrushValue,
-                numberText(groundBrush_.*brushFields[action.index].value));
+                numberText(groundBrush_.*splatBrushFields[action.index].value));
             draftDialog_->groundField = action.index;
         }
         break;
@@ -112,13 +105,28 @@ void MakerController::handleGroundPaintAction(const MakerGroundPaintAction& acti
     }
 }
 
+bool MakerController::handleGroundBrushKeys(const InputRouter::Frame& input)
+{
+    if (panel_ != MakerPanel::GroundPaint || !paintingGroundMask_) return false;
+    // A stroke that is under way keeps the brush it began with.
+    if (EditorInteraction::adjustBrush(groundBrush_, groundTextures_, input.makerEditor)) return true;
+    if (input.makerAreaAction == InputAction::MakerSelectArea) {
+        groundBrush_.tool = SplatBrush::Tool::Paint;
+    } else if (input.makerAreaAction == InputAction::MakerFloodFill) {
+        groundBrush_.tool = SplatBrush::Tool::Fill;
+    } else {
+        return false;
+    }
+    return true;
+}
+
 void MakerController::submitGroundPaintDialog(std::string_view value)
 {
     auto& dialog = *draftDialog_;
     if (dialog.mode == MakerDraftDialogMode::GroundBrushValue) {
-        const auto& field = brushFields.at(dialog.groundField);
+        const auto& field = splatBrushFields.at(dialog.groundField);
         const auto number =
-            readNumber(value, field.min, field.max, dialog.error);
+            readNumber(value, field.minimum, field.maximum, dialog.error);
         if (!number) return;
         groundBrush_.*field.value = *number;
         closeDraftDialog();
@@ -183,14 +191,24 @@ void MakerController::handleGroundPaintPointer(WorkspaceFrame& frame)
 void MakerController::paintGroundMask(const WorkspaceFrame& frame)
 {
     auto& maker = *session_;
-    const auto begin = [&](Vec2 point) {
-        (void)maker.beginGroundMaskStroke(
-            point, groundBrush_, [this](std::string_view texture) {
-                return host_.loadGroundMask(texture);
-            });
+    const auto& keys = frame.input.makerEditor;
+    const auto load = [this](std::string_view texture) { return host_.loadGroundMask(texture); };
+    // Does what a press does. False if a drag goes on with it.
+    const auto press = [&](Vec2 point) {
+        if (keys.pickModifier) {
+            if (const auto color = maker.groundMaskColorAt(point, load)) groundBrush_.color = *color;
+            return true;
+        }
+        auto brush = groundBrush_;
+        if (keys.deleting) brush.color = SplatBrush::Color::Layer0;
+        const bool fills = brush.tool == SplatBrush::Tool::Fill;
+        const auto from = keys.lineConstraint && !fills ? maker.lastGroundMaskPoint() : std::nullopt;
+        if (maker.beginGroundMaskStroke(from.value_or(point), brush, load) && from)
+            (void)maker.continueGroundMaskStroke(point);
+        return fills;
     };
     if (frame.cursorCell && frame.input.makerBoard.activatePressed) {
-        if (frame.groundPoint) begin(xy(*frame.groundPoint));
+        if (frame.groundPoint) (void)press(xy(*frame.groundPoint));
         maker.endStroke();
         return;
     }
@@ -203,18 +221,40 @@ void MakerController::paintGroundMask(const WorkspaceFrame& frame)
     };
     const auto drag = ui_.dragPosition("maker.ground", frame.scene);
     if (drag && frame.canPick) {
-        const auto press = ui_.mousePressPosition();
-        if (press) clearBoardCursor();
-        if (press && *press != *drag) {
-            if (const auto start = pick(*press)) begin(*start);
+        const auto pressedAt = ui_.mousePressPosition();
+        if (pressedAt) {
+            clearBoardCursor();
+            groundDrag_.emplace();
         }
-        const auto point = pick(*drag);
-        if (maker.groundMaskStrokeActive())
+        if (!groundDrag_) groundDrag_.emplace();
+        auto& state = *groundDrag_;
+        const auto begin = [&](Vec2 point) {
+            state.anchor = point;
+            state.done = press(point);
+        };
+        if (pressedAt && *pressedAt != *drag) {
+            if (const auto start = pick(*pressedAt)) begin(*start);
+        }
+        auto point = pick(*drag);
+        if (!state.done && maker.groundMaskStrokeActive()) {
+            if (point && keys.lineConstraint && state.anchor) {
+                const Vec2 moved = *point - *state.anchor;
+                if (!state.alongX && lengthSquared(moved) > 0.01f)
+                    state.alongX = std::abs(moved.x) >= std::abs(moved.y);
+                if (state.alongX.value_or(true))
+                    point->y = state.anchor->y;
+                else
+                    point->x = state.anchor->x;
+            }
             (void)maker.continueGroundMaskStroke(point);
-        else if (point)
+        } else if (!state.done && point) {
             begin(*point);
+        }
     }
-    if (!drag || !ui_.mouseDown()) maker.endStroke();
+    if (!drag || !ui_.mouseDown()) {
+        groundDrag_.reset();
+        maker.endStroke();
+    }
 }
 
 void MakerController::paintGroundAssignment(const WorkspaceFrame& frame)
@@ -246,35 +286,41 @@ void MakerController::paintGroundAssignment(const WorkspaceFrame& frame)
     if (!drag || !ui_.mouseDown()) maker.endStroke();
 }
 
-// The reach of the mask brush, and how far in it paints at full strength.
-void MakerController::drawGroundBrush(UiRect scene, Vec3 center, float scale)
+// The outline of the mask brush, and how far in it paints at full strength.
+void MakerController::drawGroundBrush(const WorkspaceFrame& frame)
 {
-    const auto drawRing = [&](float radius, float opacity) {
-        constexpr int segments = 40;
-        constexpr float step = twoPi / segments;
-        std::optional<Vec2> previous;
-        for (int i = 0; i <= segments; ++i) {
-            const float angle = step * static_cast<float>(i);
-            const auto point = host_.projectToScene(
-                { center.x + std::cos(angle) * radius,
-                  center.y + std::sin(angle) * radius,
-                  center.z },
-                scene);
-            if (previous && point) {
-                ui_.line(
-                    *previous,
-                    *point,
-                    { 1.0f, 1.0f, 1.0f, opacity },
-                    1.5f * scale);
+    const Vec3 center = *frame.groundPoint;
+    const auto& keys = frame.input.makerEditor;
+    const auto drawRing = [&](float reach, float opacity, const SplatBrush& brush) {
+        constexpr std::size_t segments = 48;
+        std::array<std::optional<Vec2>, segments> points;
+        for (std::size_t i = 0; i < segments; ++i) {
+            const Vec2 rim = EditorInteraction::brushRim(brush, i, segments) * reach;
+            points[i] = host_.projectToScene(center + Vec3 { rim.x, rim.y, 0.0f }, frame.scene);
+        }
+        // Dark under light, to stand out on snow as much as on soil.
+        for (const auto& [color, width] : { std::pair { Vec4 { 0.0f, 0.0f, 0.0f, opacity * 0.55f }, 3.5f },
+                 std::pair { Vec4 { 1.0f, 1.0f, 1.0f, opacity }, 1.5f } }) {
+            for (std::size_t i = 0; i < segments; ++i) {
+                const auto& from = points[i];
+                const auto& to = points[(i + 1) % segments];
+                if (from && to) ui_.line(*from, *to, color, width * frame.scale);
             }
-            previous = point;
         }
     };
     const auto& brush = groundBrush_;
-    ui_.pushClip(scene);
-    drawRing(brush.radiusTiles, 0.85f);
-    if (brush.hardness > 0.0f && brush.hardness < 1.0f)
-        drawRing(brush.radiusTiles * brush.hardness, 0.25f + brush.opacity * 0.4f);
+    ui_.pushClip(frame.scene);
+    if (keys.pickModifier || brush.tool == SplatBrush::Tool::Fill) {
+        // These act on one point.
+        drawRing(1.0f, 0.95f, { .radiusTiles = 0.1f });
+    } else {
+        drawRing(1.0f, 0.85f, brush);
+        if (brush.hardness > 0.0f && brush.hardness < 1.0f)
+            drawRing(brush.hardness, 0.25f + brush.opacity * 0.4f, brush);
+        // Where scattered dabs can land.
+        if (brush.scatter > 0.0f)
+            drawRing(1.0f + brush.scatter, 0.3f, { .radiusTiles = brush.radiusTiles });
+    }
     ui_.popClip();
 }
 

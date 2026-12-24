@@ -84,6 +84,7 @@ void MakerSession::startDraft(std::string name)
     linkLayerIsolated_ = false;
     lastCell_.reset();
     visited_.clear();
+    maskStrokeEnd_.reset();
 }
 
 void MakerSession::replaceDraft(Puzzle::Definition definition, std::string name)

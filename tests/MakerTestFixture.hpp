@@ -238,10 +238,9 @@ struct Fixture {
     }
 
     // A press and a release on one board cell, two frames apart.
-    void click(GridPosition cell)
+    void click(GridPosition cell, InputRouter::Frame routed = {})
     {
         const Vec2 position = FakeHost::cellCenter(scene(), cell);
-        InputRouter::Frame routed;
         routed.makerEditor.primaryPressed = true;
         routed.makerEditor.primaryDown = true;
         frame(

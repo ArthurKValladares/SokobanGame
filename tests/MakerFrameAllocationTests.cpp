@@ -180,6 +180,58 @@ void testMeshAndGroundPanels(const FontAtlas& font)
     ground.clickUi(panel.position + Vec2 { 86.0f, 89.0f });
     ground.click({ 4, 4 });
     checkFrames("maker_ground_mask", ground, {}, { .position = overBoard });
+
+    // The fill tool's panel is short enough to reach the button on it.
+    const auto press = [&](const auto& change) {
+        InputRouter::Frame input;
+        change(input.makerEditor);
+        ground.frame(input);
+        ground.frame({});
+    };
+    using Keys = InputRouter::EditorInput;
+    const auto nextTool = [&] { press([](Keys& keys) { keys.cycleToolPressed = true; }); };
+    nextTool();
+    checkFrames("maker_ground_smooth", ground, {}, { .position = overBoard });
+    nextTool();
+    ground.clickUi(textPosition(ground, font, "Brush options"));
+    checkFrames("maker_ground_fill", ground, {}, { .position = overBoard });
+    nextTool();
+    checkFrames("maker_ground_brush_options", ground, {}, { .position = overBoard });
+    InputRouter::Frame picking;
+    picking.makerEditor.pickModifier = true;
+    checkFrames("maker_ground_eyedropper", ground, picking, { .position = overBoard });
+    // The sample stroke is worked out again in every one of these frames.
+    InputRouter::Frame turning;
+    turning.makerEditor.rotateTilePressed = true;
+    checkFrames("maker_ground_brush_turning", ground, turning, { .position = overBoard });
+}
+
+// The dabs of a stroke that is under way, for every brush and tool.
+void testBrushDabs()
+{
+    using Tool = SplatBrush::Tool;
+    for (const auto& preset : splatBrushPresets) {
+        for (const Tool tool : { Tool::Paint, Tool::Smooth }) {
+            auto brush = withSplatPreset({ .color = SplatBrush::Color::Layer2, .tool = tool, .smoothing = 0.2f }, preset);
+            brush.scatter = 0.3f;
+            brush.sizeJitter = 0.3f;
+            auto canvas = SplatCanvas::createForBoard(9, 7);
+            CHECK(canvas.stamp({ 4, 3 }, {}));
+            canvas.beginStroke();
+            SplatStroke stroke(brush, 1);
+            bool changed = false;
+            const auto paint = [&](const SplatDab& dab) { changed |= canvas.stampDab(dab, brush); };
+            stroke.moveTo({ 1, 3 }, paint);
+            stroke.moveTo({ 2, 3 }, paint);
+            allocationTracker::reset();
+            allocationTracker::beginFrame(1);
+            for (int step = 0; step < 32; ++step) stroke.moveTo({ 2.0f + 0.2f * static_cast<float>(step), 3 }, paint);
+            stroke.lift(paint);
+            allocationTracker::endFrame();
+            CHECK(changed);
+            CHECK_MESSAGE(allocationTracker::totals().count == 0, std::string(preset.name).c_str());
+        }
+    }
 }
 
 void testOverworldWorkspace(const FontAtlas& font)
@@ -227,6 +279,11 @@ void testTileUsage(const FontAtlas& font)
     fixture.clickUi(row);
     const auto name = textPosition(fixture, font, linked.front().name);
     checkFrames("maker_tile_usage_selected", fixture, {}, { .position = name });
+    fixture.clickUi(textPosition(fixture, font, "Only With"));
+    checkFrames("maker_tile_usage_filtered", fixture, {}, { .position = name });
+    fixture.clickUi(textPosition(fixture, font, "List"));
+    checkFrames("maker_tile_usage_list", fixture, {}, { .position = { 200.0f, 200.0f } });
+    checkFrames("maker_tile_usage_list_pair", fixture, {}, { .position = { 600.0f, 200.0f } });
 }
 
 void testPlaytest(const FontAtlas& font)
@@ -248,6 +305,7 @@ int main()
     allocationTracker::setWarmup(0);
     const auto font = sokoban::FontAtlas::loadDefault(std::filesystem::path(SOKOBAN_TEST_ASSET_DIR));
     testPuzzleWorkspace(font);
+    testBrushDabs();
     testMeshAndGroundPanels(font);
     testOverworldWorkspace(font);
     testTileUsage(font);

@@ -1,4 +1,5 @@
 #include "TestHarness.hpp"
+#include "UiTextSearch.hpp"
 
 #include "engine/CampaignLibrary.hpp"
 #include "engine/InputBindings.hpp"
@@ -2948,12 +2949,18 @@ void testMakerGroundPaint(const FontAtlas& font)
     state.groundPaint.maps = maps;
     state.groundPaint.selected = 1;
     state.groundPaint.paintingMask = true;
+    SplatBrushPreview stroke;
+    state.groundPaint.stroke = stroke.stroke({});
+    state.groundPaint.showBrushOptions = true;
     state.canUndo = state.unsavedChanges = true;
     std::array<bool, 5> textureSlots {};
     std::array<bool, 4> paintChannels {};
-    std::array<bool, 3> numericFields {};
+    std::array<bool, splatBrushFields.size()> numericFields {};
+    std::array<bool, SplatBrush::toolCount> tools {};
+    std::array<bool, splatBrushPresets.size()> presets {};
+    uint8_t protectedLayers = 0;
     bool sawUndo = false, sawSave = false, sawRemove = false;
-    for (int i = 0; i < 60 && !sawRemove; ++i) {
+    for (int i = 0; i < 120 && !sawRemove; ++i) {
         action = draw({}, { .next = true, .activate = true });
         if (action.command != MakerCommand::GroundPaint) continue;
         const auto& ground = action.ground;
@@ -2961,6 +2968,10 @@ void testMakerGroundPaint(const FontAtlas& font)
         case Command::ChooseTexture: textureSlots.at(ground.index) = true; break;
         case Command::SetBrush:
             paintChannels.at(static_cast<std::size_t>(ground.brush.color)) = true;
+            tools.at(static_cast<std::size_t>(ground.brush.tool)) = true;
+            protectedLayers |= ground.brush.protectedLayers;
+            for (std::size_t preset = 0; preset < presets.size(); ++preset)
+                presets[preset] |= ground.brush == withSplatPreset({}, splatBrushPresets[preset]);
             break;
         case Command::EditBrushValue: numericFields.at(ground.index) = true; break;
         case Command::UndoStroke: sawUndo = true; break;
@@ -2972,6 +2983,9 @@ void testMakerGroundPaint(const FontAtlas& font)
     CHECK(std::ranges::all_of(textureSlots, std::identity {}));
     CHECK(std::ranges::all_of(paintChannels, std::identity {}));
     CHECK(std::ranges::all_of(numericFields, std::identity {}));
+    CHECK(std::ranges::all_of(tools, std::identity {}));
+    CHECK(std::ranges::all_of(presets, std::identity {}));
+    CHECK(protectedLayers == 0xf);
     CHECK(sawUndo && sawSave && sawRemove);
 
     // The drag range stays usable at ordinary radii; exact entry can reach 64 tiles.
@@ -2986,7 +3000,10 @@ void testMakerGroundPaint(const FontAtlas& font)
         return result;
     };
     CHECK(slide().command == MakerCommand::None);
-    const auto middle = tallLayout.palette.position + Vec2 { tallLayout.palette.size.x * 0.5f, 463.0f };
+    const auto radiusLabel = uiTextSearch::find(ui, font, "Radius (tiles)");
+    CHECK(radiusLabel.has_value());
+    const Vec2 middle { tallLayout.palette.position.x + tallLayout.palette.size.x * 0.5f,
+        radiusLabel.value_or(Vec2 {}).y + 40.0f };
     const auto radius = slide({ .position = middle, .down = true, .pressedAt = middle });
     CHECK(radius.command == MakerCommand::GroundPaint && radius.ground.command == Command::SetBrush);
     CHECK(radius.ground.brush.radiusTiles > 3.0f && radius.ground.brush.radiusTiles < 6.0f);

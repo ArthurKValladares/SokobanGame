@@ -7,6 +7,7 @@
 #include "engine/ui/UiColorValues.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 namespace sokoban {
 namespace {
@@ -132,6 +133,36 @@ void UiPropertyInspector::sliderRow(Action decrease, std::string_view dragKey,
     height_ += actionHeight + rowGap;
 }
 
+void UiPropertyInspector::previewRow(std::span<const float> shades, std::size_t columns)
+{
+    const float width = viewport_.size.x / scale_;
+    if (width <= 0.0f || shades.empty()) return;
+    const float height = width * static_cast<float>(shades.size() / columns) / static_cast<float>(columns);
+    rows_.push_back({ .rect = { { 0.0f, height_ }, { width, height } }, .shades = shades, .shadeColumns = columns });
+    height_ += height + rowGap;
+}
+
+void UiPropertyInspector::drawShades(UiRect bounds, std::span<const float> shades, std::size_t columns) const
+{
+    ui_.latticeSurface(bounds, uiTheme::paper, uiTheme::ink, scale_);
+    // Neighbors in a row with nearly the same shade are drawn as one.
+    constexpr float levels = 12.0f;
+    const Vec2 cell { bounds.size.x / static_cast<float>(columns),
+        bounds.size.y / static_cast<float>(shades.size() / columns) };
+    const auto level = [&](std::size_t index) { return std::lround(shades[index] * levels); };
+    for (std::size_t start = 0; start < shades.size(); start += columns) {
+        for (std::size_t from = 0, to = 0; from < columns; from = to) {
+            const auto shade = level(start + from);
+            while (to < columns && level(start + to) == shade) ++to;
+            if (shade == 0) continue;
+            ui_.rect({ bounds.position + Vec2 { static_cast<float>(from) * cell.x,
+                                             static_cast<float>(start / columns) * cell.y },
+                         { static_cast<float>(to - from) * cell.x, cell.y } },
+                toVec4(xyz(uiTheme::ink), static_cast<float>(shade) / levels));
+        }
+    }
+}
+
 UiInteraction UiPropertyInspector::resolve(
     std::string_view scope,
     std::string_view scrollbarId,
@@ -214,6 +245,10 @@ UiControlId UiPropertyInspector::draw(const UiInteraction& interaction) const
             if (uiControls::slider(ui_, slider.key, bounds, value, slider.minimum, slider.maximum,
                     false, interactive_, scale_))
                 *slider.value = value;
+            continue;
+        }
+        if (!row.shades.empty()) {
+            drawShades(bounds, row.shades, row.shadeColumns);
             continue;
         }
         if (!row.id) {

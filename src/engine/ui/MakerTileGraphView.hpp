@@ -72,9 +72,22 @@ private:
 
         bool operator==(const Arrangement&) const = default;
     };
+    // Keeps the puzzles that have a tile, or those that do not.
+    struct Filter {
+        TileType tile = TileType::Air;
+        bool without = false;
+    };
     struct Layout;
+    struct Row;
+    struct Pane;
 
     void rebuild();
+    void addFilter(TileType tile, bool without);
+    [[nodiscard]] bool filteredBy(TileType tile) const;
+    [[nodiscard]] bool showsKind(std::size_t kind) const
+    {
+        return (hiddenKinds_ & (1U << kind)) == 0;
+    }
     void select(std::optional<Subject> subject);
     void arrange(UiContext& ui, UiRect canvas, float scale);
     [[nodiscard]] float radius(const MakerTileGraph::Node& node) const;
@@ -93,15 +106,32 @@ private:
         UiContext& ui,
         const Layout& layout,
         std::optional<Subject> pointed,
+        const MakerTileGraph::Puzzle* puzzle,
         const MakerViewInput& input) const;
     void drawTooltip(UiContext& ui, const Layout& layout, Subject subject)
         const;
+    void drawPane(
+        UiContext& ui,
+        const UiInteraction& interaction,
+        const Pane& pane,
+        float scale,
+        const MakerViewInput& input) const;
 
+    std::vector<MakerTileGraph::Puzzle> allPuzzles_;
+    // Those that the filters keep.
     std::vector<MakerTileGraph::Puzzle> puzzles_;
+    std::vector<Filter> filters_;
     std::size_t unreadable_ = 0;
     std::string error_;
     MakerTileGraph graph_;
-    bool showBasic_ = false;
+    // A bit for each makerView::TileKind. Basics are in nearly every puzzle, so
+    // they would be linked to everything.
+    uint32_t hiddenKinds_ = 1;
+    // Lists of the tiles and the pairs take the place of the graph.
+    bool listView_ = false;
+    bool fewestFirst_ = false;
+    // The list beside the graph has the puzzles, and not the tiles.
+    bool sidePuzzles_ = false;
     // The fewest puzzles that a line is drawn for.
     uint32_t minimumShared_ = 1;
 
@@ -109,6 +139,10 @@ private:
     std::optional<std::size_t> selectedPuzzle_;
     UiControlId focus_ = 0;
     UiScroll scroll_;
+    UiScroll tileScroll_;
+    UiScroll pairScroll_;
+    // The list of pairs has only those with this tile, unless it is Air.
+    TileType pairsWith_ = TileType::Air;
 
     std::optional<Arrangement> arrangement_;
     UiRect canvas_;

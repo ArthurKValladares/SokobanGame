@@ -69,6 +69,44 @@ void testEmptyBrushHasNoGeometry()
     CHECK(!preview.has_value());
 }
 
+void testBrushOutlineFollowsTheTip()
+{
+    using namespace sokoban;
+    const SplatBrush square { .radiusTiles = 2.0f, .tip = SplatBrush::Tip::Square };
+    const Vec2 side = EditorInteraction::brushRim(square, 0, 48);
+    const Vec2 corner = EditorInteraction::brushRim(square, 6, 48);
+    CHECK(near(side.x, 2.0f) && near(side.y, 0.0f));
+    CHECK(near(corner.x, 2.0f) && near(corner.y, 2.0f));
+    CHECK(near(length(EditorInteraction::brushRim({ .radiusTiles = 2.0f }, 6, 48)), 2.0f));
+}
+
+void testBrushKeys()
+{
+    using namespace sokoban;
+    using enum SplatBrush::Color;
+    SplatBrush brush;
+    SplatTextureSwap textures;
+    const auto press = [&](const InputRouter::EditorInput& keys) {
+        return EditorInteraction::adjustBrush(brush, textures, keys);
+    };
+    CHECK(!press({}) && !press({ .deleting = true }) && brush == SplatBrush {});
+    CHECK(press({ .brushSizeStep = 1 }) && brush.radiusTiles > 1.1f);
+    CHECK(press({ .brushSizeStep = -1 }) && near(brush.radiusTiles, 1.0f));
+    CHECK(press({ .brushHardnessStep = 1 }) && near(brush.hardness, 0.6f));
+    CHECK(press({ .rotateTilePressed = true }) && near(brush.angleDegrees, 15.0f));
+    CHECK(press({ .cycleToolPressed = true }) && brush.tool == SplatBrush::Tool::Smooth);
+    CHECK(press({ .cycleToolPressed = true }) && press({ .cycleToolPressed = true }));
+    CHECK(brush.tool == SplatBrush::Tool::Paint);
+    CHECK(press({ .recentTileSlot = 3 }) && brush.color == Layer3);
+    CHECK(press({ .recentTileSlot = 4 }) && brush.color == Layer3);
+    CHECK(press({ .swapBrushTexturePressed = true }) && brush.color == Layer1);
+    CHECK(press({ .swapBrushTexturePressed = true }) && brush.color == Layer3);
+    // A texture that was chosen in the panel counts too.
+    brush.color = Layer2;
+    CHECK(!press({}));
+    CHECK(press({ .swapBrushTexturePressed = true }) && brush.color == Layer3);
+}
+
 void testGizmoTargetsConstantPixelLength()
 {
     sokoban::Puzzle::Decoration decoration;
@@ -205,6 +243,8 @@ int main()
     testEditorToolCursors();
     testBrushPreviewTopologyAndCoverage();
     testEmptyBrushHasNoGeometry();
+    testBrushOutlineFollowsTheTip();
+    testBrushKeys();
     testGizmoTargetsConstantPixelLength();
     testPointerPixelScaling();
     testSelectorLabelsHangOverTheirSelector();

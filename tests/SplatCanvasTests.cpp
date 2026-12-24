@@ -6,15 +6,60 @@
 
 #include "engine/SplatCanvas.hpp"
 
-#include <cmath>
-#include <iostream>
 #include <algorithm>
+#include <array>
+#include <cmath>
+#include <initializer_list>
+#include <iostream>
+#include <limits>
+#include <vector>
 
 namespace {
 
 using namespace sokoban;
 
 constexpr uint32_t texelsPerTile = SplatCanvas::texelsPerTile;
+
+// A stroke through the points, as part of the one under way if there is one.
+bool paintPoints(SplatCanvas& canvas, std::initializer_list<Vec2> points, const SplatBrush& brush, uint32_t seed = 1)
+{
+    bool changed = false;
+    const auto paint = [&](const SplatDab& dab) { changed |= canvas.stampDab(dab, brush); };
+    SplatStroke path(brush, seed);
+    for (const Vec2 point : points) path.moveTo(point, paint);
+    path.lift(paint);
+    return changed;
+}
+
+bool paintLine(SplatCanvas& canvas, Vec2 from, Vec2 to, const SplatBrush& brush)
+{
+    return paintPoints(canvas, { from, to }, brush);
+}
+
+std::vector<SplatDab> dabsAlong(std::initializer_list<Vec2> points, const SplatBrush& brush, uint32_t seed = 1)
+{
+    std::vector<SplatDab> dabs;
+    const auto keep = [&](const SplatDab& dab) { dabs.push_back(dab); };
+    SplatStroke path(brush, seed);
+    for (const Vec2 point : points) path.moveTo(point, keep);
+    path.lift(keep);
+    return dabs;
+}
+
+uint32_t weightSum(const SplatCanvas& canvas, uint32_t x, uint32_t y)
+{
+    uint32_t sum = 0;
+    for (uint32_t layer = 0; layer < SplatCanvas::layerCount; ++layer) sum += canvas.weightAt(x, y, layer);
+    return sum;
+}
+
+bool everyTexelSumsToFull(const SplatCanvas& canvas)
+{
+    for (uint32_t y = 0; y < canvas.height(); ++y)
+        for (uint32_t x = 0; x < canvas.width(); ++x)
+            if (weightSum(canvas, x, y) != 255) return false;
+    return true;
+}
 
 void testBoardSizingMatchesTheShaderConvention()
 {
@@ -148,7 +193,7 @@ void testHardnessSurvivesAHeldClick()
         canvas.beginStroke();
         for (int i = 0; i < frames; ++i) {
             // A held click with no movement: from == to, every frame.
-            canvas.stampLine({ 4.0f, 4.0f }, { 4.0f, 4.0f }, {
+            paintLine(canvas, { 4.0f, 4.0f }, { 4.0f, 4.0f }, {
                 .radiusTiles = 2.0f,
                 .hardness = hardness,
                 .opacity = 1.0f,
@@ -202,14 +247,14 @@ void testCoverageAtMatchesWhatStampingWrites()
                 const auto x = static_cast<uint32_t>(
                     (4.0f + offset) * texelsPerTile);
                 const uint32_t y = 4 * texelsPerTile;
-                // Stamping measures from the texel's centre in both axes, so
-                // the sample is a hypotenuse: the row is also half a texel
-                // below the brush centre, not exactly level with it.
+                // Stamping measures from the texel's centre in both axes: the
+                // row is also half a texel below the brush centre, not exactly
+                // level with it.
                 const float dx =
                     (static_cast<float>(x) + 0.5f) / texelsPerTile - 4.0f;
                 const float dy =
                     (static_cast<float>(y) + 0.5f) / texelsPerTile - 4.0f;
-                const float sampled = std::sqrt(dx * dx + dy * dy);
+                const Vec2 sampled { dx, dy };
 
                 const uint8_t painted = canvas.weightAt(x, y);
                 const auto expected = static_cast<uint8_t>(std::clamp(
@@ -221,11 +266,11 @@ void testCoverageAtMatchesWhatStampingWrites()
     }
 
     // Degenerate brushes cover nothing, so the preview draws nothing.
-    CHECK(SplatCanvas::coverageAt(0.0f, { .radiusTiles = 0.0f }) == 0.0f);
-    CHECK(SplatCanvas::coverageAt(5.0f, { .radiusTiles = 1.0f }) == 0.0f);
+    CHECK(SplatCanvas::coverageAt({}, { .radiusTiles = 0.0f }) == 0.0f);
+    CHECK(SplatCanvas::coverageAt({ 5.0f, 0.0f }, { .radiusTiles = 1.0f }) == 0.0f);
     // Coverage never exceeds the brush's opacity, which is what makes the
     // preview's alpha meaningful.
-    CHECK(SplatCanvas::coverageAt(0.0f, {
+    CHECK(SplatCanvas::coverageAt({}, {
         .radiusTiles = 2.0f, .hardness = 1.0f, .opacity = 0.4f }) <= 0.4f + 1e-5f);
 }
 
@@ -243,10 +288,10 @@ void testOverlappingStampsInOneStrokeDoNotDarken()
         .color = SplatCanvas::BrushColor::White,
     };
     canvas.beginStroke();
-    canvas.stampLine({ 1.0f, 2.0f }, { 7.0f, 2.0f }, brush);
+    paintLine(canvas, { 1.0f, 2.0f }, { 7.0f, 2.0f }, brush);
     const uint8_t single = canvas.weightAt(4 * texelsPerTile, 2 * texelsPerTile);
-    canvas.stampLine({ 7.0f, 2.0f }, { 1.0f, 2.0f }, brush);
-    canvas.stampLine({ 1.0f, 2.0f }, { 7.0f, 2.0f }, brush);
+    paintLine(canvas, { 7.0f, 2.0f }, { 1.0f, 2.0f }, brush);
+    paintLine(canvas, { 1.0f, 2.0f }, { 7.0f, 2.0f }, brush);
     canvas.endStroke();
     CHECK(canvas.weightAt(4 * texelsPerTile, 2 * texelsPerTile) == single);
 
@@ -300,9 +345,9 @@ void testBlackAndWhitePaintInOppositeDirections()
     CHECK(settled);
 }
 
-void testStampLineIsContinuous()
+void testStrokesAreContinuous()
 {
-    TEST("stampLineIsContinuous");
+    TEST("strokesAreContinuous");
     SplatCanvas canvas = SplatCanvas::createForBoard(16, 4, 0);
     const SplatCanvas::Brush brush {
         .radiusTiles = 0.5f,
@@ -312,7 +357,7 @@ void testStampLineIsContinuous()
     };
     // A fast drag jumps many tiles between frames; the gap must still be
     // filled, or strokes come out as a row of dots.
-    CHECK(canvas.stampLine({ 1.0f, 2.0f }, { 15.0f, 2.0f }, brush));
+    CHECK(paintLine(canvas, { 1.0f, 2.0f }, { 15.0f, 2.0f }, brush));
 
     for (uint32_t tile = 1; tile <= 15; ++tile) {
         CHECK(canvas.weightAt(tile * texelsPerTile, 2 * texelsPerTile) == 255);
@@ -329,7 +374,7 @@ void testZeroLengthLineStillPaints()
     TEST("zeroLengthLineStillPaints");
     SplatCanvas canvas = SplatCanvas::createForBoard(4, 4, 0);
     // A click with no drag: from == to must not divide by zero or no-op.
-    CHECK(canvas.stampLine({ 2.0f, 2.0f }, { 2.0f, 2.0f }, {
+    CHECK(paintLine(canvas, { 2.0f, 2.0f }, { 2.0f, 2.0f }, {
         .radiusTiles = 1.0f,
         .hardness = 1.0f,
         .opacity = 1.0f,
@@ -626,6 +671,260 @@ void testRgbImportIgnoresSynthesizedOpaqueAlpha()
     CHECK(loaded->weightAt(1, 0, 3) == 0);
 }
 
+void testDabsDoNotDependOnTheFrameRate()
+{
+    TEST("dabsDoNotDependOnTheFrameRate");
+    const SplatBrush brush { .radiusTiles = 0.5f, .spacing = 0.5f, .scatter = 1.0f, .sizeJitter = 0.5f,
+        .angleJitter = 1.0f };
+    const auto once = dabsAlong({ { 1, 1 }, { 5, 1 } }, brush);
+    const auto often = dabsAlong({ { 1, 1 }, { 1.1f, 1 }, { 1.13f, 1 }, { 2.7f, 1 }, { 4.9f, 1 }, { 5, 1 } }, brush);
+    CHECK(once.size() == 17);
+    CHECK(often.size() == once.size());
+    for (std::size_t i = 0; i < std::min(once.size(), often.size()); ++i) {
+        CHECK(distance(once[i].center, often[i].center) < 0.001f);
+        CHECK(std::abs(once[i].radiusTiles - often[i].radiusTiles) < 0.001f);
+        CHECK(distance(once[i].center, { 1.0f + 0.25f * static_cast<float>(i), 1.0f }) <= 0.501f);
+        CHECK(once[i].radiusTiles <= 0.5f && once[i].radiusTiles >= 0.25f);
+    }
+    CHECK(distance(dabsAlong({ { 1, 1 }, { 5, 1 } }, brush, 2)[3].center, once[3].center) > 0.001f);
+    // A click is one dab, whether or not the tip waits to see where it goes.
+    CHECK(dabsAlong({ { 1, 1 } }, brush).size() == 1);
+    CHECK(dabsAlong({ { 1, 1 } }, { .followStroke = true }).size() == 1);
+    // A pointer that jumps far away does not cost a dab for every step.
+    CHECK(dabsAlong({ { 0, 0 }, { 1.0e6f, 0 } }, { .radiusTiles = 0.1f }).size() < 5000);
+}
+
+void testFollowingAndSmoothedStrokes()
+{
+    TEST("followingAndSmoothedStrokes");
+    for (const auto& dab : dabsAlong({ { 1, 1 }, { 1, 4 } }, { .angleDegrees = 10.0f, .followStroke = true }))
+        CHECK(std::abs(dab.angleDegrees - 100.0f) < 0.01f);
+
+    // The paint trails the pointer by the length of the string, and a shake
+    // shorter than that leaves no trace. Lifting pulls it all the way.
+    const SplatBrush brush { .radiusTiles = 0.4f, .smoothing = 1.0f };
+    std::vector<SplatDab> dabs;
+    const auto keep = [&](const SplatDab& dab) { dabs.push_back(dab); };
+    SplatStroke path(brush, 1);
+    path.moveTo({ 1, 1 }, keep);
+    path.moveTo({ 1.5f, 1.5f }, keep);
+    path.moveTo({ 0.6f, 0.8f }, keep);
+    CHECK(dabs.size() == 1);
+    path.moveTo({ 6, 1 }, keep);
+    CHECK(dabs.back().center.x <= 5.001f && dabs.back().center.x > 4.8f);
+    path.lift(keep);
+    CHECK(dabs.back().center.x > 5.89f && dabs.back().center.x <= 6.001f);
+}
+
+void testTipsHaveTheirShapes()
+{
+    TEST("tipsHaveTheirShapes");
+    using Tip = SplatBrush::Tip;
+    const SplatBrush square { .radiusTiles = 1.0f, .hardness = 1.0f, .tip = Tip::Square };
+    CHECK(SplatCanvas::coverageAt({ 0.9f, 0.9f }, square) == 1.0f);
+    CHECK(SplatCanvas::coverageAt({ 1.1f, 0.0f }, square) == 0.0f);
+    auto diamond = square;
+    diamond.angleDegrees = 45.0f;
+    CHECK(SplatCanvas::coverageAt({ 0.9f, 0.9f }, diamond) == 0.0f);
+    CHECK(SplatCanvas::coverageAt({ 1.3f, 0.0f }, diamond) == 1.0f);
+
+    // Every tip stays inside its outline and its reach, at any angle, and
+    // covers some of the ground without filling what it should break up.
+    for (const Tip tip : { Tip::Round, Tip::Square, Tip::Splatter, Tip::Bristle }) {
+        for (const float angle : { 0.0f, 30.0f, 200.0f }) {
+            const SplatBrush brush { .hardness = 0.8f, .tip = tip, .angleDegrees = angle };
+            const SplatDabShape shape(SplatDab::of(brush, {}), brush);
+            int covered = 0;
+            int inside = 0;
+            for (float y = -48; y <= 48; ++y) {
+                for (float x = -48; x <= 48; ++x) {
+                    const float coverage = shape.coverage({ x, y });
+                    CHECK(coverage >= 0.0f && coverage <= 1.0f);
+                    const float away = length(Vec2 { x, y });
+                    const bool within = away == 0.0f || away <= shape.edgeTexels(Vec2 { x, y } / away);
+                    inside += within;
+                    covered += coverage > 0.5f;
+                    if (!within) CHECK(coverage == 0.0f);
+                    if (std::max(std::abs(x), std::abs(y)) > shape.extentTexels()) CHECK(coverage == 0.0f);
+                }
+            }
+            const float part = static_cast<float>(covered) / static_cast<float>(inside);
+            CHECK(part > 0.2f);
+            if (tip == Tip::Splatter || tip == Tip::Bristle) CHECK(part < 0.75f);
+        }
+    }
+}
+
+void testFlowBuildsUpToTheOpacity()
+{
+    TEST("flowBuildsUpToTheOpacity");
+    SplatCanvas canvas = SplatCanvas::createForBoard(4, 4);
+    const SplatBrush brush { .hardness = 1.0f, .opacity = 0.8f, .flow = 0.25f };
+    canvas.beginStroke();
+    uint8_t before = 0;
+    for (int dab = 0; dab < 4; ++dab) {
+        CHECK(canvas.stamp({ 2, 2 }, brush));
+        CHECK(canvas.weightAt(64, 64) > before);
+        before = canvas.weightAt(64, 64);
+    }
+    CHECK(before == 204);
+    CHECK(!canvas.stamp({ 2, 2 }, brush));
+    canvas.endStroke();
+}
+
+void testGrainLeavesGapsThatStayInPlace()
+{
+    TEST("grainLeavesGapsThatStayInPlace");
+    const SplatBrush brush { .radiusTiles = 1.5f, .hardness = 0.5f, .grain = 0.8f };
+    SplatCanvas canvas = SplatCanvas::createForBoard(4, 4);
+    CHECK(canvas.stamp({ 2, 2 }, brush));
+    int bare = 0;
+    int solid = 0;
+    for (uint32_t y = 30; y < 98; ++y) {
+        for (uint32_t x = 30; x < 98; ++x) {
+            bare += canvas.weightAt(x, y) < 40;
+            solid += canvas.weightAt(x, y) > 215;
+        }
+    }
+    CHECK(bare > 200 && solid > 200);
+    const auto once = canvas.snapshot();
+    for (int again = 0; again < 3; ++again) (void)canvas.stamp({ 2, 2 }, brush);
+    int filled = 0;
+    for (std::size_t i = 1; i < once.size(); i += 4) filled += once[i] == 0 && canvas.weights()[i] != 0;
+    CHECK(filled == 0);
+
+    // Two maps that are given their places continue the pattern of one.
+    SplatCanvas west = SplatCanvas::createForBoard(2, 4);
+    SplatCanvas east = SplatCanvas::createForBoard(2, 4);
+    west.beginStroke({ 0, 0 });
+    east.beginStroke({ 2, 0 });
+    (void)west.stamp({ 2, 2 }, brush);
+    (void)east.stamp({ 0, 2 }, brush);
+    CHECK(canvas.restore(once));
+    for (uint32_t y = 0; y < 128; ++y) {
+        CHECK(west.weightAt(63, y) == canvas.weightAt(63, y));
+        CHECK(east.weightAt(0, y) == canvas.weightAt(64, y));
+    }
+}
+
+void testProtectedLayersKeepTheirWeight()
+{
+    TEST("protectedLayersKeepTheirWeight");
+    SplatCanvas canvas = SplatCanvas::createForBoard(4, 4);
+    using enum SplatBrush::Color;
+    CHECK(canvas.stamp({ 2, 2 }, { .radiusTiles = 1.0f, .hardness = 0.2f, .opacity = 0.7f, .color = Layer2 }));
+    const auto before = canvas;
+    const SplatBrush over { .radiusTiles = 3.0f, .hardness = 1.0f, .color = Layer3, .protectedLayers = 1u << 2 };
+    CHECK(canvas.stamp({ 2, 2 }, over));
+    for (uint32_t y = 0; y < canvas.height(); ++y)
+        for (uint32_t x = 0; x < canvas.width(); ++x)
+            CHECK(canvas.weightAt(x, y, 2) == before.weightAt(x, y, 2));
+    CHECK(canvas.weightAt(64, 64, 0) == 0 && canvas.weightAt(64, 64, 3) == 255 - before.weightAt(64, 64, 2));
+    auto smooth = over;
+    smooth.tool = SplatBrush::Tool::Smooth;
+    (void)canvas.stamp({ 2, 2 }, smooth);
+    CHECK(canvas.weightAt(64, 64, 2) == before.weightAt(64, 64, 2));
+    CHECK(everyTexelSumsToFull(canvas));
+    // Nor does a fill replace one.
+    CHECK(!canvas.fill({ 2, 2 }, { .color = Layer0, .tool = SplatBrush::Tool::Fill, .protectedLayers = 0xf }));
+}
+
+void testSmoothingEvensOutAnEdge()
+{
+    TEST("smoothingEvensOutAnEdge");
+    SplatCanvas canvas = SplatCanvas::createForBoard(4, 4);
+    const SplatBrush hard { .radiusTiles = 2.0f, .hardness = 1.0f, .tip = SplatBrush::Tip::Square };
+    CHECK(canvas.stamp({ 0, 2 }, hard)); // The left half.
+    const auto before = canvas;
+    const auto steepest = [](const SplatCanvas& of) {
+        int most = 0;
+        for (uint32_t x = 1; x < of.width(); ++x)
+            most = std::max(most, std::abs(of.weightAt(x, 64) - of.weightAt(x - 1, 64)));
+        return most;
+    };
+    const SplatBrush smooth { .radiusTiles = 1.0f, .tool = SplatBrush::Tool::Smooth };
+    CHECK(canvas.stamp({ 2, 2 }, smooth));
+    CHECK(steepest(before) > 100 && steepest(canvas) < 40);
+    CHECK(everyTexelSumsToFull(canvas));
+    // It adds no texture where there is one alone, and none that is not there.
+    CHECK(canvas.weightAt(8, 64) == 255 && canvas.weightAt(120, 64) == 0);
+    CHECK(canvas.weightAt(64, 64, 2) == 0 && canvas.weightAt(64, 64, 3) == 0);
+    SplatCanvas plain = SplatCanvas::createForBoard(4, 4);
+    CHECK(!plain.stamp({ 2, 2 }, smooth));
+    // The edge of the canvas keeps its match with the map next door.
+    SplatCanvas atEdge = before;
+    CHECK(!atEdge.stamp({ 4, 2 }, { .radiusTiles = 0.5f, .tool = SplatBrush::Tool::Smooth }));
+}
+
+void testFillReplacesOnePatch()
+{
+    TEST("fillReplacesOnePatch");
+    using enum SplatBrush::Color;
+    SplatCanvas canvas = SplatCanvas::createForBoard(8, 4);
+    const SplatBrush spot { .radiusTiles = 1.0f, .hardness = 0.3f, .color = Layer1 };
+    CHECK(canvas.stamp({ 2, 2 }, spot));
+    CHECK(canvas.stamp({ 6, 2 }, spot));
+    const auto before = canvas;
+    CHECK(canvas.strongestAt({ 2, 2 }) == Layer1 && canvas.strongestAt({ 4, 2 }) == Layer0);
+    CHECK(!canvas.strongestAt({ -0.1f, 2 }) && !canvas.strongestAt({ 8, 2 }));
+    CHECK(!canvas.strongestAt({ std::numeric_limits<float>::quiet_NaN(), 0 }));
+
+    const SplatBrush fill { .color = Layer2, .tool = SplatBrush::Tool::Fill };
+    CHECK(canvas.fill({ 2, 2 }, fill));
+    // The spot changes texture with its soft edge, and the other spot stays.
+    for (uint32_t y = 0; y < canvas.height(); ++y) {
+        for (uint32_t x = 0; x < canvas.width(); ++x) {
+            const bool filled = x < 4 * texelsPerTile;
+            CHECK(canvas.weightAt(x, y, 0) == before.weightAt(x, y, 0));
+            CHECK(canvas.weightAt(x, y, filled ? 2 : 1) == before.weightAt(x, y, 1));
+        }
+    }
+    CHECK(!canvas.fill({ 2, 2 }, fill));
+    CHECK(!canvas.fill({ 20, 2 }, fill));
+    auto half = fill;
+    half.color = Layer3;
+    half.opacity = 0.5f;
+    CHECK(canvas.fill({ 4, 0.5f }, half));
+    CHECK(canvas.weightAt(4 * texelsPerTile, 16, 3) == 128 && canvas.weightAt(4 * texelsPerTile, 16, 0) == 127);
+    CHECK(everyTexelSumsToFull(canvas));
+}
+
+void testBrushNumbersAndPresets()
+{
+    TEST("brushNumbersAndPresets");
+    CHECK(validSplatBrush({}));
+    for (const auto& field : splatBrushFields) {
+        SplatBrush brush;
+        for (const float bad : { field.minimum - 0.01f, field.maximum + 0.01f, std::numeric_limits<float>::quiet_NaN() }) {
+            brush.*field.value = bad;
+            CHECK(!validSplatBrush(brush));
+        }
+        stepSplatBrush(brush = {}, field.field, 1000);
+        CHECK(brush.*field.value == field.maximum);
+        stepSplatBrush(brush, field.field, -1000);
+        CHECK(brush.*field.value == field.minimum);
+    }
+    SplatBrush mine { .radiusTiles = 3.0f, .opacity = 0.4f, .color = SplatBrush::Color::Layer3, .smoothing = 0.5f,
+        .protectedLayers = 2 };
+    for (const auto& preset : splatBrushPresets) {
+        const auto brush = withSplatPreset(mine, preset);
+        CHECK(validSplatBrush(brush));
+        CHECK(brush.radiusTiles == 3.0f && brush.opacity == 0.4f && brush.color == mine.color &&
+            brush.smoothing == 0.5f && brush.protectedLayers == 2);
+        CHECK(withSplatPreset(brush, preset) == brush);
+        SplatCanvas canvas = SplatCanvas::createForBoard(8, 4);
+        CHECK(paintLine(canvas, { 1, 2 }, { 7, 2 }, brush));
+        CHECK(everyTexelSumsToFull(canvas));
+        SplatBrushPreview preview;
+        const auto shown = preview.stroke(brush);
+        CHECK(std::ranges::count_if(shown, [](float cell) { return cell > 0.0f; }) > 200);
+        CHECK(std::ranges::all_of(shown, [](float cell) { return cell >= 0.0f && cell <= 0.4f; }));
+    }
+    turnSplatBrush(mine, 350.0f);
+    turnSplatBrush(mine, 15.0f);
+    CHECK(std::abs(mine.angleDegrees - 5.0f) < 0.001f);
+}
+
 } // namespace
 
 int main()
@@ -638,7 +937,7 @@ int main()
     testCoverageAtMatchesWhatStampingWrites();
     testOverlappingStampsInOneStrokeDoNotDarken();
     testBlackAndWhitePaintInOppositeDirections();
-    testStampLineIsContinuous();
+    testStrokesAreContinuous();
     testZeroLengthLineStillPaints();
     testStrokesClipAtTheBoardEdge();
     testDegenerateBrushesAreRejected();
@@ -650,6 +949,15 @@ int main()
     testFourLayerPaintingPreservesNormalizedWeightsAndUndo();
     testRgbaImportNormalizesAndDistinguishesAlphaFromLegacyGray();
     testRgbImportIgnoresSynthesizedOpaqueAlpha();
+    testDabsDoNotDependOnTheFrameRate();
+    testFollowingAndSmoothedStrokes();
+    testTipsHaveTheirShapes();
+    testFlowBuildsUpToTheOpacity();
+    testGrainLeavesGapsThatStayInPlace();
+    testProtectedLayersKeepTheirWeight();
+    testSmoothingEvensOutAnEdge();
+    testFillReplacesOnePatch();
+    testBrushNumbersAndPresets();
 
     if (failures == 0) {
         std::cout << "SplatCanvasTests: " << checks << " checks passed\n";

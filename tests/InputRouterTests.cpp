@@ -1192,6 +1192,29 @@ void testMakerEditorShortcutsRespectContext()
     CHECK(!held.makerEditor.moving && !held.makerEditor.deleting);
 }
 
+void testBrushShortcuts()
+{
+    TEST("brushShortcuts");
+    using namespace sokoban;
+    InputState input(false);
+    InputRouter router;
+    const InputRouter::RoutingContext context { .makerOpen = true };
+    input.beginFrame();
+    pressKey(router, input, SDL_SCANCODE_LEFTBRACKET);
+    pressKey(router, input, SDL_SCANCODE_X);
+    auto keys = router.routeFrame(input, context).makerEditor;
+    CHECK(keys.brushSizeStep == -1 && keys.brushHardnessStep == 0 && keys.swapBrushTexturePressed);
+    // Held, they do not go on.
+    input.beginFrame();
+    keys = router.routeFrame(input, context).makerEditor;
+    CHECK(keys.brushSizeStep == 0 && !keys.swapBrushTexturePressed);
+    // With Shift the same key is the hardness.
+    pressKey(router, input, SDL_SCANCODE_LSHIFT);
+    pressKey(router, input, SDL_SCANCODE_RIGHTBRACKET);
+    keys = router.routeFrame(input, context).makerEditor;
+    CHECK(keys.brushSizeStep == 0 && keys.brushHardnessStep == 1);
+}
+
 void testMakerEditorShortcutsUseConfiguredBindings()
 {
     TEST("makerEditorShortcutsUseConfiguredBindings");
@@ -1352,6 +1375,7 @@ int main()
     testMakerRoutesNavigationWithoutCampaignActions();
     testMakerEditorShortcutsRespectContext();
     testMakerEditorShortcutsUseConfiguredBindings();
+    testBrushShortcuts();
     testMakerAreaShortcutsRespectContext();
     testMakerViewportShortcutsAndPanEdges();
     testMakerBoardCursorOwnsEditingInput();

@@ -102,25 +102,31 @@ void separate(std::span<Vec2> places, std::span<const Vec2> boxes, Vec2 size)
 
 } // namespace
 
-bool MakerTileGraph::isBasic(TileType tile)
+MakerPuzzleTiles MakerTileGraph::allTiles()
 {
-    return tileTypeIsGround(tile) || tileTypeIsWall(tile) ||
-        tile == TileType::End;
+    MakerPuzzleTiles tiles;
+    for (const auto& definition : tileTypeDefinitions()) {
+        if (countsAsOneTile(definition.type))
+            tiles.set(static_cast<std::size_t>(definition.type));
+    }
+    return tiles;
 }
 
-void MakerTileGraph::build(std::span<const Puzzle> puzzles, bool includeBasic)
+void MakerTileGraph::build(
+    std::span<const Puzzle> puzzles,
+    const MakerPuzzleTiles& shown)
 {
     nodes_.clear();
-    links_.clear();
+    pairs_.clear();
+    const auto tiles = allTiles() & shown;
     for (const auto& definition : tileTypeDefinitions()) {
-        const TileType tile = definition.type;
-        if (!countsAsOneTile(tile) || (!includeBasic && isBasic(tile)))
-            continue;
+        const auto tile = static_cast<std::size_t>(definition.type);
+        if (!tiles.test(tile)) continue;
         const auto uses =
             std::ranges::count_if(puzzles, [&](const Puzzle& puzzle) {
-                return puzzle.tiles.test(static_cast<std::size_t>(tile));
+                return puzzle.tiles.test(tile);
             });
-        nodes_.push_back({ tile, static_cast<uint32_t>(uses) });
+        nodes_.push_back({ definition.type, static_cast<uint32_t>(uses) });
     }
     std::ranges::stable_sort(nodes_, std::greater {}, &Node::puzzles);
     used_ = static_cast<std::size_t>(
@@ -134,11 +140,12 @@ void MakerTileGraph::build(std::span<const Puzzle> puzzles, bool includeBasic)
                 std::ranges::count_if(puzzles, [&](const Puzzle& puzzle) {
                     return (puzzle.tiles & both) == both;
                 });
-            if (shared > 0)
-                links_.push_back({ from, to, static_cast<uint32_t>(shared) });
+            pairs_.push_back({ from, to, static_cast<uint32_t>(shared) });
         }
     }
-    std::ranges::stable_sort(links_, std::greater {}, &Link::puzzles);
+    std::ranges::stable_sort(pairs_, std::greater {}, &Link::puzzles);
+    linked_ = static_cast<std::size_t>(
+        std::ranges::find(pairs_, 0U, &Link::puzzles) - pairs_.begin());
 }
 
 void MakerTileGraph::arrange(Vec2 size, std::span<const Vec2> boxes)
@@ -153,7 +160,7 @@ void MakerTileGraph::arrange(Vec2 size, std::span<const Vec2> boxes)
                       static_cast<float>(used_));
         places[i] = Vec2 { std::cos(turn), std::sin(turn) } * reach;
     }
-    settle(places, usedNodes(), links_);
+    settle(places, usedNodes(), links());
 
     // Stretch over all the room there is.
     Vec2 low = places.front();

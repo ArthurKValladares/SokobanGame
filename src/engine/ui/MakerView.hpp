@@ -133,18 +133,22 @@ struct MakerGroundPaintPanel {
     bool assigning = false;
     bool showColors = false;
     bool paintingMask = false;
-    SplatCanvas::Brush brush;
+    bool showBrushOptions = false;
+    SplatBrush brush;
+    // A stroke of the brush, as SplatBrushPreview has it.
+    std::span<const float> stroke;
 };
 
 struct MakerGroundPaintAction {
     enum class Command : uint8_t {
         SelectMap, AddMap, RemoveMap, RenameMap, EditColor, ChooseTexture,
         NewMask, ToggleAssignments, ToggleColors, ToggleMask, SaveMask,
-        UndoStroke, SetBrush, EditBrushValue
+        UndoStroke, SetBrush, EditBrushValue, ToggleBrushOptions
     };
     Command command = Command::SelectMap;
+    // For EditBrushValue, a SplatBrushField.
     std::size_t index = 0;
-    SplatCanvas::Brush brush;
+    SplatBrush brush;
 };
 
 struct MakerLayerPanel {
@@ -248,6 +252,7 @@ struct MakerViewInput {
     bool interactive = true;
     std::function<RenderTexture(TileType)> tileThumbnail;
     std::function<RenderTexture(GroundBodySet)> rockThumbnail;
+    std::function<RenderTexture(std::string_view)> groundTexture;
     int pickerRowActionStep = 0;
     std::uint8_t primaryReleaseClicks = 0;
 };

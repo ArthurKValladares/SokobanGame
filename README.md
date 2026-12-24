@@ -182,8 +182,8 @@ value, including values above 10x. Rendering and editor input stay at normal
 speed while gameplay, animation, transitions, timers, and particle effects
 advance from the same scaled simulation clock.
 
-Profile format 44 stores settings, including the chosen language and Maker UI scale,
-per-puzzle progress and checkpoints. Formats 41–43 migrate on load. Older versions are renamed to `<name>.obsolete-format-<N>-<stamp>`
+Profile format 45 stores settings, including the chosen language and Maker UI scale,
+per-puzzle progress and checkpoints. Formats 41–44 migrate on load. Older versions are renamed to `<name>.obsolete-format-<N>-<stamp>`
 in the save directory and the game starts fresh.
 
 Keyboard and Controller tabs show and remap their
@@ -1467,8 +1467,13 @@ progress across campaigns and restarts the Official Campaign in slot 1.
    the puzzles linked to this overworld use. A tile is bigger the more puzzles
    have it, and the line between two is thicker the more puzzles have both. Point
    at a tile or a line for the count and the puzzles' names, or click it to list
-   them, choose one, and load it. Ground, walls and ends are left out until you
-   turn them on. On narrow windows, find these controls in **More**.
+   them, choose one, and load it. **Only With** and **Without** then keep the
+   puzzles that have or lack that tile; click a filter at the top to remove it.
+   The row above the graph shows or hides kinds of tiles, and **Basics** (ground,
+   walls and ends) start hidden. **List** ranks tiles and combinations by count.
+   **Fewest First** starts with the combinations that no puzzle has. In
+   **Puzzles**, point at a puzzle to see its own tiles in the graph. On narrow
+   windows, find Show Screen Boundaries and Tile Usage in **More**.
 3. **Save** keeps working drafts. **Campaigns → Save Campaign for Play**
    updates that campaign's playable copy with the latest saved versions of
    the puzzles its selectors use. Other campaigns pick up shared edits when
@@ -1594,9 +1599,33 @@ In the **Terrain** palette, choose **Ground Paint**. You can also open it from
 **Tile Properties** on a ground or cliff tile.
 
 - To blend the existing ground, choose **Paint Blend Mask**, select one of the
-  four texture channels, and drag over a ground or cliff top. **Radius** is
-  measured in tiles. **Hardness** controls the brush edge and **Opacity** sets
-  how strongly one stroke adds that texture. Select a brush value to type it.
+  four textures, and drag over a ground or cliff top. **Brush** paints,
+  **Smooth** evens out the blend under the brush, and **Fill** replaces the
+  texture you click over its whole patch, soft edges included.
+- Start from **Soft round**, **Hard round**, **Square**, **Rough**,
+  **Splatter** or **Dry brush**; the strip below them shows a sample stroke.
+  **Radius** is measured in tiles, **Hardness** controls the edge, **Opacity**
+  sets how strongly one stroke adds the texture, and **Flow** under 1 builds
+  paint up where a stroke overlaps itself. Select a value to type it.
+- **Brush options** has spacing, scatter, size and angle variation, grain,
+  **Stroke smoothing** for steadier lines, and **Protect textures**, which
+  keeps a texture where it is while you paint the others.
+- While painting a blend mask, these keys belong to the brush. They can be
+  rebound like the other editor controls:
+
+  | Key | Action |
+  | --- | --- |
+  | `[` / `]` | Smaller / larger brush |
+  | `Shift+[` / `Shift+]` | Softer / harder brush |
+  | `1`-`4` | Choose the texture |
+  | `X` | Go back to the texture used before |
+  | Hold `Alt` + click | Pick the strongest texture under the pointer |
+  | Hold `Shift` + click | Draw a line from the end of the last stroke |
+  | Hold `Shift` while dragging | Keep the stroke level or upright |
+  | Hold `D` + drag | Paint the first texture back |
+  | `R` | Turn the brush by 15 degrees |
+  | `Tab`, or `B` / `G` | Next paint tool, or Brush / Fill |
+
 - To give different tiles their own materials, choose **Add Splat Map** and
   set its four textures under **Map settings**. Adding a map turns on **Paint
   Tile Assignments** so you can drag it onto individual surfaces. **Show
@@ -1857,7 +1886,10 @@ silhouettes through solid geometry in the 3D editor.
   **Paint Blend Mask** edits four material weights stored in the mask's red,
   green, blue, and alpha channels. Choose a texture layer to paint; its weight
   increases while the other weights decrease proportionally. Alpha controls
-  texture 3 rather than transparency. It remains available while painting
+  texture 3 rather than transparency. The brushes, tools, options and keys are
+  those of [Ground Paint in Maker](#ground-paint-in-maker), except that a straight
+  stroke starts from the last one only, and that `D`, `B` and `G` have no use
+  here. Undo and redo work on whole strokes. It remains available while painting
   tile assignments; clicking it switches to blend-mask painting. **New Blend
   Mask** creates and registers a fresh blank PNG for the selected map and opens
   it for painting, keeping the previous mask file. Masks cover the board once at 32

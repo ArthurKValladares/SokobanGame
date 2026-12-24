@@ -494,7 +494,7 @@ void MakerController::drawEditingWorkspace(
     if (isMakerDecorationPanel(panel_))
         drawMeshGizmo(frame.scene, frame.canPick);
     if (frame.groundPoint)
-        drawGroundBrush(frame.scene, *frame.groundPoint, frame.scale);
+        drawGroundBrush(frame);
     if (showScreenBoundaries_ && session_->overworld() &&
         frame.projectionReady) {
         drawMakerScreenBoundaries(
@@ -572,6 +572,8 @@ void MakerController::drawWorkspaceView(WorkspaceFrame& frame)
             [this](TileType tile) { return host_.tileThumbnail(tile); },
         .rockThumbnail =
             [this](GroundBodySet rock) { return host_.rockThumbnail(rock); },
+        .groundTexture =
+            [this](std::string_view name) { return assetManifest_.findTextureIdByName(name); },
     };
     if (frame.variationMenuOpen) {
         addNavigationKeys(
@@ -637,7 +639,11 @@ void MakerController::drawWorkspaceView(WorkspaceFrame& frame)
             .assigning = editor.groundAssignmentPainting(),
             .showColors = editor.showGroundAssignmentColors(),
             .paintingMask = paintingGroundMask_,
+            .showBrushOptions = groundBrushOptions_,
             .brush = groundBrush_,
+            .stroke = paintingGroundMask_ && panel_ == MakerPanel::GroundPaint
+                ? std::span<const float>(groundBrushPreview_.stroke(groundBrush_))
+                : std::span<const float>(),
         },
         .meshDecorations = {
             .decorations = editor.decorations(),
