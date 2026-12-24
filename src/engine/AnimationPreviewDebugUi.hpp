@@ -4,6 +4,7 @@
 #include "engine/render/GltfMesh.hpp"
 #include "engine/render/VulkanRenderer.hpp"
 
+#include <cstddef>
 #include <filesystem>
 #include <optional>
 #include <span>
@@ -18,6 +19,10 @@ class PresentationSettings;
 // Developer-tools animation browser state and ImGui adapter. Application only
 // schedules update/draw calls; the browser owns scanning, selection, playback,
 // and renderer preview delegation.
+//
+// There are two players: the browser's, for any clip of any file, and the
+// catalog's, to place an event on the clip of an animation use. At most one of
+// them has the preview scene.
 class AnimationPreviewDebugUi {
 public:
     void initialize(std::filesystem::path assetRoot);
@@ -42,7 +47,7 @@ public:
         FrameArena* arena = nullptr) const;
 
 private:
-    struct PreviewSession {
+    struct Player {
         std::optional<GltfAnimationClip> clip;
         float time = 0.0f;
         float speed = 1.0f;
@@ -50,21 +55,32 @@ private:
         bool playing = true;
         bool loop = true;
         bool active = false;
+
+        void advance(float dt);
+        // Stops there.
+        void seek(float seconds);
     };
 
+    // The player whose clip is on screen, or null.
+    [[nodiscard]] const Player* shown() const;
+    // Gives a player the preview scene.
+    void show(Player& player);
+    void drawTransport(Player& player, const char* sceneLabel);
+    void drawModelChoice(VulkanRenderer& renderer, const AssetManifest& manifest);
+    void drawFileChoice(VulkanRenderer& renderer);
+    void drawClipChoice(VulkanRenderer& renderer);
     void rescan(VulkanRenderer& renderer);
-    static void advanceSession(PreviewSession& session, float dt);
 
     std::filesystem::path assetRoot_;
-    std::vector<std::filesystem::path> files_;
-    std::vector<std::string> fileLabels_;
-    int fileIndex_ = -1;
+    // Every glTF file in the asset root, relative to it.
+    std::vector<std::string> files_;
+    std::optional<std::size_t> file_;
     std::vector<std::string> clipNames_;
-    int clipIndex_ = -1;
+    std::optional<std::size_t> clip_;
     std::string error_;
     std::string catalogError_;
-    PreviewSession browser_;
-    PreviewSession catalog_;
+    Player browser_;
+    Player catalog_;
     bool scanned_ = false;
 };
 

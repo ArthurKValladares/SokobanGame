@@ -1,7 +1,6 @@
 #pragma once
 
 #include "engine/Math.hpp"
-#include "engine/render/NineSlice.hpp"
 
 #include <array>
 #include <cstdint>

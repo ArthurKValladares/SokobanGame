@@ -8,7 +8,6 @@
 #include <algorithm>
 #include <array>
 #include <cstdio>
-#include <utility>
 
 namespace sokoban {
 namespace {
@@ -55,38 +54,23 @@ constexpr UiControlId saveId = cancelId + 1;
 } // namespace
 
 MakerMoodDialog::MakerMoodDialog(BoardLighting source, LightingPalette palette)
-    : lighting_(std::move(source))
+    : lighting_(source)
 {
-    if (lighting_.customMood) nameEdit_.setText(lighting_.customMood->name);
+    if (lighting_.customMood) name_.edit().setText(lighting_.customMood->name);
     // A new mood can preview before it has a name.
     lighting_.customMood = NamedLightingMood { "Preview", palette };
 }
 
 NamedLightingMood MakerMoodDialog::namedMood() const
 {
-    return { nameEdit_.text(), lighting_.customMood->palette };
-}
-
-void MakerMoodDialog::blurName()
-{
-    nameFocused_ = false;
-    nameEdit_.clearComposition();
-    caret_ = {};
+    return { name_.text(), lighting_.customMood->palette };
 }
 
 bool MakerMoodDialog::handleTextPress(UiContext& ui, Vec2 position, bool extend)
 {
-    pressHandled_ = true;
-    if (ui.contains(nameBounds_, position)) {
-        nameFocused_ = true;
-        focus_ = nameId;
-        nameField_.placeCaret(
-            ui, nameBounds_, nameEdit_, textSize_, position, extend);
-        return true;
-    }
-    const bool hadFocus = nameFocused_;
-    blurName();
-    return hadFocus;
+    const bool taken = name_.handlePress(ui, position, extend);
+    if (name_.focused()) focus_ = nameId;
+    return taken;
 }
 
 MakerMoodDialog::Action MakerMoodDialog::draw(
@@ -129,23 +113,18 @@ MakerMoodDialog::Action MakerMoodDialog::draw(
         tr(MakerText::MoodName),
         mutedInk,
         14.0f * scale);
-    nameBounds_ = bounds(0, 59, width, 28);
-    textSize_ = 16.0f * scale;
-    if (const auto press = ui.mousePressPosition(); press && !pressHandled_)
-        (void)handleTextPress(ui, *press, extendSelection);
-    const auto field = nameField_.draw(
-        ui,
-        "maker.mood.name",
-        nameBounds_,
-        nameEdit_,
-        {
-            .focused = nameFocused_,
-            .extendSelection = extendSelection,
-            .pressAlreadyHandled = std::exchange(pressHandled_, false),
-            .placeholder = tr(MakerText::NameThisMood),
-            .textSize = textSize_,
-        });
-    if (nameFocused_) caret_ = field.caret;
+    const UiRect nameBounds = bounds(0, 59, width, 28);
+    const float textSize = 16.0f * scale;
+    if (name_.draw(
+            ui,
+            "maker.mood.name",
+            nameBounds,
+            {
+                .extendSelection = extendSelection,
+                .placeholder = tr(MakerText::NameThisMood),
+                .textSize = textSize,
+            }))
+        focus_ = nameId;
 
     auto& palette = lighting_.customMood->palette;
     const Section& section = sections[section_];
@@ -165,7 +144,7 @@ MakerMoodDialog::Action MakerMoodDialog::draw(
                                      "maker.mood.blue",
                                      "maker.mood.amount" };
     std::array<UiControlRegion, saveId> controls {};
-    controls[nameId - 1] = { nameId, nameBounds_ };
+    controls[nameId - 1] = { nameId, nameBounds };
     ui.text(
         bounds(0, 94, width, 17).position,
         tr(MakerText::StartFromAPreset),
@@ -229,22 +208,22 @@ MakerMoodDialog::Action MakerMoodDialog::draw(
             number, sizeof(number), "%.2f", static_cast<double>(value));
         ui.text(
             bounds(width, y, 0, 17).position -
-                Vec2 { ui.measureText(number, textSize_).x, 0.0f },
+                Vec2 { ui.measureText(number, textSize).x, 0.0f },
             number,
             ink,
-            textSize_);
+            textSize);
     }
     const float cancelWidth = width * 0.31f;
     controls[cancelId - 1] = { cancelId, bounds(0, 492, cancelWidth, 30) };
     controls[saveId - 1] = {
         saveId,
         bounds(cancelWidth + 6.0f, 492, width - cancelWidth - 6.0f, 30),
-        !nameEdit_.text().empty()
+        !name_.text().empty()
     };
     const auto interaction =
         ui.resolveControls("Maker custom mood", controls, focus_, navigation);
     focus_ = interaction.focused;
-    if (focus_ != nameId && nameFocused_) blurName();
+    if (focus_ != nameId && name_.focused()) blurName();
     const auto button = [&](UiControlId id,
                             std::string_view label,
                             bool selected = false) {
@@ -253,9 +232,9 @@ MakerMoodDialog::Action MakerMoodDialog::draw(
             { .tone = id == saveId ? uiControls::ButtonTone::Accent : uiControls::ButtonTone::Normal,
               .selected = selected, .enabled = region.enabled, .choice = id < firstStep }, scale);
         const auto labelBounds = uiControls::buttonLabelBounds(region.bounds, scale);
-        const float textWidth = ui.measureText(label, textSize_).x;
+        const float textWidth = ui.measureText(label, textSize).x;
         const float fitted = textWidth > labelBounds.size.x
-            ? textSize_ * labelBounds.size.x / textWidth : textSize_;
+            ? textSize * labelBounds.size.x / textWidth : textSize;
         ui.centeredText(labelBounds, label, face.ink, fitted);
     };
     const auto activated = interaction.activated;
@@ -285,7 +264,7 @@ MakerMoodDialog::Action MakerMoodDialog::draw(
     }
     const bool updating =
         std::ranges::any_of(library, [&](const NamedLightingMood& mood) {
-            return sameLightingMoodName(mood.name, nameEdit_.text());
+            return sameLightingMoodName(mood.name, name_.text());
         });
     button(cancelId, tr(CommonText::Cancel));
     button(
@@ -314,8 +293,8 @@ MakerMoodDialog::Action MakerMoodDialog::draw(
     if (activated >= firstSection && activated < firstStep)
         section_ = activated - firstSection;
     if (activated == nameId && navigation.activate) {
-        nameFocused_ = true;
-        nameEdit_.selectAll();
+        name_.focus();
+        name_.edit().selectAll();
     }
     if (activated == saveId) return Action::Save;
     if (activated == cancelId) return Action::Cancel;

@@ -1155,8 +1155,8 @@ void testInitialState()
     CHECK(state.movables[1].cell == cell(2, 0, 1));
 
     // Movable cells become Air in the static puzzle.
-    CHECK(puzzle.tileAt(1, 0, 1) == TileType::Air);
-    CHECK(puzzle.tileAt(2, 0, 1) == TileType::Air);
+    CHECK(puzzle.tileAt({ 1, 0, 1 }) == TileType::Air);
+    CHECK(puzzle.tileAt({ 2, 0, 1 }) == TileType::Air);
     CHECK(!rules::hasPendingMotion(puzzle, state));
 }
 
@@ -3242,7 +3242,7 @@ void testUnitsAuthoredOnPlatesUseThem()
             .tile = TileType::RotatorClockwise,
         } },
     }, "rock on rotator");
-    CHECK(puzzle.tileAt(4, 0, 1) == TileType::RotatorClockwise);
+    CHECK(puzzle.tileAt({ 4, 0, 1 }) == TileType::RotatorClockwise);
     GameState state = rules::initialState(puzzle);
     CHECK(state.movables[0].cell == cell(4, 0, 1));
     state = rules::step(puzzle, state, MoveDirection::Left);
@@ -3379,13 +3379,13 @@ void testMirrorsPushAndReflectFromTheirCurrentCell()
         GameState before = rules::initialState(puzzle);
         CHECK(before.movables.size() == 1);
         before.movables[0].quarterTurns = 1;
-        CHECK(puzzle.tileAt(1, 0, 1) == TileType::Air);
+        CHECK(puzzle.tileAt({ 1, 0, 1 }) == TileType::Air);
         const GameState pushed = rules::step(puzzle, before, MoveDirection::Right);
         CHECK(pushed.players[0].cell == cell(1, 0, 1));
         CHECK(pushed.movables[0].cell == cell(2, 0, 1));
         CHECK(pushed.movables[0].id == before.movables[0].id);
         CHECK(rules::mirrorTileAt(puzzle, pushed, cell(2, 0, 1)) ==
-            rules::rotateMirrorTile(type, 1));
+            rotateTileType(type, 1));
         CHECK(!rules::mirrorTileAt(puzzle, pushed, cell(1, 0, 1)));
         const StateDelta delta = StateDelta::between(before, pushed);
         GameState undone = pushed;
@@ -3451,7 +3451,7 @@ void testMirrorOnRotatorTurnsAndReflectsDifferently()
             .tile = TileType::RotatorClockwise,
         } },
     }, "mirror on rotator");
-    CHECK(puzzle.tileAt(2, 2, 1) == TileType::RotatorClockwise);
+    CHECK(puzzle.tileAt({ 2, 2, 1 }) == TileType::RotatorClockwise);
     CHECK(puzzle.plateAt(cell(2, 2, 1)) == TileType::RotatorClockwise);
     GameState state = rules::initialState(puzzle);
     CHECK(rules::mirrorTileAt(puzzle, state, cell(2, 2, 1)) ==
@@ -3480,11 +3480,11 @@ void testMirrorOnRotatorTurnsAndReflectsDifferently()
         state = rules::step(puzzle, state, MoveDirection::Left);
     }
     CHECK(rules::mirrorQuarterTurnsAt(state, cell(2, 2, 1)) == 0);
-    CHECK(rules::rotateMirrorTile(TileType::MagicMirrorSouthWest, 1) ==
+    CHECK(rotateTileType(TileType::MagicMirrorSouthWest, 1) ==
         TileType::MagicMirrorNorthWest);
-    CHECK(rules::rotateMirrorTile(TileType::MagicMirrorNorthWest, -1) ==
+    CHECK(rotateTileType(TileType::MagicMirrorNorthWest, -1) ==
         TileType::MagicMirrorSouthWest);
-    CHECK(rules::rotateMirrorTile(TileType::Rock, 1) == TileType::Rock);
+    CHECK(rotateTileType(TileType::Rock, 1) == TileType::Rock);
 }
 
 void testMirrorOnPressurePlateHoldsItPressed()
@@ -4215,13 +4215,13 @@ void testStateDeltaCarriesMinecarts()
 void testPlayerCanWalkIntoWaterAndDrown()
 {
     TEST("playerCanWalkIntoWaterAndDrown");
-    const Puzzle puzzle = Puzzle::loadFromLayers(
-        {
+    const Puzzle puzzle = Puzzle::loadFromDefinition({
+        .layers = {
             { ". " },
             { "C " },
         },
-        "water-layer drowning",
-        0U);
+        .waterLayer = 0U,
+    }, "water-layer drowning");
     const GameState state = rules::initialState(puzzle);
     CHECK(rules::isUnfilledWater(puzzle, state, cell(1, 0, 1)));
 
@@ -4757,13 +4757,13 @@ void testPlainMirrorKeepsItsKindThroughPushesAndTurns()
              TileType::PlainMirrorSouthEast }) {
         // Turning is the magic mirror's turning, kind for kind.
         for (int turns = -4; turns <= 4; ++turns) {
-            CHECK(rules::rotateMirrorTile(type, turns) == plainMirrorTileFor(
-                rules::rotateMirrorTile(magicMirrorTileFor(type), turns)));
+            CHECK(rotateTileType(type, turns) == plainMirrorTileFor(
+                rotateTileType(magicMirrorTileFor(type), turns)));
             CHECK(rotateTileType(type, turns) == plainMirrorTileFor(
                 rotateTileType(magicMirrorTileFor(type), turns)));
         }
-        CHECK(mirrorOrientationQuarterTurns(type) ==
-            mirrorOrientationQuarterTurns(magicMirrorTileFor(type)));
+        CHECK(tileTypeQuarterTurns(type) ==
+            tileTypeQuarterTurns(magicMirrorTileFor(type)));
         CHECK(tileTypeIsMovableObject(type));
         CHECK(tileTypeOccupiesBoardCell(type));
         CHECK(!tileTypeIsOrganic(type));
@@ -4781,16 +4781,16 @@ void testPlainMirrorKeepsItsKindThroughPushesAndTurns()
         CHECK(pushed.players[0].cell == cell(1, 0, 1));
         CHECK(pushed.movables[0].cell == cell(2, 0, 1));
         CHECK(rules::mirrorTileAt(puzzle, pushed, cell(2, 0, 1)) ==
-            rules::rotateMirrorTile(type, 1));
+            rotateTileType(type, 1));
         CHECK(!rules::magicMirrorTileAt(puzzle, pushed, cell(2, 0, 1)));
         const StateDelta delta = StateDelta::between(before, pushed);
         GameState undone = pushed;
         delta.inverted().applyTo(undone);
         CHECK(undone == before);
     }
-    CHECK(rules::rotateMirrorTile(TileType::PlainMirrorSouthWest, 1) ==
+    CHECK(rotateTileType(TileType::PlainMirrorSouthWest, 1) ==
         TileType::PlainMirrorNorthWest);
-    CHECK(rules::rotateMirrorTile(TileType::PlainMirrorNorthWest, -1) ==
+    CHECK(rotateTileType(TileType::PlainMirrorNorthWest, -1) ==
         TileType::PlainMirrorSouthWest);
 
     // A rotator plate turns a plain mirror as it turns a magic one.
@@ -5446,7 +5446,7 @@ void testEnemySpawnsOutsideStaticGridAndKillsAdjacentPlayer()
     const GameState state = rules::initialState(puzzle);
     CHECK(state.enemies.size() == 1);
     CHECK(state.enemies[0].cell == cell(2, 0, 1));
-    CHECK(puzzle.authoredTileAt(2, 0, 1) == TileType::Air);
+    CHECK(puzzle.authoredTileAt({ 2, 0, 1 }) == TileType::Air);
 
     const GameState attacked = rules::step(
         puzzle, state, MoveDirection::Right);
@@ -6584,7 +6584,7 @@ void testWaterStreamTileDefinitions()
         CHECK(tileTypeSupportsEntity(stream));
         CHECK(!tileTypeAllowsEntity(stream));
         CHECK(!tileTypeAffectsCameraFit(stream));
-        CHECK(waterStreamOrientationQuarterTurns(stream) == i);
+        CHECK(tileTypeQuarterTurns(stream) == i);
         CHECK(rules::waterStreamDirectionForTile(stream) == directions[i]);
         CHECK(rotateTileType(stream, 1) == streams[(i + 1) % streams.size()]);
         CHECK(rotateTileType(stream, -1) == streams[(i + 3) % streams.size()]);
@@ -6599,7 +6599,7 @@ void testLilyPadFloatsAndCarriesStackOnStreams()
         { " R    " }, { " C    " } });
     const auto initial = rules::initialState(puzzle);
     CHECK(initial.movables[0].type == TileType::LilyPad);
-    CHECK(puzzle.tileAt(1, 0, 1) == TileType::Air);
+    CHECK(puzzle.tileAt({ 1, 0, 1 }) == TileType::Air);
     CHECK(rules::conveyorDirectionAt(puzzle, cell(1, 0, 1)) == MoveDirection::Right);
     CHECK(!rules::conveyorDirectionAt(puzzle, cell(1, 0, 2)));
     CHECK(rules::hasPendingMotion(puzzle, initial));

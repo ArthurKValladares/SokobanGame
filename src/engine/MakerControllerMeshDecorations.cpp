@@ -1,21 +1,14 @@
-#include "engine/MakerController.hpp"
+#include "engine/MakerControllerParts.hpp"
+
 #include "engine/text/MakerText.hpp"
 
 #include <algorithm>
-#include <charconv>
 #include <cmath>
 
+// The Mesh Decorations panel and its dialogs.
 namespace sokoban {
-namespace {
 
-std::string numberText(float number)
-{
-    char buffer[32];
-    const auto result = std::to_chars(buffer, buffer + sizeof(buffer), number);
-    return {buffer, result.ptr};
-}
-
-} // namespace
+using namespace makerController;
 
 void MakerController::populateMeshModels(DraftDialog& dialog)
 {
@@ -73,15 +66,14 @@ void MakerController::handleMeshDecorationAction(const MakerMeshDecorationAction
     switch (action.command) {
     case Command::ToggleLight:
         if (edited.pointLight) edited.pointLight.reset();
-        else edited.pointLight.emplace();
+        else edited.pointLight = Puzzle::Decoration::PointLight {};
         break;
     case Command::EditLightColor:
         if (edited.pointLight) {
-            host_.blurTextInput();
-            ui_.cancelPointerInteraction();
-            const auto color = edited.pointLight->color;
-            colorPicker_.open(color, tr(MakerText::PointLightColor));
-            colorDialog_ = ColorDialog { .meshLight = editor.selectedDecorationIndex(), .initial = color };
+            openColorDialog(
+                ColorDialog::MeshLight { *editor.selectedDecorationIndex() },
+                edited.pointLight->color,
+                tr(MakerText::PointLightColor));
         }
         return;
     case Command::ToggleShadows:
@@ -137,37 +129,29 @@ void MakerController::submitMeshDialog(std::string_view value)
         dialog.error = tr(MakerText::SelectADecorationToEdit);
         return;
     }
-    float number = 0;
-    const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), number);
-    if (error != std::errc{} || end != value.data() + value.size() || !std::isfinite(number) ||
-        number < field.minimum || number > field.maximum) {
-        dialog.error =
-            trf(MakerText::EnterValueRange,
-                { { "minimum", numberText(field.minimum) },
-                  { "maximum", numberText(field.maximum) } });
-        return;
-    }
+    const auto number =
+        readNumber(value, field.minimum, field.maximum, dialog.error);
+    if (!number) return;
     auto edited = *selected;
-    setMakerMeshFieldValue(edited, dialog.meshField, number, meshScaleLocked_);
-    if (edited == *selected || session_->updateSelectedDecoration(edited)) closeDraftDialog();
-    else dialog.error = session_->status();
+    setMakerMeshFieldValue(edited, dialog.meshField, *number, meshScaleLocked_);
+    finishDraftDialog(
+        edited == *selected || session_->updateSelectedDecoration(edited));
 }
 
-void MakerController::applyMeshLightColor(Vec3 color)
+std::optional<std::string_view> MakerController::applyMeshLightColor(
+    std::size_t decoration,
+    Vec3 color)
 {
     const auto& editor = session_->editor();
     const auto* selected = editor.selectedDecoration();
-    if (editor.selectedDecorationIndex() == colorDialog_->meshLight && selected && selected->pointLight) {
+    if (editor.selectedDecorationIndex() == decoration && selected &&
+        selected->pointLight) {
         auto edited = *selected;
         edited.pointLight->color = color;
-        if (edited == *selected || session_->updateSelectedDecoration(edited)) {
-            closeColorDialog();
-            queueSound(UiSound::Confirm);
-            return;
-        }
+        if (edited == *selected || session_->updateSelectedDecoration(edited))
+            return std::nullopt;
     }
-    colorPicker_.setError(tr(MakerText::TheSelectedLightIsUnavailable));
-    queueSound(UiSound::Error);
+    return tr(MakerText::TheSelectedLightIsUnavailable);
 }
 
 } // namespace sokoban

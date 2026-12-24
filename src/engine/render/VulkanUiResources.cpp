@@ -5,7 +5,6 @@
 #include "engine/ui/FontAtlas.hpp"
 
 #include <cstring>
-#include <algorithm>
 #include <span>
 #include <stdexcept>
 #include <vector>
@@ -71,23 +70,11 @@ vulkanResources::OwnedImage uploadImage(
     VkFence fence = VK_NULL_HANDLE;
     try {
         staging = createStaging(allocator, pixels);
-        const VkImageCreateInfo imageInfo {
-            .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
-            .imageType = VK_IMAGE_TYPE_2D,
-            .format = format,
-            .extent = { width, height, 1 },
-            .mipLevels = 1,
-            .arrayLayers = 1,
-            .samples = VK_SAMPLE_COUNT_1_BIT,
-            .tiling = VK_IMAGE_TILING_OPTIMAL,
-            .usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
-            .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
-            .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
-        };
         image = vulkanResources::createImage(
             allocator,
             device,
-            imageInfo,
+            vulkanResources::imageInfo2D(format, { width, height },
+                VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT),
             VK_IMAGE_ASPECT_COLOR_BIT,
             "UI texture");
 
@@ -102,11 +89,7 @@ vulkanResources::OwnedImage uploadImage(
             image.image,
             vulkanResources::subresourceRange(VK_IMAGE_ASPECT_COLOR_BIT),
             {},
-            {
-                VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-                VK_ACCESS_2_TRANSFER_WRITE_BIT,
-                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-            });
+            vulkanResources::transferWrite);
 
         const VkBufferImageCopy copy {
             .imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
@@ -124,16 +107,8 @@ vulkanResources::OwnedImage uploadImage(
             commandBuffer,
             image.image,
             vulkanResources::subresourceRange(VK_IMAGE_ASPECT_COLOR_BIT),
-            {
-                VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-                VK_ACCESS_2_TRANSFER_WRITE_BIT,
-                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-            },
-            {
-                VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-                VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
-                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-            });
+            vulkanResources::transferWrite,
+            vulkanResources::shaderRead);
         fence = vulkanResources::submitOneShotCommands(
             device, graphicsQueue, commandBuffer, "UI image upload");
         // The caller uses the image at once, and there are three of these at
@@ -201,23 +176,8 @@ void VulkanUiResources::create(
         fontRevision_ = font.updatesSince(0).revision;
         curveRevision_ = font.updatesSince(0, true).revision;
 
-        const VkSamplerCreateInfo samplerInfo {
-            .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
-            .magFilter = VK_FILTER_LINEAR,
-            .minFilter = VK_FILTER_LINEAR,
-            .mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST,
-            .addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
-            .addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
-            .addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
-            .maxLod = 0.0f,
-        };
-        vkCheck(vkCreateSampler(device_, &samplerInfo, nullptr, &sampler_),
-            "vkCreateSampler UI images failed");
-        VkSamplerCreateInfo curveSamplerInfo = samplerInfo;
-        curveSamplerInfo.magFilter = VK_FILTER_NEAREST;
-        curveSamplerInfo.minFilter = VK_FILTER_NEAREST;
-        vkCheck(vkCreateSampler(device_, &curveSamplerInfo, nullptr, &curveSampler_),
-            "vkCreateSampler UI curves failed");
+        sampler_ = vulkanResources::createClampedSampler(device_, VK_FILTER_LINEAR, "UI image");
+        curveSampler_ = vulkanResources::createClampedSampler(device_, VK_FILTER_NEAREST, "UI curve");
     } catch (...) {
         destroy();
         throw;
@@ -274,20 +234,10 @@ void VulkanUiResources::recordFontUpdates(
                     (std::size_t(rect.y + row) * side + rect.x) * stride,
                 std::size_t(rect.width) * stride);
         }
-        const auto range =
+        constexpr auto range =
             vulkanResources::subresourceRange(VK_IMAGE_ASPECT_COLOR_BIT);
-        const vulkanResources::ImageState sampled {
-            VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-            VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
-            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
-        };
-        const vulkanResources::ImageState transferred {
-            VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-            VK_ACCESS_2_TRANSFER_WRITE_BIT,
-            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL
-        };
-        vulkanResources::transitionImage(
-            commandBuffer, image, range, sampled, transferred);
+        vulkanResources::transitionImage(commandBuffer, image, range,
+            vulkanResources::shaderRead, vulkanResources::transferWrite);
         const VkBufferImageCopy region {
             .bufferOffset = offset,
             .imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
@@ -304,7 +254,8 @@ void VulkanUiResources::recordFontUpdates(
             1,
             &region);
         vulkanResources::transitionImage(
-            commandBuffer, image, range, transferred, sampled);
+            commandBuffer, image, range,
+            vulkanResources::transferWrite, vulkanResources::shaderRead);
     };
     copy(coverage, font_->pixels(), font_->width(), 1, 0, fontImage_.image);
     copy(
@@ -326,10 +277,8 @@ void VulkanUiResources::destroy()
             allocator_->destroyBuffer(upload.buffer, upload.allocation);
             upload = {};
         }
-        if (curveSampler_) vkDestroySampler(device_, curveSampler_, nullptr);
-        if (sampler_) {
-            vkDestroySampler(device_, sampler_, nullptr);
-        }
+        vkDestroySampler(device_, curveSampler_, nullptr);
+        vkDestroySampler(device_, sampler_, nullptr);
         vulkanResources::destroyImage(*allocator_, device_, fontImage_);
         vulkanResources::destroyImage(*allocator_, device_, curveImage_);
     }

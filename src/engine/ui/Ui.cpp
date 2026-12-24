@@ -200,7 +200,7 @@ struct UiContext::Motion {
             }
             if (sheet.progress >= 1 && sheet.handoff == 0) continue;
             const float t = sheet.progress;
-            const float opacity = t * t * (3.0f - 2.0f * t);
+            const float opacity = smoothstep(t);
             const float distance = std::clamp(data.viewportSize.y / 120.0f, 3.0f, 10.0f);
             const float y = distance * std::max((1.0f - t) * (1.0f - t),
                                                 0.5f * sheet.handoff * sheet.handoff);

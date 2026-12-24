@@ -310,7 +310,7 @@ void testRockPushPlansAndReservesTheWholeStack()
     CHECK(delta.changedEntityCount() == 4);
     CHECK(delta.players.size() == 2);
     CHECK(delta.movables.size() == 2);
-    const auto changedIds = delta.changedEntityIds();
+    const auto changedIds = StateDelta::changedEntityIds(before, after);
     for (const EntityId id : { before.players[0].id, before.players[1].id,
              before.movables[0].id, before.movables[1].id }) {
         CHECK(std::ranges::find(changedIds, id) != changedIds.end());

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "engine/ActionPlan.hpp"
+#include "engine/ActionLegs.hpp"
 #include "engine/GameplayFeedback.hpp"
 #include "engine/GameplaySound.hpp"
 
@@ -20,43 +20,16 @@ struct WaterContact {
     float intensity = 1.0f;
 };
 
-// Implemented alongside the presentation's existing platform timing helpers.
-[[nodiscard]] float pistonStrokeExtraSeconds(
-    float motionSeconds,
-    float platformExtraSeconds,
-    std::span<const rules::PistonChange> changes);
-
-[[nodiscard]] std::vector<float> physicalActionLegEnds(
-    const Puzzle& puzzle,
-    const ActionPlan& action,
-    const std::vector<GameState>& legs,
-    float mechanicalDurationSeconds,
-    float activationStepSeconds,
-    std::span<const plans::PlannedAction::PistonCue> pistonChanges = {});
-
 [[nodiscard]] std::vector<WaterContact> waterEntryContacts(
-    const Puzzle& puzzle,
-    const ActionPlan& action,
-    const std::vector<GameState>& legs,
-    float mechanicalDurationSeconds,
-    float activationStepSeconds = config::stepDurationSeconds,
-    std::span<const plans::PlannedAction::PistonCue> pistonChanges = {});
+    const Puzzle& puzzle, const ActionPlan& action, std::span<const ActionLeg> legs);
 [[nodiscard]] std::vector<WaterContact> waterSkipContacts(
-    const Puzzle& puzzle,
-    const ActionPlan& action);
+    const Puzzle& puzzle, const ActionPlan& action);
 
 // Physical events remain available to audio when dust is disabled.
 [[nodiscard]] std::vector<GameplayFeedbackCue> physicalFeedbackCues(
-    const Puzzle& puzzle,
-    const ActionPlan& action);
+    const Puzzle& puzzle, const ActionPlan& action);
 
-void appendPhysicalSoundCues(
-    std::vector<GameplaySoundCue>& cues,
-    const Puzzle& puzzle,
-    const ActionPlan& action,
-    const std::vector<GameState>& legs,
-    float mechanicalDurationSeconds,
-    float activationStepSeconds = config::stepDurationSeconds,
-    std::span<const plans::PlannedAction::PistonCue> pistonChanges = {});
+void appendPhysicalSoundCues(std::vector<GameplaySoundCue>& cues,
+    const Puzzle& puzzle, const ActionPlan& action, std::span<const ActionLeg> legs);
 
 } // namespace sokoban

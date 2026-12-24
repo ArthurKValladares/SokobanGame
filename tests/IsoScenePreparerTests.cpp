@@ -63,6 +63,12 @@ sokoban::PreparedRenderScene prepareScene(
     return scene;
 }
 
+std::array<sokoban::Vec3, 4> projectedCorners(
+    const sokoban::PreparedRenderScene& scene, const sokoban::PreparedIsoFace& face)
+{
+    return sokoban::IsoScenePreparer::projectFace(scene, face.worldVertices).corners;
+}
+
 sokoban::RenderFrameData::Tile cube(
     int x,
     int y,
@@ -170,8 +176,8 @@ void checkPreparationOutputsMatch(
     for (std::size_t index = 0; index < expected.isoFaces.size(); ++index) {
         CHECK(expected.isoFaces[index].worldVertices ==
               actual.isoFaces[index].worldVertices);
-        CHECK(expected.isoFaces[index].vertices ==
-              actual.isoFaces[index].vertices);
+        CHECK(projectedCorners(expected, expected.isoFaces[index]) ==
+              projectedCorners(actual, actual.isoFaces[index]));
         CHECK(expected.isoFaces[index].depth == actual.isoFaces[index].depth);
         CHECK(expected.isoFaces[index].groundRimSurface ==
               actual.isoFaces[index].groundRimSurface);
@@ -647,8 +653,8 @@ void testFramedBoardAreaFollowsTheCameraExtent()
     CHECK(near(zooming.maximum.x, 22.5f) && near(zooming.maximum.y, 14.0f));
 
     // The camera is aimed at the middle of that rectangle. This is what
-    // ties the helper to calculateIsoLayout, which derives the same extent
-    // for itself: with no yaw the camera looks along -Y, so it sits over
+    // ties the helper to the camera, which frames the same extent: with no
+    // yaw the camera looks along -Y, so it sits over
     // the rectangle's middle in X and its forward ray comes down on the
     // middle in Y inside the board's depth.
     frame.cameraOffset = { 0.75f, -1.5f };
@@ -827,8 +833,8 @@ void testPreparationCategorizesOneSharedFacePool()
         });
     CHECK(waterFace != scene.isoFaces.end());
     if (waterFace != scene.isoFaces.end()) {
-        CHECK(waterFace->worldOrigin.x == 1.0f);
-        CHECK(waterFace->worldOrigin.y == 2.0f);
+        CHECK(waterFace->worldOrigin().x == 1.0f);
+        CHECK(waterFace->worldOrigin().y == 2.0f);
         CHECK(waterFace->gridSize.x == 1.0f);
         CHECK(waterFace->gridSize.y == 1.0f);
         CHECK(
@@ -1007,7 +1013,7 @@ void testDepthRangeCoversTilesOutsideTheAuthoredCameraFit()
     bool reachesPastTheAuthoredExtent = false;
     for (std::size_t index : scene.opaqueFaceIndices) {
         const PreparedIsoFace& face = scene.isoFaces[index];
-        for (Vec3 vertex : face.vertices) {
+        for (Vec3 vertex : projectedCorners(scene, face)) {
             // Strict on both ends: a vertex sitting exactly on either plane
             // is a clamped vertex, and clamped vertices are what collapse
             // distinct surfaces onto one depth.
@@ -1239,7 +1245,7 @@ void testPickingConsumesPreparedFaces()
 
     const sokoban::PreparedIsoFace& face = scene.isoFaces[*iterator];
     sokoban::Vec2 center {};
-    for (sokoban::Vec3 vertex : face.vertices) {
+    for (sokoban::Vec3 vertex : projectedCorners(scene, face)) {
         center.x += (vertex.x + 1.0f) * 0.5f * extent.x;
         center.y += (1.0f - vertex.y) * 0.5f * extent.y;
     }
@@ -1296,14 +1302,14 @@ void testModelBackedPickFacesUseLogicalBounds()
     }
 
     const PreparedIsoFace& face = scene.isoFaces[*top];
-    CHECK(near(face.worldOrigin.x, flag.position.x));
-    CHECK(near(face.worldOrigin.y, flag.position.y));
-    CHECK(near(face.worldHeight, flag.baseElevation + flag.height));
+    CHECK(near(face.worldOrigin().x, flag.position.x));
+    CHECK(near(face.worldOrigin().y, flag.position.y));
+    CHECK(near(face.worldVertices[0].z, flag.baseElevation + flag.height));
     CHECK(near(face.gridSize.x, flag.size.x));
     CHECK(near(face.gridSize.y, flag.size.y));
 
     Vec2 center {};
-    for (Vec3 vertex : face.vertices) {
+    for (Vec3 vertex : projectedCorners(scene, face)) {
         center.x += (vertex.x + 1.0f) * 0.5f * extent.x;
         center.y += (1.0f - vertex.y) * 0.5f * extent.y;
     }
@@ -1408,7 +1414,7 @@ void testPickingHonorsConfiguredGridBorder()
     }
 
     sokoban::Vec2 center {};
-    for (sokoban::Vec3 vertex : scene.isoFaces[*iterator].vertices) {
+    for (sokoban::Vec3 vertex : projectedCorners(scene, scene.isoFaces[*iterator])) {
         center.x += (vertex.x + 1.0f) * 0.5f * extent.x;
         center.y += (1.0f - vertex.y) * 0.5f * extent.y;
     }
@@ -1492,13 +1498,15 @@ void testVirtualPickPlaneMatchesPreviewTopUnderPerspective()
         return;
     }
 
-    for (std::size_t i = 0; i < pickFace->vertices.size(); ++i) {
-        CHECK(near(pickFace->vertices[i].x, previewTop->vertices[i].x));
-        CHECK(near(pickFace->vertices[i].y, previewTop->vertices[i].y));
+    const auto pickCorners = projectedCorners(scene, *pickFace);
+    const auto previewCorners = projectedCorners(scene, *previewTop);
+    for (std::size_t i = 0; i < pickCorners.size(); ++i) {
+        CHECK(near(pickCorners[i].x, previewCorners[i].x));
+        CHECK(near(pickCorners[i].y, previewCorners[i].y));
     }
 
     sokoban::Vec2 center {};
-    for (sokoban::Vec3 vertex : pickFace->vertices) {
+    for (sokoban::Vec3 vertex : pickCorners) {
         center.x += (vertex.x + 1.0f) * 0.5f * extent.x;
         center.y += (1.0f - vertex.y) * 0.5f * extent.y;
     }
@@ -1841,13 +1849,13 @@ void testExteriorWaterReachesVisiblePlaneFootprint()
             const auto& a = *strips[first];
             const auto& b = *strips[second];
             const float overlapX = std::min(
-                a.worldOrigin.x + a.gridSize.x,
-                b.worldOrigin.x + b.gridSize.x) -
-                std::max(a.worldOrigin.x, b.worldOrigin.x);
+                a.worldOrigin().x + a.gridSize.x,
+                b.worldOrigin().x + b.gridSize.x) -
+                std::max(a.worldOrigin().x, b.worldOrigin().x);
             const float overlapY = std::min(
-                a.worldOrigin.y + a.gridSize.y,
-                b.worldOrigin.y + b.gridSize.y) -
-                std::max(a.worldOrigin.y, b.worldOrigin.y);
+                a.worldOrigin().y + a.gridSize.y,
+                b.worldOrigin().y + b.gridSize.y) -
+                std::max(a.worldOrigin().y, b.worldOrigin().y);
             CHECK(overlapX <= 0.0001f || overlapY <= 0.0001f);
         }
     }
@@ -1855,10 +1863,10 @@ void testExteriorWaterReachesVisiblePlaneFootprint()
         for (const float y : { minimumY + 0.1f, maximumY - 0.1f }) {
             const auto coverage = std::ranges::count_if(strips,
                 [&](const auto* face) {
-                    return x > face->worldOrigin.x &&
-                        x < face->worldOrigin.x + face->gridSize.x &&
-                        y > face->worldOrigin.y &&
-                        y < face->worldOrigin.y + face->gridSize.y;
+                    return x > face->worldOrigin().x &&
+                        x < face->worldOrigin().x + face->gridSize.x &&
+                        y > face->worldOrigin().y &&
+                        y < face->worldOrigin().y + face->gridSize.y;
                 });
             CHECK(coverage == 1);
         }
@@ -2025,26 +2033,28 @@ void testAdjacentWaterFacesSharePerspectiveCoordinates()
         [](const sokoban::PreparedIsoFace& face) {
             return face.material ==
                     sokoban::PreparedSurfaceMaterial::Water &&
-                face.worldOrigin.x == 0.0f;
+                face.worldOrigin().x == 0.0f;
         });
     const auto second = std::ranges::find_if(
         scene.isoFaces,
         [](const sokoban::PreparedIsoFace& face) {
             return face.material ==
                     sokoban::PreparedSurfaceMaterial::Water &&
-                face.worldOrigin.x == 1.0f;
+                face.worldOrigin().x == 1.0f;
         });
     CHECK(first != scene.isoFaces.end());
     CHECK(second != scene.isoFaces.end());
     if (first != scene.isoFaces.end() &&
         second != scene.isoFaces.end()) {
-        CHECK(first->clipW[1] == second->clipW[0]);
-        CHECK(first->clipW[2] == second->clipW[3]);
-        CHECK(first->clipW[0] != first->clipW[3]);
-        CHECK(first->vertices[1].x == second->vertices[0].x);
-        CHECK(first->vertices[1].y == second->vertices[0].y);
-        CHECK(first->vertices[2].x == second->vertices[3].x);
-        CHECK(first->vertices[2].y == second->vertices[3].y);
+        const auto left = sokoban::IsoScenePreparer::projectFace(scene, first->worldVertices);
+        const auto right = sokoban::IsoScenePreparer::projectFace(scene, second->worldVertices);
+        CHECK(left.clipW[1] == right.clipW[0]);
+        CHECK(left.clipW[2] == right.clipW[3]);
+        CHECK(left.clipW[0] != left.clipW[3]);
+        CHECK(left.corners[1].x == right.corners[0].x);
+        CHECK(left.corners[1].y == right.corners[0].y);
+        CHECK(left.corners[2].x == right.corners[3].x);
+        CHECK(left.corners[2].y == right.corners[3].y);
     }
 }
 
@@ -2580,7 +2590,6 @@ void testParticleRibbonFollowsTheProjectedWorldPath()
 void testAuthoredModelTransformSupportsPivotRotationAndNonUniformScale()
 {
     using namespace sokoban;
-    constexpr float halfPi = 1.57079632679f;
     RenderFrameData::Tile decoration {
         .model = RenderModel { 1 },
         .modelTransform = RenderFrameData::ModelTransform {
@@ -2746,7 +2755,7 @@ void testGroundRimCacheKeepsOwnedScenesAndCurrentFrameState()
             [&](const auto& candidate) { return candidate.worldVertices == face.worldVertices; });
         // Camera movement can change which facets pass CPU back-face culling.
         if (previous != retained.isoFaces.end()) {
-            projectionChanged |= face.vertices != previous->vertices;
+            projectionChanged |= projectedCorners(current, face) != projectedCorners(retained, *previous);
         }
         if (face.groundRimSurface) {
             CHECK(std::find_if(originalSurface.patches.begin(),

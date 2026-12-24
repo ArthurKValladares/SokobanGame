@@ -87,25 +87,17 @@ ImageData captureImageRegion(
                 VK_ACCESS_2_MEMORY_WRITE_BIT,
                 sourceLayout,
             },
-            {
-                VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-                VK_ACCESS_2_TRANSFER_READ_BIT,
-                VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-            });
+            vulkanResources::transferRead);
 
         VkImage copyImage = sourceImage;
         VkOffset2D copyOffset = offset;
         if (extent.width != outputExtent.width || extent.height != outputExtent.height) {
-            const VkImageCreateInfo imageInfo { .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
-                .imageType = VK_IMAGE_TYPE_2D, .format = sourceFormat,
-                .extent = { outputExtent.width, outputExtent.height, 1 }, .mipLevels = 1, .arrayLayers = 1,
-                .samples = VK_SAMPLE_COUNT_1_BIT, .tiling = VK_IMAGE_TILING_OPTIMAL,
-                .usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
-                .sharingMode = VK_SHARING_MODE_EXCLUSIVE, .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED };
+            const VkImageCreateInfo imageInfo = vulkanResources::imageInfo2D(sourceFormat, outputExtent,
+                VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
             resized = vulkanResources::createImage(allocator, device, imageInfo, VK_IMAGE_ASPECT_COLOR_BIT, "Capture resample");
             vulkanResources::transitionImage(commandBuffer, resized.image,
                 vulkanResources::subresourceRange(VK_IMAGE_ASPECT_COLOR_BIT), {},
-                { VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL });
+                vulkanResources::transferWrite);
             const VkImageBlit2 blit { .sType = VK_STRUCTURE_TYPE_IMAGE_BLIT_2,
                 .srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
                 .srcOffsets = { VkOffset3D { offset.x, offset.y, 0 },
@@ -120,8 +112,7 @@ ImageData captureImageRegion(
             vkCmdBlitImage2(commandBuffer, &blitInfo);
             vulkanResources::transitionImage(commandBuffer, resized.image,
                 vulkanResources::subresourceRange(VK_IMAGE_ASPECT_COLOR_BIT),
-                { VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL },
-                { VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL });
+                vulkanResources::transferWrite, vulkanResources::transferRead);
             copyImage = resized.image;
             copyOffset = {};
         }
@@ -166,11 +157,7 @@ ImageData captureImageRegion(
             commandBuffer,
             sourceImage,
             vulkanResources::subresourceRange(VK_IMAGE_ASPECT_COLOR_BIT),
-            {
-                VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-                VK_ACCESS_2_TRANSFER_READ_BIT,
-                VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-            },
+            vulkanResources::transferRead,
             {
                 VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
                 VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT,

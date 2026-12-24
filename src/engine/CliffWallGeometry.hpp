@@ -101,133 +101,69 @@ void processCliffWallGeometry(
     std::span<RenderFrameData::Tile> tiles, const AssetManifest& manifest,
     FrameArena* arena = nullptr);
 
-// Hedge wall modules, one row per shape in tileModuleCanonicalMasks order and
-// one column per Hedge Wall brush. The island is the brush's own model.
-inline constexpr std::array<std::array<std::string_view, 4>, 6> hedgeWallModelNames {{
-    { "HedgeWall01", "HedgeWall02", "HedgeWall03", "HedgeWall04" },
-    { "HedgeWallEnd01", "HedgeWallEnd02", "HedgeWallEnd03", "HedgeWallEnd04" },
-    { "HedgeWallStrip01", "HedgeWallStrip02", "HedgeWallStrip03", "HedgeWallStrip04" },
-    { "HedgeWallCorner01", "HedgeWallCorner02", "HedgeWallCorner03", "HedgeWallCorner04" },
-    { "HedgeWallEdge01", "HedgeWallEdge02", "HedgeWallEdge03", "HedgeWallEdge04" },
-    { "HedgeWallInterior01", "HedgeWallInterior02", "HedgeWallInterior03", "HedgeWallInterior04" },
-}};
+// The models of one shape of a joined wall, by variant.
+using WallModuleNames = std::array<std::string_view, joinedWallVariantCount>;
 
-// Sandstone wall modules, laid out like the hedge wall's.
-inline constexpr std::array<std::array<std::string_view, 4>, 6> sandstoneWallModelNames {{
-    { "SandstoneWall01", "SandstoneWall02", "SandstoneWall03", "SandstoneWall04" },
-    { "SandstoneWallEnd01", "SandstoneWallEnd02", "SandstoneWallEnd03", "SandstoneWallEnd04" },
-    { "SandstoneWallStrip01", "SandstoneWallStrip02", "SandstoneWallStrip03", "SandstoneWallStrip04" },
-    { "SandstoneWallCorner01", "SandstoneWallCorner02", "SandstoneWallCorner03", "SandstoneWallCorner04" },
-    { "SandstoneWallEdge01", "SandstoneWallEdge02", "SandstoneWallEdge03", "SandstoneWallEdge04" },
-    { "SandstoneWallInterior01", "SandstoneWallInterior02", "SandstoneWallInterior03",
-      "SandstoneWallInterior04" },
-}};
+namespace joinedWallModels {
 
-// Basalt column wall modules, one row per set of open sides (the row is
-// that set's mask, N=1 E=2 S=4 W=8) and one column per Basalt Wall brush.
-// Their columns stand on one lattice across the board, which a quarter turn
-// would break, so they are never turned; row 15 is the brush's own model.
-inline constexpr std::array<std::array<std::string_view, 4>, 16> basaltWallModelNames {{
-    { "BasaltWall00_01", "BasaltWall00_02", "BasaltWall00_03", "BasaltWall00_04" },
-    { "BasaltWall01_01", "BasaltWall01_02", "BasaltWall01_03", "BasaltWall01_04" },
-    { "BasaltWall02_01", "BasaltWall02_02", "BasaltWall02_03", "BasaltWall02_04" },
-    { "BasaltWall03_01", "BasaltWall03_02", "BasaltWall03_03", "BasaltWall03_04" },
-    { "BasaltWall04_01", "BasaltWall04_02", "BasaltWall04_03", "BasaltWall04_04" },
-    { "BasaltWall05_01", "BasaltWall05_02", "BasaltWall05_03", "BasaltWall05_04" },
-    { "BasaltWall06_01", "BasaltWall06_02", "BasaltWall06_03", "BasaltWall06_04" },
-    { "BasaltWall07_01", "BasaltWall07_02", "BasaltWall07_03", "BasaltWall07_04" },
-    { "BasaltWall08_01", "BasaltWall08_02", "BasaltWall08_03", "BasaltWall08_04" },
-    { "BasaltWall09_01", "BasaltWall09_02", "BasaltWall09_03", "BasaltWall09_04" },
-    { "BasaltWall10_01", "BasaltWall10_02", "BasaltWall10_03", "BasaltWall10_04" },
-    { "BasaltWall11_01", "BasaltWall11_02", "BasaltWall11_03", "BasaltWall11_04" },
-    { "BasaltWall12_01", "BasaltWall12_02", "BasaltWall12_03", "BasaltWall12_04" },
-    { "BasaltWall13_01", "BasaltWall13_02", "BasaltWall13_03", "BasaltWall13_04" },
-    { "BasaltWall14_01", "BasaltWall14_02", "BasaltWall14_03", "BasaltWall14_04" },
-    { "BasaltWall15_01", "BasaltWall15_02", "BasaltWall15_03", "BasaltWall15_04" },
-}};
+#define SOKOBAN_WALL_MODULE(name) WallModuleNames { name "01", name "02", name "03", name "04" }
+#define SOKOBAN_WALL_MODULES(name) std::array { \
+    SOKOBAN_WALL_MODULE(name), SOKOBAN_WALL_MODULE(name "End"), SOKOBAN_WALL_MODULE(name "Strip"), \
+    SOKOBAN_WALL_MODULE(name "Corner"), SOKOBAN_WALL_MODULE(name "Edge"), SOKOBAN_WALL_MODULE(name "Interior") }
 
-// Mossy ruin wall modules, laid out like the hedge wall's.
-inline constexpr std::array<std::array<std::string_view, 4>, 6> mossyRuinWallModelNames {{
-    { "MossyRuinWall01", "MossyRuinWall02", "MossyRuinWall03", "MossyRuinWall04" },
-    { "MossyRuinWallEnd01", "MossyRuinWallEnd02", "MossyRuinWallEnd03", "MossyRuinWallEnd04" },
-    { "MossyRuinWallStrip01", "MossyRuinWallStrip02", "MossyRuinWallStrip03", "MossyRuinWallStrip04" },
-    { "MossyRuinWallCorner01", "MossyRuinWallCorner02", "MossyRuinWallCorner03",
-      "MossyRuinWallCorner04" },
-    { "MossyRuinWallEdge01", "MossyRuinWallEdge02", "MossyRuinWallEdge03", "MossyRuinWallEdge04" },
-    { "MossyRuinWallInterior01", "MossyRuinWallInterior02", "MossyRuinWallInterior03",
-      "MossyRuinWallInterior04" },
-}};
+// One row per shape in tileModuleCanonicalMasks order. The island is the
+// brush's own model.
+inline constexpr auto hedge = SOKOBAN_WALL_MODULES("HedgeWall");
+inline constexpr auto sandstone = SOKOBAN_WALL_MODULES("SandstoneWall");
+inline constexpr auto mossyRuin = SOKOBAN_WALL_MODULES("MossyRuinWall");
+inline constexpr auto logPalisade = SOKOBAN_WALL_MODULES("LogPalisadeWall");
+inline constexpr auto adobe = SOKOBAN_WALL_MODULES("AdobeWall");
+inline constexpr auto stackedSlate = SOKOBAN_WALL_MODULES("StackedSlateWall");
+inline constexpr auto iceBlock = SOKOBAN_WALL_MODULES("IceBlockWall");
+inline constexpr auto packedSnow = SOKOBAN_WALL_MODULES("PackedSnowWall");
 
-// Log Palisade Wall modules, laid out like the hedge wall's.
-inline constexpr std::array<std::array<std::string_view, 4>, 6> logPalisadeWallModelNames {{
-    { "LogPalisadeWall01", "LogPalisadeWall02", "LogPalisadeWall03", "LogPalisadeWall04" },
-    { "LogPalisadeWallEnd01", "LogPalisadeWallEnd02", "LogPalisadeWallEnd03", "LogPalisadeWallEnd04" },
-    { "LogPalisadeWallStrip01", "LogPalisadeWallStrip02", "LogPalisadeWallStrip03", "LogPalisadeWallStrip04" },
-    { "LogPalisadeWallCorner01", "LogPalisadeWallCorner02", "LogPalisadeWallCorner03", "LogPalisadeWallCorner04" },
-    { "LogPalisadeWallEdge01", "LogPalisadeWallEdge02", "LogPalisadeWallEdge03", "LogPalisadeWallEdge04" },
-    { "LogPalisadeWallInterior01", "LogPalisadeWallInterior02", "LogPalisadeWallInterior03", "LogPalisadeWallInterior04" },
-}};
+// Basalt columns stand on one lattice across the board, which a quarter turn
+// would break, so they are never turned. They have a row for each set of open
+// sides instead (the row is that set's mask, N=1 E=2 S=4 W=8); the last is the
+// brush's own model.
+inline constexpr std::array basalt {
+    SOKOBAN_WALL_MODULE("BasaltWall00_"), SOKOBAN_WALL_MODULE("BasaltWall01_"),
+    SOKOBAN_WALL_MODULE("BasaltWall02_"), SOKOBAN_WALL_MODULE("BasaltWall03_"),
+    SOKOBAN_WALL_MODULE("BasaltWall04_"), SOKOBAN_WALL_MODULE("BasaltWall05_"),
+    SOKOBAN_WALL_MODULE("BasaltWall06_"), SOKOBAN_WALL_MODULE("BasaltWall07_"),
+    SOKOBAN_WALL_MODULE("BasaltWall08_"), SOKOBAN_WALL_MODULE("BasaltWall09_"),
+    SOKOBAN_WALL_MODULE("BasaltWall10_"), SOKOBAN_WALL_MODULE("BasaltWall11_"),
+    SOKOBAN_WALL_MODULE("BasaltWall12_"), SOKOBAN_WALL_MODULE("BasaltWall13_"),
+    SOKOBAN_WALL_MODULE("BasaltWall14_"), SOKOBAN_WALL_MODULE("BasaltWall15_"),
+};
 
-// Adobe Wall modules, laid out like the hedge wall's.
-inline constexpr std::array<std::array<std::string_view, 4>, 6> adobeWallModelNames {{
-    { "AdobeWall01", "AdobeWall02", "AdobeWall03", "AdobeWall04" },
-    { "AdobeWallEnd01", "AdobeWallEnd02", "AdobeWallEnd03", "AdobeWallEnd04" },
-    { "AdobeWallStrip01", "AdobeWallStrip02", "AdobeWallStrip03", "AdobeWallStrip04" },
-    { "AdobeWallCorner01", "AdobeWallCorner02", "AdobeWallCorner03", "AdobeWallCorner04" },
-    { "AdobeWallEdge01", "AdobeWallEdge02", "AdobeWallEdge03", "AdobeWallEdge04" },
-    { "AdobeWallInterior01", "AdobeWallInterior02", "AdobeWallInterior03", "AdobeWallInterior04" },
-}};
+#undef SOKOBAN_WALL_MODULES
+#undef SOKOBAN_WALL_MODULE
 
-// Stacked Slate Wall modules, laid out like the hedge wall's.
-inline constexpr std::array<std::array<std::string_view, 4>, 6> stackedSlateWallModelNames {{
-    { "StackedSlateWall01", "StackedSlateWall02", "StackedSlateWall03", "StackedSlateWall04" },
-    { "StackedSlateWallEnd01", "StackedSlateWallEnd02", "StackedSlateWallEnd03", "StackedSlateWallEnd04" },
-    { "StackedSlateWallStrip01", "StackedSlateWallStrip02", "StackedSlateWallStrip03", "StackedSlateWallStrip04" },
-    { "StackedSlateWallCorner01", "StackedSlateWallCorner02", "StackedSlateWallCorner03", "StackedSlateWallCorner04" },
-    { "StackedSlateWallEdge01", "StackedSlateWallEdge02", "StackedSlateWallEdge03", "StackedSlateWallEdge04" },
-    { "StackedSlateWallInterior01", "StackedSlateWallInterior02", "StackedSlateWallInterior03", "StackedSlateWallInterior04" },
-}};
+} // namespace joinedWallModels
 
-// Ice Block Wall modules, laid out like the hedge wall's.
-inline constexpr std::array<std::array<std::string_view, 4>, 6> iceBlockWallModelNames {{
-    { "IceBlockWall01", "IceBlockWall02", "IceBlockWall03", "IceBlockWall04" },
-    { "IceBlockWallEnd01", "IceBlockWallEnd02", "IceBlockWallEnd03", "IceBlockWallEnd04" },
-    { "IceBlockWallStrip01", "IceBlockWallStrip02", "IceBlockWallStrip03", "IceBlockWallStrip04" },
-    { "IceBlockWallCorner01", "IceBlockWallCorner02", "IceBlockWallCorner03", "IceBlockWallCorner04" },
-    { "IceBlockWallEdge01", "IceBlockWallEdge02", "IceBlockWallEdge03", "IceBlockWallEdge04" },
-    { "IceBlockWallInterior01", "IceBlockWallInterior02", "IceBlockWallInterior03", "IceBlockWallInterior04" },
-}};
+inline constexpr auto joinedWallFamilies = [] {
+    std::array<JoinedWall, joinedWallFamilyCount> families {};
+    for (std::size_t index = 0; index < families.size(); ++index)
+        families[index] = static_cast<JoinedWall>(index + 1);
+    return families;
+}();
 
-// Packed Snow Wall modules, laid out like the hedge wall's.
-inline constexpr std::array<std::array<std::string_view, 4>, 6> packedSnowWallModelNames {{
-    { "PackedSnowWall01", "PackedSnowWall02", "PackedSnowWall03", "PackedSnowWall04" },
-    { "PackedSnowWallEnd01", "PackedSnowWallEnd02", "PackedSnowWallEnd03", "PackedSnowWallEnd04" },
-    { "PackedSnowWallStrip01", "PackedSnowWallStrip02", "PackedSnowWallStrip03", "PackedSnowWallStrip04" },
-    { "PackedSnowWallCorner01", "PackedSnowWallCorner02", "PackedSnowWallCorner03", "PackedSnowWallCorner04" },
-    { "PackedSnowWallEdge01", "PackedSnowWallEdge02", "PackedSnowWallEdge03", "PackedSnowWallEdge04" },
-    { "PackedSnowWallInterior01", "PackedSnowWallInterior02", "PackedSnowWallInterior03", "PackedSnowWallInterior04" },
-}};
-
-// The joined wall families in JoinedWall order, after None.
-inline constexpr std::array<JoinedWall, 9> joinedWallFamilies {
-    JoinedWall::Hedge, JoinedWall::Sandstone, JoinedWall::Basalt, JoinedWall::MossyRuin,
-    JoinedWall::LogPalisade, JoinedWall::Adobe, JoinedWall::StackedSlate, JoinedWall::IceBlock,
-    JoinedWall::PackedSnow };
-
-// A family's modules: one row per shape in tileModuleCanonicalMasks order,
-// or for a family that is never turned, one row per mask of open sides.
-[[nodiscard]] constexpr std::span<const std::array<std::string_view, 4>> joinedWallModelNames(
-    JoinedWall family)
+[[nodiscard]] constexpr std::span<const WallModuleNames> joinedWallModelNames(JoinedWall family)
 {
-    return family == JoinedWall::Sandstone ? std::span<const std::array<std::string_view, 4>>(sandstoneWallModelNames)
-        : family == JoinedWall::Basalt     ? std::span<const std::array<std::string_view, 4>>(basaltWallModelNames)
-        : family == JoinedWall::MossyRuin  ? std::span<const std::array<std::string_view, 4>>(mossyRuinWallModelNames)
-        : family == JoinedWall::LogPalisade ? std::span<const std::array<std::string_view, 4>>(logPalisadeWallModelNames)
-        : family == JoinedWall::Adobe      ? std::span<const std::array<std::string_view, 4>>(adobeWallModelNames)
-        : family == JoinedWall::StackedSlate ? std::span<const std::array<std::string_view, 4>>(stackedSlateWallModelNames)
-        : family == JoinedWall::IceBlock   ? std::span<const std::array<std::string_view, 4>>(iceBlockWallModelNames)
-        : family == JoinedWall::PackedSnow ? std::span<const std::array<std::string_view, 4>>(packedSnowWallModelNames)
-                                           : std::span<const std::array<std::string_view, 4>>(hedgeWallModelNames);
+    switch (family) {
+    case JoinedWall::None: break;
+    case JoinedWall::Hedge: return joinedWallModels::hedge;
+    case JoinedWall::Sandstone: return joinedWallModels::sandstone;
+    case JoinedWall::Basalt: return joinedWallModels::basalt;
+    case JoinedWall::MossyRuin: return joinedWallModels::mossyRuin;
+    case JoinedWall::LogPalisade: return joinedWallModels::logPalisade;
+    case JoinedWall::Adobe: return joinedWallModels::adobe;
+    case JoinedWall::StackedSlate: return joinedWallModels::stackedSlate;
+    case JoinedWall::IceBlock: return joinedWallModels::iceBlock;
+    case JoinedWall::PackedSnow: return joinedWallModels::packedSnow;
+    }
+    return {};
 }
 
 // Whether a family has a module for every mask of open sides and keeps its
@@ -235,33 +171,6 @@ inline constexpr std::array<JoinedWall, 9> joinedWallFamilies {
 [[nodiscard]] constexpr bool joinedWallUnturned(JoinedWall family)
 {
     return family == JoinedWall::Basalt;
-}
-
-[[nodiscard]] constexpr JoinedWall joinedWallFor(TileType tile)
-{
-    return tileTypeIsHedgeWall(tile)       ? JoinedWall::Hedge
-        : tileTypeIsSandstoneWall(tile)    ? JoinedWall::Sandstone
-        : tileTypeIsBasaltWall(tile)       ? JoinedWall::Basalt
-        : tileTypeIsMossyRuinWall(tile)    ? JoinedWall::MossyRuin
-        : tileTypeIsLogPalisadeWall(tile)  ? JoinedWall::LogPalisade
-        : tileTypeIsAdobeWall(tile)        ? JoinedWall::Adobe
-        : tileTypeIsStackedSlateWall(tile) ? JoinedWall::StackedSlate
-        : tileTypeIsIceBlockWall(tile)     ? JoinedWall::IceBlock
-        : tileTypeIsPackedSnowWall(tile)   ? JoinedWall::PackedSnow
-                                           : JoinedWall::None;
-}
-
-[[nodiscard]] constexpr uint32_t joinedWallVariantFor(TileType tile)
-{
-    return tileTypeIsHedgeWall(tile)      ? hedgeWallVariantFor(tile)
-        : tileTypeIsSandstoneWall(tile)   ? sandstoneWallVariantFor(tile)
-        : tileTypeIsBasaltWall(tile)      ? basaltWallVariantFor(tile)
-        : tileTypeIsLogPalisadeWall(tile) ? logPalisadeWallVariantFor(tile)
-        : tileTypeIsAdobeWall(tile)       ? adobeWallVariantFor(tile)
-        : tileTypeIsStackedSlateWall(tile) ? stackedSlateWallVariantFor(tile)
-        : tileTypeIsIceBlockWall(tile)    ? iceBlockWallVariantFor(tile)
-        : tileTypeIsPackedSnowWall(tile)  ? packedSnowWallVariantFor(tile)
-                                          : mossyRuinWallVariantFor(tile);
 }
 
 // Join same-height walls of one family, of any version, into one continuous

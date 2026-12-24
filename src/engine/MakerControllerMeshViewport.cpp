@@ -99,8 +99,8 @@ void MakerController::handleMeshPointer(UiRect scene, const InputRouter::Frame& 
             // entries remain accessible in the inspector.
             for (std::size_t i = objects.size(); i > 0; --i) {
                 const auto& object = objects[i - 1];
-                if (std::floor(object.position.x) == cursorCell->x &&
-                    std::floor(object.position.y) == cursorCell->y &&
+                if (std::floor(object.position.x) == static_cast<float>(cursorCell->x) &&
+                    std::floor(object.position.y) == static_cast<float>(cursorCell->y) &&
                     selectableDecoration(editor, object, panel_)) {
                     (void)maker.selectDecoration(i - 1);
                     break;

@@ -172,15 +172,8 @@ PuzzleCatalog validateProject(const std::filesystem::path& root)
             return catalog;
         }
         const Puzzle overworld = Puzzle::loadFromFile(overworldPath);
-        for (uint32_t z = 0; z < overworld.depth(); ++z) {
-            for (uint32_t y = 0; y < overworld.height(); ++y) {
-                for (uint32_t x = 0; x < overworld.width(); ++x) {
-                    if (overworld.authoredTileAt(x, y, z) == TileType::End) {
-                        throw std::runtime_error(
-                            "end tiles are not allowed in overworld.scr");
-                    }
-                }
-            }
+        if (!overworld.ends().empty()) {
+            throw std::runtime_error("end tiles are not allowed in overworld.scr");
         }
         for (const Puzzle::PuzzleSelector& selector : overworld.selectors()) {
             if (!selector.target) {
@@ -201,9 +194,8 @@ void writeMigratedOverworld(const std::filesystem::path& source, const std::file
 {
     const auto world = OverworldMap::load(source);
     for (const auto& screen : world.screens()) {
-        std::string text;
-        for (const auto& line : Puzzle::serializeDefinition(screen.definition)) text += line + '\n';
-        atomicFile::write(destination / screen.file, text);
+        atomicFile::write(destination / screen.file,
+            Puzzle::fileText(Puzzle::serializeDefinition(screen.definition)));
     }
     writeOverworldLayout(destination / "layout.json", world.layout());
 }

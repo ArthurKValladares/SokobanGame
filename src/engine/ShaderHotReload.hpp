@@ -2,7 +2,6 @@
 
 #include "engine/SourceWatcher.hpp"
 
-#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <future>

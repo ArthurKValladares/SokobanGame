@@ -1,6 +1,7 @@
 #include "engine/GameplayRoute.hpp"
 
 #include "engine/AtomicFile.hpp"
+#include "engine/JsonValues.hpp"
 #include "engine/PathText.hpp"
 #include "engine/PlayerProfile.hpp"
 #include "engine/Time.hpp"
@@ -134,15 +135,9 @@ std::string requireText(const Json& value, std::string_view name,
 
 uint64_t requireUnsigned(const Json& value, uint64_t maximum, std::string_view name)
 {
-    if (!value.is_number_integer() ||
-        (!value.is_number_unsigned() && value.get<int64_t>() < 0)) {
-        fail(std::string(name) + " must be a nonnegative integer");
-    }
-    const auto result = value.get<uint64_t>();
-    if (result > maximum) {
-        fail(std::string(name) + " exceeds its limit");
-    }
-    return result;
+    const auto result = wholeNumber<uint64_t>(value, 0, maximum);
+    if (!result) fail(std::string(name) + " must be a whole number up to " + std::to_string(maximum));
+    return *result;
 }
 
 void validateProfile(std::string_view text)
@@ -262,6 +257,26 @@ public:
 };
 
 } // namespace
+
+void pressScriptedKeys(std::span<const EvidenceMove> moves, uint64_t frame, GameplayLoop::InputFrame& keys)
+{
+    for (const EvidenceMove& move : moves) {
+        if (frame < move.frame || frame - move.frame >= move.heldFrames) {
+            continue;
+        }
+        const bool pressed = frame == move.frame;
+        switch (move.key) {
+        case 'U': keys.up = { pressed, true }; break;
+        case 'D': keys.down = { pressed, true }; break;
+        case 'L': keys.left = { pressed, true }; break;
+        case 'R': keys.right = { pressed, true }; break;
+        case 'Z': keys.undoPressed = pressed; keys.undoDown = true; break;
+        case 'G': keys.handleGemPressed = pressed; break;
+        case 'A': keys.interactPressed = pressed; break;
+        default: break;
+        }
+    }
+}
 
 GameplayRouteInput packGameplayRouteInput(const InputRouter::Frame& input)
 {
@@ -455,7 +470,7 @@ std::string gameplayRouteContentFingerprint(const std::filesystem::path& assetRo
     });
     uint64_t digest = digestOffset;
     appendDigest(digest, "sokoban.gameplay.route.content.v1");
-    std::array<char, 64 * 1024> buffer {};
+    std::array<char, 65536> buffer {};
     for (const auto& relative : paths) {
         const auto path = assetRoot / relative;
         if (!std::filesystem::is_regular_file(path)) {

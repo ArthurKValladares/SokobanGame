@@ -387,7 +387,6 @@ void testWindLanesCarryTheGustAsPhase()
     CHECK(sameFloat(lanes.sway.x, 0.06f));
     // One gust every four units is a quarter turn per unit, and at two
     // units a second it passes a blade every two seconds.
-    constexpr float twoPi = 6.28318530718f;
     CHECK(closeTo(lanes.sway.y, twoPi / 4.0f));
     CHECK(closeTo(lanes.sway.z, twoPi / 2.0f));
     CHECK(sameFloat(lanes.sway.w, 0.25f));

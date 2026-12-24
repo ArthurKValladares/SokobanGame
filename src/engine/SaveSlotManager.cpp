@@ -1,6 +1,7 @@
 #include "engine/SaveSlotManager.hpp"
 
 #include "engine/AtomicFile.hpp"
+#include "engine/Lookup.hpp"
 
 #include <algorithm>
 #include <fstream>
@@ -90,7 +91,7 @@ void recoverActiveSlotMarker(const std::filesystem::path& marker)
 } // namespace
 
 SaveSlotManager::SaveSlotManager(
-    std::filesystem::path directory,
+    const std::filesystem::path& directory,
     std::chrono::milliseconds writeDelay)
     : SaveSlotManager(directory, directory, writeDelay)
 {
@@ -353,7 +354,7 @@ void SaveSlotManager::wipeAllProgress()
             }
         }
     }
-    if (std::ranges::find(directories, progressDirectory_) == directories.end()) {
+    if (!contains(directories, progressDirectory_)) {
         throw std::runtime_error("The active progress directory is outside the campaign save directories.");
     }
     summaryCache_.assign(slotCount, std::nullopt);
@@ -419,16 +420,6 @@ std::string SaveSlotManager::progressStatus() const
 AsyncSaveStore::Diagnostics SaveSlotManager::progressDiagnostics() const
 {
     return store_->diagnostics(progressChannel_);
-}
-
-std::string SaveSlotManager::settingsStatus() const
-{
-    return store_->status(kSettingsChannel);
-}
-
-AsyncSaveStore::Diagnostics SaveSlotManager::settingsDiagnostics() const
-{
-    return store_->diagnostics(kSettingsChannel);
 }
 
 int SaveSlotManager::readActiveSlotMarker() const

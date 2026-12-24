@@ -58,12 +58,7 @@ public:
     // size is the vertex and index bytes together.
     static constexpr VkDeviceSize stagingAlignment = 16;
 
-    struct Upload {
-        VulkanUploadRing::Reservation staging {};
-        VkCommandBuffer commandBuffer = VK_NULL_HANDLE;
-        VkFence fence = VK_NULL_HANDLE;
-        bool submitted = false;
-    };
+    using Upload = VulkanUploadRing::Upload;
 
     VulkanGeometryArena() = default;
     ~VulkanGeometryArena();

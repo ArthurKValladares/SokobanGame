@@ -1,6 +1,6 @@
 #pragma once
 
-#include "engine/FrameArena.hpp"
+#include "engine/ArenaArray.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -23,18 +23,14 @@ namespace sokoban {
 //
 // Pointers and spans into it are good until the next push_back.
 template <class T>
-class ArenaVector {
-    static_assert(
-        std::is_trivially_destructible_v<T>,
-        "Arena storage is released by moving a pointer, so nothing placed in "
-        "it may need a destructor to run.");
+class ArenaVector : public ArenaElements<T> {
     static_assert(std::is_nothrow_copy_constructible_v<T>);
+    using Base = ArenaElements<T>;
+    using Base::capacity_;
+    using Base::data_;
+    using Base::size_;
 
 public:
-    using value_type = T;
-    using iterator = T*;
-    using const_iterator = const T*;
-
     explicit ArenaVector(FrameArena& arena, std::size_t expected = 0)
         : arena_(&arena)
     {
@@ -50,13 +46,8 @@ public:
     {
         // Growing moves the elements, and `value` may be one of them.
         const T copy = value;
-        if (size_ == capacity_ && !grow(std::max<std::size_t>(capacity_ * 2, 8))) {
-            ++dropped_;
-            return false;
-        }
-        ::new (static_cast<void*>(data_ + size_)) T(copy);
-        ++size_;
-        return true;
+        if (size_ == capacity_) (void)grow(std::max<std::size_t>(capacity_ * 2, 8));
+        return Base::append(copy);
     }
 
     template <class... Args>
@@ -76,31 +67,6 @@ public:
         if (capacity > capacity_) (void)grow(capacity);
     }
 
-    void clear() noexcept
-    {
-        size_ = 0;
-        dropped_ = 0;
-    }
-
-    [[nodiscard]] std::size_t size() const noexcept { return size_; }
-    [[nodiscard]] std::size_t capacity() const noexcept { return capacity_; }
-    [[nodiscard]] bool empty() const noexcept { return size_ == 0; }
-    [[nodiscard]] std::size_t droppedCount() const noexcept { return dropped_; }
-
-    [[nodiscard]] T* data() noexcept { return data_; }
-    [[nodiscard]] const T* data() const noexcept { return data_; }
-    [[nodiscard]] T& operator[](std::size_t index) noexcept { return data_[index]; }
-    [[nodiscard]] const T& operator[](std::size_t index) const noexcept { return data_[index]; }
-    [[nodiscard]] T& front() noexcept { return data_[0]; }
-    [[nodiscard]] const T& front() const noexcept { return data_[0]; }
-    [[nodiscard]] T& back() noexcept { return data_[size_ - 1]; }
-    [[nodiscard]] const T& back() const noexcept { return data_[size_ - 1]; }
-
-    [[nodiscard]] iterator begin() noexcept { return data_; }
-    [[nodiscard]] iterator end() noexcept { return data_ + size_; }
-    [[nodiscard]] const_iterator begin() const noexcept { return data_; }
-    [[nodiscard]] const_iterator end() const noexcept { return data_ + size_; }
-
 private:
     bool grow(std::size_t capacity) noexcept
     {
@@ -119,10 +85,6 @@ private:
     }
 
     FrameArena* arena_;
-    T* data_ = nullptr;
-    std::size_t capacity_ = 0;
-    std::size_t size_ = 0;
-    std::size_t dropped_ = 0;
 };
 
 } // namespace sokoban

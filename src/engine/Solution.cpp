@@ -2,7 +2,8 @@
 
 #include "engine/AssetManifest.hpp"
 #include "engine/Character.hpp"
-#include "engine/CrystalOriginJson.hpp"
+#include "engine/GameStateJson.hpp"
+#include "engine/LinkColors.hpp"
 #include "engine/Rules.hpp"
 #include "engine/Time.hpp"
 #include "engine/UserSettingsConfig.hpp"
@@ -14,10 +15,8 @@
 #include <charconv>
 #include <cmath>
 #include <cstdio>
-#include <limits>
 #include <sstream>
 #include <stdexcept>
-#include <type_traits>
 #include <utility>
 
 namespace sokoban::solution {
@@ -58,321 +57,64 @@ void hashBytes(std::uint64_t& hash, std::string_view bytes)
 
 using Json = nlohmann::json;
 
-Json cellJson(GridPosition3 cell)
+constexpr JsonPlace statePlace { .name = "state" };
+
+// The state of a recording and what the session keeps beside it.
+template <class Archive>
+void recordedFields(Archive& json, Field<Archive, GameState>& state,
+    Field<Archive, EntityId>& activeController, Field<Archive, bool>& motionPaused)
 {
-    return Json::array({ cell.x, cell.y, cell.z });
+    json("activeHeroController", activeController);
+    json("automaticMotionPaused", motionPaused);
+    fields(json, state);
 }
 
-template <typename Integer> Integer exactInteger(const Json& value)
+std::string stateText(const GameState& state, EntityId activeController, bool motionPaused)
 {
-    if (!value.is_number_integer()) {
-        throw std::runtime_error("state expects an integer");
-    }
-    if (value.is_number_unsigned()) {
-        if (value.get<std::uint64_t>() >
-            static_cast<std::uint64_t>(std::numeric_limits<Integer>::max())) {
-            throw std::runtime_error("state integer is out of range");
-        }
-    } else {
-        const auto number = value.get<std::int64_t>();
-        if constexpr (std::is_unsigned_v<Integer>) {
-            if (number < 0 ||
-                static_cast<std::uint64_t>(number) >
-                    std::numeric_limits<Integer>::max()) {
-                throw std::runtime_error("state integer is out of range");
-            }
-        } else if (
-            number < std::numeric_limits<Integer>::min() ||
-            number > std::numeric_limits<Integer>::max()) {
-            throw std::runtime_error("state integer is out of range");
-        }
-    }
-    return value.get<Integer>();
+    std::string text;
+    writeJsonObject<SolutionJson>(
+        text, statePlace, [&](auto& json) { recordedFields(json, state, activeController, motionPaused); });
+    return text;
 }
 
-GridPosition3 parseCell(const Json& value)
-{
-    if (!value.is_array() || value.size() != 3) {
-        throw std::runtime_error("state cell needs three coordinates");
-    }
-    return { exactInteger<int>(value[0]),
-             exactInteger<int>(value[1]),
-             exactInteger<int>(value[2]) };
-}
-
-Json directionJson(std::optional<MoveDirection> direction)
-{
-    return direction ? Json(static_cast<int>(*direction)) : Json(nullptr);
-}
-
-std::optional<MoveDirection> parseDirection(const Json& value)
-{
-    if (value.is_null()) return std::nullopt;
-    const int direction = exactInteger<int>(value);
-    if (direction < 0 || direction > static_cast<int>(MoveDirection::Right)) {
-        throw std::runtime_error("state has an unknown sliding direction");
-    }
-    return static_cast<MoveDirection>(direction);
-}
-
-uint8_t parseTurns(const Json& value)
-{
-    const auto turns = exactInteger<uint8_t>(value);
-    if (turns > 3) throw std::runtime_error("state quarterTurns must be 0-3");
-    return turns;
-}
-
-Json stateJson(
-    const GameState& state,
-    EntityId activeController,
-    bool motionPaused)
-{
-    Json result = {
-        { "activeHeroController", activeController },
-        { "automaticMotionPaused", motionPaused },
-        { "players", Json::array() },
-        { "movables", Json::array() },
-        { "enemies", Json::array() },
-        { "elevators", Json::array() },
-        { "minecarts", Json::array() },
-        { "wardrobes", Json::array() },
-        { "activeButtons", Json::array() },
-        { "activeLevers", Json::array() },
-    };
-    for (const auto& player : state.players) {
-        result["players"].push_back(
-            {
-                { "id", player.id },
-                { "cell", cellJson(player.cell) },
-                { "character",
-                  player.character ? Json(characterTypeName(*player.character))
-                                   : Json(nullptr) },
-                { "controller", player.controller },
-                { "dead", player.dead },
-                { "drowned", player.drowned },
-                { "sliding", directionJson(player.sliding) },
-                { "quarterTurns", player.quarterTurns },
-            });
-        if (const auto grants = player.abilityGrants.packed(); grants != 0) {
-            result["players"].back()["abilityGrants"] = grants;
-        }
-        if (player.facing) result["players"].back()["facing"] = directionJson(player.facing);
-        if (!player.carriedGems.empty()) {
-            result["players"].back()["carriedGems"] = player.carriedGems;
-        }
-    }
-    for (const auto& movable : state.movables) {
-        result["movables"].push_back(
-            {
-                { "id", movable.id },
-                { "type", tileTypeName(movable.type) },
-                { "cell", cellJson(movable.cell) },
-                { "dead", movable.dead },
-                { "fallen", movable.fallen },
-                { "sliding", directionJson(movable.sliding) },
-                { "quarterTurns", movable.quarterTurns },
-            });
-        if (movable.crystalOrigin) {
-            result["movables"].back()["crystalOrigin"] = crystalOriginToJson<Json>(
-                *movable.crystalOrigin);
-        }
-    }
-    for (const auto& enemy : state.enemies) {
-        result["enemies"].push_back(
-            {
-                { "id", enemy.id },
-                { "cell", cellJson(enemy.cell) },
-                { "dead", enemy.dead },
-                { "fallen", enemy.fallen },
-                { "sliding", directionJson(enemy.sliding) },
-                { "quarterTurns", enemy.quarterTurns },
-            });
-    }
-    for (const auto& elevator : state.elevators) {
-        result["elevators"].push_back(
-            {
-                { "cell", cellJson(elevator.cell) },
-                { "phase", elevator.phase },
-            });
-    }
-    for (const auto& minecart : state.minecarts) {
-        result["minecarts"].push_back(
-            {
-                { "cell", cellJson(minecart.cell) },
-                { "phase", minecart.phase },
-            });
-    }
-    if (!state.pistons.empty()) {
-        result["pistons"] = Json::array();
-        for (const auto& piston : state.pistons) {
-            result["pistons"].push_back({ { "extended", piston.extended } });
-        }
-    }
-    for (const auto& wardrobe : state.wardrobes) {
-        result["wardrobes"].push_back(
-            {
-                { "cell", cellJson(wardrobe.cell) },
-                { "character", characterTypeName(wardrobe.character) },
-            });
-    }
-    for (const auto button : state.activeButtons) {
-        result["activeButtons"].push_back(cellJson(button));
-    }
-    for (const auto lever : state.activeLevers) {
-        result["activeLevers"].push_back(cellJson(lever));
-    }
-    // Empty sets stay absent so old solution files and digests remain valid.
-    const auto writeCells = [&](const char* name, const std::vector<GridPosition3>& cells) {
-        if (cells.empty()) return;
-        Json& items = result[name] = Json::array();
-        for (const auto cell : cells) {
-            items.push_back(cellJson(cell));
-        }
-    };
-    writeCells("unlockedGates", state.unlockedGates);
-    writeCells("collectedPowerups", state.collectedPowerups);
-    writeCells("crumbledFloors", state.crumbledFloors);
-    return result;
-}
-
-void parseState(const Json& value, GameState& output,
-    EntityId& activeHeroController, bool& automaticMotionPaused)
+void parseState(const Json& value, GameState& output, EntityId& activeController, bool& motionPaused)
 {
     GameState state;
-    activeHeroController =
-        exactInteger<EntityId>(value.at("activeHeroController"));
-    automaticMotionPaused = value.at("automaticMotionPaused").get<bool>();
-    const auto array = [&](const char* name) -> const Json& {
-        const auto& items = value.at(name);
-        if (!items.is_array()) {
-            throw std::runtime_error(
-                std::string("state '") + name + "' must be an array");
-        }
-        return items;
-    };
-    for (const auto& item : array("players")) {
-        std::optional<CharacterType> character;
-        if (!item.at("character").is_null()) {
-            character =
-                characterTypeFromName(item.at("character").get<std::string>());
-            if (!character)
-                throw std::runtime_error("state has an unknown character");
-        }
-        const auto grants = item.contains("abilityGrants")
-            ? exactInteger<uint32_t>(item.at("abilityGrants")) : 0;
-        if (grants > CharacterAbilityGrants::maxPacked) {
-            throw std::runtime_error("state has unknown ability grant bits");
-        }
-        state.players.push_back(
-            {
-                .id = exactInteger<EntityId>(item.at("id")),
-                .cell = parseCell(item.at("cell")),
-                .character = character,
-                .controller = exactInteger<EntityId>(item.at("controller")),
-                .dead = item.at("dead").get<bool>(),
-                .drowned = item.at("drowned").get<bool>(),
-                .sliding = parseDirection(item.at("sliding")),
-                .quarterTurns = parseTurns(item.at("quarterTurns")),
-                .abilityGrants = CharacterAbilityGrants::unpack(grants),
-                .facing = item.contains("facing") ? parseDirection(item.at("facing")) : std::nullopt,
-            });
-        if (item.contains("carriedGems")) {
-            const auto& inventory = item.at("carriedGems");
-            if (!inventory.is_array() || inventory.empty()) {
-                throw std::runtime_error("state carriedGems must be a non-empty array");
-            }
-            state.players.back().carriedGems = carriedGemsFromJson(inventory);
-        }
-    }
-    for (const auto& item : array("movables")) {
-        const auto type = tileTypeFromName(item.at("type").get<std::string>());
-        if (!type)
-            throw std::runtime_error("state has an unknown movable type");
-        state.movables.push_back(
-            {
-                .id = exactInteger<EntityId>(item.at("id")),
-                .type = *type,
-                .cell = parseCell(item.at("cell")),
-                .fallen = item.at("fallen").get<bool>(),
-                .dead = item.at("dead").get<bool>(),
-                .sliding = parseDirection(item.at("sliding")),
-                .quarterTurns = parseTurns(item.at("quarterTurns")),
-                .crystalOrigin = item.contains("crystalOrigin")
-                    ? std::optional(crystalOriginFromJson(item.at("crystalOrigin"), *type))
-                    : std::nullopt,
-            });
-    }
-    for (const auto& item : array("enemies")) {
-        state.enemies.push_back(
-            {
-                .id = exactInteger<EntityId>(item.at("id")),
-                .cell = parseCell(item.at("cell")),
-                .fallen = item.at("fallen").get<bool>(),
-                .dead = item.at("dead").get<bool>(),
-                .sliding = parseDirection(item.at("sliding")),
-                .quarterTurns = parseTurns(item.at("quarterTurns")),
-            });
-    }
-    for (const auto& item : array("elevators")) {
-        const auto phase = exactInteger<uint8_t>(item.at("phase"));
-        if (phase > 1) throw std::runtime_error("Elevator phase must be 0 or 1");
-        state.elevators.push_back({ .cell = parseCell(item.at("cell")), .phase = phase });
-    }
-    for (const auto& item : array("minecarts")) {
-        state.minecarts.push_back(
-            { .cell = parseCell(item.at("cell")),
-              .phase = exactInteger<uint16_t>(item.at("phase")) });
-    }
-    if (value.contains("pistons")) {
-        for (const auto& item : array("pistons")) {
-            state.pistons.push_back({ .extended = item.at("extended").get<bool>() });
-        }
-    }
-    for (const auto& item : array("wardrobes")) {
-        const std::optional<CharacterType> character =
-            characterTypeFromName(item.at("character").get<std::string>());
-        if (!character) {
-            throw std::runtime_error("state has an unknown wardrobe character");
-        }
-        state.wardrobes.push_back({
-            .cell = parseCell(item.at("cell")),
-            .character = *character,
-        });
-    }
-    for (const auto& item : array("activeButtons")) {
-        state.activeButtons.push_back(parseCell(item));
-    }
-    for (const auto& item : array("activeLevers")) {
-        const GridPosition3 cell = parseCell(item);
-        if (std::ranges::find(state.activeLevers, cell) != state.activeLevers.end()) {
-            throw std::runtime_error("state has a duplicate active lever");
-        }
-        state.activeLevers.push_back(cell);
-    }
-    const auto readOrderedCells = [&](const char* name, std::vector<GridPosition3>& cells) {
-        if (!value.contains(name)) return;
-        for (const auto& item : array(name)) {
-            const GridPosition3 cell = parseCell(item);
-            if (cell.x < 0 || cell.y < 0 || cell.z < 0) {
-                throw std::runtime_error(std::string("state has negative ") + name + " coordinates");
-            }
-            if (!cells.empty() && gridOrder(cell) <= gridOrder(cells.back())) {
-                throw std::runtime_error(
-                    std::string("state ") + name + " must be unique and in z/y/x order");
-            }
-            cells.push_back(cell);
-        }
-    };
-    readOrderedCells("unlockedGates", state.unlockedGates);
-    readOrderedCells("collectedPowerups", state.collectedPowerups);
-    readOrderedCells("crumbledFloors", state.crumbledFloors);
-    // Reject unknown fields and coercions, rather than silently losing state.
-    const Json canonical = stateJson(state, activeHeroController, automaticMotionPaused);
-    if (canonical != value) {
-        throw std::runtime_error(
-            "state contains unknown or noncanonical fields");
-    }
+    readJsonObject<SolutionJson>(
+        value, statePlace, [&](auto& json) { recordedFields(json, state, activeController, motionPaused); });
     output = std::move(state);
+}
+
+std::string cellText(GridPosition3 cell)
+{
+    return std::to_string(cell.x) + ',' + std::to_string(cell.y) + ',' + std::to_string(cell.z);
+}
+
+std::string cellsText(std::vector<GridPosition3> cells)
+{
+    std::ranges::sort(cells, {}, gridOrder);
+    std::string text;
+    for (const GridPosition3 cell : cells) text += ' ' + cellText(cell);
+    return text;
+}
+
+// The 8-bit channels that the editor uses for equality, so insignificant
+// float spelling changes do not invalidate a recording while a real
+// regrouping always does.
+std::string colorText(Vec3 color)
+{
+    const linkColors::Key key = linkColors::key(color);
+    return std::to_string(key[0]) + ',' + std::to_string(key[1]) + ',' + std::to_string(key[2]);
+}
+
+// Hashes "@name x,y,z:" and then rest(record) for each record. The order that
+// they were authored in is not gameplay.
+void hashRecords(std::uint64_t& hash, std::string_view name, auto records, const auto& rest)
+{
+    std::ranges::sort(records, {}, [](const auto& record) { return gridOrder(record.cell); });
+    for (const auto& record : records) {
+        hashBytes(hash, '@' + std::string(name) + ' ' + cellText(record.cell) + ':' + rest(record) + '\n');
+    }
 }
 
 } // namespace
@@ -403,136 +145,33 @@ std::uint64_t puzzleDigest(const Puzzle::Definition& definition)
         definition.character
             ? std::string(characterTypeName(*definition.character))
             : std::string("default"));
-    // Rotator links decide which plates turn which units. Hashed only when
-    // present so digests of puzzles without rotators stay unchanged.
-    std::vector<Puzzle::Rotator> rotators = definition.rotators;
-    const auto cellOrder = [](GridPosition3 cell) {
-        return std::array { cell.z, cell.y, cell.x };
-    };
-    std::ranges::sort(rotators, { }, [&](const Puzzle::Rotator& rotator) {
-        return cellOrder(rotator.cell);
+    // Records are hashed only when present, so that the digests of puzzles
+    // without them stay unchanged. Links to plates decide what those operate.
+    hashRecords(hash, "rotator", definition.rotators,
+        [](const Puzzle::Rotator& rotator) { return cellsText(rotator.pressurePlates); });
+    hashRecords(hash, "piston", definition.pistons,
+        [](const Puzzle::Piston& piston) { return cellsText(piston.pressurePlates); });
+    hashRecords(hash, "lockplate", definition.lockPlates, [](const Puzzle::LockPlate& plate) {
+        return (plate.startEnabled ? "enabled" : "disabled") + cellsText(plate.pressurePlates);
     });
-    for (Puzzle::Rotator& rotator : rotators) {
-        std::ranges::sort(rotator.pressurePlates, { }, cellOrder);
-        std::string text = "@rotator " + std::to_string(rotator.cell.x) + "," +
-            std::to_string(rotator.cell.y) + "," +
-            std::to_string(rotator.cell.z) + ":";
-        for (GridPosition3 plate : rotator.pressurePlates) {
-            text += " " + std::to_string(plate.x) + "," +
-                std::to_string(plate.y) + "," + std::to_string(plate.z);
-        }
-        hashBytes(hash, text + "\n");
-    }
-    std::vector<Puzzle::Piston> pistons = definition.pistons;
-    std::ranges::sort(pistons, {}, [&](const Puzzle::Piston& piston) {
-        return cellOrder(piston.cell);
-    });
-    for (auto& piston : pistons) {
-        std::ranges::sort(piston.pressurePlates, {}, cellOrder);
-        std::string text = "@piston " + std::to_string(piston.cell.x) + "," +
-            std::to_string(piston.cell.y) + "," + std::to_string(piston.cell.z) + ":";
-        for (const auto plate : piston.pressurePlates) {
-            text += " " + std::to_string(plate.x) + "," +
-                std::to_string(plate.y) + "," + std::to_string(plate.z);
-        }
-        hashBytes(hash, text + "\n");
-    }
-    std::vector<Puzzle::LockPlate> lockPlates = definition.lockPlates;
-    std::ranges::sort(lockPlates, { }, [&](const Puzzle::LockPlate& plate) {
-        return cellOrder(plate.cell);
-    });
-    for (auto& plate : lockPlates) {
-        std::ranges::sort(plate.pressurePlates, { }, cellOrder);
-        std::string text = "@lockplate " + std::to_string(plate.cell.x) + "," +
-            std::to_string(plate.cell.y) + "," + std::to_string(plate.cell.z) +
-            (plate.startEnabled ? ":enabled" : ":disabled");
-        for (GridPosition3 link : plate.pressurePlates) {
-            text += " " + std::to_string(link.x) + "," +
-                std::to_string(link.y) + "," + std::to_string(link.z);
-        }
-        hashBytes(hash, text + "\n");
-    }
     // The two automatic stops and initial position determine the ride.
-    std::vector<Puzzle::Elevator> elevators = definition.elevators;
-    std::ranges::sort(elevators, { }, [&](const Puzzle::Elevator& elevator) {
-        return cellOrder(elevator.cell);
+    hashRecords(hash, "elevator", definition.elevators, [](const Puzzle::Elevator& elevator) {
+        std::string text = " automatic";
+        for (const int stop : elevator.levels) text += ' ' + std::to_string(stop);
+        return text;
     });
-    for (const Puzzle::Elevator& elevator : elevators) {
-        std::string text = "@elevator " + std::to_string(elevator.cell.x) +
-            "," + std::to_string(elevator.cell.y) + "," +
-            std::to_string(elevator.cell.z) + ": automatic";
-        for (const int stop : elevator.levels) {
-            text += " " + std::to_string(stop);
-        }
-        hashBytes(hash, text + "\n");
-    }
-    std::vector<Puzzle::Minecart> minecarts = definition.minecarts;
-    std::ranges::sort(minecarts, { }, [&](const Puzzle::Minecart& minecart) {
-        return cellOrder(minecart.cell);
+    hashRecords(hash, "minecart", definition.minecarts, [](const Puzzle::Minecart& minecart) {
+        return cellsText(minecart.pressurePlates) + " direction " + std::to_string(minecart.initialDirection);
     });
-    for (Puzzle::Minecart& minecart : minecarts) {
-        std::ranges::sort(minecart.pressurePlates, { }, cellOrder);
-        std::string text = "@minecart " + std::to_string(minecart.cell.x) +
-            "," + std::to_string(minecart.cell.y) + "," +
-            std::to_string(minecart.cell.z) + ":";
-        for (GridPosition3 plate : minecart.pressurePlates) {
-            text += " " + std::to_string(plate.x) + "," +
-                std::to_string(plate.y) + "," + std::to_string(plate.z);
-        }
-        text += " direction " + std::to_string(minecart.initialDirection);
-        hashBytes(hash, text + "\n");
-    }
     // Explicit plate links, including an empty list, determine gate behavior.
-    // Colors are editor bookkeeping; record/link ordering is not gameplay.
-    std::vector<Puzzle::Gate> gates = definition.gates;
-    std::ranges::sort(gates, { }, [&](const Puzzle::Gate& gate) {
-        return cellOrder(gate.cell);
+    // Colors are editor bookkeeping there, but gameplay groups below.
+    hashRecords(hash, "gate", definition.gates, [](const Puzzle::Gate& gate) {
+        return (gate.startOpen ? "open" : "closed") + cellsText(gate.pressurePlates);
     });
-    for (auto& gate : gates) {
-        std::ranges::sort(gate.pressurePlates, { }, cellOrder);
-        std::string text = "@gate " + std::to_string(gate.cell.x) + "," +
-            std::to_string(gate.cell.y) + "," + std::to_string(gate.cell.z) +
-            (gate.startOpen ? ":open" : ":closed");
-        for (GridPosition3 plate : gate.pressurePlates) {
-            text += " " + std::to_string(plate.x) + "," +
-                std::to_string(plate.y) + "," + std::to_string(plate.z);
-        }
-        hashBytes(hash, text + "\n");
-    }
-    // Object-link colors are gameplay groups. Hash the same 8-bit channels
-    // the editor uses for equality so insignificant float spelling changes do
-    // not invalidate a recording while a real regrouping always does.
-    std::vector<Puzzle::ObjectLink> objectLinks = definition.objectLinks;
-    std::ranges::sort(objectLinks, { }, [&](const Puzzle::ObjectLink& link) {
-        return cellOrder(link.cell);
-    });
-    const auto colorChannel = [](float value) {
-    return static_cast<int>(std::lround(std::clamp(value, 0.0f, 1.0f) * 255.0f));
-    };
-    for (const Puzzle::ObjectLink& link : objectLinks) {
-        hashBytes(
-            hash,
-            "@objectlink " + std::to_string(link.cell.x) + "," +
-                std::to_string(link.cell.y) + "," +
-                std::to_string(link.cell.z) + ":" +
-                std::to_string(colorChannel(link.color.x)) + "," +
-                std::to_string(colorChannel(link.color.y)) + "," +
-                std::to_string(colorChannel(link.color.z)) + "\n");
-    }
-    std::vector<Puzzle::Portal> portals = definition.portals;
-    std::ranges::sort(portals, { }, [&](const auto& portal) {
-        return cellOrder(portal.cell);
-    });
-    for (const auto& portal : portals) {
-        hashBytes(
-            hash,
-            "@portal " + std::to_string(portal.cell.x) + "," +
-                std::to_string(portal.cell.y) + "," +
-                std::to_string(portal.cell.z) + ":" +
-                std::to_string(colorChannel(portal.color.x)) + "," +
-                std::to_string(colorChannel(portal.color.y)) + "," +
-                std::to_string(colorChannel(portal.color.z)) + "\n");
-    }
+    hashRecords(hash, "objectlink", definition.objectLinks,
+        [](const Puzzle::ObjectLink& link) { return colorText(link.color); });
+    hashRecords(hash, "portal", definition.portals,
+        [](const Puzzle::Portal& portal) { return colorText(portal.color); });
     // The physical edge is the same whichever side was painted.
     auto fences = definition.fences;
     std::ranges::sort(fences, {}, &Puzzle::Fence::edgeKey);
@@ -542,20 +181,9 @@ std::uint64_t puzzleDigest(const Puzzle::Definition& definition)
             "," + std::to_string(z) + ":" + std::to_string(axis) + "\n");
     }
     // Plates authored beneath units change what the puzzle does from its
-    // first step; hashed only when present, like rotators.
-    std::vector<Puzzle::Plate> plates = definition.plates;
-    std::ranges::sort(plates, { }, [&](const Puzzle::Plate& plate) {
-        return cellOrder(plate.cell);
-    });
-    for (const Puzzle::Plate& plate : plates) {
-        const auto name = tileTypeName(plate.tile);
-        hashBytes(
-            hash,
-            "@plate " + std::to_string(plate.cell.x) + "," +
-                std::to_string(plate.cell.y) + "," +
-                std::to_string(plate.cell.z) + ":" +
-                std::string(name) + "\n");
-    }
+    // first step.
+    hashRecords(hash, "plate", definition.plates,
+        [](const Puzzle::Plate& plate) { return std::string(tileTypeName(plate.tile)); });
     return hash;
 }
 
@@ -563,7 +191,7 @@ std::uint64_t stateDigest(const GameState& state,
     EntityId activeHeroController, bool automaticMotionPaused)
 {
     std::uint64_t hash = 0xcbf29ce484222325ULL;
-    hashBytes(hash, stateJson(state, activeHeroController, automaticMotionPaused).dump());
+    hashBytes(hash, stateText(state, activeHeroController, automaticMotionPaused));
     return hash;
 }
 
@@ -607,7 +235,7 @@ std::string serialize(const Solution& solution)
         text += '\n';
     }
     text += "win " + std::to_string(run.inputCount) + "\nstate " +
-        stateJson(run.finalState, run.activeHeroController, run.automaticMotionPaused).dump() +
+        stateText(run.finalState, run.activeHeroController, run.automaticMotionPaused) +
         '\n';
     return text;
 }
@@ -794,8 +422,13 @@ TimedResult playTimed(const Puzzle& puzzle, std::span<const TimedFrame> frames,
     return { .error = "the timed inputs do not solve the puzzle" };
 }
 
-std::string describeStateMismatch(const Json& expected, const Json& actual)
+std::string describeStateMismatch(const TimedRun& expectedRun, const TimedRun& actualRun)
 {
+    const auto stateOf = [](const TimedRun& run) {
+        return Json::parse(stateText(run.finalState, run.activeHeroController, run.automaticMotionPaused));
+    };
+    const Json expected = stateOf(expectedRun);
+    const Json actual = stateOf(actualRun);
     const Json differences = Json::diff(expected, actual);
     if (differences.empty()) {
         return "gameplay state differs in a field absent from the recording codec";
@@ -857,9 +490,7 @@ ReplayReport replay(const Puzzle& puzzle, const Solution& solution, const Animat
     if (actual.finalState != expected.finalState ||
         actual.activeHeroController != expected.activeHeroController ||
         actual.automaticMotionPaused != expected.automaticMotionPaused) {
-        return { .message = where + ": " + describeStateMismatch(
-            stateJson(expected.finalState, expected.activeHeroController, expected.automaticMotionPaused),
-            stateJson(actual.finalState, actual.activeHeroController, actual.automaticMotionPaused)) };
+        return { .message = where + ": " + describeStateMismatch(expected, actual) };
     }
     return { .passed = true, .message = "solved in " + std::to_string(expected.inputCount) + " inputs" };
 }

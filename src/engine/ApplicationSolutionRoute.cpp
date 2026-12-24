@@ -11,7 +11,7 @@ namespace sokoban {
 
 void Application::initializeSolutionRoute()
 {
-    auto directory = solutionsDirectory_;
+    std::filesystem::path directory = options_.solutionsDirectory;
     if (directory.empty()) {
 #if SOKOBAN_ENABLE_DEBUG_UI
         directory = std::filesystem::path(SOKOBAN_SOURCE_CAMPAIGN_DIR).parent_path() / "solutions";
@@ -19,15 +19,14 @@ void Application::initializeSolutionRoute()
         directory = std::filesystem::current_path() / "solutions";
 #endif
     }
-    log::info(log::Category::Application) << "Preparing solution route " << solutionRoutePath_.string();
+    log::info(log::Category::Application) << "Preparing solution route " << options_.solutionRoute;
     solutionRoutePlan_ = std::make_unique<SolutionRoutePlan>(compileSolutionRoute(
-        loadSolutionRoute(solutionRoutePath_), assetRoot_ / "campaign", directory, &animationCatalog_));
+        loadSolutionRoute(options_.solutionRoute), assetRoot_ / "campaign", directory, &animationCatalog_));
     routeIdentity_ = solutionRoutePlan_->fingerprint;
-    if (heroSkeletonsLoading_.valid()) footfalls_.setSkeletons(heroSkeletonsLoading_.get());
     startSolutionRouteSegment();
     routeUserSettings_ = settingsCoordinator_.userSettings();
     routeWindowPixels_ = window_.sizeInPixels();
-    routeActualState_ = solutionRouteStateFingerprint(gameplaySession_);
+    routeActualState_ = solutionRouteStateFingerprint(played_.session);
     routeInitialized_ = true;
     log::info(log::Category::Application) << "Playing solution route " << solutionRoutePlan_->route.name
         << " (" << solutionRoutePlan_->segments.size() << " puzzles, " << solutionRoutePlan_->frameCount << " frames)";
@@ -39,30 +38,13 @@ void Application::startSolutionRouteSegment()
     if (!campaign_.startPuzzle(playerProfile_, segment.location)) {
         throw std::runtime_error("A solution route puzzle is absent from the runtime catalog");
     }
-    gameplaySession_ = GameplaySession {};
-    presentation_ = GameplayPresentation {};
-    presentation_.setAnimationCatalog(&animationCatalog_);
-    worldTransition_ = WorldTransition {};
-    worldTransitionMidpointAction_ = {};
-    overworldFogReveal_.reset();
-    overworldOverviewProgress_ = 0.0f;
-    puzzlePreviewActive_ = false;
-    preparedRenderFrame_.reset();
-    previewPuzzle_.reset();
-    puzzlePreviewTarget_.reset();
-    lecternDialog_.reset();
-    loadCurrentWorld();
-    particleSystem_ = ParticleSystem(solutionRoutePlan_->route.randomSeed);
-    audioSystem_->setRandomSeed(solutionRoutePlan_->route.randomSeed);
-    turretFlames_.reset();
-    beams_.reset();
-    footfalls_.forget();
+    played_.session = GameplaySession {};
+    loadWorldForRoute(solutionRoutePlan_->route.randomSeed);
     solutionRouteFrame_ = 0;
     solutionRouteNextSegment_ = false;
     if (performanceSession_.active()) {
         (void)performanceSession_.recordEvent(routeFramesCompleted_ + 1, "solution_start",
-            "puzzle=" + std::to_string(segment.location.value),
-            std::chrono::duration<double>(std::chrono::steady_clock::now() - performanceSessionStarted_).count());
+            "puzzle=" + std::to_string(segment.location.value), performanceSessionSeconds());
     }
 }
 
@@ -82,7 +64,7 @@ void Application::finishSolutionRouteFrame()
     }
     const auto& segment = solutionRoutePlan_->segments.at(solutionRouteSegment_);
     const auto& expected = segment.frames.at(solutionRouteFrame_);
-    const auto actual = solutionRouteStateFingerprint(gameplaySession_);
+    const auto actual = solutionRouteStateFingerprint(played_.session);
     ++routeFramesCompleted_;
     ++solutionRouteFrame_;
     if (actual != expected.stateFingerprint) {
@@ -91,7 +73,7 @@ void Application::finishSolutionRouteFrame()
         return;
     }
     const bool last = solutionRouteFrame_ == segment.frames.size();
-    if (last && !rules::isAtUnlockedEnd(activeBoard_, gameplaySession_.state())) {
+    if (last && !rules::isAtUnlockedEnd(played_.puzzle, played_.session.state())) {
         failGameplayRoute("Solution finished without reaching the puzzle's winning state");
         return;
     }
@@ -99,8 +81,7 @@ void Application::finishSolutionRouteFrame()
         solutionRouteActualEnds_ += actual + '\n';
         ++solutionRouteCompleted_;
         (void)performanceSession_.recordEvent(routeFramesCompleted_, "solution_complete",
-            "puzzle=" + std::to_string(segment.location.value),
-            std::chrono::duration<double>(std::chrono::steady_clock::now() - performanceSessionStarted_).count());
+            "puzzle=" + std::to_string(segment.location.value), performanceSessionSeconds());
         if (++solutionRouteSegment_ == solutionRoutePlan_->segments.size()) running_ = false;
         else solutionRouteNextSegment_ = true;
     }
@@ -125,9 +106,7 @@ void Application::finishSolutionRoute(bool complete)
         { "expected_final_state", solutionRoutePlan_->expectedFinalAggregate },
         { "actual_final_state", actualFinal }, { "reason", routeFailure_ },
     };
-    (void)performanceSession_.recordEvent(routeFramesCompleted_, "route_result", result.dump(),
-        std::chrono::duration<double>(std::chrono::steady_clock::now() - performanceSessionStarted_).count());
-    log::info(log::Category::Application) << "Gameplay route result: " << result.dump();
+    recordRouteResult(result.dump());
 }
 
 } // namespace sokoban

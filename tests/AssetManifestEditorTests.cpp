@@ -242,22 +242,22 @@ public:
     {
         auto texture = editor.textures()[0];
         texture.path = "textures/new.png";
-        editor.updateTexture(0, texture);
+        editor.update(0, texture);
         auto model = editor.models()[0];
         model.path = "models/new/hero.gltf";
         model.attachments[0].path = "attachments/new/sword.glb";
-        editor.updateModel(0, model);
+        editor.update(0, model);
         for (std::size_t index = 0; index < editor.animations().size(); ++index) {
             auto animation = editor.animations()[index];
             animation.path = "animations/new/clip.gltf";
-            editor.updateAnimation(index, animation);
+            editor.update(index, animation);
         }
         auto sound = editor.soundSets()[0];
         sound.files = { "audio/new/step.ogg" };
-        editor.updateSoundSet(0, sound);
+        editor.update(0, sound);
         auto music = editor.musicTracks()[0];
         music.file = "audio/new/music.ogg";
-        editor.updateMusicTrack(0, music);
+        editor.update(0, music);
     }
 
     ScopedTestDirectory directory;
@@ -359,7 +359,7 @@ void testRoundTripAndMutations(const std::filesystem::path& sourceManifest)
     auto texture = editor.textures()[0];
     texture.path = "textures/edited.png";
     texture.splatWeights = true;
-    editor.updateTexture(0, texture);
+    editor.update(0, texture);
 
     const auto conveyorIt = std::ranges::find_if(
         editor.models(),
@@ -371,24 +371,24 @@ void testRoundTripAndMutations(const std::filesystem::path& sourceManifest)
         std::distance(editor.models().begin(), conveyorIt));
     auto model = *conveyorIt;
     model.primitiveMaterials[0].scrollV = true;
-    editor.updateModel(conveyorIndex, model);
+    editor.update(conveyorIndex, model);
 
     auto animation = editor.animations()[0];
     animation.clip = 12;
-    editor.updateAnimation(0, animation);
+    editor.update(0, animation);
 
     auto tile = editor.tileEntries()[0];
     tile.scale = 1.25f;
-    editor.updateTile(0, tile);
+    editor.update(0, tile);
 
     auto sound = editor.soundSets()[0];
     sound.volume = 0.45f;
     sound.files.push_back("audio/extra.ogg");
-    editor.updateSoundSet(0, sound);
+    editor.update(0, sound);
 
     auto music = editor.musicTracks()[0];
     music.volume = 0.75f;
-    editor.updateMusicTrack(0, music);
+    editor.update(0, music);
 
     CHECK_MESSAGE(editor.dirty(), "field changes mark document dirty");
     CHECK_MESSAGE(editor.validate(), "edited document validates");
@@ -458,14 +458,14 @@ void testAtmosphericRoundTrip(const std::filesystem::path& sourceManifest)
         .fullVolumeDistanceTiles = 0.5f,
         .falloffExponent = 2.0f,
     };
-    editor.updateSoundSet(index, sound);
+    editor.update(index, sound);
     CHECK(editor.save());
     auto saved = sokoban::AssetManifest::loadFromFile(temporary.file());
     CHECK(saved.soundSets()[index] == sound);
     CHECK(saved.soundSets()[index].files.empty());
     CHECK(saved.soundSets()[index - 1].atmosphere == editor.soundSets()[index - 1].atmosphere);
     sound.atmosphere.reset();
-    editor.updateSoundSet(index, sound);
+    editor.update(index, sound);
     CHECK(editor.save());
     saved = sokoban::AssetManifest::loadFromFile(temporary.file());
     CHECK(!saved.soundSets()[index].atmosphere);
@@ -487,13 +487,13 @@ void testCharacterMusicRoundTrip(const std::filesystem::path& sourceManifest)
     const auto index = static_cast<std::size_t>(found - editor.musicTracks().begin());
     auto track = *found;
     track.volume = 0.625f;
-    editor.updateMusicTrack(index, track);
+    editor.update(index, track);
     CHECK(editor.save());
     auto saved = sokoban::AssetManifest::loadFromFile(temporary.file());
     CHECK(saved.musicTracks()[index] == track);
     CHECK(saved.musicTrackFor(0, sokoban::CharacterType::Bard)->volume == 0.625f);
     track.character = sokoban::CharacterType::Rogue;
-    editor.updateMusicTrack(index, track);
+    editor.update(index, track);
     CHECK(editor.save());
     saved = sokoban::AssetManifest::loadFromFile(temporary.file());
     CHECK(saved.musicTracks()[index].character == sokoban::CharacterType::Rogue);
@@ -507,10 +507,10 @@ void testCollectionOperations(const std::filesystem::path& sourceManifest)
     editor.initialize(temporary.file());
 
     const std::string firstTexture = editor.textures()[0].name;
-    CHECK_MESSAGE(!editor.moveTexture(0, -1), "cannot move first item upward");
-    CHECK_MESSAGE(editor.moveTexture(0, 1), "texture moves downward");
+    CHECK_MESSAGE(!editor.move<sokoban::AssetManifest::Texture>(0, -1), "cannot move first item upward");
+    CHECK_MESSAGE(editor.move<sokoban::AssetManifest::Texture>(0, 1), "texture moves downward");
     CHECK_MESSAGE(editor.textures()[1].name == firstTexture, "move changes order");
-    CHECK_MESSAGE(editor.moveTexture(1, -1), "texture moves back upward");
+    CHECK_MESSAGE(editor.move<sokoban::AssetManifest::Texture>(1, -1), "texture moves back upward");
 
     const std::size_t textures = editor.textures().size();
     const std::size_t models = editor.models().size();
@@ -534,13 +534,13 @@ void testCollectionOperations(const std::filesystem::path& sourceManifest)
     CHECK_MESSAGE(editor.musicTracks().size() == music + 1, "music track added");
     CHECK_MESSAGE(editor.validate(), "default additions are schema-valid");
 
-    CHECK_MESSAGE(editor.removeTexture(editor.textures().size() - 1), "texture removed");
-    CHECK_MESSAGE(editor.removeModel(editor.models().size() - 1), "model removed");
-    CHECK_MESSAGE(editor.removeAnimation(editor.animations().size() - 1), "animation removed");
-    CHECK_MESSAGE(editor.removeTile(editor.tileEntries().size() - 1), "tile removed");
-    CHECK_MESSAGE(editor.removeSoundSet(editor.soundSets().size() - 1), "sound set removed");
-    CHECK_MESSAGE(editor.removeMusicTrack(editor.musicTracks().size() - 1), "music track removed");
-    CHECK_MESSAGE(!editor.removeTexture(editor.textures().size()), "out-of-range removal is rejected");
+    CHECK_MESSAGE(editor.remove<sokoban::AssetManifest::Texture>(editor.textures().size() - 1), "texture removed");
+    CHECK_MESSAGE(editor.remove<sokoban::AssetManifest::Model>(editor.models().size() - 1), "model removed");
+    CHECK_MESSAGE(editor.remove<sokoban::AssetManifest::Animation>(editor.animations().size() - 1), "animation removed");
+    CHECK_MESSAGE(editor.remove<sokoban::AssetManifest::TileEntry>(editor.tileEntries().size() - 1), "tile removed");
+    CHECK_MESSAGE(editor.remove<sokoban::AssetManifest::SoundSet>(editor.soundSets().size() - 1), "sound set removed");
+    CHECK_MESSAGE(editor.remove<sokoban::AssetManifest::MusicTrack>(editor.musicTracks().size() - 1), "music track removed");
+    CHECK_MESSAGE(!editor.remove<sokoban::AssetManifest::Texture>(editor.textures().size()), "out-of-range removal is rejected");
     CHECK_MESSAGE(editor.validate(), "document validates after removals");
 }
 
@@ -553,7 +553,7 @@ void testInvalidSavePreservesFile(const std::filesystem::path& sourceManifest)
 
     auto duplicate = editor.textures()[0];
     duplicate.name = editor.textures()[1].name;
-    editor.updateTexture(0, duplicate);
+    editor.update(0, duplicate);
     CHECK_MESSAGE(!editor.validate(), "duplicate texture fails validation");
     CHECK_MESSAGE(!editor.save(), "invalid document is not saved");
     CHECK_MESSAGE(editor.dirty(), "failed save remains dirty");
@@ -577,7 +577,7 @@ void testSavePublishesAStartupValidRuntimeManifest(
     const auto preparedBefore = readFile(project.runtime / artifact);
     auto music = editor.musicTracks().front();
     music.volume = 0.625f;
-    editor.updateMusicTrack(0, music);
+    editor.update(0, music);
     CHECK_MESSAGE(editor.save(), "manifest editor publishes its runtime mirror");
     CHECK_MESSAGE(
         readFile(project.source / "manifest.json") == readFile(project.runtime / "manifest.json"),
@@ -605,10 +605,10 @@ void testSoundSelection(const std::filesystem::path&)
     const auto soundIndex = editor.soundSets().size() - 1;
     auto sound = editor.soundSets()[soundIndex];
     sound.name = "draft-laser";
-    editor.updateSoundSet(soundIndex, sound);
+    editor.update(soundIndex, sound);
     CHECK_MESSAGE(editor.save(), "empty draft sound set saves");
     sound.files = { "audio/not-yet-authored.ogg" };
-    editor.updateSoundSet(soundIndex, sound);
+    editor.update(soundIndex, sound);
     CHECK_MESSAGE(editor.save(), "missing draft sound remains optional during publication");
     CHECK(!std::filesystem::exists(runtimeRoot / sound.files[0]));
     CHECK_MESSAGE(editor.chooseSoundFile(soundIndex, 0, inside), "picker appends asset file");
@@ -696,7 +696,7 @@ void testSavePublishesCompleteAssetClosureAndReplacesChangedBytes()
     sokoban::writeRgbaPng(project.source / "textures/new.png", 1, 1, { 16, 64, 255, 255 });
     auto model = project.editor.models()[0];
     model.preserveSourceScale = true;
-    project.editor.updateModel(0, model);
+    project.editor.update(0, model);
     if (!checkSaveSucceeded(project.editor)) return;
     CHECK(!std::filesystem::exists(project.runtime / artifact));
     CHECK(readFile(project.runtime / "compiled-textures/sentinel") == "existing prepared texture");
@@ -716,7 +716,7 @@ void testSavePublishesCompleteAssetClosureAndReplacesChangedBytes()
     changedBuffer.replace(0, 4, changedPosition);
     writeFile(project.source / "models/new/hero.bin", changedBuffer);
     model.rotateHalfTurn = true;
-    project.editor.updateModel(0, model);
+    project.editor.update(0, model);
     if (!checkSaveSucceeded(project.editor)) return;
     CHECK(readFile(project.runtime / "models/new/hero.bin") == changedBuffer);
     CHECK(readFile(project.runtime / "models/new/hero.bin") != oldBuffer);
@@ -759,7 +759,7 @@ void testFailedAssetPublicationPreservesSourceAndRuntimeAndCanRetry()
                 project.directory.path() / "outside.png");
             auto texture = project.editor.textures()[0];
             texture.path = "../outside.png";
-            project.editor.updateTexture(0, texture);
+            project.editor.update(0, texture);
         } else if (failure == "escapingModelBuffer") {
             writeFile(project.directory.path() / "outside.bin", triangleBuffer(2.0f));
             auto document = triangleDocument(true);
@@ -872,7 +872,7 @@ void testUnchangedStreamedMusicDoesNotBlockRuntimePublication()
 
     auto track = project.editor.musicTracks()[0];
     track.volume = 0.625f;
-    project.editor.updateMusicTrack(0, track);
+    project.editor.update(0, track);
     if (!checkSaveSucceeded(project.editor)) return;
     CHECK(readOpenMusic() == originalMusic);
     CHECK(readFile(musicPath) == originalMusic);
@@ -881,7 +881,7 @@ void testUnchangedStreamedMusicDoesNotBlockRuntimePublication()
     auto model = project.editor.models()[0];
     model.path = "models/new/hero.gltf";
     model.attachments[0].path = "attachments/new/sword.glb";
-    project.editor.updateModel(0, model);
+    project.editor.update(0, model);
     if (!checkSaveSucceeded(project.editor)) return;
     CHECK(readOpenMusic() == originalMusic);
     CHECK(readFile(musicPath) == originalMusic);
@@ -897,7 +897,7 @@ void testUnchangedStreamedMusicDoesNotBlockRuntimePublication()
     project.selectNewAssets();
     track = project.editor.musicTracks()[0];
     track.file = "audio/old/music.ogg";
-    project.editor.updateMusicTrack(0, track);
+    project.editor.update(0, track);
     writeFile(project.source / track.file, "replacement music");
     const auto before = snapshotTree(project.directory.path());
     const auto draft = project.editor.serialize();

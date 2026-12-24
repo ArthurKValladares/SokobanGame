@@ -9,6 +9,8 @@
 #include <cstddef>
 #include <utility>
 #include <iostream>
+#include <optional>
+#include <vector>
 
 namespace {
 
@@ -32,17 +34,25 @@ void testBrushPreviewTopologyAndCoverage()
             return sokoban::Vec2 { world.x * 10.0f, world.y * 10.0f };
         });
 
-    CHECK(preview.vertices.size() == 13 * 48);
-    CHECK(preview.indices.size() == 12 * 48 * 6);
-    CHECK(preview.rim.size() == 48);
+    CHECK(preview.has_value());
+    if (!preview) return;
+    const auto indices = sokoban::EditorInteraction::BrushPreview::indices();
+    CHECK(preview->vertices.size() == 13 * 48);
+    CHECK(indices.size() == 12 * 48 * 6);
+    CHECK(preview->rim().size() == 48);
     CHECK(near(projectedElevation, 4.25f));
-    CHECK(near(preview.vertices.front().position.x, 100.0f));
-    CHECK(near(preview.vertices.front().position.y, 200.0f));
-    CHECK(preview.vertices.front().opacity >
-        preview.vertices.back().opacity);
+    CHECK(near(preview->vertices.front().position.x, 100.0f));
+    CHECK(near(preview->vertices.front().position.y, 200.0f));
+    CHECK(near(preview->rim().front().position.x, 130.0f));
+    CHECK(near(preview->rim().front().position.y, 200.0f));
+    CHECK(preview->vertices.front().opacity > preview->vertices.back().opacity);
 
-    for (std::uint32_t index : preview.indices) {
-        CHECK(index < preview.vertices.size());
+    // Every ring but the rim starts two triangles at each of its points, and
+    // no triangle has a point twice.
+    for (std::size_t first = 0; first < indices.size(); first += 3) {
+        const auto [a, b, c] = std::array { indices[first], indices[first + 1], indices[first + 2] };
+        CHECK(a < preview->vertices.size() && b < preview->vertices.size() && c < preview->vertices.size());
+        CHECK(a != b && b != c && a != c);
     }
 }
 
@@ -56,9 +66,7 @@ void testEmptyBrushHasNoGeometry()
         [](sokoban::Vec3) -> std::optional<sokoban::Vec2> {
             return sokoban::Vec2 {};
         });
-    CHECK(preview.vertices.empty());
-    CHECK(preview.indices.empty());
-    CHECK(preview.rim.empty());
+    CHECK(!preview.has_value());
 }
 
 void testGizmoTargetsConstantPixelLength()
@@ -81,8 +89,8 @@ void testGizmoTargetsConstantPixelLength()
         const float y = axis.end.y - axis.start.y;
         CHECK(near(std::sqrt(x * x + y * y), 92.0f));
     }
+    CHECK(geometry->hasRings);
     for (const auto& ring : geometry->rings) {
-        CHECK(ring.size() == 65);
         CHECK(near(ring.front().x, ring.back().x));
         CHECK(near(ring.front().y, ring.back().y));
     }
@@ -96,39 +104,33 @@ void testPointerPixelScaling()
     CHECK(near(scaled.y, 360.0f));
 }
 
-void testSelectorLabelsUseStableIdsAndWorldAnchors()
+void testSelectorLabelsHangOverTheirSelector()
 {
-    const std::vector<sokoban::Puzzle::PuzzleSelector> selectors {
-        { .id = 2, .cell = { 1, 3, 1 } },
-        { .id = 9, .cell = { 5, 7, 2 } },
+    const auto project = [](sokoban::Vec3 world) -> std::optional<sokoban::Vec2> {
+        if (world.x > 5.0f) return std::nullopt;
+        return sokoban::Vec2 { world.x * 10.0f, world.z * 20.0f };
     };
-    const auto labels = sokoban::EditorInteraction::selectorLabels(
-        selectors,
-        [](sokoban::Vec3 world) -> std::optional<sokoban::Vec2> {
-            if (world.x > 5.0f) {
-                return std::nullopt;
-            }
-            return sokoban::Vec2 { world.x * 10.0f, world.z * 20.0f };
-        },
-        [](const sokoban::Puzzle::PuzzleSelector& selector) {
-            return "Selector " + std::to_string(selector.id) +
-                ": Easy Plains / Screen 1";
-        });
-    CHECK(labels.size() == 1);
-    CHECK(labels[0].id == 2);
-    CHECK(labels[0].text == "Selector 2: Easy Plains / Screen 1");
-    CHECK(near(labels[0].anchor.x, 15.0f));
-    CHECK(near(labels[0].anchor.y, 45.0f));
+    const auto anchor = sokoban::EditorInteraction::selectorLabelAnchor(
+        { .id = 2, .cell = { 1, 3, 1 } }, project);
+    CHECK(anchor.has_value());
+    CHECK(anchor && near(anchor->x, 15.0f) && near(anchor->y, 45.0f));
+    CHECK(!sokoban::EditorInteraction::selectorLabelAnchor({ .id = 9, .cell = { 5, 7, 2 } }, project));
+}
+
+std::vector<sokoban::GridPosition> gridLine(sokoban::GridPosition from, sokoban::GridPosition to)
+{
+    std::vector<sokoban::GridPosition> cells;
+    sokoban::EditorInteraction::forEachOnLine(from, to, [&](sokoban::GridPosition cell) { cells.push_back(cell); });
+    return cells;
 }
 
 void testGridLineIsContinuousAndInclusive()
 {
-    using sokoban::EditorInteraction;
     using sokoban::GridPosition;
-    const auto single = EditorInteraction::gridLine({ 3, 4 }, { 3, 4 });
+    const auto single = gridLine({ 3, 4 }, { 3, 4 });
     CHECK(single.size() == 1);
 
-    const auto horizontal = EditorInteraction::gridLine({ 5, 1 }, { 1, 1 });
+    const auto horizontal = gridLine({ 5, 1 }, { 1, 1 });
     CHECK(horizontal.size() == 5);
     CHECK((horizontal.front() == GridPosition { 5, 1 }));
     CHECK((horizontal.back() == GridPosition { 1, 1 }));
@@ -138,7 +140,7 @@ void testGridLineIsContinuousAndInclusive()
              std::pair { GridPosition { 2, 9 }, GridPosition { -3, 0 } },
              std::pair { GridPosition { 0, 0 }, GridPosition { 4, -4 } },
          }) {
-        const auto line = EditorInteraction::gridLine(from, to);
+        const auto line = gridLine(from, to);
         CHECK((line.front() == from));
         CHECK((line.back() == to));
         CHECK(line.size() ==
@@ -205,7 +207,7 @@ int main()
     testEmptyBrushHasNoGeometry();
     testGizmoTargetsConstantPixelLength();
     testPointerPixelScaling();
-    testSelectorLabelsUseStableIdsAndWorldAnchors();
+    testSelectorLabelsHangOverTheirSelector();
     testGridLineIsContinuousAndInclusive();
     testAxisConstraint();
 

@@ -2,6 +2,7 @@
 
 #include "engine/GameplayPresentation.hpp"
 #include "engine/Puzzle.hpp"
+#include "engine/StateUnits.hpp"
 #include "engine/TileTypes.hpp"
 
 #include <algorithm>
@@ -9,38 +10,18 @@
 #include <limits>
 
 namespace sokoban {
-namespace {
-
-Vec3 toVec3(GridPosition3 cell)
-{
-    return { static_cast<float>(cell.x), static_cast<float>(cell.y),
-        static_cast<float>(cell.z) };
-}
-
-} // namespace
 
 void AtmosphericAudio::reset(const Puzzle& puzzle)
 {
     portals_.clear();
     conveyors_.clear();
-    for (uint32_t z = 0; z < puzzle.depth(); ++z) {
-        for (uint32_t y = 0; y < puzzle.height(); ++y) {
-            for (uint32_t x = 0; x < puzzle.width(); ++x) {
-                const GridPosition3 cell {
-                    static_cast<int>(x), static_cast<int>(y), static_cast<int>(z),
-                };
-                const auto plate = puzzle.plateAt(cell);
-                if (plate && tileTypeIsPortal(*plate)) {
-                    portals_.push_back(toVec3(cell));
-                }
-                // Conveyors are terrain, not overlay plates. Riders occupy
-                // the belt's grid cell while its authored tile stays static.
-                if (tileTypeIsConveyor(puzzle.tileAt(x, y, z))) {
-                    conveyors_.push_back(toVec3(cell));
-                }
-            }
-        }
-    }
+    puzzle.forEachCell([&](GridPosition3 cell) {
+        const auto plate = puzzle.plateAt(cell);
+        if (plate && tileTypeIsPortal(*plate)) portals_.push_back(toVec3(cell));
+        // Conveyors are terrain, not overlay plates. Riders occupy the belt's
+        // grid cell while its authored tile stays static.
+        if (tileTypeIsConveyor(puzzle.tileAt(cell))) conveyors_.push_back(toVec3(cell));
+    });
 }
 
 float AtmosphericAudio::distanceGain(
@@ -84,15 +65,12 @@ std::optional<Vec3> AtmosphericAudio::listenerPosition(
     for (int pass = 0; pass < 2; ++pass) {
         for (std::size_t index = 0; index < state.players.size(); ++index) {
             const auto& player = state.players[index];
-            const EntityId id = resolvedEntityId(EntityKind::Player, player.id, index);
+            const EntityTarget target = rules::targetAt(state.players, index);
             if (player.dead || (controller != invalidEntityId &&
-                (pass == 0 ? id != controller : player.controller != controller))) {
+                (pass == 0 ? target.id != controller : player.controller != controller))) {
                 continue;
             }
-            const auto visual = std::ranges::find_if(presentation.players(),
-                [id](const auto& candidate) { return candidate.motion.target.id == id; });
-            return visual == presentation.players().end()
-                ? toVec3(player.cell) : visual->motion.renderPosition;
+            return shownPosition(&presentation, target, player.cell, index);
         }
     }
     return std::nullopt;

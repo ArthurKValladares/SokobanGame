@@ -9,6 +9,8 @@
 
 namespace sokoban {
 
+// The depth maps the lights see the board in: one for the sun, and a cube of
+// six faces for each point light.
 class VulkanShadowPass {
 public:
     VulkanShadowPass() = default;
@@ -23,24 +25,22 @@ public:
         VkFormat format);
     void destroy();
 
-    void begin(VkCommandBuffer commandBuffer, VkPipeline tilePipeline, RenderStats& stats);
-    void bindModelPipeline(
-        VkCommandBuffer commandBuffer,
-        VkPipeline modelPipeline,
-        RenderStats& stats) const;
+    // Each map is cleared for the pass that begin opens. What is drawn in it,
+    // and with which state, is the caller's.
+    void begin(VkCommandBuffer commandBuffer, RenderStats& stats);
     void end(VkCommandBuffer commandBuffer, RenderStats& stats);
     void beginPointFace(
         VkCommandBuffer commandBuffer,
         uint32_t lightIndex,
         uint32_t cubeFace,
-        VkPipeline tilePipeline,
         RenderStats& stats);
     void endPointFace(VkCommandBuffer commandBuffer) const;
+    // The scene shaders read the cubes even when no light drew one, so this
+    // is called every frame.
     void finishPointShadows(
         VkCommandBuffer commandBuffer,
         RenderStats& stats);
 
-    [[nodiscard]] bool valid() const;
     [[nodiscard]] VkFormat format() const { return format_; }
     [[nodiscard]] VkImageView imageView() const { return image_.view; }
     [[nodiscard]] VkSampler sampler() const { return sampler_; }
@@ -50,17 +50,26 @@ public:
     [[nodiscard]] VkSampler pointSampler() const { return pointSampler_; }
 
 private:
+    static constexpr uint32_t pointLayerCount =
+        static_cast<uint32_t>(RenderFrameData::pointLightCapacity * 6);
+
+    void createPointImage();
+    static void beginMap(
+        VkCommandBuffer commandBuffer,
+        VkImageView view,
+        uint32_t size,
+        RenderStats& stats);
+
     VkDevice device_ = VK_NULL_HANDLE;
     VulkanMemoryAllocator* allocator_ = nullptr;
     VkFormat format_ = VK_FORMAT_UNDEFINED;
     vulkanResources::OwnedImage image_ {};
     vulkanResources::OwnedImage pointImage_ {};
-    std::array<VkImageView, RenderFrameData::pointLightCapacity * 6>
-        pointLayerViews_ {};
+    std::array<VkImageView, pointLayerCount> pointLayerViews_ {};
     VkSampler sampler_ = VK_NULL_HANDLE;
     VkSampler pointSampler_ = VK_NULL_HANDLE;
-    VkImageLayout imageLayout_ = VK_IMAGE_LAYOUT_UNDEFINED;
-    VkImageLayout pointImageLayout_ = VK_IMAGE_LAYOUT_UNDEFINED;
+    vulkanResources::ImageState state_ {};
+    vulkanResources::ImageState pointState_ {};
 };
 
 } // namespace sokoban

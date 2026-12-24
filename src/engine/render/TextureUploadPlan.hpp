@@ -6,7 +6,6 @@
 
 #include <vulkan/vulkan.h>
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 

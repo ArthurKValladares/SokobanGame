@@ -1,4 +1,5 @@
 #include "engine/render/RenderResolution.hpp"
+#include "engine/Lookup.hpp"
 
 #include <algorithm>
 #include <array>
@@ -30,7 +31,7 @@ int normalizedRenderScalePercent(int percent)
 
 int normalizedRenderScalePresetPercent(int percent)
 {
-    return std::ranges::find(supportedPresets, percent) != supportedPresets.end()
+    return contains(supportedPresets, percent)
         ? percent
         : 100;
 }

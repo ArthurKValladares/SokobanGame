@@ -10,6 +10,7 @@
 #include "engine/BeamConfig.hpp"
 #include "engine/BeamEffects.hpp"
 #include "engine/ElevatorVisuals.hpp"
+#include "engine/LinkColors.hpp"
 #include "engine/MinecartGateVisuals.hpp"
 #include "engine/MoodLibrary.hpp"
 #include "engine/GameplayLoop.hpp"
@@ -2131,19 +2132,17 @@ void testSelectorReflectsTargetCompletion()
 {
     TEST("selectorReflectsTargetCompletion");
     constexpr GridPosition3 selectorCell { 1, 0, 1 };
-    const Puzzle puzzleBoard = Puzzle::loadFromLayers(
-        {
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({
+        .layers = {
             { ".." },
             { "C " },
         },
-        "puzzle selector",
-        std::nullopt,
-        {},
-        { Puzzle::PuzzleSelector {
+        .selectors = { Puzzle::PuzzleSelector {
             .id = 1,
             .cell = selectorCell,
             .target = PuzzleId { 0 },
-        } });
+        } },
+    }, "puzzle selector");
     GameState state;
     state.players.push_back({ .cell = puzzleBoard.playerStart() });
     GameplayPresentation presentation;
@@ -3552,7 +3551,7 @@ void testMirrorOnPlatesDrawsPlateAndTurns()
     const auto turnedMirror = tileAt(pressedFrame, { 5, 0, 1 }, mirrorModel);
     CHECK(turnedMirror != pressedFrame.tiles.end() &&
         turnedMirror->modelRotationQuarterTurns ==
-            *mirrorOrientationQuarterTurns(TileType::MagicMirrorNorthEast));
+            *tileTypeQuarterTurns(TileType::MagicMirrorNorthEast));
 }
 
 void testGameplayEndsStayActiveAcrossPressurePlateChanges()
@@ -3858,7 +3857,7 @@ void testEditorLinkedItemVisualization()
     CHECK(enabled.debugItemOutlines.size() == 7);
     CHECK(enabled.debugItemLinks.size() == 7);
     for (const auto& outline : enabled.debugItemOutlines) {
-        CHECK(PuzzleEditor::sameLinkColor(xyz(outline.color), color));
+        CHECK(linkColors::same(xyz(outline.color), color));
         CHECK(!outline.pickable && !outline.affectsCameraFit);
     }
     const auto covered = std::ranges::find(
@@ -3883,7 +3882,7 @@ void testEditorLinkedItemVisualization()
         return near(link.to.x, 2.5f) && near(link.to.y, 0.5f) && near(link.to.z, 2.0f);
     }) == 2);
     for (const auto& link : enabled.debugItemLinks) {
-        CHECK(PuzzleEditor::sameLinkColor(xyz(link.color), color));
+        CHECK(linkColors::same(xyz(link.color), color));
         for (Vec3 endpoint : { link.from, link.to }) {
             CHECK(std::ranges::any_of(enabled.debugItemOutlines, [&](const auto& outline) {
                 return near(endpoint.x, outline.position.x + outline.size.x * 0.5f) &&
@@ -6139,7 +6138,7 @@ void testCarriedObjectsRenderWithTheirHeroTurn()
             CHECK(tile != frame.tiles.end());
             if (tile == frame.tiles.end()) continue;
             const auto expected = i == 0 ? after.movables[i].quarterTurns
-                : renderFrameParts::facingQuarterTurns(*rules::turretDirection(after.movables[i]));
+                : rules::facingQuarterTurns(*rules::turretDirection(after.movables[i]));
             CHECK(tile->modelRotationQuarterTurns == expected);
             const auto hero = std::ranges::find(frame.tiles, before.players[0].id,
                 &RenderFrameData::Tile::renderableId);
@@ -6154,7 +6153,7 @@ void testCarriedObjectsRenderWithTheirHeroTurn()
         reverse.beginAction(undo, after);
         reverse.seekAction(undo, 0.1f);
         CHECK(reverse.players()[0].facingQuarterTurns ==
-            renderFrameParts::facingQuarterTurns(rules::playerFacing(before.players[0])));
+            rules::facingQuarterTurns(rules::playerFacing(before.players[0])));
         const auto undoFrame = RenderFrameBuilder::buildGameplay({
             .manifest = testManifest(), .puzzle = puzzleBoard, .state = after, .moving = true,
             .projectedState = before, .presentation = reverse, .settings = {},
@@ -6168,7 +6167,7 @@ void testCarriedObjectsRenderWithTheirHeroTurn()
     }
     GameplayPresentation restored;
     restored.resetEntities(before);
-    CHECK(restored.players()[0].facingQuarterTurns == renderFrameParts::facingQuarterTurns(MoveDirection::Up));
+    CHECK(restored.players()[0].facingQuarterTurns == rules::facingQuarterTurns(MoveDirection::Up));
 }
 
 void testPlayerCopiesRenderAndInterpolateTogether()
@@ -6602,13 +6601,13 @@ void testMirrorCloneMergeShowsOneGhostAndSyncsSurvivor()
 void testWaterLayerBuildsUnboundedNonPickableExterior()
 {
     TEST("waterLayerBuildsUnboundedNonPickableExterior");
-    const Puzzle puzzleBoard = Puzzle::loadFromLayers(
-        {
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({
+        .layers = {
             { " . " },
             { "C  " },
         },
-        "unbounded water frame",
-        0U);
+        .waterLayer = 0U,
+    }, "unbounded water frame");
     const GameState state = stateWithPlayer(puzzleBoard.playerStart());
     GameplayPresentation presentation;
     presentation.resetEntities(state);
@@ -6655,13 +6654,13 @@ void testWaterLayerBuildsUnboundedNonPickableExterior()
              waterShorelineBit(WaterShorelineEdge::PositiveY)) != 0);
     }
 
-    const Puzzle allWaterPuzzle = Puzzle::loadFromLayers(
-        {
+    const Puzzle allWaterPuzzle = Puzzle::loadFromDefinition({
+        .layers = {
             { "  " },
             { "C " },
         },
-        "unbounded water without banks",
-        0U);
+        .waterLayer = 0U,
+    }, "unbounded water without banks");
     const GameState allWaterState =
         stateWithPlayer(allWaterPuzzle.playerStart());
     GameplayPresentation allWaterPresentation;
@@ -6880,7 +6879,8 @@ void testWaterRipplesFollowPlayerAndEnemySurfaceContact()
     GameplaySession::Action action { .before = before, .after = after,
         .durationSeconds = 1.0f };
     action.presentation = presentation.buildActionPresentation(action, &puzzleBoard);
-    presentation.scheduleWaterEntries(puzzleBoard, action, {}, 1.0f);
+    presentation.scheduleWaterEntries(
+        puzzleBoard, action, actionLegs(&puzzleBoard, action, {}, 1.0f));
     const auto frameAt = [&] {
         return RenderFrameBuilder::buildGameplay({
             .manifest = testManifest(), .puzzle = puzzleBoard, .state = before,
@@ -6913,7 +6913,8 @@ void testWaterRipplesFollowPlayerAndEnemySurfaceContact()
     CHECK(frameAt().waterRippleCount == 2);
     presentation.advanceWaterRipples(config::waterImpactRippleLifetimeSeconds);
     CHECK(frameAt().waterRippleCount == 0);
-    presentation.scheduleWaterEntries(puzzleBoard, action, {}, 1.0f, 1.1f);
+    presentation.scheduleWaterEntries(
+        puzzleBoard, action, actionLegs(&puzzleBoard, action, {}, 1.0f), 1.1f);
     CHECK(frameAt().waterRippleCount == 2);
     presentation.resetEntities(after);
     CHECK(frameAt().waterRippleCount == 0);
@@ -6942,7 +6943,8 @@ void testWaterRippleScheduleHasAFixedBudget()
     GameplaySession::Action action { .before = before, .after = after,
         .durationSeconds = 1.0f };
     action.presentation = presentation.buildActionPresentation(action, &puzzleBoard);
-    presentation.scheduleWaterEntries(puzzleBoard, action, {}, 1.0f);
+    presentation.scheduleWaterEntries(
+        puzzleBoard, action, actionLegs(&puzzleBoard, action, {}, 1.0f));
     presentation.advanceWaterRipples(1.1f);
     RenderFrameData frame;
     presentation.appendWaterRippleRenderData(frame);
@@ -6990,7 +6992,7 @@ void testRoundRockSkipsArcAndLilyPadRidesTakeFourTimesAsLong()
     ridden.movables[0].cell.x = 4;
     ridden.movables[1].cell.x = 4;
     const auto durations = plans::legDurations(&puzzleBoard, action.before,
-        { action.after, mounted, ridden }, 1.5f);
+        std::array { action.after, mounted, ridden }, 1.5f);
     CHECK(durations.size() == 3);
     CHECK(near(durations[0], 0.25f));
     CHECK(near(durations[1], 0.25f));
@@ -7922,14 +7924,12 @@ void testEditorLayerLockFiltersDecorationsAndTheirLights()
 void testGameplayFrameBuildsManifestDecorationInstances()
 {
     TEST("gameplayFrameBuildsManifestDecorationInstances");
-    const Puzzle puzzleBoard = Puzzle::loadFromLayers(
-        {
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({
+        .layers = {
             { "..." },
             { "C  " },
         },
-        "mesh decorations",
-        std::nullopt,
-        {
+        .decorations = {
             Puzzle::Decoration {
                 .model = "Decoration",
                 .position = { 1.5f, 0.5f, 1.0f },
@@ -7945,7 +7945,8 @@ void testGameplayFrameBuildsManifestDecorationInstances()
                     .shadowOpacity = 0.75f,
                 },
             },
-        });
+        },
+    }, "mesh decorations");
     GameState state = stateWithPlayer(puzzleBoard.playerStart());
     GameplayPresentation presentation;
     presentation.resetEntities(state);

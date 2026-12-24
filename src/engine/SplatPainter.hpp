@@ -3,7 +3,7 @@
 #include "engine/PuzzleId.hpp"
 #include "engine/Math.hpp"
 #include "engine/SplatCanvas.hpp"
-#include "engine/render/RenderTypes.hpp"
+#include "engine/render/RenderHandles.hpp"
 
 #include <cstdint>
 #include <filesystem>

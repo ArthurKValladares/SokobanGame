@@ -2,6 +2,7 @@
 
 #include "engine/ArenaVector.hpp"
 #include "engine/FrameArray.hpp"
+#include "engine/Lookup.hpp"
 #include "engine/PuzzleEditor.hpp"
 #include "engine/SplatCanvas.hpp"
 
@@ -20,7 +21,9 @@
 namespace sokoban {
 
 class MakerDraftStore;
+class Text;
 struct MakerRecoverySnapshot;
+namespace linkColors { class PortalColors; }
 
 // Owns the active Maker draft and its edit history independently of the
 // campaign.
@@ -400,12 +403,18 @@ public:
 
 private:
     enum class LayerEdit : uint8_t { Insert, Erase, Water };
+    using SelectorSet = std::set<Puzzle::SelectorRef>;
+
     struct OverworldComponent {
         OverworldScreenId screen = 0;
         // A world history entry shares every component it didn't modify.
         std::shared_ptr<const Puzzle::Definition> definition;
         std::optional<std::string> sourceFingerprint;
 
+        void replace(Puzzle::Definition edited)
+        {
+            definition = std::make_shared<const Puzzle::Definition>(std::move(edited));
+        }
         [[nodiscard]] OverworldDefinitionOverride draftOverride() const;
         static OverworldComponent fromDraft(OverworldDefinitionOverride draft);
     };
@@ -420,9 +429,12 @@ private:
         // Weight of immutable masks replaced by the edit leading to this state.
         std::size_t maskHistoryBytes = 0;
     };
+    // A cell of the board on screen, which goes on across its neighbors, as
+    // the slot and cell where it really is.
     struct OverworldCell {
         OverworldSlot slot;
         GridPosition3 local;
+        // Zero where there is no screen.
         OverworldScreenId screen = 0;
     };
     // An editor loaded with a neighbouring screen, kept between hover
@@ -440,66 +452,144 @@ private:
         PuzzleEditor editor;
     };
 
-    [[nodiscard]] bool validateOverworldEdit(
-        const OverworldDraftOverride& draft);
-    [[nodiscard]] OverworldDraftOverride activeOverworldDraft() const;
-    bool restoreArchivedScreen(
-        OverworldDefinitionOverride source,
-        OverworldSlot destination,
-        std::optional<std::size_t> localIndex);
-    void replaceOverworld(OverworldDraftOverride draft, std::string name);
-    [[nodiscard]] std::optional<OverworldCell> overworldCell(
-        GridPosition3 cell,
-        bool visibleOnly = true) const;
-    [[nodiscard]] const Puzzle::PuzzleSelector* puzzleSelector(
-        Puzzle::SelectorRef reference) const;
-    [[nodiscard]] std::optional<GridPosition3> puzzleSelectorCell(
-        Puzzle::SelectorRef reference,
-        bool visibleOnly) const;
-    [[nodiscard]] bool dependsOnSelector(
-        Puzzle::SelectorRef selector,
-        Puzzle::SelectorRef prerequisite) const;
-    void pruneSelectorConnections(
-        const std::set<std::pair<OverworldScreenId, uint32_t>>& deleted);
-    void removeOverworldPlayerFromOtherScreens(OverworldScreenId screen);
-    [[nodiscard]] bool regionContains(GridPosition3 cell) const;
+    // Reports why a command does nothing. Always false, to return likewise.
+    bool refuse(std::string_view why);
+    bool refuse(const Text& why);
+    // Makes an edit of the board on screen, once an open stroke has ended.
+    // Returns whether it changed something.
+    bool editBoard(const auto& edit)
+    {
+        endStroke();
+        editor_.clearStatus();
+        return finishEditorEdit(edit());
+    }
+    bool finishEditorEdit(bool changed);
+    void updateUnsavedChanges();
+    // Undoes or redoes an edit of the draft with `step`.
+    bool stepHistory(bool (PuzzleEditor::*step)());
+
+    // Tools and brushes.
+    // Leaves the brush for tile decorations and random variations.
+    void startTool(Tool tool);
+    // The tool to go on with once another tile is chosen.
+    [[nodiscard]] Tool toolForTiles() const;
+    void enterDecorationTool(PuzzleEditor::Tool tool);
+    void clearMismatchedDecorationSelection();
+    void advanceRandomTileVariation();
+    template <class Value>
+    bool changeSetting(const auto& get, const auto& set, const Value& value);
+
+    // Areas.
+    bool editArea(const Text& unchanged, const Text& done, const auto& edit);
+    bool paintRandomCells(std::span<const GridPosition3> cells);
     void commitRegionEdit();
+
+    // Layers.
+    [[nodiscard]] std::size_t deepestScreen() const;
+    // How many layers fit on the map when it has a screen in that slot.
+    [[nodiscard]] uint64_t overworldLayerCapacity(OverworldSlot slot) const;
     [[nodiscard]] bool acceptLayerGrowth(PuzzleEditor& edited, OverworldSlot slot, uint32_t oldDepth);
-    [[nodiscard]] bool editOverworldLayers(
-        LayerEdit edit,
-        uint32_t layer,
-        std::optional<uint32_t> water);
+    bool editOverworldLayers(LayerEdit edit, uint32_t layer, std::optional<uint32_t> water);
+
+    // Inspecting a tile.
     [[nodiscard]] std::optional<TileProperties> tilePropertiesAt(
         GridPosition3 cell, FrameArena* arena) const;
-    template <class Connections>
-    void collectPuzzleSelectorConnections(bool visibleOnly, Connections& connections) const;
-    template <class Cells>
-    void collectOverworldPortalPeers(GridPosition3 cell, Cells& peers) const;
+    bool editInspected(auto TileProperties::* property, const auto& edit);
+
+    // The screens of an overworld.
+    [[nodiscard]] const OverworldComponent* overworldComponent(OverworldScreenId screen) const
+    {
+        return overworld_ ? findIn(overworld_->components, screen, &OverworldComponent::screen) : nullptr;
+    }
+    [[nodiscard]] std::optional<OverworldCell> overworldCell(
+        GridPosition3 cell, bool visibleOnly = true) const;
+    // The same, but only where there is a screen.
+    [[nodiscard]] std::optional<OverworldCell> screenCell(
+        GridPosition3 cell, bool visibleOnly = true) const;
+    // What a screen has in one of its lists of records for a cell, or null.
+    template <class Record>
+    [[nodiscard]] const Record* overworldRecordAt(std::vector<Record> Puzzle::Definition::* list,
+        GridPosition3 cell, bool visibleOnly) const
+    {
+        const auto address = screenCell(cell, visibleOnly);
+        return address ? findIn(overworldDefinition(address->screen)->*list, address->local, &Record::cell)
+                       : nullptr;
+    }
+    // The other screen's cell at a seam, if that has a fence on the edge that
+    // `side` is on.
+    [[nodiscard]] std::optional<OverworldCell> fenceAcross(
+        GridPosition3 cell, TileType side, bool visibleOnly) const;
+    // An editor with a neighboring screen in it, and the brush and layer in
+    // use. Null when edits are locked to a layer which that does not have.
+    [[nodiscard]] PuzzleEditor* neighborEditor(OverworldScreenId screen) const;
+    [[nodiscard]] OverworldScreenId unusedScreenId() const;
+    [[nodiscard]] OverworldDraftOverride activeOverworldDraft() const;
+    [[nodiscard]] bool validateOverworldEdit(const OverworldDraftOverride& draft);
+    bool restoreArchivedScreen(OverworldDefinitionOverride restored, OverworldSlot destination);
+    void restoreCurrentOverworldScreen();
+    bool updateOverworldDefinition(OverworldScreenId screen, Puzzle::Definition definition);
+    // The same as one undoable edit, shown if the screen is the current one.
+    bool editOverworldScreen(OverworldScreenId screen, Puzzle::Definition definition);
+    // Edits the screens that `affected` picks as part of a larger edit.
+    void editOverworldScreens(const auto& affected, const auto& edit);
+    void removePlayerFromOtherScreens(OverworldScreenId screen);
+    void recordOverworldChange(OverworldState before);
+    // Undoes or redoes an edit of the overworld.
+    bool stepOverworldHistory(std::vector<OverworldState>& from, std::vector<OverworldState>& to);
+    static std::size_t changedMaskBytes(const OverworldState& before, const OverworldState& after);
+
+    // Links between puzzle selectors.
+    [[nodiscard]] const Puzzle::PuzzleSelector* puzzleSelector(Puzzle::SelectorRef reference) const;
+    [[nodiscard]] std::optional<GridPosition3> puzzleSelectorCell(
+        Puzzle::SelectorRef reference, bool visibleOnly) const;
+    [[nodiscard]] bool dependsOnSelector(
+        Puzzle::SelectorRef selector, Puzzle::SelectorRef prerequisite) const;
+    void pruneSelectorConnections(const SelectorSet& deleted);
+    void collectPuzzleSelectorConnections(bool visibleOnly, auto& connections) const;
+
+    // Links between endpoints, and between portals across screens.
+    [[nodiscard]] bool isOverworldPortal(PuzzleEditor::LinkEndpoint endpoint) const;
+    [[nodiscard]] bool hasLinkEndpoint(PuzzleEditor::LinkEndpoint endpoint) const;
+    [[nodiscard]] bool alreadyWired(
+        PuzzleEditor::LinkEndpoint first, PuzzleEditor::LinkEndpoint second) const;
+    void collectOverworldPortalPeers(GridPosition3 cell, auto& peers) const;
     [[nodiscard]] bool hasOverworldPortal(GridPosition3 cell) const;
-    [[nodiscard]] Vec3 unusedOverworldPortalColor(
-        std::optional<Vec3> reserved = std::nullopt) const;
+    [[nodiscard]] linkColors::PortalColors overworldPortalColors() const;
+    [[nodiscard]] uint32_t unusedPortalPair() const;
     bool connectOverworldPortals(GridPosition3 first, GridPosition3 second);
     bool disconnectOverworldPortal(GridPosition3 cell);
     bool recolorOverworldPortals(GridPosition3 cell, Vec3 color);
-    bool updateOverworldPortals(
-        std::span<const Puzzle::Portal> updates,
-        std::string status);
-    [[nodiscard]] bool visitOverworldCell(GridPosition3 cell);
-    [[nodiscard]] bool updateOverworldDefinition(
-        OverworldScreenId screen,
-        Puzzle::Definition definition);
-    void recordOverworldChange(OverworldState before);
-    void restoreCurrentOverworldScreen();
-    PuzzleEditor& neighborPreviewEditor(OverworldScreenId screen) const;
+    bool updateOverworldPortals(std::span<const Puzzle::Portal> updates, const Text& done);
+
+    // Drafts.
     void replaceDraft(Puzzle::Definition definition, std::string name);
+    void replaceOverworld(OverworldDraftOverride draft, std::string name);
+    // Forgets what belonged to the draft before.
+    void startDraft(std::string name);
+    [[nodiscard]] std::string saveOverworldDraft(const MakerDraftStore& store,
+        std::string_view name, bool overwrite, const MoodLibrary* library);
+    [[nodiscard]] std::string savePuzzleDraft(const MakerDraftStore& store,
+        std::string_view name, bool overwrite, const MoodLibrary* library);
+
+    // Strokes.
+    [[nodiscard]] bool erases(StrokeMode mode) const
+    {
+        return mode == StrokeMode::Delete || (mode == StrokeMode::Brush && tool_ == Tool::Erase);
+    }
+    // Whether the brush is a tile, rather than a decoration, a selector or a
+    // ground map.
+    [[nodiscard]] bool brushIsTile() const
+    {
+        return !placingTileDecoration_ && !placingSelector_ && !editor_.groundAssignmentPainting();
+    }
     bool visitCell(GridPosition3 cell);
-    bool editTileDecorations(
-        PuzzleEditor& editor,
-        GridPosition3 surfaceCell,
-        bool deleting);
-    void advanceRandomTileVariation();
-    bool paintRandomRegionCells(std::span<const GridPosition3> cells);
-    void updateUnsavedChanges();
+    bool visitOverworldCell(GridPosition3 cell);
+    [[nodiscard]] Puzzle::Definition emptyOverworldScreen() const;
+    void loadStrokeEditor(
+        PuzzleEditor& editor, OverworldScreenId screen, Puzzle::Definition definition) const;
+    // Applies the brush to a cell of the screen in `editor`.
+    bool applyBrush(PuzzleEditor& editor, GridPosition3 cell, bool erase);
+    bool eraseTileDecorations(PuzzleEditor& editor, GridPosition3 surfaceCell);
 
     struct GroundMaskCanvas {
         OverworldScreenId screen = 0;
@@ -515,13 +605,10 @@ private:
         std::vector<GroundMaskCanvas> maps;
         std::vector<GroundMaskTarget> previews;
     };
+    [[nodiscard]] bool groundMaskFitsBoard() const;
+    // Paints one map's part of a stroke. False when that is not on its board.
+    bool stampGroundMask(GroundMaskCanvas& map, Vec2 from, Vec2 to);
     bool finishGroundMaskStroke();
-    void enterDecorationTool(PuzzleEditor::Tool tool);
-    void clearMismatchedDecorationSelection();
-    bool finishEditorEdit(bool changed);
-    // Undoes or redoes an edit of the draft with `step`.
-    bool stepHistory(bool (PuzzleEditor::*step)());
-    static std::size_t changedMaskBytes(const OverworldState& before, const OverworldState& after);
     std::optional<GroundMaskStroke> maskStroke_;
 
     struct DecorationPreviewKey {

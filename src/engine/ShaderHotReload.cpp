@@ -2,10 +2,10 @@
 
 #include "engine/AtomicFile.hpp"
 #include "engine/ContentPipeline.hpp"
+#include "engine/Lookup.hpp"
 
 #include <SDL3/SDL.h>
 
-#include <algorithm>
 #include <chrono>
 #include <exception>
 #include <fstream>
@@ -88,10 +88,10 @@ bool ShaderHotReload::sampleIncludes()
     if (includeFolder_.refresh()) {
         const std::vector<std::filesystem::path>& files = includeFolder_.files();
         changed = std::erase_if(includes_, [&](const Source& include) {
-            return std::ranges::find(files, include.path) == files.end();
+            return !contains(files, include.path);
         }) != 0;
         for (const std::filesystem::path& file : files) {
-            if (std::ranges::find(includes_, file, &Source::path) == includes_.end()) {
+            if (!contains(includes_, file, &Source::path)) {
                 includes_.push_back({ .path = file, .written = std::nullopt });
             }
         }
@@ -133,7 +133,7 @@ void ShaderHotReload::poll()
         const auto written = writtenTime(modules_[index].source);
         if (written == moduleTimes_[index]) continue;
         moduleTimes_[index] = written;
-        if (std::ranges::find(dirty_, modules_[index].name, &Module::name) == dirty_.end()) {
+        if (!contains(dirty_, modules_[index].name, &Module::name)) {
             dirty_.push_back(modules_[index]);
         }
     }

@@ -18,11 +18,7 @@ namespace sokoban {
     Vec3 to,
     bool moving)
 {
-    const Vec3 gate {
-        static_cast<float>(cell.x),
-        static_cast<float>(cell.y),
-        static_cast<float>(cell.z),
-    };
+    const Vec3 gate = toVec3(cell);
     const auto atGate = [&](Vec3 point) {
         return std::abs(point.x - gate.x) < 0.001f &&
             std::abs(point.y - gate.y) < 0.001f &&
@@ -40,8 +36,7 @@ namespace sokoban {
     const float distance = std::sqrt(dx * dx + dy * dy);
     // Fully raised before the cart's front reaches the barrier; start
     // lowering only after its rear has cleared it.
-    const float amount = std::clamp((0.95f - distance) / 0.45f, 0.0f, 1.0f);
-    return amount * amount * (3.0f - 2.0f * amount);
+    return smoothstep(std::clamp((0.95f - distance) / 0.45f, 0.0f, 1.0f));
 }
 
 inline void appendMinecartGateVisual(
@@ -60,7 +55,7 @@ inline void appendMinecartGateVisual(
     const float y = static_cast<float>(cell.y);
     const float z = static_cast<float>(cell.z);
     const bool acrossY =
-        (railOrientationQuarterTurns(rail).value_or(0) % 2) != 0;
+        (tileTypeQuarterTurns(rail).value_or(0) % 2) != 0;
     const auto point = [&](float across, float along, float height) {
         return acrossY ? Vec3 { x + along, y + across, z + height }
                        : Vec3 { x + across, y + along, z + height };
@@ -143,7 +138,6 @@ inline void appendMinecartGateVisual(
     // One continuous hull follows the striped boom. The existing source
     // faces own its color and depth; this pick-only volume adds no duplicate
     // geometry or shadow, and avoids outlining every stripe seam.
-    constexpr float halfPi = 1.57079632679489661923f;
     frame.tiles.push_back({
         .cell = cell,
         .position = { x, y },

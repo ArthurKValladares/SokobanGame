@@ -327,6 +327,23 @@ Ktx2Layout validateKtx2Layout(
     return layout;
 }
 
+// Opens an artifact at its beginning and measures it.
+uint64_t openKtx2(std::ifstream& stream, const std::filesystem::path& path)
+{
+    stream.open(path, std::ios::binary | std::ios::ate);
+    if (!stream) throw std::runtime_error("Cannot open BC7 KTX2 artifact: " + pathText(path));
+    const std::streampos end = stream.tellg();
+    if (end < 0) throw std::runtime_error("Cannot size BC7 KTX2 artifact: " + pathText(path));
+    stream.seekg(0);
+    return static_cast<uint64_t>(end);
+}
+
+void readKtx2(std::ifstream& stream, std::span<std::byte> bytes, const std::filesystem::path& path)
+{
+    stream.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    if (!stream) throw std::runtime_error("Cannot read BC7 KTX2 artifact: " + pathText(path));
+}
+
 } // namespace
 
 uint64_t CompressedTextureArtifact::residentBytes() const
@@ -576,59 +593,37 @@ CompressedTextureArtifact parseBc7Ktx2(
 
 CompressedTextureArtifact loadBc7Ktx2(const std::filesystem::path& path)
 {
-    std::ifstream stream(path, std::ios::binary | std::ios::ate);
-    if (!stream) {
-        throw std::runtime_error("Cannot open BC7 KTX2 artifact: " + pathText(path));
-    }
-    const std::streampos end = stream.tellg();
-    if (end < 0 || static_cast<uint64_t>(end) >
-        std::numeric_limits<std::size_t>::max()) {
+    std::ifstream stream;
+    const uint64_t fileBytes = openKtx2(stream, path);
+    if (fileBytes > std::numeric_limits<std::size_t>::max()) {
         throw std::runtime_error("BC7 KTX2 artifact is too large: " + pathText(path));
     }
-    std::vector<std::byte> bytes(static_cast<std::size_t>(end));
-    stream.seekg(0);
-    stream.read(reinterpret_cast<char*>(bytes.data()),
-        static_cast<std::streamsize>(bytes.size()));
-    if (!stream) {
-        throw std::runtime_error("Cannot read BC7 KTX2 artifact: " + pathText(path));
-    }
+    std::vector<std::byte> bytes(static_cast<std::size_t>(fileBytes));
+    readKtx2(stream, bytes, path);
     return parseBc7Ktx2(bytes, path);
 }
 
 CompressedTextureArtifactMetadata inspectBc7Ktx2(const std::filesystem::path& path)
 {
-    std::ifstream stream(path, std::ios::binary | std::ios::ate);
-    if (!stream) {
-        throw std::runtime_error("Cannot open BC7 KTX2 artifact: " + pathText(path));
-    }
-    const std::streampos end = stream.tellg();
-    if (end < 0) {
-        throw std::runtime_error("Cannot size BC7 KTX2 artifact: " + pathText(path));
-    }
-    const uint64_t fileBytes = static_cast<uint64_t>(end);
+    std::ifstream stream;
+    const uint64_t fileBytes = openKtx2(stream, path);
     if (fileBytes < ktx2HeaderBytes) {
         invalidKtx(path, "bad identifier or truncated header");
     }
 
-    std::array<std::byte, ktx2HeaderBytes + 32U * 24U + dfdBytes> bytes {};
-    stream.seekg(0);
-    stream.read(reinterpret_cast<char*>(bytes.data()), ktx2HeaderBytes);
-    if (!stream) {
-        throw std::runtime_error("Cannot read BC7 KTX2 artifact: " + pathText(path));
-    }
+    // The header, and what follows it of the levels that it tells of.
+    std::array<std::byte, ktx2HeaderBytes + 32U * 24U + dfdBytes> storage {};
+    const auto bytes = std::span(storage);
+    readKtx2(stream, bytes.first(ktx2HeaderBytes), path);
     const CompressedTextureArtifactMetadata header =
-        validateKtx2Header(std::span(bytes).first(ktx2HeaderBytes), path);
+        validateKtx2Header(bytes.first(ktx2HeaderBytes), path);
     const std::size_t metadataBytes =
         ktx2HeaderBytes + header.mipLevels * 24U + dfdBytes;
     if (metadataBytes > fileBytes) {
         invalidKtx(path, "invalid BC7 data format descriptor");
     }
-    stream.read(reinterpret_cast<char*>(bytes.data() + ktx2HeaderBytes),
-        static_cast<std::streamsize>(metadataBytes - ktx2HeaderBytes));
-    if (!stream) {
-        throw std::runtime_error("Cannot read BC7 KTX2 artifact: " + pathText(path));
-    }
-    return validateKtx2Layout(std::span(bytes).first(metadataBytes), fileBytes, path)
+    readKtx2(stream, bytes.subspan(ktx2HeaderBytes, metadataBytes - ktx2HeaderBytes), path);
+    return validateKtx2Layout(bytes.first(metadataBytes), fileBytes, path)
         .metadata;
 }
 

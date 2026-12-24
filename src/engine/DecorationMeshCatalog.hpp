@@ -8,6 +8,9 @@
 
 namespace sokoban {
 
+// Whether a path ends like a mesh the game can load.
+[[nodiscard]] bool isMeshFile(const std::filesystem::path& path);
+
 // Debug-authoring catalog for mesh files in the source asset tree.
 //
 // Runtime screens reference stable manifest model names and never use this
@@ -16,7 +19,7 @@ namespace sokoban {
 class DecorationMeshCatalog {
 public:
     struct Entry {
-        std::filesystem::path relativePath;
+        std::string relativePath; // From the asset folder, with forward slashes.
         std::string modelName;
 
         [[nodiscard]] bool registered() const

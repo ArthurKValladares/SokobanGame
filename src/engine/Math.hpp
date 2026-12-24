@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 
 namespace sokoban {
 
@@ -27,6 +28,8 @@ namespace sokoban {
 // ---------------------------------------------------------------- scalars
 
 inline constexpr float pi = 3.14159265358979323846f;
+inline constexpr float halfPi = pi / 2.0f;
+inline constexpr float twoPi = pi * 2.0f;
 
 [[nodiscard]] constexpr float degreesToRadians(float degrees)
 {
@@ -41,6 +44,20 @@ inline constexpr float pi = 3.14159265358979323846f;
 [[nodiscard]] constexpr float lerp(float from, float to, float t)
 {
     return from + (to - from) * t;
+}
+
+// Eases from zero to one, level at both ends. Does not clamp `t`.
+[[nodiscard]] constexpr float smoothstep(float t)
+{
+    return t * t * (3.0f - 2.0f * t);
+}
+
+// As in GLSL, and a step where the two edges meet.
+[[nodiscard]] constexpr float smoothstep(float edge0, float edge1, float value)
+{
+    return edge0 == edge1
+        ? (value < edge0 ? 0.0f : 1.0f)
+        : smoothstep(std::clamp((value - edge0) / (edge1 - edge0), 0.0f, 1.0f));
 }
 
 // Absolute tolerance. Fine for the magnitudes this engine works in (board
@@ -160,6 +177,14 @@ constexpr Vec4& operator+=(Vec4& a, Vec4 b) { a = a + b; return a; }
 [[nodiscard]] inline float distance(Vec2 a, Vec2 b) { return length(a - b); }
 [[nodiscard]] inline float distance(Vec3 a, Vec3 b) { return length(a - b); }
 
+[[nodiscard]] inline float distanceToSegment(Vec2 point, Vec2 start, Vec2 end)
+{
+    const Vec2 segment = end - start;
+    const float square = lengthSquared(segment);
+    const float along = square > 0.0f ? std::clamp(dot(point - start, segment) / square, 0.0f, 1.0f) : 0.0f;
+    return distance(point, start + segment * along);
+}
+
 // Normalization has one policy, deliberately, because it used to have
 // several. Before this module there were two normalize(Vec3) definitions with
 // different epsilons (1e-6 and 1e-4) and different degenerate results
@@ -208,6 +233,7 @@ inline constexpr float normalizeEpsilonSquared = 1e-12f;
     return { std::max(a.x, b.x), std::max(a.y, b.y), std::max(a.z, b.z) };
 }
 
+[[nodiscard]] constexpr Vec2 xy(Vec3 v) { return { v.x, v.y }; }
 [[nodiscard]] constexpr Vec3 xyz(Vec4 v) { return { v.x, v.y, v.z }; }
 [[nodiscard]] constexpr Vec4 toVec4(Vec3 v, float w) { return { v.x, v.y, v.z, w }; }
 
@@ -216,31 +242,43 @@ inline constexpr float normalizeEpsilonSquared = 1e-12f;
 // This exact sequence is load bearing: it is what the pre-existing model
 // transforms used and what `model.vert.glsl` reproduces for normals, so the
 // order and the signs here must not be "tidied".
+//
+// Holds the angles' sines and cosines, for turning several values alike.
+class EulerRotation {
+public:
+    explicit EulerRotation(Vec3 radians)
+        : cosine_ { std::cos(radians.x), std::cos(radians.y), std::cos(radians.z) }
+        , sine_ { std::sin(radians.x), std::sin(radians.y), std::sin(radians.z) }
+    {
+    }
+
+    [[nodiscard]] constexpr Vec3 operator()(Vec3 value) const
+    {
+        value = {
+            value.x,
+            cosine_.x * value.y - sine_.x * value.z,
+            sine_.x * value.y + cosine_.x * value.z,
+        };
+        value = {
+            cosine_.y * value.x + sine_.y * value.z,
+            value.y,
+            -sine_.y * value.x + cosine_.y * value.z,
+        };
+        return {
+            cosine_.z * value.x - sine_.z * value.y,
+            sine_.z * value.x + cosine_.z * value.y,
+            value.z,
+        };
+    }
+
+private:
+    Vec3 cosine_;
+    Vec3 sine_;
+};
+
 [[nodiscard]] inline Vec3 rotateEulerXyz(Vec3 value, Vec3 radians)
 {
-    const float cosineX = std::cos(radians.x);
-    const float sineX = std::sin(radians.x);
-    value = {
-        value.x,
-        cosineX * value.y - sineX * value.z,
-        sineX * value.y + cosineX * value.z,
-    };
-
-    const float cosineY = std::cos(radians.y);
-    const float sineY = std::sin(radians.y);
-    value = {
-        cosineY * value.x + sineY * value.z,
-        value.y,
-        -sineY * value.x + cosineY * value.z,
-    };
-
-    const float cosineZ = std::cos(radians.z);
-    const float sineZ = std::sin(radians.z);
-    return {
-        cosineZ * value.x - sineZ * value.y,
-        sineZ * value.x + cosineZ * value.y,
-        value.z,
-    };
+    return EulerRotation(radians)(value);
 }
 
 // ------------------------------------------------------------ grid types
@@ -260,7 +298,67 @@ struct GridPosition3 {
     friend constexpr bool operator==(GridPosition3, GridPosition3) = default;
 };
 
+// The cells beside one, in the order of the engine's side bits: north, east,
+// south, west. And those at its corners: north-west, north-east, south-east,
+// south-west.
+inline constexpr std::array<GridPosition, 4> sideOffsets {{ { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 } }};
+inline constexpr std::array<GridPosition, 4> cornerOffsets {{ { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }};
+
+[[nodiscard]] constexpr GridPosition operator+(GridPosition cell, GridPosition offset)
+{
+    return { cell.x + offset.x, cell.y + offset.y };
+}
+
+[[nodiscard]] constexpr GridPosition operator-(GridPosition cell, GridPosition offset)
+{
+    return { cell.x - offset.x, cell.y - offset.y };
+}
+
+[[nodiscard]] constexpr GridPosition3 operator+(GridPosition3 cell, GridPosition offset)
+{
+    return { cell.x + offset.x, cell.y + offset.y, cell.z };
+}
+
+[[nodiscard]] constexpr GridPosition3 operator-(GridPosition3 cell, GridPosition offset)
+{
+    return { cell.x - offset.x, cell.y - offset.y, cell.z };
+}
+
+[[nodiscard]] constexpr GridPosition3 operator+(GridPosition3 cell, GridPosition3 offset)
+{
+    return { cell.x + offset.x, cell.y + offset.y, cell.z + offset.z };
+}
+
+[[nodiscard]] constexpr GridPosition3 operator-(GridPosition3 cell, GridPosition3 offset)
+{
+    return { cell.x - offset.x, cell.y - offset.y, cell.z - offset.z };
+}
+
+// Whether `cell` is in the rectangle of columns and rows that starts at
+// `origin`, on any layer.
+[[nodiscard]] constexpr bool inRectangle(
+    GridPosition cell, GridPosition origin, uint32_t width, uint32_t height)
+{
+    return cell.x >= origin.x && cell.y >= origin.y &&
+        cell.x < origin.x + static_cast<int>(width) &&
+        cell.y < origin.y + static_cast<int>(height);
+}
+[[nodiscard]] constexpr bool inRectangle(
+    GridPosition3 cell, GridPosition origin, uint32_t width, uint32_t height)
+{
+    return inRectangle(GridPosition { cell.x, cell.y }, origin, width, height);
+}
+
 // Layer, row, column is the authored order of cells in a puzzle.
+// The middle of a cell at some height above its floor, or with an offset of
+// one cell the middle of that side.
+[[nodiscard]] constexpr Vec3 cellPoint(GridPosition3 cell, GridPosition side, float elevation)
+{
+    return { static_cast<float>(cell.x) + 0.5f + static_cast<float>(side.x) * 0.5f,
+        static_cast<float>(cell.y) + 0.5f + static_cast<float>(side.y) * 0.5f,
+        static_cast<float>(cell.z) + elevation };
+}
+
 [[nodiscard]] constexpr std::array<int, 3> gridOrder(GridPosition3 cell)
 {
     return { cell.z, cell.y, cell.x };
@@ -269,6 +367,43 @@ struct GridPosition3 {
 [[nodiscard]] constexpr GridPosition xy(GridPosition3 position)
 {
     return { position.x, position.y };
+}
+
+// The minimum corner of a cell.
+[[nodiscard]] constexpr Vec2 toVec2(GridPosition cell)
+{
+    return { static_cast<float>(cell.x), static_cast<float>(cell.y) };
+}
+
+[[nodiscard]] constexpr Vec2 toVec2(GridPosition3 cell) { return toVec2(xy(cell)); }
+
+[[nodiscard]] constexpr Vec3 toVec3(GridPosition3 cell)
+{
+    return { static_cast<float>(cell.x), static_cast<float>(cell.y), static_cast<float>(cell.z) };
+}
+
+// The cell whose corner is nearest: where a unit drawn at `position` is.
+[[nodiscard]] inline GridPosition3 nearestCell(Vec3 position)
+{
+    return { static_cast<int>(std::lround(position.x)), static_cast<int>(std::lround(position.y)),
+        static_cast<int>(std::lround(position.z)) };
+}
+
+// How far apart two places are for something that moves along one axis at a
+// time.
+[[nodiscard]] inline int gridDistance(GridPosition a, GridPosition b)
+{
+    return std::abs(a.x - b.x) + std::abs(a.y - b.y);
+}
+
+[[nodiscard]] inline int gridDistance(GridPosition3 a, GridPosition3 b)
+{
+    return gridDistance(xy(a), xy(b)) + std::abs(a.z - b.z);
+}
+
+[[nodiscard]] inline float gridDistance(Vec3 a, Vec3 b)
+{
+    return std::abs(a.x - b.x) + std::abs(a.y - b.y) + std::abs(a.z - b.z);
 }
 
 // ------------------------------------------------------------ quaternions

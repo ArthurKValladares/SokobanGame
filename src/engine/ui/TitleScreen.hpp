@@ -111,7 +111,7 @@ public:
     void setSaveSlots(std::vector<SaveSlotInfo> slots, int activeSlot);
     void setCampaigns(
         std::vector<TitleCampaignInfo> campaigns,
-        std::string activeId);
+        std::string_view activeId);
     void setCampaignError(std::string message);
     void campaignRenamed();
     [[nodiscard]] bool textFocused() const { return renameFocused_; }

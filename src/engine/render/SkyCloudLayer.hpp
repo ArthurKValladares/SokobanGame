@@ -84,12 +84,6 @@ namespace detail {
     return from + (to - from) * amount;
 }
 
-[[nodiscard]] inline float smoothStep(float edge0, float edge1, float value)
-{
-    const float t = std::clamp((value - edge0) / (edge1 - edge0), 0.0f, 1.0f);
-    return t * t * (3.0f - 2.0f * t);
-}
-
 // A turn by the angle whose cosine and sine these are, as the shader's
 // mat2(0.8, 0.6, -0.6, 0.8) turns one octave against the last.
 [[nodiscard]] inline Vec2 turn(Vec2 p, float cosine, float sine)
@@ -254,7 +248,7 @@ namespace detail {
         { q.x * clumpFrequency + 3.7f, q.y * clumpFrequency - 1.3f },
         0.42f, 0.5f, 1.0f, 0.5f);
     const float erosionReach =
-        0.5f * erosionAmount * detail::smoothStep(0.0f, 0.3f, clumps);
+        0.5f * erosionAmount * smoothstep(0.0f, 0.3f, clumps);
     constexpr float detailReach =
         0.5f * (lobeAmount + crumbAmount + textureAmount);
     if (clumps + detailReach + erosionReach <= coverage) {
@@ -296,10 +290,10 @@ namespace detail {
         detail::mix(0.5f, fineErosion, fineDetail) * 0.38f;
     const float density = shape + textureAmount * (texture - 0.5f) +
         erosionReach * (1.0f - 2.0f * erosion);
-    const float body = detail::smoothStep(coverage, coverage + edge, density);
+    const float body = smoothstep(coverage, coverage + edge, density);
     const float thicknessNoise =
         billowNoise({ p.x * 0.8f - 27.3f, p.y * 0.8f + 41.9f });
-    const float thickness = detail::mix(0.40f, 1.15f, detail::smoothStep(
+    const float thickness = detail::mix(0.40f, 1.15f, smoothstep(
         0.32f, 0.68f, detail::mix(thicknessNoise, texture, 0.35f)));
     return 1.0f - std::exp(-body * opacity * thickness);
 }
@@ -307,12 +301,12 @@ namespace detail {
 // skyCloudVisibility and skyCloudFineDetail, for a unit ray.
 [[nodiscard]] inline float visibility(Vec3 ray)
 {
-    return detail::smoothStep(0.015f, 0.16f, -ray.z);
+    return smoothstep(0.015f, 0.16f, -ray.z);
 }
 
 [[nodiscard]] inline float fineDetail(Vec3 ray)
 {
-    return detail::smoothStep(0.2f, 0.5f, -ray.z);
+    return smoothstep(0.2f, 0.5f, -ray.z);
 }
 
 // skyCloudOpening's x: how much of what lies below all three banks a unit

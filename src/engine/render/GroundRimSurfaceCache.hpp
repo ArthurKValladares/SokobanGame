@@ -2,7 +2,6 @@
 
 #include "engine/render/GroundRimSurface.hpp"
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>

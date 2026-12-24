@@ -1,14 +1,21 @@
 #include "engine/ActionPlan.hpp"
 
 #include "engine/Beams.hpp"
+#include "engine/Lookup.hpp"
+#include "engine/StateDelta.hpp"
+#include "engine/StateUnits.hpp"
 #include "engine/TileTypes.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <utility>
 
 namespace sokoban::plans {
 namespace {
+
+using rules::idAt;
+using rules::isLive;
 
 std::optional<MoveDirection> movementDirection(
     GridPosition3 from,
@@ -45,19 +52,21 @@ std::optional<MoveDirection> movementDirection(
     return std::nullopt;
 }
 
-[[nodiscard]] MoveDirection oppositeDirection(MoveDirection direction)
+// Whether a movable or enemy that stood in `from` left it for a cell that
+// `accepts` allows.
+template <typename Accepts>
+[[nodiscard]] bool anyUnitLeft(
+    const GameState& before, const GameState& after, GridPosition3 from, Accepts accepts)
 {
-    switch (direction) {
-    case MoveDirection::Up:
-        return MoveDirection::Down;
-    case MoveDirection::Down:
-        return MoveDirection::Up;
-    case MoveDirection::Left:
-        return MoveDirection::Right;
-    case MoveDirection::Right:
-        return MoveDirection::Left;
-    }
-    return MoveDirection::Up;
+    const auto anyLeft = [&](const auto& was, const auto& is) {
+        for (std::size_t i = 0; i < std::min(was.size(), is.size()); ++i) {
+            if (was[i].cell == from && is[i].cell != from && accepts(is[i].cell)) {
+                return true;
+            }
+        }
+        return false;
+    };
+    return anyLeft(before.movables, after.movables) || anyLeft(before.enemies, after.enemies);
 }
 
 // A push is a movable or enemy that was in the cell the player stepped into
@@ -69,35 +78,18 @@ std::optional<MoveDirection> movementDirection(
     const GameState& after,
     MoveDirection playerInput)
 {
-    for (std::size_t playerIndex = 0; playerIndex < before.players.size(); ++playerIndex) {
-        const GameState::Player& player = before.players[playerIndex];
-        const auto abilities = rules::heroAbilities(puzzle, before, playerIndex);
+    for (std::size_t index = 0; index < before.players.size(); ++index) {
+        const auto abilities = rules::heroAbilities(puzzle, before, index);
         if (abilities.pushPower == 0) {
             continue;
         }
-        const auto attempted =
-            rules::heroMovementTarget(puzzle, before, playerIndex, playerInput);
+        const auto attempted = rules::heroMovementTarget(puzzle, before, index, playerInput);
         if (attempted.teleportBeam) continue;
-        const GridPosition3 pushCell = attempted.cell;
-        const std::size_t count =
-            std::min(before.movables.size(), after.movables.size());
-        for (std::size_t i = 0; i < count; ++i) {
-            if (before.movables[i].cell == pushCell &&
-                !(abilities.has(CharacterAbility::Swap) &&
-                    after.movables[i].cell == player.cell) &&
-                !(after.movables[i].cell == pushCell)) {
-                return true;
-            }
-        }
-        const std::size_t enemyCount =
-            std::min(before.enemies.size(), after.enemies.size());
-        for (std::size_t i = 0; i < enemyCount; ++i) {
-            if (before.enemies[i].cell == pushCell &&
-                !(abilities.has(CharacterAbility::Swap) &&
-                    after.enemies[i].cell == player.cell) &&
-                !(after.enemies[i].cell == pushCell)) {
-                return true;
-            }
+        const bool swaps = abilities.has(CharacterAbility::Swap);
+        if (anyUnitLeft(before, after, attempted.cell, [&](GridPosition3 cell) {
+                return !swaps || cell != before.players[index].cell;
+            })) {
+            return true;
         }
     }
     return false;
@@ -112,92 +104,41 @@ std::optional<MoveDirection> movementDirection(
     const GameState& after,
     std::optional<MoveDirection> playerInput)
 {
-    const std::size_t playerCount =
-        std::min(before.players.size(), after.players.size());
-    const std::size_t movableCount =
-        std::min(before.movables.size(), after.movables.size());
-    const std::size_t enemyCount =
-        std::min(before.enemies.size(), after.enemies.size());
-    for (std::size_t playerIndex = 0;
-         playerIndex < playerCount;
-         ++playerIndex) {
-        if (!before.players[playerIndex].abilities(puzzle.character())
-                 .has(CharacterAbility::Pull)) {
+    const std::size_t count = std::min(before.players.size(), after.players.size());
+    for (std::size_t index = 0; index < count; ++index) {
+        const GameState::Player& player = before.players[index];
+        if (!player.abilities(puzzle.character()).has(CharacterAbility::Pull)) {
             continue;
         }
-        if (playerInput && !before.players[playerIndex].sliding &&
-            rules::heroMovementTarget(puzzle, before, playerIndex, *playerInput).teleportBeam) {
+        if (playerInput && !player.sliding &&
+            rules::heroMovementTarget(puzzle, before, index, *playerInput).teleportBeam) {
             continue;
         }
-        const std::optional<MoveDirection> direction = movementDirection(
-            before.players[playerIndex].cell,
-            after.players[playerIndex].cell,
-            &puzzle);
+        const std::optional<MoveDirection> direction =
+            movementDirection(player.cell, after.players[index].cell, &puzzle);
         if (!direction) {
             continue;
         }
-        const GridPosition3 source = rules::movementTarget(
-            before.players[playerIndex].cell,
-            oppositeDirection(*direction));
-        for (std::size_t movableIndex = 0;
-             movableIndex < movableCount;
-             ++movableIndex) {
-            const GridPosition3& movableBefore =
-                before.movables[movableIndex].cell;
-            const GridPosition3& movableAfter =
-                after.movables[movableIndex].cell;
-            if (movableBefore == source && !(movableAfter == source) &&
-                movableAfter.x == before.players[playerIndex].cell.x &&
-                movableAfter.y == before.players[playerIndex].cell.y) {
-                return true;
-            }
-        }
-        for (std::size_t enemyIndex = 0;
-             enemyIndex < enemyCount;
-             ++enemyIndex) {
-            const GridPosition3& enemyBefore =
-                before.enemies[enemyIndex].cell;
-            const GridPosition3& enemyAfter =
-                after.enemies[enemyIndex].cell;
-            if (enemyBefore == source && !(enemyAfter == source) &&
-                enemyAfter.x == before.players[playerIndex].cell.x &&
-                enemyAfter.y == before.players[playerIndex].cell.y) {
-                return true;
-            }
+        const GridPosition3 behind =
+            rules::movementTarget(player.cell, rules::rotateDirection(*direction, 2));
+        if (anyUnitLeft(before, after, behind, [&](GridPosition3 cell) {
+                return xy(cell) == xy(player.cell);
+            })) {
+            return true;
         }
     }
     return false;
 }
 
 // Appends every entity whose value changed, which is what this leg wrote.
-//
-// Index-wise comparison is sound here because a step never adds or removes an
-// entity - only mirror activation does that, and it does not come through this
-// path.
-template <EntityKind kind, typename Entity>
-void addChanged(
-    const std::vector<Entity>& before,
-    const std::vector<Entity>& after,
-    std::vector<EntityId>& into)
-{
-    const std::size_t count = std::min(before.size(), after.size());
-    for (std::size_t i = 0; i < count; ++i) {
-        if (before[i] == after[i]) {
-            continue;
-        }
-        const EntityId id = resolvedEntityId(kind, before[i].id, i);
-        if (std::ranges::find(into, id) == into.end()) {
-            into.push_back(id);
-        }
-    }
-}
-
 void addChanged(
     const GameState& before, const GameState& after, std::vector<EntityId>& into)
 {
-    addChanged<EntityKind::Player>(before.players, after.players, into);
-    addChanged<EntityKind::Movable>(before.movables, after.movables, into);
-    addChanged<EntityKind::Enemy>(before.enemies, after.enemies, into);
+    for (const EntityId id : StateDelta::changedEntityIds(before, after)) {
+        if (!contains(into, id)) {
+            into.push_back(id);
+        }
+    }
 }
 
 // Momentum among the entities this plan owns.
@@ -208,34 +149,12 @@ void addChanged(
 [[nodiscard]] bool anySlideMomentumWithin(
     const GameState& state, const std::vector<EntityId>& closure)
 {
-    for (std::size_t i = 0; i < state.players.size(); ++i) {
-        if (state.players[i].sliding &&
-            std::ranges::find(
-                closure,
-                resolvedEntityId(EntityKind::Player, state.players[i].id, i)) !=
-                closure.end()) {
-            return true;
-        }
-    }
-    for (std::size_t i = 0; i < state.movables.size(); ++i) {
-        if (!state.movables[i].dead && state.movables[i].sliding &&
-            std::ranges::find(
-                closure,
-                resolvedEntityId(EntityKind::Movable, state.movables[i].id, i)) !=
-                closure.end()) {
-            return true;
-        }
-    }
-    for (std::size_t i = 0; i < state.enemies.size(); ++i) {
-        if (!state.enemies[i].dead && state.enemies[i].sliding &&
-            std::ranges::find(
-                closure,
-                resolvedEntityId(EntityKind::Enemy, state.enemies[i].id, i)) !=
-                closure.end()) {
-            return true;
-        }
-    }
-    return false;
+    bool found = false;
+    rules::forEachUnit(state, [&](EntityId id, const auto& unit) {
+        found = found || (isLive(unit) && unit.sliding &&
+            contains(closure, id));
+    });
+    return found;
 }
 
 // The one planning core. Every planner is this with a different scope and a
@@ -249,76 +168,57 @@ void addChanged(
     const rules::StepScope& scope,
     bool chainSlides)
 {
-    rules::StepResult firstStep = rules::scopedStepWithEvents(
+    rules::StepResult first = rules::scopedStepWithEvents(
         puzzle, state, playerInput, rates, scope);
-    GameState current = std::move(firstStep.state);
-    if (current == state && firstStep.pistonChanges.empty()) {
+    if (first.state == state && first.pistonChanges.empty()) {
         return std::nullopt;
     }
 
     plans::PlannedAction planned;
-    planned.crystalChanges = std::move(firstStep.crystalChanges);
-    planned.pressurePlateActivityChanged = firstStep.pressurePlateActivityChanged;
-    for (const auto& transit : firstStep.portalTransits) {
-        planned.portalTransits.push_back({ .transit = transit, .legIndex = 0 });
-    }
-    for (const auto& change : firstStep.pistonChanges) {
-        planned.pistonChanges.push_back({ .change = change, .legIndex = 0 });
-    }
-    planned.legs.push_back(current);
-    for (rules::TurretShot& shot : firstStep.turretShots) {
-        planned.turretShots.push_back({
-            .shot = std::move(shot),
-            .legIndex = 0,
-        });
-    }
+    planned.crystalChanges = std::move(first.crystalChanges);
+    const auto addLeg = [&](rules::StepResult step) {
+        const std::size_t legIndex = planned.legs.size();
+        planned.legs.push_back(std::move(step.state));
+        planned.pressurePlateActivityChanged |= step.pressurePlateActivityChanged;
+        for (const auto& change : step.pistonChanges) {
+            planned.pistonChanges.push_back({ change, legIndex });
+        }
+        for (const auto& transit : step.portalTransits) {
+            planned.portalTransits.push_back({ transit, legIndex });
+        }
+        for (rules::TurretShot& shot : step.turretShots) {
+            planned.turretShots.push_back({ std::move(shot), legIndex });
+        }
+    };
+    const bool pushedAlly = first.playerPushedAlly;
+    addLeg(std::move(first));
 
     if (chainSlides) {
         // The scope grows as planning discovers the closure: a block that gets
         // pushed onto ice has to keep sliding under this same action, and it
         // was not named when the action began.
         rules::StepScope chainScope = scope;
-        std::vector<EntityId> closure = scope.actors;
-        addChanged(state, current, closure);
-        chainScope.actors = closure;
+        addChanged(state, planned.legs.back(), chainScope.actors);
 
         while (static_cast<int>(planned.legs.size()) < plans::maxChainedSteps &&
-            anySlideMomentumWithin(current, closure)) {
+            anySlideMomentumWithin(planned.legs.back(), chainScope.actors)) {
+            const GameState& current = planned.legs.back();
             rules::StepResult step = rules::scopedStepWithEvents(
                 puzzle, current, std::nullopt, rates, chainScope);
-            planned.pressurePlateActivityChanged =
-                planned.pressurePlateActivityChanged ||
-                step.pressurePlateActivityChanged;
-            GameState next = std::move(step.state);
-            if (next == current && step.pistonChanges.empty()) {
+            if (step.state == current && step.pistonChanges.empty()) {
                 // Momentum that cannot be spent - nothing would change by
                 // asking again, so stop rather than spin.
+                planned.pressurePlateActivityChanged |= step.pressurePlateActivityChanged;
                 break;
             }
-            addChanged(current, next, closure);
-            chainScope.actors = closure;
-            current = std::move(next);
-            planned.legs.push_back(current);
-            const std::size_t legIndex = planned.legs.size() - 1;
-            for (const auto& change : step.pistonChanges) {
-                planned.pistonChanges.push_back({ .change = change, .legIndex = legIndex });
-            }
-            for (const auto& transit : step.portalTransits) {
-                planned.portalTransits.push_back(
-                    { .transit = transit, .legIndex = legIndex });
-            }
-            for (rules::TurretShot& shot : step.turretShots) {
-                planned.turretShots.push_back({
-                    .shot = std::move(shot),
-                    .legIndex = legIndex,
-                });
-            }
+            addChanged(current, step.state, chainScope.actors);
+            addLeg(std::move(step));
         }
     }
 
     ActionPlan& plan = planned.action;
     plan.before = state;
-    plan.after = current;
+    plan.after = planned.legs.back();
     float durationWeight = 0.0f;
     const GameState* previous = &state;
     for (const auto& leg : planned.legs) {
@@ -326,34 +226,45 @@ void addChanged(
         previous = &leg;
     }
     plan.durationSeconds = stepDurationSeconds * durationWeight;
-    plan.facingDirection = playerInput;
 
-    if (playerInput && plans::anyPlayerMoved(plan.before, planned.legs.front())) {
-        // Only the first leg is input-driven, so a push is judged there.
-        plan.playerPushing = firstStep.playerPushedAlly ||
-            derivePlayerPushing(
-                puzzle, plan.before, planned.legs.front(), *playerInput);
+    // Only the first leg is input-driven, so a push or pull is judged there.
+    const GameState& firstLeg = planned.legs.front();
+    if (plans::anyPlayerMoved(state, firstLeg)) {
+        plan.playerPushing = playerInput &&
+            (pushedAlly || derivePlayerPushing(puzzle, state, firstLeg, *playerInput));
+        plan.playerPulling = derivePlayerPulling(puzzle, state, firstLeg, playerInput);
     }
-    if (plans::anyPlayerMoved(plan.before, planned.legs.front())) {
-        plan.playerPulling =
-            derivePlayerPulling(puzzle, plan.before, planned.legs.front(), playerInput);
-    }
+    plan.facingDirection = playerInput;
     if (!playerInput) {
         // Nothing was driving a facing, so take it from whoever moved - a
         // conveyor rider or a sliding player still turns to face their travel.
-        plan.facingDirection =
-            plans::firstPlayerMovementDirection(plan.before, planned.legs.front());
-    }
-    if (!playerInput) {
-        for (const auto& cue : planned.portalTransits) {
-            if (cue.legIndex == 0 &&
-                cue.transit.target.kind == EntityKind::Player) {
-                plan.facingDirection = cue.transit.direction;
-                break;
-            }
-        }
+        const auto transit = std::ranges::find_if(planned.portalTransits, [](const auto& cue) {
+            return cue.legIndex == 0 && cue.transit.target.kind == EntityKind::Player;
+        });
+        plan.facingDirection = transit != planned.portalTransits.end()
+            ? transit->transit.direction
+            : plans::firstPlayerMovementDirection(state, firstLeg);
     }
     return planned;
+}
+
+// The motion of exactly these entities, which nobody's input drives.
+[[nodiscard]] std::optional<plans::PlannedAction> planMotionOf(
+    std::vector<EntityId> actors,
+    const Puzzle& puzzle,
+    const GameState& state,
+    const rules::StepRates& rates,
+    float stepDurationSeconds,
+    bool chainSlides = false)
+{
+    std::erase(actors, invalidEntityId);
+    if (actors.empty()) {
+        // An empty scope is the whole world, which is emphatically not what an
+        // empty set of actors means.
+        return std::nullopt;
+    }
+    return planScoped(puzzle, state, std::nullopt, rates, stepDurationSeconds,
+        { .actors = std::move(actors), .deferLilyPadStreamRides = chainSlides }, chainSlides);
 }
 
 // Everyone still alive in one authored hero's control group. A missing
@@ -371,88 +282,84 @@ void addChanged(
     for (std::size_t i = 0; i < state.players.size(); ++i) {
         if (!state.players[i].dead &&
             rules::playerControllerId(state, i) == controller) {
-            ids.push_back(
-                resolvedEntityId(EntityKind::Player, state.players[i].id, i));
+            ids.push_back(idAt(state.players, i));
         }
     }
     return ids;
 }
 
+// The cell a hero's step reached for when the hero spent it there without
+// leaving its own column.
+[[nodiscard]] std::optional<GridPosition3> stationaryEffortCell(
+    const Puzzle& puzzle, const GameState& before, const GameState& after,
+    std::optional<MoveDirection> direction, std::size_t playerIndex)
+{
+    if (!direction || playerIndex >= before.players.size()) return std::nullopt;
+    const auto& player = before.players[playerIndex];
+    if (player.dead || player.sliding) return std::nullopt;
+    const auto* moved =
+        rules::findUnit(after.players, idAt(before.players, playerIndex), playerIndex);
+    if (!moved || xy(moved->cell) != xy(player.cell) || rules::playerFacing(*moved) != *direction) {
+        return std::nullopt;
+    }
+    const auto attempted = rules::heroMovementTarget(puzzle, before, playerIndex, *direction);
+    return attempted.teleportBeam ? std::nullopt : std::optional { attempted.cell };
+}
+
 } // namespace
+
+std::optional<std::size_t> stoneBrokenByPlayer(
+    const Puzzle& puzzle, const GameState& before, const GameState& after,
+    std::optional<MoveDirection> direction, std::size_t playerIndex)
+{
+    const auto target = stationaryEffortCell(puzzle, before, after, direction, playerIndex);
+    if (!target || !rules::heroAbilities(puzzle, before, playerIndex).breaksStones) {
+        return std::nullopt;
+    }
+    for (std::size_t index = 0; index < before.movables.size(); ++index) {
+        const auto& stone = before.movables[index];
+        if (!isLive(stone) || !tileTypeIsStone(stone.type) || stone.cell != *target) continue;
+        const auto* remains = rules::findUnit(after.movables, idAt(before.movables, index), index);
+        if (remains && remains->dead && !remains->fallen && remains->cell == stone.cell) return index;
+    }
+    return std::nullopt;
+}
 
 std::optional<std::size_t> stoneBrokenByPlayer(
     const Puzzle& puzzle, const ActionPlan& action, std::size_t playerIndex)
 {
-    if (action.reversed || !action.facingDirection ||
-        playerIndex >= action.before.players.size()) return std::nullopt;
-    const auto& player = action.before.players[playerIndex];
-    if (player.dead || player.sliding ||
-        !rules::heroAbilities(puzzle, action.before, playerIndex).breaksStones) {
+    return action.reversed ? std::nullopt
+        : stoneBrokenByPlayer(puzzle, action.before, action.after, action.facingDirection, playerIndex);
+}
+
+std::optional<GridPosition3> redGateUnlockedByPlayer(
+    const Puzzle& puzzle, const GameState& before, const GameState& after,
+    std::optional<MoveDirection> direction, std::size_t playerIndex)
+{
+    const auto target = stationaryEffortCell(puzzle, before, after, direction, playerIndex);
+    const auto* gate = target ? puzzle.gateAt(*target) : nullptr;
+    const auto unlockedIn = [&](const GameState& state) {
+        return contains(state.unlockedGates, gate->cell);
+    };
+    if (!gate || !rules::redBeamCanUnlockGate(*gate) || unlockedIn(before) || !unlockedIn(after) ||
+        rules::isGateOpen(puzzle, before, *gate) ||
+        !rules::heroAbilities(puzzle, before, playerIndex).unlocksRedGates) {
         return std::nullopt;
     }
-    const auto attempted = rules::heroMovementTarget(
-        puzzle, action.before, playerIndex, *action.facingDirection);
-    if (attempted.teleportBeam) return std::nullopt;
-    const EntityId playerId = resolvedEntityId(EntityKind::Player, player.id, playerIndex);
-    const auto afterPlayer = std::ranges::find_if(action.after.players, [&](const auto& after) {
-        const auto index = static_cast<std::size_t>(&after - action.after.players.data());
-        return resolvedEntityId(EntityKind::Player, after.id, index) == playerId;
-    });
-    if (afterPlayer == action.after.players.end() ||
-        afterPlayer->cell.x != player.cell.x || afterPlayer->cell.y != player.cell.y ||
-        rules::playerFacing(*afterPlayer) != *action.facingDirection) {
-        return std::nullopt;
-    }
-    for (std::size_t index = 0; index < action.before.movables.size(); ++index) {
-        const auto& before = action.before.movables[index];
-        if (before.dead || before.fallen || !tileTypeIsStone(before.type) ||
-            before.cell != attempted.cell) continue;
-        const EntityId id = resolvedEntityId(EntityKind::Movable, before.id, index);
-        for (std::size_t afterIndex = 0; afterIndex < action.after.movables.size(); ++afterIndex) {
-            const auto& after = action.after.movables[afterIndex];
-            if (resolvedEntityId(EntityKind::Movable, after.id, afterIndex) == id &&
-                after.dead && !after.fallen && after.cell == before.cell) return index;
-        }
-    }
-    return std::nullopt;
+    return gate->cell;
 }
 
 std::optional<GridPosition3> redGateUnlockedByPlayer(
     const Puzzle& puzzle, const ActionPlan& action, std::size_t playerIndex)
 {
-    if (action.reversed || !action.facingDirection ||
-        playerIndex >= action.before.players.size()) return std::nullopt;
-    const auto& player = action.before.players[playerIndex];
-    if (player.dead || player.sliding ||
-        !rules::heroAbilities(puzzle, action.before, playerIndex).unlocksRedGates) {
-        return std::nullopt;
-    }
-    const auto attempted = rules::heroMovementTarget(
-        puzzle, action.before, playerIndex, *action.facingDirection);
-    if (attempted.teleportBeam) return std::nullopt;
-    const auto* gate = puzzle.gateAt(attempted.cell);
-    if (!gate || !rules::redBeamCanUnlockGate(*gate) ||
-        rules::isGateOpen(puzzle, action.before, *gate) ||
-        std::ranges::find(action.before.unlockedGates, gate->cell) !=
-            action.before.unlockedGates.end() ||
-        std::ranges::find(action.after.unlockedGates, gate->cell) ==
-            action.after.unlockedGates.end()) return std::nullopt;
-    const EntityId playerId = resolvedEntityId(EntityKind::Player, player.id, playerIndex);
-    for (std::size_t index = 0; index < action.after.players.size(); ++index) {
-        const auto& after = action.after.players[index];
-        if (resolvedEntityId(EntityKind::Player, after.id, index) == playerId &&
-            after.cell.x == player.cell.x && after.cell.y == player.cell.y &&
-            rules::playerFacing(after) == *action.facingDirection) return gate->cell;
-    }
-    return std::nullopt;
+    return action.reversed ? std::nullopt
+        : redGateUnlockedByPlayer(puzzle, action.before, action.after, action.facingDirection, playerIndex);
 }
 
 float stoneBreakContactSeconds(
     const ActionPlan& action, std::size_t playerIndex, GridPosition3 stoneCell)
 {
-    const auto& player = action.before.players[playerIndex];
-    const EntityTarget target { EntityKind::Player,
-        resolvedEntityId(EntityKind::Player, player.id, playerIndex) };
+    const EntityTarget target = rules::targetAt(action.before.players, playerIndex);
     float contact = std::max(action.durationSeconds, 0.0f);
     for (const auto& motion : action.presentation.motions) {
         if (motion.target != target ||
@@ -464,6 +371,37 @@ float stoneBreakContactSeconds(
             (motion.teleport ? 0.5f : 1.0f));
     }
     return contact;
+}
+
+bool stoneSkipsWater(const Puzzle& puzzle,
+    const GameState::Movable& before, const GameState::Movable& after)
+{
+    const auto overWater = [&](GridPosition3 cell) {
+        return tileTypeIsWater(puzzle.supportingTileAt(cell).value_or(TileType::Air));
+    };
+    return tileTypeIsSkippingStone(before.type) && isLive(before) &&
+        (before.sliding || after.sliding) &&
+        (overWater(before.cell) || overWater(after.cell));
+}
+
+bool movesOnWater(const Puzzle& puzzle, const PlannedAction& planned)
+{
+    const auto anyOnWater = [&](const GameState& before, const GameState& after) {
+        for (std::size_t index = 0;
+             index < std::min(before.movables.size(), after.movables.size());
+             ++index) {
+            if (rules::lilyPadDrivenByRock(puzzle, before, after, index) ||
+                stoneSkipsWater(puzzle, before.movables[index], after.movables[index])) {
+                return true;
+            }
+        }
+        return false;
+    };
+    if (planned.legs.empty()) return anyOnWater(planned.action.before, planned.action.after);
+    const GameState* previous = &planned.action.before;
+    return std::ranges::any_of(planned.legs, [&](const GameState& leg) {
+        return anyOnWater(*std::exchange(previous, &leg), leg);
+    });
 }
 
 float stepDurationWeight(
@@ -481,27 +419,20 @@ float stepDurationWeight(
     for (std::size_t index = 0; index < count; ++index) {
         const auto& from = before.movables[index];
         const auto& to = after.movables[index];
-        if (!tileTypeIsSkippingStone(from.type) || from.fallen || from.dead ||
-            from == to) continue;
+        if (!tileTypeIsSkippingStone(from.type) || !isLive(from) || from == to) continue;
         // A mounted rock occupies the cell above the moving leaf. The pickup
         // leg itself remains a skip; the following legs travel with the leaf.
-        const bool riding = std::ranges::any_of(before.movables, [&](const auto& pad) {
-            return pad.type == TileType::LilyPad && !pad.fallen && !pad.dead &&
-                pad.cell.x == from.cell.x && pad.cell.y == from.cell.y &&
-                pad.cell.z + 1 == from.cell.z;
-        });
-        if (riding) return 1.0f;
-        const bool water = tileTypeIsWater(
-            puzzle->supportingTileAt(from.cell).value_or(TileType::Air)) ||
-            tileTypeIsWater(puzzle->supportingTileAt(to.cell).value_or(TileType::Air));
-        skipping = skipping || (water && (from.sliding || to.sliding));
+        const auto below = rules::liveIndexAt(
+            before.movables, { from.cell.x, from.cell.y, from.cell.z - 1 });
+        if (below && before.movables[*below].type == TileType::LilyPad) return 1.0f;
+        skipping = skipping || stoneSkipsWater(*puzzle, from, to);
     }
     return skipping ? 0.5f : 1.0f;
 }
 
 std::vector<float> legDurations(
     const Puzzle* puzzle, const GameState& before,
-    const std::vector<GameState>& legs, float totalSeconds)
+    std::span<const GameState> legs, float totalSeconds)
 {
     if (legs.empty()) return { std::max(totalSeconds, 0.0f) };
     std::vector<float> durations;
@@ -548,22 +479,11 @@ std::optional<MoveDirection> firstPlayerMovementDirection(
 
 bool anySlideMomentum(const GameState& state)
 {
-    for (const GameState::Player& player : state.players) {
-        if (player.sliding.has_value()) {
-            return true;
-        }
-    }
-    for (const GameState::Movable& movable : state.movables) {
-        if (!movable.dead && movable.sliding.has_value()) {
-            return true;
-        }
-    }
-    for (const GameState::Enemy& enemy : state.enemies) {
-        if (!enemy.dead && enemy.sliding.has_value()) {
-            return true;
-        }
-    }
-    return false;
+    bool found = false;
+    rules::forEachUnit(state, [&](EntityId, const auto& unit) {
+        found = found || (isLive(unit) && unit.sliding);
+    });
+    return found;
 }
 
 std::optional<PlannedAction> planPlayerStep(
@@ -595,23 +515,7 @@ std::optional<PlannedAction> planSlides(
     const rules::StepRates& rates,
     float stepDurationSeconds)
 {
-    std::erase(sliders, invalidEntityId);
-    if (sliders.empty()) {
-        // An empty scope is the whole world, which is emphatically not what an
-        // empty set of sliders means.
-        return std::nullopt;
-    }
-    return planScoped(
-        puzzle,
-        state,
-        std::nullopt,
-        rates,
-        stepDurationSeconds,
-        rules::StepScope {
-            .actors = std::move(sliders),
-            .deferLilyPadStreamRides = true,
-        },
-        true);
+    return planMotionOf(std::move(sliders), puzzle, state, rates, stepDurationSeconds, true);
 }
 
 std::optional<PlannedAction> planConveyorRides(
@@ -621,18 +525,7 @@ std::optional<PlannedAction> planConveyorRides(
     const rules::StepRates& rates,
     float stepDurationSeconds)
 {
-    std::erase(riders, invalidEntityId);
-    if (riders.empty()) {
-        return std::nullopt;
-    }
-    return planScoped(
-        puzzle,
-        state,
-        std::nullopt,
-        rates,
-        stepDurationSeconds,
-        rules::StepScope { .actors = std::move(riders) },
-        false);
+    return planMotionOf(std::move(riders), puzzle, state, rates, stepDurationSeconds);
 }
 
 std::optional<PlannedAction> planTurretVolley(
@@ -642,18 +535,7 @@ std::optional<PlannedAction> planTurretVolley(
     const rules::StepRates& rates,
     float stepDurationSeconds)
 {
-    std::erase(turrets, invalidEntityId);
-    if (turrets.empty()) {
-        return std::nullopt;
-    }
-    return planScoped(
-        puzzle,
-        state,
-        std::nullopt,
-        rates,
-        stepDurationSeconds,
-        rules::StepScope { .actors = std::move(turrets) },
-        false);
+    return planMotionOf(std::move(turrets), puzzle, state, rates, stepDurationSeconds);
 }
 
 std::optional<PlannedAction> planRobotPatrols(
@@ -663,23 +545,18 @@ std::optional<PlannedAction> planRobotPatrols(
     const rules::StepRates& rates,
     float secondsPerTile)
 {
-    std::erase(robots, invalidEntityId);
-    if (robots.empty() || rates.robot <= 0) {
+    if (rates.robot <= 0) {
         return std::nullopt;
     }
-    return planScoped(
-        puzzle, state, std::nullopt, rates,
-        secondsPerTile,
-        rules::StepScope { .actors = std::move(robots) }, false);
+    return planMotionOf(std::move(robots), puzzle, state, rates, secondsPerTile);
 }
 
 std::vector<EntityId> patrollingRobots(const GameState& state)
 {
     std::vector<EntityId> ids;
     for (std::size_t i = 0; i < state.movables.size(); ++i) {
-        const auto& movable = state.movables[i];
-        if (isPatrollingRobot(movable)) {
-            ids.push_back(resolvedEntityId(EntityKind::Movable, movable.id, i));
+        if (isPatrollingRobot(state.movables[i])) {
+            ids.push_back(idAt(state.movables, i));
         }
     }
     return ids;
@@ -688,26 +565,9 @@ std::vector<EntityId> patrollingRobots(const GameState& state)
 std::vector<EntityId> slidingEntities(const GameState& state)
 {
     std::vector<EntityId> ids;
-    for (std::size_t i = 0; i < state.players.size(); ++i) {
-        if (!state.players[i].dead && state.players[i].sliding) {
-            ids.push_back(
-                resolvedEntityId(EntityKind::Player, state.players[i].id, i));
-        }
-    }
-    for (std::size_t i = 0; i < state.movables.size(); ++i) {
-        if (!state.movables[i].fallen && !state.movables[i].dead &&
-            state.movables[i].sliding) {
-            ids.push_back(
-                resolvedEntityId(EntityKind::Movable, state.movables[i].id, i));
-        }
-    }
-    for (std::size_t i = 0; i < state.enemies.size(); ++i) {
-        if (!state.enemies[i].fallen && !state.enemies[i].dead &&
-            state.enemies[i].sliding) {
-            ids.push_back(
-                resolvedEntityId(EntityKind::Enemy, state.enemies[i].id, i));
-        }
-    }
+    rules::forEachUnit(state, [&](EntityId id, const auto& unit) {
+        if (isLive(unit) && unit.sliding) ids.push_back(id);
+    });
     return ids;
 }
 
@@ -716,41 +576,18 @@ namespace {
 std::vector<EntityId> surfaceRiders(
     const Puzzle& puzzle, const GameState& state, bool streamsOnly)
 {
-    std::vector<EntityId> ids;
     const auto driven = [&](GridPosition3 cell) {
         if (streamsOnly && (!rules::waterStreamDirectionAt(puzzle, cell) ||
-                rules::conveyorDirectionForTile(puzzle.tileAt(
-                    static_cast<uint32_t>(cell.x), static_cast<uint32_t>(cell.y),
-                    static_cast<uint32_t>(cell.z))))) {
+                rules::conveyorDirectionForTile(puzzle.tileAt(cell)))) {
             return false;
         }
         return rules::conveyorDirectionAt(puzzle, state, cell).has_value();
     };
-    for (std::size_t i = 0; i < state.players.size(); ++i) {
-        const GameState::Player& player = state.players[i];
+    std::vector<EntityId> ids;
+    rules::forEachUnit(state, [&](EntityId id, const auto& unit) {
         // Momentum overrides the belt, so a sliding rider is not a rider yet.
-        if (!player.dead && !player.sliding &&
-            driven(player.cell)) {
-            ids.push_back(
-                resolvedEntityId(EntityKind::Player, player.id, i));
-        }
-    }
-    for (std::size_t i = 0; i < state.movables.size(); ++i) {
-        const GameState::Movable& movable = state.movables[i];
-        if (!movable.fallen && !movable.dead && !movable.sliding &&
-            driven(movable.cell)) {
-            ids.push_back(
-                resolvedEntityId(EntityKind::Movable, movable.id, i));
-        }
-    }
-    for (std::size_t i = 0; i < state.enemies.size(); ++i) {
-        const GameState::Enemy& enemy = state.enemies[i];
-        if (!enemy.fallen && !enemy.dead && !enemy.sliding &&
-            driven(enemy.cell)) {
-            ids.push_back(
-                resolvedEntityId(EntityKind::Enemy, enemy.id, i));
-        }
-    }
+        if (isLive(unit) && !unit.sliding && driven(unit.cell)) ids.push_back(id);
+    });
     return ids;
 }
 

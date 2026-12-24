@@ -3,7 +3,6 @@
 #include "engine/Math.hpp"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstdint>
 #include <vector>
@@ -39,24 +38,6 @@ struct Capsule {
 };
 
 namespace detail {
-
-[[nodiscard]] inline float distanceToSegment(Vec2 point, Vec2 from, Vec2 to)
-{
-    const float dx = to.x - from.x;
-    const float dy = to.y - from.y;
-    const float lengthSquared = dx * dx + dy * dy;
-    float t = 0.0f;
-    if (lengthSquared > 0.0f) {
-        t = std::clamp(
-            ((point.x - from.x) * dx + (point.y - from.y) * dy) /
-                lengthSquared,
-            0.0f,
-            1.0f);
-    }
-    const float px = from.x + dx * t - point.x;
-    const float py = from.y + dy * t - point.y;
-    return std::sqrt(px * px + py * py);
-}
 
 // Later capsules paint over earlier ones. Around the whole shape runs a
 // dark outline and, outside that, a light halo, so the cursor reads on any

@@ -8,7 +8,6 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
-#include <vector>
 
 namespace sokoban::vulkanDebug {
 namespace {
@@ -70,27 +69,6 @@ VKAPI_ATTR VkBool32 VKAPI_CALL validationCallback(
 }
 
 } // namespace
-
-bool debugUtilsExtensionAvailable()
-{
-    uint32_t extensionCount = 0;
-    if (vkEnumerateInstanceExtensionProperties(
-            nullptr, &extensionCount, nullptr) != VK_SUCCESS) {
-        return false;
-    }
-    std::vector<VkExtensionProperties> extensions(extensionCount);
-    if (vkEnumerateInstanceExtensionProperties(
-            nullptr, &extensionCount, extensions.data()) != VK_SUCCESS) {
-        return false;
-    }
-    for (const VkExtensionProperties& extension : extensions) {
-        if (std::string_view(extension.extensionName) ==
-            VK_EXT_DEBUG_UTILS_EXTENSION_NAME) {
-            return true;
-        }
-    }
-    return false;
-}
 
 VkDebugUtilsMessengerCreateInfoEXT validationMessengerCreateInfo()
 {

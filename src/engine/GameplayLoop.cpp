@@ -1,6 +1,6 @@
 #include "engine/GameplayLoop.hpp"
 
-#include "engine/PhysicalAudio.hpp"
+#include "engine/ActionLegs.hpp"
 #include "engine/Rules.hpp"
 
 #include <algorithm>
@@ -57,16 +57,19 @@ void startPresentation(
     }
 
     if (started->plan.presentation.empty()) {
-        GameplaySession::Action source = started->plan;
-        if (source.reversed) {
-            std::swap(source.before, source.after);
-            source.reversed = false;
-            source.durationSeconds = session.stepDurationSeconds();
+        // An undone action without a recorded timeline gets the one it had
+        // going forward.
+        std::optional<GameplaySession::Action> forward;
+        if (started->plan.reversed) {
+            forward = started->plan;
+            std::swap(forward->before, forward->after);
+            forward->reversed = false;
+            forward->durationSeconds = session.stepDurationSeconds();
         }
         session.setActionPresentation(
             actionId,
             presentation.buildActionPresentation(
-                source, started->legs, &puzzle, &started->portalTransits,
+                forward ? *forward : started->plan, started->legs, &puzzle, &started->portalTransits,
                 session.stepDurationSeconds(), started->crystalChanges, started->pistonChanges,
                 started->pulsedButtons));
         // Re-fetched after every mutation: the setters write through the
@@ -78,29 +81,25 @@ void startPresentation(
             actionId, presentation.reverseDuration(started->plan));
         started = session.findInFlight(actionId);
     }
-    session.setActionPresentationLegEnds(actionId, physicalActionLegEnds(
-        puzzle, started->plan, started->legs,
-        started->mechanicalDurationSeconds, session.stepDurationSeconds(), started->pistonChanges));
-    started = session.findInFlight(actionId);
+    // The legs refer to the states of the action, which its setters below
+    // leave where they are.
+    const auto legs = actionLegs(&puzzle, started->plan, started->legs,
+        started->mechanicalDurationSeconds, session.stepDurationSeconds(), started->pistonChanges);
+    std::vector<float> legEnds;
+    legEnds.reserve(legs.size());
+    for (const ActionLeg& leg : legs) legEnds.push_back(leg.endSeconds);
+    session.setActionPresentationLegEnds(actionId, std::move(legEnds));
     session.setActionSoundCues(actionId, started->silentReset
         ? std::vector<GameplaySoundCue> {}
-        : presentation.buildActionSoundCues(
-            puzzle, started->plan, started->legs, started->portalTransits,
-            started->mechanicalDurationSeconds, session.stepDurationSeconds(), started->turretShots,
-            started->pistonChanges, started->pulsedButtons));
-    started = session.findInFlight(actionId);
+        : presentation.buildActionSoundCues(puzzle, started->plan, legs,
+            started->portalTransits, started->turretShots, started->pulsedButtons));
     session.setActionFeedbackCues(
         actionId, presentation.buildActionFeedbackCues(puzzle, started->plan));
-    started = session.findInFlight(actionId);
-    presentation.beginAction(started->plan, session.state(), started->elapsedSeconds);
-    presentation.scheduleWaterEntries(
-        puzzle, started->plan, started->legs,
-        started->mechanicalDurationSeconds, started->elapsedSeconds,
-        session.stepDurationSeconds(), started->pistonChanges);
-    presentation.scheduleRockScratches(
-        puzzle, started->plan, started->elapsedSeconds);
-    presentation.scheduleRoundRockSkips(
-        puzzle, started->plan, started->elapsedSeconds);
+    const float elapsed = started->elapsedSeconds;
+    presentation.beginAction(started->plan, session.state(), elapsed);
+    presentation.scheduleWaterEntries(puzzle, started->plan, legs, elapsed);
+    presentation.scheduleRockScratches(puzzle, started->plan, elapsed);
+    presentation.scheduleRoundRockSkips(puzzle, started->plan, elapsed);
     // A deferred action holds its claims but has not begun, and its entities
     // are still being driven by the action that caused it. Seeking it to zero
     // would snap them to where that action is going to leave them, cutting its
@@ -164,8 +163,7 @@ void appendReadyTurretShots(
          session.takeReadyTurretShots()) {
         const auto cell = event.shot.turretCell;
         sounds.push_back({ .sound = GameplaySound::TurretFire,
-            .source = { .position = Vec3 { static_cast<float>(cell.x),
-                static_cast<float>(cell.y), static_cast<float>(cell.z) },
+            .source = { .position = toVec3(cell),
                 .entity = event.shot.turret, .material = SoundMaterial::Metal } });
         into.push_back({
             .shot = std::move(event.shot),
@@ -339,8 +337,7 @@ GameplayLoop::UpdateResult GameplayLoop::update(
                 if (!result.witchSwapDestinations.empty()) {
                     const auto cell = result.witchSwapDestinations.front();
                     result.sounds.push_back({ .sound = GameplaySound::WitchSwap,
-                        .source = { .position = Vec3 { static_cast<float>(cell.x),
-                            static_cast<float>(cell.y), static_cast<float>(cell.z) } } });
+                        .source = { .position = toVec3(cell) } });
                 }
             }
             startNewPresentations(

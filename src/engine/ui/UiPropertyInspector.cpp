@@ -7,7 +7,6 @@
 #include "engine/ui/UiColorValues.hpp"
 
 #include <algorithm>
-#include <utility>
 
 namespace sokoban {
 namespace {

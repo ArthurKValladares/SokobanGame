@@ -1,8 +1,10 @@
 #include "engine/CombatAudio.hpp"
 
-#include "engine/ActionPlan.hpp"
 #include "engine/AnimationCatalog.hpp"
-#include "engine/Puzzle.hpp"
+#include "engine/Lookup.hpp"
+#include "engine/MotionTracks.hpp"
+#include "engine/SoundCues.hpp"
+#include "engine/StateUnits.hpp"
 #include "engine/TileTypes.hpp"
 
 #include <algorithm>
@@ -13,125 +15,8 @@
 namespace sokoban {
 namespace {
 
-constexpr float epsilon = 0.0001f;
-
-Vec3 toVec3(GridPosition3 cell)
-{
-    return { static_cast<float>(cell.x), static_cast<float>(cell.y),
-        static_cast<float>(cell.z) };
-}
-
-template <EntityKind kind, typename Entity>
-const Entity* matchingEntity(
-    const std::vector<Entity>& entities, EntityId id)
-{
-    for (std::size_t index = 0; index < entities.size(); ++index) {
-        if (resolvedEntityId(kind, entities[index].id, index) == id) {
-            return &entities[index];
-        }
-    }
-    return nullptr;
-}
-
-SoundMaterial materialOf(TileType type)
-{
-    if (tileTypeIsCrystal(type)) return SoundMaterial::Crystal;
-    if (tileTypeIsStone(type)) return SoundMaterial::Stone;
-    if (type == TileType::Ice) return SoundMaterial::Ice;
-    if (tileTypeIsTurret(type) || tileTypeIsRobot(type) || tileTypeIsBeamEmitter(type)) {
-        return SoundMaterial::Metal;
-    }
-    return SoundMaterial::Unknown;
-}
-
-bool crystallized(const ActionPlan& action, EntityId id)
-{
-    return std::ranges::any_of(action.after.movables, [&](const auto& movable) {
-        const auto index = static_cast<std::size_t>(&movable - action.after.movables.data());
-        return movable.crystalOrigin &&
-            resolvedEntityId(EntityKind::Movable, movable.id, index) == id;
-    });
-}
-
-// Match the timeline sampler: upward travel precedes horizontal travel;
-// downward travel follows it. Portal jumps are separate physical tracks.
-Vec3 sampleTrack(const ActionMotionTrack& track, float time)
-{
-    if (track.teleport) {
-        return time < track.startSeconds + track.durationSeconds * 0.5f
-            ? track.from : track.to;
-    }
-    const Vec3 delta = track.to - track.from;
-    const float distance = std::abs(delta.x) + std::abs(delta.y) + std::abs(delta.z);
-    if (track.durationSeconds <= epsilon || time >= track.startSeconds + track.durationSeconds) {
-        return track.to;
-    }
-    const float progress = std::clamp(
-        (time - track.startSeconds) / track.durationSeconds, 0.0f, 1.0f);
-    if (track.arcHeight > 0.0f) {
-        Vec3 position = track.from + delta * progress;
-        position.z += 4.0f * track.arcHeight * progress * (1.0f - progress);
-        return position;
-    }
-    float travel = distance * progress;
-    Vec3 position = track.from;
-    const auto travelAxis = [&](float end, float& value) {
-        const float step = std::min(std::abs(end - value), travel);
-        value += std::copysign(step, end - value);
-        travel -= step;
-    };
-    if (delta.z > 0.0f) travelAxis(track.to.z, position.z);
-    travelAxis(track.to.x, position.x);
-    travelAxis(track.to.y, position.y);
-    if (delta.z < 0.0f) travelAxis(track.to.z, position.z);
-    return position;
-}
-
-Vec3 positionAt(
-    const ActionPlan& action, EntityTarget target, float time, GridPosition3 fallback)
-{
-    const ActionMotionTrack* chosen = nullptr;
-    for (const auto& track : action.presentation.motions) {
-        if (track.target != target || track.startSeconds > time + epsilon) continue;
-        if (chosen == nullptr || track.startSeconds > chosen->startSeconds) chosen = &track;
-    }
-    return chosen ? sampleTrack(*chosen, time) : toVec3(fallback);
-}
-
-void appendCue(std::vector<GameplaySoundCue>& into, GameplaySound sound,
-    EntityTarget target, Vec3 position, float time, SoundMaterial material)
-{
-    // A retained dead state or a repeated attack segment must not multiply
-    // the same event at one timeline instant. Distinct entities still speak.
-    const bool duplicate = std::ranges::any_of(into, [&](const auto& cue) {
-        return cue.sound == sound && cue.source.entity == target &&
-            std::abs(cue.triggerSeconds - time) < epsilon;
-    });
-    if (duplicate) return;
-    into.push_back({
-        .sound = sound,
-        .triggerSeconds = std::max(time, 0.0f),
-        .source = { .position = position, .entity = target, .material = material },
-    });
-}
-
-std::optional<float> firstSegmentStart(
-    const ActionPlan& action, EntityTarget target, AnimationUse use)
-{
-    std::optional<float> start;
-    for (const auto& track : action.presentation.animations) {
-        if (track.target != target) continue;
-        for (const auto& segment : track.segments) {
-            if (segment.use == use && (!start || segment.startSeconds < *start)) {
-                start = segment.startSeconds;
-            }
-        }
-    }
-    return start;
-}
-
-float attackContactOffset(
-    const ActionAnimationSegment& segment, const AnimationCatalog* catalog)
+// How far into an attack the blow lands.
+float attackContactOffset(const ActionAnimationSegment& segment, const AnimationCatalog* catalog)
 {
     if (!catalog || catalog->animation(AnimationUse::EnemyAttack).isNone()) return 0.0f;
     // Follow the same marker as the death dependency, including authoring
@@ -139,257 +24,269 @@ float attackContactOffset(
     std::string_view marker = "attack-connected";
     const auto& gate = catalog->startGate(AnimationUse::PlayerDeath);
     if (gate && gate->sourceUse == AnimationUse::EnemyAttack) marker = gate->eventId;
-    const auto events = catalog->events(AnimationUse::EnemyAttack);
-    if (std::ranges::find(events, marker, &AnimationCatalog::TimelineEvent::id) == events.end()) {
+    const float speed = catalog->effectiveSpeed(AnimationUse::EnemyAttack);
+    if (!(speed > 0.0f) || !contains(catalog->events(AnimationUse::EnemyAttack), marker,
+                               &AnimationCatalog::TimelineEvent::id)) {
         return 0.0f;
     }
-    const float speed = catalog->effectiveSpeed(AnimationUse::EnemyAttack);
-    if (!(speed > 0.0f)) return 0.0f;
     const float markerTime = catalog->eventSourceTime(AnimationUse::EnemyAttack, marker) / speed;
     return std::clamp(markerTime - segment.clipStartSeconds, 0.0f, segment.durationSeconds);
 }
 
-const ActionMotionTrack* voidTrack(const ActionPlan& action, EntityTarget target)
-{
-    const ActionMotionTrack* terminal = nullptr;
-    for (const auto& track : action.presentation.motions) {
-        if (track.target == target && track.to.z < -epsilon && track.to.z < track.from.z &&
-            (terminal == nullptr || track.startSeconds > terminal->startSeconds)) {
-            terminal = &track;
-        }
+class CombatCues {
+public:
+    CombatCues(std::vector<GameplaySoundCue>& cues, const Puzzle& puzzle, const ActionPlan& action,
+        std::span<const ActionLeg> legs, std::span<const plans::TurretShotCue> shots)
+        : cues_(cues)
+        , puzzle_(puzzle)
+        , action_(action)
+        , motions_(action.presentation.motions)
+        , legs_(legs)
+        , shots_(shots)
+    {
     }
-    return terminal;
-}
-
-bool appendVoidFall(std::vector<GameplaySoundCue>& into,
-    const ActionPlan& action, EntityTarget target, SoundMaterial material)
-{
-    const auto* track = voidTrack(action, target);
-    if (!track) return false;
-    const Vec3 delta = track->to - track->from;
-    const float horizontal = std::abs(delta.x) + std::abs(delta.y);
-    const float distance = horizontal + std::abs(delta.z);
-    const float time = track->startSeconds + track->durationSeconds *
-        horizontal / std::max(distance, epsilon);
-    appendCue(into, GameplaySound::VoidFall, target,
-        { track->to.x, track->to.y, track->from.z }, time, material);
-    return true;
-}
-
-float destructionTime(const ActionPlan& action, EntityTarget target, GridPosition3 cell)
-{
-    // A moving victim can only be destroyed after it reaches its last pose.
-    // An incoming block supplies a more precise crush contact for a victim
-    // that stayed still. No shot metadata lives in ActionPlan, so a stationary
-    // ranged kill falls back to the mechanical action boundary.
-    float arrival = 0.0f;
-    bool victimMoved = false;
-    for (const auto& track : action.presentation.motions) {
-        if (track.target != target) continue;
-        victimMoved = true;
-        arrival = std::max(arrival, track.startSeconds + track.durationSeconds);
-    }
-    std::optional<float> impact;
-    for (const auto& track : action.presentation.motions) {
-        if (track.target == target || length(track.to - toVec3(cell)) > epsilon) continue;
-        if (length(track.to - track.from) <= epsilon) continue;
-        const float end = track.startSeconds + track.durationSeconds;
-        if (end + epsilon >= arrival && (!impact || end < *impact)) impact = end;
-    }
-    if (impact) return *impact;
-    return victimMoved ? arrival : std::max(action.durationSeconds, 0.0f);
-}
-
-struct ShotImpact {
-    float time = 0.0f;
-    GridPosition3 cell {};
-};
-
-std::optional<bool> deadAt(const GameState& state, EntityTarget target)
-{
-    if (target.kind == EntityKind::Player) {
-        if (const auto* unit = matchingEntity<EntityKind::Player>(state.players, target.id)) return unit->dead;
-    } else if (target.kind == EntityKind::Enemy) {
-        if (const auto* unit = matchingEntity<EntityKind::Enemy>(state.enemies, target.id)) return unit->dead;
-    } else if (target.kind == EntityKind::Movable) {
-        if (const auto* unit = matchingEntity<EntityKind::Movable>(state.movables, target.id)) return unit->dead;
-    }
-    return std::nullopt;
-}
-
-const GameState& stateOfLeg(
-    const ActionPlan& action, std::span<const GameState> legs, std::size_t index)
-{
-    return index < legs.size() ? legs[index] : action.after;
-}
-
-const GameState& attackState(const ActionPlan& action,
-    std::span<const GameState> legs, std::span<const float> legEnds, float segmentStart)
-{
-    for (std::size_t index = 0; index < legEnds.size(); ++index) {
-        if (segmentStart < legEnds[index] - epsilon) return stateOfLeg(action, legs, index);
-    }
-    return action.after;
-}
-
-bool protectedHero(const Puzzle& puzzle, const GameState& state,
-    std::span<const char> protection, std::size_t index)
-{
-    const auto& player = state.players[index];
-    return !player.dead && !player.drowned &&
-        (protection[index] ||
-            player.abilities(puzzle.character()).has(CharacterAbility::AttackImmunity));
-}
-
-std::optional<ShotImpact> shotImpact(const ActionPlan& action, EntityTarget target,
-    std::span<const plans::TurretShotCue> shots, std::span<const float> legEnds,
-    std::span<const GameState> legs)
-{
-    std::optional<ShotImpact> impact;
-    for (const auto& shot : shots) {
-        if (shot.shot.target != target || shot.legIndex >= legEnds.size()) continue;
-        if (!legs.empty()) {
-            const auto& before = shot.legIndex == 0
-                ? action.before : stateOfLeg(action, legs, shot.legIndex - 1);
-            const auto& after = stateOfLeg(action, legs, shot.legIndex);
-            // A shot against an immune hero in an earlier leg must not be
-            // mistaken for the later shot that actually kills that hero.
-            const auto wasDead = deadAt(before, target);
-            const auto dead = deadAt(after, target);
-            if (!wasDead || *wasDead || !dead || !*dead) continue;
-        }
-        const float time = legEnds[shot.legIndex];
-        if (!impact || time < impact->time) impact = ShotImpact { time, shot.shot.targetCell };
-    }
-    return impact;
-}
-
-} // namespace
-
-void appendCombatSoundCues(std::vector<GameplaySoundCue>& into,
-    const Puzzle& puzzle, const ActionPlan& action, const AnimationCatalog* catalog,
-    std::span<const plans::TurretShotCue> shots, std::span<const float> legEnds,
-    std::span<const GameState> legs)
-{
-    if (action.reversed) return;
 
     // A failed push broken by Yellow has no movable travel track. Match the
     // direct walking target so turret kills and rocks lost to the void cannot
     // masquerade as this contact.
-    for (std::size_t index = 0; index < action.before.players.size(); ++index) {
-        if (const auto broken = plans::stoneBrokenByPlayer(puzzle, action, index)) {
-            const auto& stone = action.before.movables[*broken];
-            const EntityTarget target { EntityKind::Movable,
-                resolvedEntityId(EntityKind::Movable, stone.id, *broken) };
-            appendCue(into, GameplaySound::UnitDestroyed, target, toVec3(stone.cell),
-                plans::stoneBreakContactSeconds(action, index, stone.cell), materialOf(stone.type));
+    void addBrokenStones()
+    {
+        for (std::size_t index = 0; index < action_.before.players.size(); ++index) {
+            if (const auto broken = plans::stoneBrokenByPlayer(puzzle_, action_, index)) {
+                const auto& stone = action_.before.movables[*broken];
+                add(GameplaySound::UnitDestroyed, rules::targetAt(action_.before.movables, *broken),
+                    toVec3(stone.cell), plans::stoneBreakContactSeconds(action_, index, stone.cell),
+                    soundMaterialOf(stone.type));
+            }
         }
     }
 
-    for (const auto& track : action.presentation.animations) {
-        if (track.target.kind != EntityKind::Enemy) continue;
-        for (const auto& segment : track.segments) {
-            if (segment.use != AnimationUse::EnemyAttack) continue;
-            const auto& state = attackState(action, legs, legEnds, segment.startSeconds);
-            auto* enemy = matchingEntity<EntityKind::Enemy>(state.enemies, track.target.id);
-            if (!enemy) enemy = matchingEntity<EntityKind::Enemy>(action.before.enemies, track.target.id);
-            if (!enemy) continue;
-            const auto protection = rules::clericAttackProtection(puzzle, state);
-            const float time = segment.startSeconds + attackContactOffset(segment, catalog);
-            const Vec3 attacker = positionAt(action, track.target, time, enemy->cell);
-            appendCue(into, GameplaySound::EnemyAttack, track.target,
-                attacker, time, SoundMaterial::Unknown);
-            for (std::size_t index = 0; index < state.players.size(); ++index) {
-                if (!protectedHero(puzzle, state, protection, index)) continue;
-                const auto& player = state.players[index];
-                const EntityTarget target { EntityKind::Player,
-                    resolvedEntityId(EntityKind::Player, player.id, index) };
-                const Vec3 victim = positionAt(action, target, time, player.cell);
-                const Vec3 delta = toVec3(player.cell) - toVec3(enemy->cell);
-                if (std::abs(delta.z) < epsilon &&
-                    std::abs(std::abs(delta.x) + std::abs(delta.y) - 1.0f) < epsilon) {
-                    appendCue(into, GameplaySound::ProtectionHit, target,
-                        victim, time, SoundMaterial::Unknown);
+    void addAttacks(const AnimationCatalog* catalog)
+    {
+        for (const auto& track : action_.presentation.animations) {
+            if (track.target.kind != EntityKind::Enemy) continue;
+            for (const auto& segment : track.segments) {
+                if (segment.use == AnimationUse::EnemyAttack) {
+                    addAttack(track.target, segment.startSeconds,
+                        segment.startSeconds + attackContactOffset(segment, catalog));
                 }
             }
         }
     }
 
-    for (const auto& shot : shots) {
-        if (shot.shot.target.kind != EntityKind::Player || shot.legIndex >= legEnds.size()) continue;
-        const auto& state = stateOfLeg(action, legs, shot.legIndex);
-        const auto protection = rules::clericAttackProtection(puzzle, state);
+    // Shots that a protected hero stands up to.
+    void addStoppedShots()
+    {
+        for (const auto& shot : shots_) {
+            if (shot.shot.target.kind != EntityKind::Player || shot.legIndex >= legs_.size()) continue;
+            const ActionLeg& leg = legs_[shot.legIndex];
+            const auto hero = rules::indexOfUnit(leg.after.players, shot.shot.target.id);
+            if (hero && isProtected(leg.after, *hero, rules::clericAttackProtection(puzzle_, leg.after))) {
+                add(GameplaySound::ProtectionHit, shot.shot.target,
+                    toVec3(shot.shot.targetCell), leg.endSeconds);
+            }
+        }
+    }
+
+    // Everything the action destroys, except what sinks and what turns into a
+    // crystal, which carries on under the same id.
+    void addDeaths()
+    {
+        const auto addDeathsOf = [&]<typename T>(const std::vector<T>& before, const std::vector<T>& after) {
+            rules::forEachPair(before, after, [&](std::size_t index, const T& unit, const T& remains) {
+                bool elsewhere = false;
+                if constexpr (requires { remains.drowned; }) elsewhere = remains.drowned;
+                else elsewhere = remains.fallen;
+                if constexpr (!std::same_as<T, GameState::Movable>) {
+                    const auto* crystal = rules::findUnit(action_.after.movables, unit.id);
+                    elsewhere = elsewhere || (crystal && crystal->crystalOrigin);
+                }
+                if (rules::isLive(unit) && remains.dead && !elsewhere) {
+                    addDeath(rules::targetAt(before, index), unit, remains.cell);
+                }
+            });
+        };
+        addDeathsOf(action_.before.players, action_.after.players);
+        addDeathsOf(action_.before.enemies, action_.after.enemies);
+        addDeathsOf(action_.before.movables, action_.after.movables);
+    }
+
+private:
+    void add(GameplaySound sound, EntityTarget target, Vec3 position, float time,
+        SoundMaterial material = SoundMaterial::Unknown)
+    {
+        appendUnique(cues_, {
+            .sound = sound,
+            .triggerSeconds = time,
+            .source = { .position = position, .entity = target, .material = material },
+        });
+    }
+
+    [[nodiscard]] Vec3 positionAt(EntityTarget target, float time, GridPosition3 fallback) const
+    {
+        const auto* track = trackAt(motions_, time,
+            [&](const auto& candidate) { return candidate.target == target; });
+        return track ? positionOnTrack(*track, time) : toVec3(fallback);
+    }
+
+    [[nodiscard]] bool isProtected(const GameState& state, std::size_t hero,
+        const std::vector<char>& clericProtection) const
+    {
+        const auto& player = state.players[hero];
+        return !player.dead && (clericProtection[hero] ||
+            player.abilities(puzzle_.character()).has(CharacterAbility::AttackImmunity));
+    }
+
+    // The board as an attack that starts at `time` finds it.
+    [[nodiscard]] const GameState& stateAt(float time) const
+    {
+        const auto leg = std::ranges::find_if(legs_,
+            [&](const ActionLeg& candidate) { return time < candidate.endSeconds - trackEpsilon; });
+        return leg == legs_.end() ? action_.after : leg->after;
+    }
+
+    void addAttack(EntityTarget attacker, float startSeconds, float contactSeconds)
+    {
+        const GameState& state = stateAt(startSeconds);
+        const auto* enemy = rules::findUnit(state.enemies, attacker.id);
+        if (!enemy) enemy = rules::findUnit(action_.before.enemies, attacker.id);
+        if (!enemy) return;
+        add(GameplaySound::EnemyAttack, attacker,
+            positionAt(attacker, contactSeconds, enemy->cell), contactSeconds);
+        const auto clericProtection = rules::clericAttackProtection(puzzle_, state);
         for (std::size_t index = 0; index < state.players.size(); ++index) {
-            const auto& player = state.players[index];
-            const EntityTarget target { EntityKind::Player,
-                resolvedEntityId(EntityKind::Player, player.id, index) };
-            if (target == shot.shot.target && protectedHero(puzzle, state, protection, index)) {
-                appendCue(into, GameplaySound::ProtectionHit, target,
-                    toVec3(shot.shot.targetCell), legEnds[shot.legIndex], SoundMaterial::Unknown);
+            const GridPosition3 cell = state.players[index].cell;
+            if (cell.z == enemy->cell.z && gridDistance(cell, enemy->cell) == 1 &&
+                isProtected(state, index, clericProtection)) {
+                const EntityTarget hero = rules::targetAt(state.players, index);
+                add(GameplaySound::ProtectionHit, hero, positionAt(hero, contactSeconds, cell), contactSeconds);
             }
         }
     }
 
-    for (std::size_t index = 0; index < action.before.players.size(); ++index) {
-        const auto& before = action.before.players[index];
-        if (before.dead) continue;
-        const EntityTarget target { EntityKind::Player,
-            resolvedEntityId(EntityKind::Player, before.id, index) };
-        const auto* after = matchingEntity<EntityKind::Player>(action.after.players, target.id);
-        if (!after || !after->dead || after->drowned || crystallized(action, target.id)) continue;
-        if (const auto impact = shotImpact(action, target, shots, legEnds, legs)) {
-            appendCue(into, GameplaySound::HeroDeath, target,
-                toVec3(impact->cell), impact->time, SoundMaterial::Unknown);
-            continue;
+    template <rules::Unit T>
+    void addDeath(EntityTarget target, const T& unit, GridPosition3 cell)
+    {
+        constexpr bool hero = std::same_as<T, GameState::Player>;
+        const GameplaySound sound = hero ? GameplaySound::HeroDeath : GameplaySound::UnitDestroyed;
+        SoundMaterial material = SoundMaterial::Unknown;
+        // Of what can be moved only a turret is heard breaking, but anything
+        // is heard falling off the board.
+        bool breaks = true;
+        if constexpr (std::same_as<T, GameState::Movable>) {
+            material = soundMaterialOf(unit.type);
+            breaks = tileTypeIsTurret(unit.type);
         }
-        if (appendVoidFall(into, action, target, SoundMaterial::Unknown)) continue;
-        const float time = firstSegmentStart(action, target, AnimationUse::PlayerDeath)
-            .value_or(destructionTime(action, target, after->cell));
-        appendCue(into, GameplaySound::HeroDeath, target,
-            positionAt(action, target, time, after->cell), time, SoundMaterial::Unknown);
+        if (const auto hit = fatalShot(target)) {
+            if (breaks) add(sound, target, toVec3(hit->cell), hit->seconds, material);
+            return;
+        }
+        if (addVoidFall(target, material) || !breaks) return;
+        const float time = (hero ? deathAnimationStart(target) : std::nullopt)
+            .value_or(destructionSeconds(target, cell));
+        add(sound, target, positionAt(target, time, cell), time, material);
     }
 
-    for (std::size_t index = 0; index < action.before.enemies.size(); ++index) {
-        const auto& before = action.before.enemies[index];
-        if (before.dead || before.fallen) continue;
-        const EntityTarget target { EntityKind::Enemy,
-            resolvedEntityId(EntityKind::Enemy, before.id, index) };
-        const auto* after = matchingEntity<EntityKind::Enemy>(action.after.enemies, target.id);
-        // Crystallization removes the enemy, rather than retaining a dead
-        // body. Matching stable identity prevents vector compaction mistakes.
-        if (!after || !after->dead || after->fallen || crystallized(action, target.id)) continue;
-        if (const auto impact = shotImpact(action, target, shots, legEnds, legs)) {
-            appendCue(into, GameplaySound::UnitDestroyed, target,
-                toVec3(impact->cell), impact->time, SoundMaterial::Unknown);
-            continue;
-        }
-        if (appendVoidFall(into, action, target, SoundMaterial::Unknown)) continue;
-        const float time = destructionTime(action, target, after->cell);
-        appendCue(into, GameplaySound::UnitDestroyed, target,
-            positionAt(action, target, time, after->cell), time, SoundMaterial::Unknown);
-    }
+    struct ShotImpact {
+        float seconds = 0.0f;
+        GridPosition3 cell {};
+    };
 
-    for (std::size_t index = 0; index < action.before.movables.size(); ++index) {
-        const auto& before = action.before.movables[index];
-        if (before.dead || before.fallen) continue;
-        const EntityTarget target { EntityKind::Movable,
-            resolvedEntityId(EntityKind::Movable, before.id, index) };
-        const auto* after = matchingEntity<EntityKind::Movable>(action.after.movables, target.id);
-        if (!after || !after->dead || after->fallen) continue;
-        const auto material = materialOf(before.type);
-        if (const auto impact = shotImpact(action, target, shots, legEnds, legs)) {
-            if (tileTypeIsTurret(before.type)) {
-                appendCue(into, GameplaySound::UnitDestroyed, target,
-                    toVec3(impact->cell), impact->time, material);
+    // The shot that kills the target. One it survived in an earlier leg, being
+    // protected then, must not be mistaken for it.
+    [[nodiscard]] std::optional<ShotImpact> fatalShot(EntityTarget target) const
+    {
+        const auto deadIn = [&](const GameState& state) -> std::optional<bool> {
+            const auto look = [&](const auto& units) -> std::optional<bool> {
+                const auto* unit = rules::findUnit(units, target.id);
+                return unit ? std::optional(unit->dead) : std::nullopt;
+            };
+            switch (target.kind) {
+            case EntityKind::Player: return look(state.players);
+            case EntityKind::Enemy: return look(state.enemies);
+            default: return look(state.movables);
             }
-            continue;
+        };
+        std::optional<ShotImpact> impact;
+        for (const auto& shot : shots_) {
+            if (shot.shot.target != target || shot.legIndex >= legs_.size()) continue;
+            const ActionLeg& leg = legs_[shot.legIndex];
+            if (deadIn(leg.before) == false && deadIn(leg.after) == true &&
+                (!impact || leg.endSeconds < impact->seconds)) {
+                impact = ShotImpact { leg.endSeconds, shot.shot.targetCell };
+            }
         }
-        if (appendVoidFall(into, action, target, material)) continue;
-        if (!tileTypeIsTurret(before.type)) continue;
-        const float time = destructionTime(action, target, after->cell);
-        appendCue(into, GameplaySound::UnitDestroyed, target,
-            positionAt(action, target, time, after->cell), time, material);
+        return impact;
     }
+
+    // A unit that falls off the board is heard as it leaves the edge.
+    bool addVoidFall(EntityTarget target, SoundMaterial material)
+    {
+        const ActionMotionTrack* fall = nullptr;
+        for (const auto& track : motions_) {
+            if (track.target == target && track.to.z < -trackEpsilon && track.to.z < track.from.z &&
+                (!fall || track.startSeconds > fall->startSeconds)) {
+                fall = &track;
+            }
+        }
+        if (!fall) return false;
+        const float across = std::abs(fall->to.x - fall->from.x) + std::abs(fall->to.y - fall->from.y);
+        const float time = fall->startSeconds + fall->durationSeconds *
+            across / std::max(gridDistance(fall->from, fall->to), trackEpsilon);
+        add(GameplaySound::VoidFall, target, { fall->to.x, fall->to.y, fall->from.z }, time, material);
+        return true;
+    }
+
+    [[nodiscard]] std::optional<float> deathAnimationStart(EntityTarget target) const
+    {
+        const auto* track = findIn(action_.presentation.animations, target, &ActionAnimationTrack::target);
+        const auto* death = track
+            ? findIn(track->segments, AnimationUse::PlayerDeath, &ActionAnimationSegment::use) : nullptr;
+        return death ? std::optional(death->startSeconds) : std::nullopt;
+    }
+
+    // A moving victim can only be destroyed after it reaches its last pose. An
+    // incoming block supplies a more precise crush contact for one that stayed
+    // still. No shot metadata lives in ActionPlan, so a stationary ranged kill
+    // falls back to the mechanical action boundary.
+    [[nodiscard]] float destructionSeconds(EntityTarget target, GridPosition3 cell) const
+    {
+        std::optional<float> arrival;
+        for (const auto& track : motions_) {
+            if (track.target == target) arrival = std::max(arrival.value_or(0.0f), endOf(track));
+        }
+        std::optional<float> impact;
+        for (const auto& track : motions_) {
+            if (track.target == target || length(track.to - toVec3(cell)) > trackEpsilon ||
+                length(track.to - track.from) <= trackEpsilon ||
+                endOf(track) + trackEpsilon < arrival.value_or(0.0f)) {
+                continue;
+            }
+            impact = std::min(impact.value_or(endOf(track)), endOf(track));
+        }
+        return impact ? *impact : arrival.value_or(std::max(action_.durationSeconds, 0.0f));
+    }
+
+    std::vector<GameplaySoundCue>& cues_;
+    const Puzzle& puzzle_;
+    const ActionPlan& action_;
+    const std::vector<ActionMotionTrack>& motions_;
+    std::span<const ActionLeg> legs_;
+    std::span<const plans::TurretShotCue> shots_;
+};
+
+} // namespace
+
+void appendCombatSoundCues(std::vector<GameplaySoundCue>& into,
+    const Puzzle& puzzle, const ActionPlan& action, std::span<const ActionLeg> legs,
+    const AnimationCatalog* catalog, std::span<const plans::TurretShotCue> shots)
+{
+    if (action.reversed) return;
+    CombatCues combat(into, puzzle, action, legs, shots);
+    combat.addBrokenStones();
+    combat.addAttacks(catalog);
+    combat.addStoppedShots();
+    combat.addDeaths();
 }
 
 } // namespace sokoban

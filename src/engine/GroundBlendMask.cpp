@@ -14,7 +14,8 @@ namespace {
 // Accommodate older narrow, long boards within the same pixel budget as the
 // largest new Maker board. 4096 is the guaranteed Vulkan 2D texture dimension.
 constexpr uint32_t maximumDimension = 4096;
-constexpr uint64_t maximumBytes = uint64_t{64 * SplatCanvas::texelsPerTile} * (64 * SplatCanvas::texelsPerTile) * 4;
+constexpr uint64_t maximumSide = uint64_t { 64 } * SplatCanvas::texelsPerTile;
+constexpr uint64_t maximumBytes = maximumSide * maximumSide * 4;
 constexpr std::string_view hexadecimal = "0123456789abcdef";
 } // namespace
 

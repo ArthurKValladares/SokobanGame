@@ -128,16 +128,14 @@ const AssetManifest& overworldTestManifest()
 void testSelectorRequirementsIncludeEveryFlagState()
 {
     TEST("selectorRequirementsIncludeEveryFlagState");
-    const Puzzle puzzle = Puzzle::loadFromLayers(
-        { { ".." }, { "C " } },
-        "selector requirements",
-        std::nullopt,
-        {},
-        { Puzzle::PuzzleSelector {
+    const Puzzle puzzle = Puzzle::loadFromDefinition({
+        .layers = { { ".." }, { "C " } },
+        .selectors = { Puzzle::PuzzleSelector {
             .id = 1,
             .cell = { 1, 0, 1 },
             .target = PuzzleId { 0 },
-        } });
+        } },
+    }, "selector requirements");
     const AssetManifest& manifest = testManifest();
     const RenderAssetRequirements requirements =
         renderAssetRequirementsForPuzzle(puzzle, manifest);
@@ -154,15 +152,18 @@ void testSelectorRequirementsIncludeEveryFlagState()
 void testPuzzleRequirementsIncludeDynamicAndStaticAssets()
 {
     TEST("puzzleRequirementsIncludeDynamicAndStaticAssets");
-    const Puzzle puzzle = Puzzle::loadFromLayers({
+    const Puzzle puzzle = Puzzle::loadFromDefinition({
+        .layers = {
         { "........" },
         { "C#W>RINe" },
-    }, "asset requirements", std::nullopt, {
+    },
+        .decorations = {
         Puzzle::Decoration {
             .model = "Water",
             .position = { 2.5f, 0.5f, 2.0f },
         },
-    });
+    },
+    }, "asset requirements");
 
     const AssetManifest& manifest = testManifest();
     const RenderAssetRequirements requirements =

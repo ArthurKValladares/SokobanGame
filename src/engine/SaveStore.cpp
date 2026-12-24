@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <fstream>
 #include <optional>
+#include <span>
 #include <sstream>
 #include <stdexcept>
 #include <system_error>
@@ -55,66 +56,89 @@ std::uint64_t archiveStamp()
             std::chrono::system_clock::now().time_since_epoch()).count());
 }
 
-std::string corruptSuffix()
+// Renames a file that is of no use any more, so that it can still be looked at.
+void setAside(const std::filesystem::path& path, const std::string& suffix, const std::string& failure)
 {
     static std::atomic_uint64_t sequence = 0;
-    return ".corrupt-" + std::to_string(archiveStamp()) + "-" +
-        std::to_string(sequence.fetch_add(1, std::memory_order_relaxed));
+    const std::filesystem::path archive = path.string() + suffix + '-' + std::to_string(archiveStamp()) +
+        '-' + std::to_string(sequence.fetch_add(1, std::memory_order_relaxed));
+    std::error_code error;
+    std::filesystem::rename(path, archive, error);
+    if (error) {
+        throw std::runtime_error(failure + ' ' + path.string() + ": " + error.message());
+    }
 }
 
-// The format of a document written by an older build; nullopt for anything
-// else (current, newer, or unreadable), which load() handles as before.
-std::optional<int> obsoleteFormat(const std::string& contents)
+void archiveCorruptFile(const std::filesystem::path& path)
 {
-    try {
-        (void)decodePlayerProfile(contents);
-    } catch (const ObsoletePlayerProfileFormat& error) {
-        return error.format();
-    } catch (const std::exception&) {
-        return std::nullopt;
-    }
-    return std::nullopt;
+    setAside(path, ".corrupt", "cannot archive corrupt save");
+}
+
+void setAsideObsoleteFile(const std::filesystem::path& path, int format)
+{
+    setAside(path, ".obsolete-format-" + std::to_string(format), "cannot set aside obsolete save");
 }
 
 enum class ProfileFileState : std::uint8_t {
     Missing,
     Valid,
+    // Written by a newer build.
     Unsupported,
+    // Written by an older build than this one can still read.
+    Obsolete,
     Invalid,
 };
 
-ProfileFileState profileFileState(const std::filesystem::path& path)
+struct ProfileFile {
+    ProfileFileState state = ProfileFileState::Missing;
+    std::string contents;
+    // Only of a valid file.
+    std::optional<PlayerProfile> profile;
+    // Only of an obsolete file.
+    int format = 0;
+    std::string error;
+};
+
+ProfileFile decodeProfileFile(std::string contents)
+{
+    ProfileFile file { .contents = std::move(contents) };
+    try {
+        file.profile = decodePlayerProfile(file.contents);
+        file.state = ProfileFileState::Valid;
+    } catch (const UnsupportedPlayerProfileFormat& error) {
+        file.state = ProfileFileState::Unsupported;
+        file.error = error.what();
+    } catch (const ObsoletePlayerProfileFormat& error) {
+        file.state = ProfileFileState::Obsolete;
+        file.format = error.format();
+    } catch (const InvalidPlayerProfileData& error) {
+        file.state = ProfileFileState::Invalid;
+        file.error = error.what();
+    }
+    return file;
+}
+
+ProfileFile readProfileFile(const std::filesystem::path& path)
+{
+    return std::filesystem::is_regular_file(path) ? decodeProfileFile(readFile(path)) : ProfileFile {};
+}
+
+// Whether there is a file. Anything else in its place is an error.
+bool fileExists(const std::filesystem::path& path, const std::string& what)
 {
     std::error_code error;
-    const bool exists = std::filesystem::exists(path, error);
-    if (error) {
-        throw std::system_error(error, "cannot inspect " + path.string());
+    const std::filesystem::file_type type = std::filesystem::status(path, error).type();
+    if (type == std::filesystem::file_type::not_found) return false;
+    if (error) throw std::system_error(error, "cannot inspect " + what + ' ' + path.string());
+    if (type != std::filesystem::file_type::regular) {
+        throw std::runtime_error(what + " is not a regular file: " + path.string());
     }
-    if (!exists) {
-        return ProfileFileState::Missing;
-    }
+    return true;
+}
 
-    const bool regular = std::filesystem::is_regular_file(path, error);
-    if (error) {
-        throw std::system_error(error, "cannot inspect " + path.string());
-    }
-    if (!regular) {
-        throw std::runtime_error("profile artifact is not a regular file: " +
-            path.string());
-    }
-
-    const std::string contents = readFile(path);
-    try {
-        (void)decodePlayerProfile(contents);
-        return ProfileFileState::Valid;
-    } catch (const UnsupportedPlayerProfileFormat&) {
-        return ProfileFileState::Unsupported;
-    } catch (const ObsoletePlayerProfileFormat&) {
-        // Never a recovery candidate; load() sets these aside first.
-        return ProfileFileState::Invalid;
-    } catch (const InvalidPlayerProfileData&) {
-        return ProfileFileState::Invalid;
-    }
+std::string unsupportedMessage(std::string_view what, const ProfileFile& file)
+{
+    return std::string(what) + " format is unsupported; the file was preserved: " + file.error;
 }
 
 void removeArtifact(const std::filesystem::path& path)
@@ -124,6 +148,36 @@ void removeArtifact(const std::filesystem::path& path)
     if (error) {
         throw std::system_error(error, "cannot remove stale save artifact " + path.string());
     }
+}
+
+// Finishes a write that was cut short, for a file with its two siblings:
+// the temporary one it was written to and the one it displaced. Whether the
+// file is another one now.
+bool recoverInterruptedWrite(
+    std::span<const std::filesystem::path, 3> paths, std::span<ProfileFile, 3> files)
+{
+    for (const std::filesystem::path& path : paths) (void)fileExists(path, "profile artifact");
+    // This build cannot determine whether same-stem artifacts are stale
+    // relative to a committed save written by a newer build. Preserve all of
+    // them rather than replacing or deleting future-version data.
+    if (files[0].state == ProfileFileState::Unsupported) return false;
+
+    // A committed profile is authoritative, and its siblings are stale data
+    // from an interrupted write that never reached the live path. Otherwise
+    // the temporary file is the newest candidate: it was produced for the
+    // attempted replacement and was fully written before the old fallback
+    // could have displaced the live file.
+    const auto source = std::ranges::find(files, ProfileFileState::Valid, &ProfileFile::state);
+    if (source == files.end()) return false;
+    const bool recovered = source != files.begin();
+    if (recovered) {
+        atomicFile::replace(paths[0], paths[static_cast<std::size_t>(source - files.begin())]);
+        files[0] = std::move(*source);
+        *source = {};
+    }
+    removeArtifact(paths[1]);
+    removeArtifact(paths[2]);
+    return recovered;
 }
 
 } // namespace
@@ -155,29 +209,7 @@ SaveStore::recoverableArtifactPaths() const
 
 bool SaveStore::deletionMarked() const
 {
-    std::error_code error;
-    const bool exists = std::filesystem::exists(deletionMarkerPath_, error);
-    if (error) {
-        throw std::system_error(
-            error, "cannot inspect deletion marker " +
-                deletionMarkerPath_.string());
-    }
-    if (!exists) {
-        return false;
-    }
-    const bool regular =
-        std::filesystem::is_regular_file(deletionMarkerPath_, error);
-    if (error) {
-        throw std::system_error(
-            error, "cannot inspect deletion marker " +
-                deletionMarkerPath_.string());
-    }
-    if (!regular) {
-        throw std::runtime_error(
-            "deletion marker is not a regular file: " +
-            deletionMarkerPath_.string());
-    }
-    return true;
+    return fileExists(deletionMarkerPath_, "deletion marker");
 }
 
 std::string SaveStore::removeRecoverableArtifacts() const
@@ -218,355 +250,142 @@ SaveStore::LoadResult SaveStore::load()
 {
     lastSavedProfile_.reset();
     validatedPrimary_.reset();
+    LoadResult result;
     try {
         std::filesystem::create_directories(root_);
-        if (deletionMarked()) {
-            const std::string cleanupFailure = removeRecoverableArtifacts();
-            status_ = cleanupFailure.empty()
-                ? "Save slot was deleted; starting fresh."
-                : "Save slot was deleted; artifact cleanup remains pending: " +
-                    cleanupFailure;
-            return {
-                .profile = {},
-                .disposition = LoadDisposition::CreatedDefault,
-                .message = status_,
-            };
-        }
-        // Saves from an older build are not migrated. Move them out of the
-        // way first so every path below sees only current-format files.
-        const std::optional<int> obsoleteFormat = setAsideObsoleteArtifacts();
-
-        // Decode an authoritative primary before maintaining sibling
-        // artifacts. If that maintenance fails, the player's usable progress
-        // must remain available even though persistence needs attention.
-        std::optional<DecodedPlayerProfile> decodedPrimary;
-        if (std::filesystem::is_regular_file(primaryPath_)) {
-            try {
-                std::string contents = readFile(primaryPath_);
-                decodedPrimary = decodePlayerProfile(contents);
-                validatedPrimary_ = std::move(contents);
-            } catch (const UnsupportedPlayerProfileFormat& error) {
-                status_ = "Player profile format is unsupported; the file was preserved: " +
-                    std::string(error.what());
-                return {
-                    .profile = {},
-                    .disposition = LoadDisposition::UnsupportedFormat,
-                    .message = status_,
-                };
-            } catch (const InvalidPlayerProfileData&) {
-                // Interrupted-write recovery may still have a newer valid
-                // temporary file or the displaced prior primary.
-                decodedPrimary.reset();
-            }
-        }
-
-        bool recoveredInterruptedWrite = false;
-        try {
-            recoveredInterruptedWrite = recoverInterruptedWrites();
-        } catch (const std::exception& error) {
-            if (!decodedPrimary) {
-                // Recovery may have found usable data but failed while
-                // promoting it, or it may have promoted the primary before a
-                // later sibling failed. Return the best still-readable
-                // candidate in memory and leave every artifact for retry.
-                for (const std::filesystem::path& candidate :
-                     recoverableArtifactPaths()) {
-                    std::error_code inspectionError;
-                    if (!std::filesystem::is_regular_file(
-                            candidate, inspectionError) ||
-                        inspectionError) {
-                        continue;
-                    }
-                    try {
-                        decodedPrimary =
-                            decodePlayerProfile(readFile(candidate));
-                        break;
-                    } catch (const std::exception&) {
-                        // This candidate is not readable by the current
-                        // process/build. A later backup may still be usable.
-                        continue;
-                    }
-                }
-            }
-            if (!decodedPrimary) {
-                throw;
-            }
-            status_ =
-                "Loaded player profile, but save artifact maintenance failed: " +
-                std::string(error.what());
-            return {
-                .profile = std::move(decodedPrimary->profile),
-                .disposition = LoadDisposition::LoadedWithPersistenceError,
-                .message = status_,
-            };
-        }
-
-        if (!decodedPrimary &&
-            std::filesystem::is_regular_file(primaryPath_)) {
-            try {
-                std::string contents = readFile(primaryPath_);
-                decodedPrimary = decodePlayerProfile(contents);
-                validatedPrimary_ = std::move(contents);
-            } catch (const UnsupportedPlayerProfileFormat& error) {
-                status_ = "Player profile format is unsupported; the file was preserved: " +
-                    std::string(error.what());
-                return {
-                    .profile = {},
-                    .disposition = LoadDisposition::UnsupportedFormat,
-                    .message = status_,
-                };
-            } catch (const InvalidPlayerProfileData&) {
-                archiveCorruptFile(primaryPath_);
-            }
-        }
-        if (decodedPrimary) {
-            status_ = recoveredInterruptedWrite
-                ? "Recovered interrupted player profile write."
-                : "Loaded player profile.";
-            return {
-                .profile = std::move(decodedPrimary->profile),
-                .disposition = recoveredInterruptedWrite
-                    ? LoadDisposition::RecoveredInterruptedWrite
-                    : LoadDisposition::Loaded,
-                .message = status_,
-            };
-        }
-
-        if (std::filesystem::is_regular_file(backupPath_)) {
-            const std::string contents = readFile(backupPath_);
-            std::optional<DecodedPlayerProfile> decoded;
-            try {
-                decoded = decodePlayerProfile(contents);
-            } catch (const UnsupportedPlayerProfileFormat& error) {
-                status_ = "Player profile backup format is unsupported; the file was preserved: " +
-                    std::string(error.what());
-                return {
-                    .profile = {},
-                    .disposition = LoadDisposition::UnsupportedFormat,
-                    .message = status_,
-                };
-            } catch (const InvalidPlayerProfileData&) {
-                archiveCorruptFile(backupPath_);
-            }
-            if (decoded) {
-                try {
-                    writePrimary(decoded->profile, false);
-                } catch (const std::exception& error) {
-                    status_ = "Recovered player profile from backup in memory, but primary repair failed: " +
-                        std::string(error.what());
-                    return {
-                        .profile = std::move(decoded->profile),
-                        .disposition = LoadDisposition::LoadedWithPersistenceError,
-                        .message = status_,
-                    };
-                }
-                status_ = "Recovered player profile from backup.";
-                return {
-                    .profile = std::move(decoded->profile),
-                    .disposition = LoadDisposition::RecoveredBackup,
-                    .message = status_,
-                };
-            }
-        }
-
-        const std::string primaryCorruptPrefix =
-            primaryPath_.filename().string() + ".corrupt-";
-        const std::string backupCorruptPrefix =
-            backupPath_.filename().string() + ".corrupt-";
-        const bool resetCorrupt = std::ranges::any_of(
-            std::filesystem::directory_iterator(root_),
-            [&](const std::filesystem::directory_entry& entry) {
-                return entry.path().filename().string().starts_with(primaryCorruptPrefix) ||
-                    entry.path().filename().string().starts_with(backupCorruptPrefix);
-            });
-        PlayerProfile profile;
-        if (resetCorrupt) {
-            // There was a save; archive-and-replace is recovery, so a valid
-            // default file takes its place for diagnosis.
-            writePrimary(profile, false);
-            status_ = "Corrupt player saves were archived; defaults were restored.";
-        } else if (obsoleteFormat) {
-            // Like a fresh start, nothing is written until the player does
-            // something worth saving.
-            status_ = "Player profile from an older build (format " +
-                std::to_string(*obsoleteFormat) +
-                ") was set aside; starting fresh.";
-        } else {
-            // A genuinely fresh start writes nothing: no file exists until
-            // the player actually begins a game or changes a setting.
-            status_ = "No player profile found; starting fresh.";
-        }
-        return {
-            .profile = std::move(profile),
-            .disposition = resetCorrupt
-                ? LoadDisposition::ResetCorrupt
-                : obsoleteFormat ? LoadDisposition::SetAsideObsolete
-                                 : LoadDisposition::CreatedDefault,
-            .message = status_,
-        };
+        result = loadFiles();
     } catch (const std::exception& error) {
-        status_ = "Player profile storage unavailable: " + std::string(error.what());
-        return {
+        result = {
             .profile = {},
             .disposition = LoadDisposition::StorageUnavailable,
-            .message = status_,
+            .message = "Player profile storage unavailable: " + std::string(error.what()),
         };
     }
+    status_ = result.message;
+    return result;
 }
 
-bool SaveStore::recoverInterruptedWrites()
+SaveStore::LoadResult SaveStore::loadFiles()
 {
-    const bool primaryRecovered = recoverInterruptedWrite(primaryPath_);
-    const bool backupRecovered = recoverInterruptedWrite(backupPath_);
-    return primaryRecovered || backupRecovered;
-}
-
-bool SaveStore::recoverInterruptedWrite(const std::filesystem::path& path)
-{
-    const std::filesystem::path temporary = path.string() + ".tmp";
-    const std::filesystem::path displaced = path.string() + ".replace-old";
-
-    const ProfileFileState live = profileFileState(path);
-    const ProfileFileState temporaryState = profileFileState(temporary);
-    const ProfileFileState displacedState = profileFileState(displaced);
-
-    if (live == ProfileFileState::Valid) {
-        // A committed profile is authoritative. Any artifacts are stale data
-        // from an interrupted write that never reached the live path.
-        removeArtifact(temporary);
-        removeArtifact(displaced);
-        return false;
-    }
-    if (live == ProfileFileState::Unsupported) {
-        // This build cannot determine whether same-stem artifacts are stale
-        // relative to a committed save written by a newer build. Preserve all
-        // of them rather than replacing or deleting future-version data.
-        return false;
+    using enum LoadDisposition;
+    if (deletionMarked()) {
+        const std::string cleanupFailure = removeRecoverableArtifacts();
+        return { {}, CreatedDefault,
+            cleanupFailure.empty()
+                ? "Save slot was deleted; starting fresh."
+                : "Save slot was deleted; artifact cleanup remains pending: " + cleanupFailure };
     }
 
-    const std::filesystem::path* recoverySource = nullptr;
-    if (temporaryState == ProfileFileState::Valid) {
-        // The temporary file is the newest candidate: it was produced for the
-        // attempted replacement and was fully written before the old fallback
-        // could have displaced the live file.
-        recoverySource = &temporary;
-    } else if (displacedState == ProfileFileState::Valid) {
-        recoverySource = &displaced;
+    const std::array<std::filesystem::path, 6> paths = recoverableArtifactPaths();
+    std::array<ProfileFile, 6> files;
+    // Saves from an older build are not migrated. Move them out of the way
+    // first, so that everything below sees only current-format files.
+    int obsoleteFormat = 0;
+    for (std::size_t i = 0; i < files.size(); ++i) {
+        files[i] = readProfileFile(paths[i]);
+        if (files[i].state != ProfileFileState::Obsolete) continue;
+        setAsideObsoleteFile(paths[i], files[i].format);
+        obsoleteFormat = std::max(obsoleteFormat, files[i].format);
+        files[i] = {};
+    }
+    ProfileFile& primary = files[0];
+    ProfileFile& backup = files[3];
+    if (primary.state == ProfileFileState::Unsupported) {
+        return { {}, UnsupportedFormat, unsupportedMessage("Player profile", primary) };
+    }
+    if (primary.state == ProfileFileState::Valid) validatedPrimary_ = primary.contents;
+
+    bool recovered = false;
+    try {
+        recovered = recoverInterruptedWrite(std::span(paths).first<3>(), std::span(files).first<3>());
+        recovered |= recoverInterruptedWrite(std::span(paths).last<3>(), std::span(files).last<3>());
+    } catch (const std::exception& error) {
+        // Usable progress must remain available even though persistence needs
+        // attention. Recovery may have found some and failed while promoting
+        // it, so return the best there is and leave every artifact for retry.
+        const auto usable = std::ranges::find(files, ProfileFileState::Valid, &ProfileFile::state);
+        if (usable == files.end()) throw;
+        return { std::move(*usable->profile), LoadedWithPersistenceError,
+            "Loaded player profile, but save artifact maintenance failed: " + std::string(error.what()) };
     }
 
-    if (recoverySource == nullptr) {
-        return false;
+    if (primary.state == ProfileFileState::Valid) {
+        validatedPrimary_ = std::move(primary.contents);
+        return { std::move(*primary.profile), recovered ? RecoveredInterruptedWrite : Loaded,
+            recovered ? "Recovered interrupted player profile write." : "Loaded player profile." };
+    }
+    if (primary.state == ProfileFileState::Invalid) archiveCorruptFile(primaryPath_);
+
+    if (backup.state == ProfileFileState::Unsupported) {
+        return { {}, UnsupportedFormat, unsupportedMessage("Player profile backup", backup) };
+    }
+    if (backup.state == ProfileFileState::Invalid) archiveCorruptFile(backupPath_);
+    if (backup.state == ProfileFileState::Valid) {
+        try {
+            writePrimary(*backup.profile, false);
+        } catch (const std::exception& error) {
+            return { std::move(*backup.profile), LoadedWithPersistenceError,
+                "Recovered player profile from backup in memory, but primary repair failed: " +
+                    std::string(error.what()) };
+        }
+        return { std::move(*backup.profile), RecoveredBackup, "Recovered player profile from backup." };
     }
 
-    atomicFile::replace(path, *recoverySource);
-    removeArtifact(temporary);
-    removeArtifact(displaced);
-    return true;
+    // Also counts what an earlier load archived.
+    const bool resetCorrupt = std::ranges::any_of(
+        std::filesystem::directory_iterator(root_), [&](const std::filesystem::directory_entry& entry) {
+            const std::string name = entry.path().filename().string();
+            return name.starts_with(primaryPath_.filename().string() + ".corrupt-") ||
+                name.starts_with(backupPath_.filename().string() + ".corrupt-");
+        });
+    if (resetCorrupt) {
+        // There was a save; archive-and-replace is recovery, so a valid
+        // default file takes its place for diagnosis.
+        const PlayerProfile profile;
+        writePrimary(profile, false);
+        return { profile, ResetCorrupt, "Corrupt player saves were archived; defaults were restored." };
+    }
+    // A fresh start writes nothing: no file exists until the player actually
+    // begins a game or changes a setting.
+    if (obsoleteFormat > 0) {
+        return { {}, SetAsideObsolete,
+            "Player profile from an older build (format " + std::to_string(obsoleteFormat) +
+                ") was set aside; starting fresh." };
+    }
+    return { {}, CreatedDefault, "No player profile found; starting fresh." };
 }
 
 SaveStore::InspectionResult SaveStore::inspect() const
 {
+    using enum InspectionDisposition;
     try {
-        if (deletionMarked()) {
-            return {
-                .disposition = InspectionDisposition::Missing,
-                .message = "Save slot was deleted.",
-            };
-        }
-        const bool primaryExists = std::filesystem::exists(primaryPath_);
-        const bool backupExists = std::filesystem::exists(backupPath_);
-        if (!primaryExists && !backupExists) {
-            return {
-                .disposition = InspectionDisposition::Missing,
-                .message = "No player profile found.",
-            };
-        }
+        if (deletionMarked()) return { {}, Missing, "Save slot was deleted." };
 
-        std::string primaryError;
-        bool primaryObsolete = false;
-        bool backupObsolete = false;
-        if (primaryExists) {
-            if (!std::filesystem::is_regular_file(primaryPath_)) {
-                return {
-                    .disposition = InspectionDisposition::StorageUnavailable,
-                    .message = "Player profile path is not a regular file.",
-                };
+        bool found = false;
+        std::optional<std::string> corruption;
+        for (const std::filesystem::path* path : { &primaryPath_, &backupPath_ }) {
+            const bool isBackup = path == &backupPath_;
+            const std::string what = isBackup ? "Player profile backup" : "Player profile";
+            if (!std::filesystem::exists(*path)) continue;
+            if (!std::filesystem::is_regular_file(*path)) {
+                return { {}, StorageUnavailable, what + " path is not a regular file." };
             }
-            try {
-                DecodedPlayerProfile decoded =
-                    decodePlayerProfile(readFile(primaryPath_));
-                return {
-                    .profile = std::move(decoded.profile),
-                    .disposition = InspectionDisposition::PrimaryValid,
-                    .message = "Player profile is ready.",
-                };
-            } catch (const UnsupportedPlayerProfileFormat& error) {
-                return {
-                    .disposition = InspectionDisposition::UnsupportedFormat,
-                    .message = "Player profile format is unsupported; the file was preserved: " +
-                        std::string(error.what()),
-                };
-            } catch (const ObsoletePlayerProfileFormat&) {
-                primaryObsolete = true;
-            } catch (const InvalidPlayerProfileData& error) {
-                primaryError = error.what();
+            found = true;
+            ProfileFile file = readProfileFile(*path);
+            if (file.state == ProfileFileState::Valid) {
+                return { std::move(file.profile), isBackup ? BackupValid : PrimaryValid,
+                    isBackup ? "Player profile can be recovered from backup." : "Player profile is ready." };
             }
-        }
-
-        std::string backupError;
-        if (backupExists) {
-            if (!std::filesystem::is_regular_file(backupPath_)) {
-                return {
-                    .disposition = InspectionDisposition::StorageUnavailable,
-                    .message = "Player profile backup path is not a regular file.",
-                };
+            if (file.state == ProfileFileState::Unsupported) {
+                return { {}, UnsupportedFormat, unsupportedMessage(what, file) };
             }
-            try {
-                DecodedPlayerProfile decoded =
-                    decodePlayerProfile(readFile(backupPath_));
-                return {
-                    .profile = std::move(decoded.profile),
-                    .disposition = InspectionDisposition::BackupValid,
-                    .message = "Player profile can be recovered from backup.",
-                };
-            } catch (const UnsupportedPlayerProfileFormat& error) {
-                return {
-                    .disposition = InspectionDisposition::UnsupportedFormat,
-                    .message = "Player profile backup format is unsupported; the file was preserved: " +
-                        std::string(error.what()),
-                };
-            } catch (const ObsoletePlayerProfileFormat&) {
-                backupObsolete = true;
-            } catch (const InvalidPlayerProfileData& error) {
-                backupError = error.what();
-            }
+            if (file.state == ProfileFileState::Invalid && !corruption) corruption = std::move(file.error);
         }
-
-        if ((!primaryExists || primaryObsolete) &&
-            (!backupExists || backupObsolete)) {
-            return {
-                .disposition = InspectionDisposition::Missing,
-                .message = "Player profile is from an older build and will "
-                           "be set aside.",
-            };
-        }
-
-        std::string message = "Player profile is corrupt";
-        if (!primaryError.empty()) {
-            message += ": " + primaryError;
-        } else if (!backupError.empty()) {
-            message += ": " + backupError;
-        }
-        return {
-            .disposition = InspectionDisposition::Corrupt,
-            .message = std::move(message),
-        };
+        if (corruption) return { {}, Corrupt, "Player profile is corrupt: " + *corruption };
+        return { {}, Missing,
+            found ? "Player profile is from an older build and will be set aside." : "No player profile found." };
     } catch (const std::exception& error) {
-        return {
-            .disposition = InspectionDisposition::StorageUnavailable,
-            .message = "Player profile storage unavailable: " +
-                std::string(error.what()),
-        };
+        return { {}, StorageUnavailable, "Player profile storage unavailable: " + std::string(error.what()) };
     }
 }
 
@@ -634,7 +453,7 @@ void SaveStore::writePrimary(const PlayerProfile& profile, bool updateBackup)
     std::string serialized;
     std::optional<PlayerProfile> profileToCache;
     if (!reuseSerialization) {
-        serialized = profile.serializeForSave(sections_);
+        serialized = profile.serialize(sections_);
         profileToCache = profile;
     }
     const std::string& contents = reuseSerialization ? *validatedPrimary_ : serialized;
@@ -644,17 +463,14 @@ void SaveStore::writePrimary(const PlayerProfile& profile, bool updateBackup)
         const std::string previous = readFile(primaryPath_);
         const bool sameContents = previous == contents;
         primaryIsCurrent = sameContents && validatedPrimary_ == contents;
-        std::optional<int> previousObsoleteFormat;
-        if (!sameContents && validatedPrimary_ != previous) {
-            try {
-                (void)decodePlayerProfile(previous);
-            } catch (const ObsoletePlayerProfileFormat& error) {
-                previousObsoleteFormat = error.format();
-            }
+        ProfileFile unknown;
+        if (!sameContents && validatedPrimary_ != previous) unknown = decodeProfileFile(previous);
+        if (unknown.state == ProfileFileState::Unsupported || unknown.state == ProfileFileState::Invalid) {
+            throw std::runtime_error(unknown.error);
         }
-        if (previousObsoleteFormat) {
+        if (unknown.state == ProfileFileState::Obsolete) {
             // Never back up a file this build cannot read.
-            setAsideObsoleteFile(primaryPath_, *previousObsoleteFormat);
+            setAsideObsoleteFile(primaryPath_, unknown.format);
         } else if (!primaryIsCurrent || !fileHasContents(backupPath_, previous)) {
             atomicFile::write(backupPath_, previous);
         }
@@ -665,55 +481,6 @@ void SaveStore::writePrimary(const PlayerProfile& profile, bool updateBackup)
     if (!reuseSerialization) {
         validatedPrimary_ = std::move(serialized);
         lastSavedProfile_ = std::move(profileToCache);
-    }
-}
-
-std::optional<int> SaveStore::setAsideObsoleteArtifacts()
-{
-    std::optional<int> newest;
-    for (const std::filesystem::path& path : recoverableArtifactPaths()) {
-        if (!std::filesystem::is_regular_file(path)) {
-            continue;
-        }
-        // Corrupt, unsupported, and valid files keep their usual handling
-        // in load().
-        if (const std::optional<int> format =
-                obsoleteFormat(readFile(path))) {
-            setAsideObsoleteFile(path, *format);
-            newest = std::max(newest.value_or(0), *format);
-        }
-    }
-    return newest;
-}
-
-void SaveStore::setAsideObsoleteFile(
-    const std::filesystem::path& path, int format)
-{
-    static std::atomic_uint64_t sequence = 0;
-    const std::filesystem::path archive = path.string() +
-        ".obsolete-format-" + std::to_string(format) + "-" +
-        std::to_string(archiveStamp()) + "-" +
-        std::to_string(sequence.fetch_add(1, std::memory_order_relaxed));
-    std::error_code error;
-    std::filesystem::rename(path, archive, error);
-    if (error) {
-        throw std::runtime_error(
-            "cannot set aside obsolete save " + path.string() + ": " +
-            error.message());
-    }
-}
-
-void SaveStore::archiveCorruptFile(const std::filesystem::path& path)
-{
-    if (!std::filesystem::exists(path)) {
-        return;
-    }
-    const std::filesystem::path archive = path.string() + corruptSuffix();
-    std::error_code error;
-    std::filesystem::rename(path, archive, error);
-    if (error) {
-        throw std::runtime_error(
-            "cannot archive corrupt save " + path.string() + ": " + error.message());
     }
 }
 

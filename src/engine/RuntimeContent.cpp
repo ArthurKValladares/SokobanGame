@@ -32,12 +32,4 @@ void validateRuntimeContent(
     validateContentPackage(root, SOKOBAN_GAME_VERSION);
 }
 
-std::filesystem::path runtimeContentRoot(
-    const std::filesystem::path& sourceCampaignRoot)
-{
-    std::filesystem::path root = runtimeContentRootPath();
-    validateRuntimeContent(root, sourceCampaignRoot);
-    return root;
-}
-
 } // namespace sokoban

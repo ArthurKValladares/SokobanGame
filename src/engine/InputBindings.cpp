@@ -1,5 +1,6 @@
 #include "engine/InputBindings.hpp"
 #include "engine/FrameArena.hpp"
+#include "engine/Lookup.hpp"
 #include "engine/text/CommonText.hpp"
 
 #include <SDL3/SDL_keyboard.h>
@@ -274,31 +275,13 @@ std::string bindingDisplayName(const InputBinding& binding)
         (axis.direction == AxisDirection::Negative ? "-" : "+");
 }
 
-std::string actionBindingsDisplay(const InputBindings& bindings, InputAction action)
-{
-    std::string result;
-    for (const InputBinding& binding : bindings.forAction(action)) {
-        if (!result.empty()) {
-            result += " / ";
-        }
-        result += bindingDisplayName(binding);
-    }
-    return result.empty() ? std::string(tr(CommonText::Unbound)) : result;
-}
-
 std::string actionBindingsDisplay(
-    const InputBindings& bindings,
-    InputAction action,
-    BindingDeviceClass deviceClass)
+    const InputBindings& bindings, InputAction action, std::optional<BindingDeviceClass> deviceClass)
 {
     std::string result;
     for (const InputBinding& binding : bindings.forAction(action)) {
-        if (bindingDeviceClass(binding) != deviceClass) {
-            continue;
-        }
-        if (!result.empty()) {
-            result += " / ";
-        }
+        if (deviceClass && bindingDeviceClass(binding) != *deviceClass) continue;
+        if (!result.empty()) result += " / ";
         result += bindingDisplayName(binding);
     }
     return result.empty() ? std::string(tr(CommonText::Unbound)) : result;
@@ -454,17 +437,6 @@ std::string_view axisDirectionName(AxisDirection direction)
     return direction == AxisDirection::Negative ? "negative" : "positive";
 }
 
-AxisDirection axisDirectionFromName(std::string_view name)
-{
-    if (name == "negative") {
-        return AxisDirection::Negative;
-    }
-    if (name == "positive") {
-        return AxisDirection::Positive;
-    }
-    throw std::invalid_argument("unknown axis direction '" + std::string(name) + "'");
-}
-
 bool isKnownGamepadButtonName(std::string_view name)
 {
     constexpr std::array names {
@@ -484,7 +456,7 @@ bool isKnownGamepadButtonName(std::string_view name)
         std::string_view("misc3"), std::string_view("misc4"),
         std::string_view("misc5"), std::string_view("misc6"),
     };
-    return std::ranges::find(names, name) != names.end();
+    return contains(names, name);
 }
 
 bool isKnownGamepadAxisName(std::string_view name)
@@ -494,7 +466,7 @@ bool isKnownGamepadAxisName(std::string_view name)
         std::string_view("rightx"), std::string_view("righty"),
         std::string_view("lefttrigger"), std::string_view("righttrigger"),
     };
-    return std::ranges::find(names, name) != names.end();
+    return contains(names, name);
 }
 
 } // namespace sokoban

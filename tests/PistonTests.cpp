@@ -240,9 +240,9 @@ void testAuthoringRoundTripAndDigest()
     CHECK(editor.linkSourcesForDevice(base) == std::vector<GridPosition3> { source });
     CHECK(editor.setTileVariant(base, TileType::PistonEast, TileType::PistonSouth));
     CHECK(editor.documentDefinition().pistons.front().pressurePlates == definition.pistons.front().pressurePlates);
-    CHECK(editor.documentToPuzzle().tileAt(3, 3, 1) == TileType::PistonSouth);
+    CHECK(editor.documentToPuzzle().tileAt({ 3, 3, 1 }) == TileType::PistonSouth);
     CHECK(editor.tryUndoEdit());
-    CHECK(editor.documentToPuzzle().tileAt(3, 3, 1) == TileType::PistonEast);
+    CHECK(editor.documentToPuzzle().tileAt({ 3, 3, 1 }) == TileType::PistonEast);
     CHECK(editor.eraseCell(base));
     CHECK(editor.documentDefinition().pistons.empty());
     CHECK(editor.tryUndoEdit());
@@ -310,7 +310,7 @@ void testUndoCheckpointAndRecording()
     profile.currentPuzzle = { 1 };
     profile.worldContext = PlayerProfile::WorldContext::Puzzle;
     profile.activePuzzle = PlayerProfile::ActivePuzzle { .puzzle = { 1 }, .session = snapshot };
-    CHECK(decodePlayerProfile(profile.serialize()).profile == profile);
+    CHECK(decodePlayerProfile(profile.serialize()) == profile);
     session.queueUndo();
     CHECK(session.tryStartNextAction(puzzle, {}));
     session.advanceActiveAction(10.0f);
@@ -387,7 +387,7 @@ void testSelfReleasingStrokeSurvivesProductionPresentationUndoAndSave()
     profile.currentPuzzle = { 1 };
     profile.worldContext = PlayerProfile::WorldContext::Puzzle;
     profile.activePuzzle = PlayerProfile::ActivePuzzle { .puzzle = { 1 }, .session = snapshot };
-    const auto decoded = decodePlayerProfile(profile.serialize()).profile;
+    const auto decoded = decodePlayerProfile(profile.serialize());
     CHECK(decoded == profile);
     GameplaySession restored;
     CHECK(restored.restore(puzzle, decoded.activePuzzle->session));
@@ -468,7 +468,7 @@ void testClosedPistonCircuitRecordsStrokesWithIdenticalWorldEndpoints()
     profile.currentPuzzle = { 1 };
     profile.worldContext = PlayerProfile::WorldContext::Puzzle;
     profile.activePuzzle = PlayerProfile::ActivePuzzle { .puzzle = { 1 }, .session = snapshot };
-    const auto decoded = decodePlayerProfile(profile.serialize()).profile;
+    const auto decoded = decodePlayerProfile(profile.serialize());
     CHECK(decoded == profile);
     CHECK(restored.restore(puzzle, decoded.activePuzzle->session));
     GameplayPresentation undoPresentation;
@@ -558,8 +558,11 @@ void testDelayedClaimsStayHeldAndOnlyUnstartedConsequencesMove()
     ActionPlan action;
     action.durationSeconds = 1.0f;
     const auto admit = [&](std::size_t group, float delay, ActionReservations claims = {}) {
-        const auto result = scheduler.tryStart(action, claims, {}, group,
-            { .steps = delay > 0.0f ? 1 : 0, .seconds = delay });
+        const auto result = scheduler.tryStart({
+            .plan = action,
+            .reservations = std::move(claims),
+            .deferral = { .steps = delay > 0.0f ? 1 : 0, .seconds = delay },
+        }, group);
         CHECK(std::holds_alternative<ActionScheduler::Started>(result));
         return std::get<ActionScheduler::Started>(result).id;
     };
@@ -578,7 +581,7 @@ void testDelayedClaimsStayHeldAndOnlyUnstartedConsequencesMove()
     scheduler.advanceClock(0.1f);
     CHECK(scheduler.find(deferred)->elapsedSeconds < 0.0f);
     CHECK(std::holds_alternative<ActionScheduler::Rejection>(
-        scheduler.tryStart(action, probe, {}, 99)));
+        scheduler.tryStart({ .plan = action, .reservations = probe }, 99)));
 }
 
 void testPlayableExample()

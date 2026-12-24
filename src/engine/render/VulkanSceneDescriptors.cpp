@@ -1,6 +1,5 @@
 #include "engine/render/VulkanSceneDescriptors.hpp"
 
-#include "engine/render/IsoScenePreparer.hpp"
 #include "engine/render/LightingConfig.hpp"
 #include "engine/render/SceneDrawLanes.hpp"
 #include "engine/render/VulkanDebugUtils.hpp"

@@ -1,14 +1,13 @@
 #pragma once
 
 #include "engine/AssetManifest.hpp"
+#include "engine/FrameArena.hpp"
 #include "engine/GroundTileCapTypes.hpp"
-#include "engine/TileModuleGeometry.hpp"
 #include "engine/TileTypes.hpp"
+#include "engine/render/RenderTypes.hpp"
 
-#include <array>
 #include <optional>
 #include <span>
-#include <string>
 #include <string_view>
 
 namespace sokoban {

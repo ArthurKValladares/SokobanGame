@@ -1,4 +1,5 @@
 #include "engine/SourceWatcher.hpp"
+#include "engine/Lookup.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -18,7 +19,7 @@ std::optional<std::filesystem::file_time_type> folderTime(const std::filesystem:
 
 } // namespace
 
-FolderListing::FolderListing(std::filesystem::path root, bool recursive)
+FolderListing::FolderListing(const std::filesystem::path& root, bool recursive)
     : root_(root.lexically_normal())
     , recursive_(recursive)
 {
@@ -62,7 +63,7 @@ bool FolderListing::refresh()
 void SourceWatcher::watchFile(const std::filesystem::path& path)
 {
     const std::filesystem::path normalized = path.lexically_normal();
-    if (std::ranges::find(files_, normalized) == files_.end()) {
+    if (!contains(files_, normalized)) {
         files_.push_back(normalized);
         pathsStale_ = true;
         if (primed_) {
@@ -132,8 +133,7 @@ void SourceWatcher::refreshPaths()
     paths_ = files_;
     for (const Tree& tree : trees_) {
         for (const std::filesystem::path& path : tree.listing.files()) {
-            if (std::ranges::find(tree.extensions, path.extension().string()) !=
-                tree.extensions.end()) {
+            if (contains(tree.extensions, path.extension().string())) {
                 paths_.push_back(path);
             }
         }
@@ -174,8 +174,7 @@ std::vector<std::filesystem::path> SourceWatcher::poll()
             const auto relative = entry.first.lexically_relative(tree.listing.root());
             return tree.reportRemovals && !relative.empty() &&
                 *relative.begin() != ".." &&
-                std::ranges::find(tree.extensions, entry.first.extension().string()) !=
-                    tree.extensions.end();
+                contains(tree.extensions, entry.first.extension().string());
         });
         if (primed_ && report && entry.second.exists) {
             changed.push_back(entry.first);

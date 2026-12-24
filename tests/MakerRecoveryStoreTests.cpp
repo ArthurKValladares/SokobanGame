@@ -5,6 +5,7 @@
 #include "engine/MakerRecoveryStore.hpp"
 #include "engine/TileTypes.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -93,6 +94,36 @@ void testRecoveryPersistsBothModesWithoutUpdatingSavedDrafts()
     CHECK(saved.list() == std::vector<std::string> { "Puzzle" });
 }
 
+// A tile is stored as one byte, and half of the tiles have a byte that is not
+// UTF-8. JSON refuses those, and the autosave once failed with them.
+void testEveryTileSurvivesRecovery()
+{
+    TEST("everyTileSurvivesRecovery");
+    TemporaryDirectory directory;
+    const MakerRecoveryStore store(directory.path);
+    auto puzzle = unfinishedPuzzle();
+    std::string walls;
+    for (const auto& tile : tileTypeDefinitions()) {
+        if (tileTypeIsWall(tile.type)) walls.push_back(tileTypeToChar(tile.type));
+    }
+    CHECK(std::ranges::any_of(walls, [](char c) { return static_cast<unsigned char>(c) >= 0x80; }));
+    puzzle.layers = { { std::string(walls.size(), '.') }, { walls } };
+    store.save({ .draftName = "Haie \xc3\xa9paisse", .document = puzzle });
+    const auto restored = store.load(MakerRecoveryKind::Puzzle);
+    CHECK(restored && restored->draftName == "Haie \xc3\xa9paisse");
+    CHECK(restored && std::get<Puzzle::Definition>(restored->document) == puzzle);
+
+    auto world = unfinishedOverworld();
+    world.definitions[0].definition.layers[1][0] = walls.substr(walls.size() - 3);
+    store.save({ .document = world });
+    const auto restoredWorld = store.load(MakerRecoveryKind::Overworld);
+    CHECK(restoredWorld && std::get<OverworldDraftOverride>(restoredWorld->document).definitions[0].definition ==
+        world.definitions[0].definition);
+    const MakerDraftStore saved(directory.path / "drafts");
+    saved.saveOverworld("World", world);
+    CHECK(saved.loadOverworld("World").definitions[0].definition == world.definitions[0].definition);
+}
+
 void testInterruptedRecoveryWritePreservesPreviousSnapshot()
 {
     TEST("interruptedRecoveryWritePreservesPreviousSnapshot");
@@ -134,6 +165,7 @@ void testCorruptAutosaveRemainsIsolated()
 int main()
 {
     testRecoveryPersistsBothModesWithoutUpdatingSavedDrafts();
+    testEveryTileSurvivesRecovery();
     testInterruptedRecoveryWritePreservesPreviousSnapshot();
     testCorruptAutosaveRemainsIsolated();
     return failures == 0 ? 0 : 1;

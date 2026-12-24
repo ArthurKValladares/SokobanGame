@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/ActionLegs.hpp"
 #include "engine/GameplaySound.hpp"
 
 #include <span>
@@ -7,13 +8,7 @@
 
 namespace sokoban {
 
-struct ActionPlan;
-struct GameState;
 class AnimationCatalog;
-class Puzzle;
-namespace plans {
-struct TurretShotCue;
-}
 
 // Adds transient combat cues to an already resolved presentation timeline.
 // Turret firing is delivered from the rules' separate shot events; drowning
@@ -22,9 +17,8 @@ void appendCombatSoundCues(
     std::vector<GameplaySoundCue>& into,
     const Puzzle& puzzle,
     const ActionPlan& action,
+    std::span<const ActionLeg> legs,
     const AnimationCatalog* catalog = nullptr,
-    std::span<const plans::TurretShotCue> shots = {},
-    std::span<const float> legEnds = {},
-    std::span<const GameState> legs = {});
+    std::span<const plans::TurretShotCue> shots = {});
 
 } // namespace sokoban

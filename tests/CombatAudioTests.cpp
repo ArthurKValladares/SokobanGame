@@ -13,6 +13,7 @@
 #include <array>
 #include <iostream>
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace {
@@ -34,6 +35,14 @@ const GameplaySoundCue* find(const std::vector<GameplaySoundCue>& cues, Gameplay
 {
     const auto cue = std::ranges::find(cues, sound, &GameplaySoundCue::sound);
     return cue == cues.end() ? nullptr : &*cue;
+}
+
+void appendCombatCues(std::vector<GameplaySoundCue>& cues, const Puzzle& puzzle,
+    const ActionPlan& action, const AnimationCatalog* catalog = nullptr,
+    std::span<const plans::TurretShotCue> shots = {})
+{
+    appendCombatSoundCues(cues, puzzle, action,
+        actionLegs(&puzzle, action, {}, action.durationSeconds), catalog, shots);
 }
 
 ActionPlan presentedStep(const Puzzle& puzzle, const AnimationCatalog* catalog)
@@ -62,7 +71,7 @@ void testMeleeContactAndDeathFollowTheProductionCatalog()
     const auto action = presentedStep(puzzle, &catalog);
     CHECK(!action.after.players.empty() && action.after.players[0].dead);
     std::vector<GameplaySoundCue> cues;
-    appendCombatSoundCues(cues, puzzle, action, &catalog);
+    appendCombatCues(cues, puzzle, action, &catalog);
     CHECK(count(cues, GameplaySound::EnemyAttack) == 1);
     CHECK(count(cues, GameplaySound::HeroDeath) == 1);
     CHECK(count(cues, GameplaySound::TurretFire) == 0);
@@ -92,7 +101,7 @@ void testYellowStoneBreakHasOneMaterialDestructionContact()
         const auto puzzle = Puzzle::loadFromLayers(layers, "yellow shatter sound");
         auto action = presentedStep(puzzle, nullptr);
         std::vector<GameplaySoundCue> cues;
-        appendCombatSoundCues(cues, puzzle, action);
+        appendCombatCues(cues, puzzle, action);
         CHECK(count(cues, GameplaySound::UnitDestroyed) == 1);
         CHECK(count(cues, GameplaySound::VoidFall) == 0);
         if (const auto* contact = find(cues, GameplaySound::UnitDestroyed)) {
@@ -103,7 +112,7 @@ void testYellowStoneBreakHasOneMaterialDestructionContact()
         }
         action.reversed = true;
         cues.clear();
-        appendCombatSoundCues(cues, puzzle, action);
+        appendCombatCues(cues, puzzle, action);
         CHECK(cues.empty());
     }
 }
@@ -118,7 +127,7 @@ void testProtectedMeleeContactIsAnImpactInsteadOfDeath()
     const auto action = presentedStep(puzzle, &catalog);
     CHECK(!action.after.players.empty() && !action.after.players[0].dead);
     std::vector<GameplaySoundCue> cues;
-    appendCombatSoundCues(cues, puzzle, action, &catalog);
+    appendCombatCues(cues, puzzle, action, &catalog);
     CHECK(count(cues, GameplaySound::EnemyAttack) == 1);
     CHECK(count(cues, GameplaySound::ProtectionHit) == 1);
     CHECK(count(cues, GameplaySound::HeroDeath) == 0);
@@ -157,7 +166,7 @@ void testTeleportContactSoundsUseOnlyTheEndpoints()
                 .startSeconds = contact, .durationSeconds = 0.1f } },
         } };
         std::vector<GameplaySoundCue> cues;
-        appendCombatSoundCues(cues, puzzle, action);
+        appendCombatCues(cues, puzzle, action);
         CHECK(count(cues, GameplaySound::HeroDeath) == 1);
         if (const auto* death = find(cues, GameplaySound::HeroDeath)) {
             CHECK(death->source.position == Vec3({ contact < 0.5f ? 0.0f : 2.0f, 0, 1 }));
@@ -173,7 +182,7 @@ void testVoidFallsStartAtTheLedgeAndWaterHasNoDuplicateDeath()
     const auto action = presentedStep(voidPuzzle, &catalog);
     CHECK(!action.after.players.empty() && action.after.players[0].dead);
     std::vector<GameplaySoundCue> cues;
-    appendCombatSoundCues(cues, voidPuzzle, action, &catalog);
+    appendCombatCues(cues, voidPuzzle, action, &catalog);
     CHECK(count(cues, GameplaySound::VoidFall) == 1);
     CHECK(count(cues, GameplaySound::HeroDeath) == 0);
     if (const auto* fall = find(cues, GameplaySound::VoidFall)) {
@@ -185,7 +194,7 @@ void testVoidFallsStartAtTheLedgeAndWaterHasNoDuplicateDeath()
     const auto drowned = presentedStep(waterPuzzle, &catalog);
     CHECK(!drowned.after.players.empty() && drowned.after.players[0].drowned);
     cues.clear();
-    appendCombatSoundCues(cues, waterPuzzle, drowned, &catalog);
+    appendCombatCues(cues, waterPuzzle, drowned, &catalog);
     CHECK(cues.empty());
 }
 
@@ -213,9 +222,12 @@ void testTurretVictimsUseTheirExactShotLegBoundary()
         { .shot = { .target = { EntityKind::Enemy, 20 }, .targetCell = { 2, 0, 1 } }, .legIndex = 1 },
         { .shot = { .target = { EntityKind::Movable, 30 }, .targetCell = { 3, 0, 1 } }, .legIndex = 1 },
     } };
-    const std::array legEnds { 0.25f, 0.75f };
+    const std::array legs {
+        ActionLeg { .before = action.before, .after = action.before, .endSeconds = 0.25f },
+        ActionLeg { .before = action.before, .after = action.after, .startSeconds = 0.25f, .endSeconds = 0.75f },
+    };
     std::vector<GameplaySoundCue> cues;
-    appendCombatSoundCues(cues, puzzle, action, nullptr, shots, legEnds);
+    appendCombatSoundCues(cues, puzzle, action, legs, nullptr, shots);
     CHECK(count(cues, GameplaySound::HeroDeath) == 1);
     CHECK(count(cues, GameplaySound::UnitDestroyed) == 2);
     CHECK(count(cues, GameplaySound::TurretFire) == 0);
@@ -238,9 +250,9 @@ void testProtectedTurretContactsCoalesceWithoutAnIdleHum()
         { .shot = { .target = { EntityKind::Player, 10 }, .targetCell = { 1, 0, 1 } } },
         { .shot = { .target = { EntityKind::Player, 10 }, .targetCell = { 1, 0, 1 } } },
     } };
-    const std::array legEnds { 0.6f };
+    action.durationSeconds = 0.6f;
     std::vector<GameplaySoundCue> cues;
-    appendCombatSoundCues(cues, puzzle, action, nullptr, shots, legEnds);
+    appendCombatCues(cues, puzzle, action, nullptr, shots);
     CHECK(count(cues, GameplaySound::ProtectionHit) == 1);
     CHECK(count(cues, GameplaySound::HeroDeath) == 0);
     if (const auto* hit = find(cues, GameplaySound::ProtectionHit)) {
@@ -248,7 +260,7 @@ void testProtectedTurretContactsCoalesceWithoutAnIdleHum()
         CHECK(hit->source.entity == EntityTarget({ EntityKind::Player, 10 }));
     }
     cues.clear();
-    appendCombatSoundCues(cues, puzzle, action);
+    appendCombatCues(cues, puzzle, action);
     CHECK(cues.empty());
 }
 
@@ -273,10 +285,12 @@ void testEarlierProtectedShotCannotBecomeTheLaterFatalImpact()
         { .shot = { .target = { EntityKind::Player, 10 }, .targetCell = { 1, 0, 1 } } },
         { .shot = { .target = { EntityKind::Player, 10 }, .targetCell = { 1, 0, 1 } }, .legIndex = 1 },
     } };
-    const std::array legEnds { 0.25f, 0.75f };
-    const std::array legs { protectedLeg, fatalLeg };
+    const std::array legs {
+        ActionLeg { .before = action.before, .after = protectedLeg, .endSeconds = 0.25f },
+        ActionLeg { .before = protectedLeg, .after = fatalLeg, .startSeconds = 0.25f, .endSeconds = 0.75f },
+    };
     std::vector<GameplaySoundCue> cues;
-    appendCombatSoundCues(cues, puzzle, action, nullptr, shots, legEnds, legs);
+    appendCombatSoundCues(cues, puzzle, action, legs, nullptr, shots);
     CHECK(count(cues, GameplaySound::ProtectionHit) == 2);
     CHECK(count(cues, GameplaySound::HeroDeath) == 1);
     if (const auto* death = find(cues, GameplaySound::HeroDeath)) {
@@ -307,17 +321,17 @@ void testCrushContactsAndStableIdsAvoidFalseRepeatedDeaths()
         .startSeconds = 0.5f, .durationSeconds = 0.2f,
     } };
     std::vector<GameplaySoundCue> cues;
-    appendCombatSoundCues(cues, puzzle, action);
+    appendCombatCues(cues, puzzle, action);
     CHECK(count(cues, GameplaySound::UnitDestroyed) == 1);
     if (const auto* crush = find(cues, GameplaySound::UnitDestroyed)) {
         checkNear(crush->triggerSeconds, 0.7f, "stationary victim is crushed at incoming contact");
         CHECK(crush->source.entity == EntityTarget({ EntityKind::Enemy, 20 }));
     }
-    appendCombatSoundCues(cues, puzzle, action);
+    appendCombatCues(cues, puzzle, action);
     CHECK(count(cues, GameplaySound::UnitDestroyed) == 1);
     action.before = action.after;
     cues.clear();
-    appendCombatSoundCues(cues, puzzle, action);
+    appendCombatCues(cues, puzzle, action);
     CHECK(cues.empty());
 }
 
@@ -338,11 +352,11 @@ void testCrystallizationAndReverseNeverImitateCombatDeath()
             .crystalOrigin = GameState::CrystalOrigin {} },
     };
     std::vector<GameplaySoundCue> cues;
-    appendCombatSoundCues(cues, puzzle, action);
+    appendCombatCues(cues, puzzle, action);
     CHECK(cues.empty());
     action.after.players.clear();
     action.after.enemies.clear();
-    appendCombatSoundCues(cues, puzzle, action);
+    appendCombatCues(cues, puzzle, action);
     CHECK(cues.empty());
     action.after = action.before;
     action.after.players[0].dead = true;
@@ -350,7 +364,7 @@ void testCrystallizationAndReverseNeverImitateCombatDeath()
     action.reversed = true;
     cues.push_back({ .sound = GameplaySound::GateOpen });
     const auto original = cues;
-    appendCombatSoundCues(cues, puzzle, action);
+    appendCombatCues(cues, puzzle, action);
     CHECK(cues == original);
 }
 
@@ -371,7 +385,7 @@ void testLaterAttackLegsRemainAudibleWhenTheAttackerEventuallyDies()
         },
     } };
     std::vector<GameplaySoundCue> cues;
-    appendCombatSoundCues(cues, puzzle, action);
+    appendCombatCues(cues, puzzle, action);
     CHECK(count(cues, GameplaySound::EnemyAttack) == 2);
     CHECK(count(cues, GameplaySound::UnitDestroyed) == 1);
 }

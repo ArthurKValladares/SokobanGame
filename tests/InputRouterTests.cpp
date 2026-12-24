@@ -316,7 +316,7 @@ void testLegacyBindingsRecoverKeyboardConfirmWithoutMovingNavigation()
     oldBindings.forAction(InputAction::MoveUp).front() = KeyboardBinding { "Space" };
     oldBindings.forAction(InputAction::MenuConfirm) = { GamepadButtonBinding { "south" } };
     const auto decoded = decodePlayerProfile(profile.serialize(ProfileSections::SettingsOnly));
-    const auto& bindings = decoded.profile.settings.input;
+    const auto& bindings = decoded.settings.input;
     CHECK(bindings.forAction(InputAction::MoveUp) == oldBindings.forAction(InputAction::MoveUp));
     CHECK(actionBindingsDisplay(bindings, InputAction::MenuConfirm, BindingDeviceClass::Keyboard) == "Return");
     CHECK(actionBindingsDisplay(bindings, InputAction::MenuConfirm, BindingDeviceClass::Gamepad) == "Pad south");
@@ -347,7 +347,7 @@ void testLegacyMenuBindingsRecoverFromUnknownKeysAndSharedAliases()
     oldBindings.forAction(InputAction::MoveUp).push_back(GamepadButtonBinding { "south" });
     oldBindings.forAction(InputAction::MenuConfirm).back() = GamepadButtonBinding { "a" };
     const auto decoded = decodePlayerProfile(profile.serialize(ProfileSections::SettingsOnly));
-    const auto& bindings = decoded.profile.settings.input;
+    const auto& bindings = decoded.settings.input;
     CHECK(SelectorPrompt::bindingLabel(bindings, InputAction::MoveLeft,
         BindingDeviceClass::Keyboard) == "A");
     CHECK(SelectorPrompt::bindingLabel(bindings, InputAction::MenuConfirm,

@@ -1,4 +1,5 @@
 #include "engine/GroundGeometry.hpp"
+#include "engine/TileModuleGeometry.hpp"
 #include "engine/render/GroundMeshGeometry.hpp"
 
 #include <algorithm>
@@ -14,12 +15,6 @@
 namespace sokoban {
 namespace {
 
-constexpr std::array<GridPosition, 4> sideOffsets {{
-    { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 },
-}};
-constexpr std::array<GridPosition, 4> cornerOffsets {{
-    { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 },
-}};
 constexpr std::array<uint8_t, 4> cornerIncidentSides {{
     groundNorthSide | groundWestSide, groundNorthSide | groundEastSide,
     groundSouthSide | groundEastSide, groundSouthSide | groundWestSide,
@@ -29,19 +24,13 @@ constexpr std::array<uint8_t, 4> cornerIncidentSides {{
     const RenderFrameData::Tile& tile,
     const AssetManifest& manifest) noexcept
 {
-    if (!tile.groundTop || tile.isEditorPreview || tile.pickOnly ||
-        tile.blurBehind || tile.color.w != 1.0f ||
+    if (!tile.groundTop || tile.isEditorPreview || !tileFillsCell(tile) || tile.color.w != 1.0f ||
         (tile.effect != RenderSurfaceEffect::GroundSplat &&
             tile.effect != RenderSurfaceEffect::Standard) ||
-        tile.modelTransform || tile.modelRotationQuarterTurns != 0 ||
+        tile.modelRotationQuarterTurns != 0 ||
         tile.modelRotationOffsetRadians != 0.0f ||
         !tile.animation.isNone() || !tile.animationFallback.isNone() ||
         tile.animationInstanceId != 0 || tile.renderableId != 0 ||
-        tile.size != Vec2 { 1.0f, 1.0f } || tile.height != 1.0f ||
-        tile.position != Vec2 {
-            static_cast<float>(tile.cell.x),
-            static_cast<float>(tile.cell.y),
-        } || tile.baseElevation != static_cast<float>(tile.cell.z) ||
         tile.model.isCube() || tile.model.index() >= manifest.models().size()) {
         return false;
     }
@@ -59,18 +48,6 @@ constexpr std::array<uint8_t, 4> cornerIncidentSides {{
     hash *= 0xff51afd7ed558ccdULL;
     hash ^= hash >> 33;
     return static_cast<std::size_t>(hash);
-}
-
-[[nodiscard]] std::optional<GridPosition3> offsetCell(
-    GridPosition3 cell, GridPosition offset) noexcept
-{
-    if ((offset.x < 0 && cell.x == std::numeric_limits<int>::min()) ||
-        (offset.x > 0 && cell.x == std::numeric_limits<int>::max()) ||
-        (offset.y < 0 && cell.y == std::numeric_limits<int>::min()) ||
-        (offset.y > 0 && cell.y == std::numeric_limits<int>::max())) {
-        return std::nullopt;
-    }
-    return GridPosition3 { cell.x + offset.x, cell.y + offset.y, cell.z };
 }
 
 } // namespace

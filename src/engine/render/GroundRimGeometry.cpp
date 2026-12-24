@@ -4,13 +4,12 @@
 #include <array>
 #include <bit>
 #include <cmath>
-#include <limits>
 
 namespace sokoban {
 namespace {
 
 using Quad = std::array<Vec3, 4>;
-constexpr std::array<Vec2, 4> cornerOffsets {
+constexpr std::array<Vec2, 4> cellCorners {
     Vec2 { 0, 0 }, Vec2 { 1, 0 }, Vec2 { 1, 1 }, Vec2 { 0, 1 },
 };
 constexpr std::array<std::array<uint32_t, 2>, 4> sideCorners {{
@@ -41,7 +40,7 @@ struct Corner {
 
 Corner cornerFor(uint32_t corner, const GroundRimProfile& profile)
 {
-    const Vec2 world = profile.origin + cornerOffsets[corner];
+    const Vec2 world = profile.origin + cellCorners[corner];
     return {
         std::min(0.40f, profile.width * (0.60f + 0.75f * fractureUnit(world, 17U))),
         profile.depth * (0.55f + 0.80f * fractureUnit(world, 29U)),
@@ -63,9 +62,9 @@ Quad cornerQuad(uint32_t corner, const GroundRimProfile& profile)
         ? shape.drop + shape.width * (after.drop - shape.drop) : 0.0f;
     const float beforeDrop = beforeExposed
         ? shape.drop + shape.width * (before.drop - shape.drop) : 0.0f;
-    const Vec2 origin = cornerOffsets[corner];
-    const Vec2 along = cornerOffsets[(corner + 1) % 4] - origin;
-    const Vec2 across = cornerOffsets[(corner + 3) % 4] - origin;
+    const Vec2 origin = cellCorners[corner];
+    const Vec2 along = cellCorners[(corner + 1) % 4] - origin;
+    const Vec2 across = cellCorners[(corner + 3) % 4] - origin;
     const auto vertex = [&](Vec2 xy, float drop) { return Vec3 { xy.x, xy.y, 1.0f - drop }; };
     return {
         vertex(origin, active ? shape.drop : 0.0f),
@@ -94,7 +93,7 @@ Side sideFor(uint32_t side, const GroundRimProfile& profile)
     const uint32_t end = sideCorners[side][1];
     const Corner a = cornerFor(start, profile);
     const Corner b = cornerFor(end, profile);
-    const Vec2 world = profile.origin + cornerOffsets[start];
+    const Vec2 world = profile.origin + cellCorners[start];
     const uint32_t salt = side % 2 == 0 ? 101U : 211U;
     Side result {
         .along = { a.width,
@@ -287,7 +286,7 @@ GroundRimSample sampleGroundRim(
     };
     for (uint32_t corner = 0; corner < 4; ++corner) {
         const float width = cornerFor(corner, profile).width;
-        const Vec2 offset = cornerOffsets[corner];
+        const Vec2 offset = cellCorners[corner];
         if (std::abs(point.x - offset.x) <= width &&
             std::abs(point.y - offset.y) <= width &&
             sampleQuad(point, cornerQuad(corner, profile),

@@ -1,7 +1,6 @@
 #include "engine/render/VulkanGroundChunkCache.hpp"
 #include "engine/render/VulkanResourceUtils.hpp"
 #include <cstring>
-#include <stdexcept>
 
 namespace sokoban {
 namespace {

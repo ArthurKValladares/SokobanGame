@@ -1,13 +1,9 @@
 #pragma once
 
-// The timeline helpers below name the catalog's own types, so this header
-// needs it rather than only forward declarations.
 #include "engine/AnimationCatalog.hpp"
-#include "engine/render/RenderHandles.hpp"
 
-#include <span>
+#include <cstddef>
 #include <string>
-#include <cstdint>
 
 namespace sokoban {
 
@@ -26,37 +22,25 @@ public:
         VulkanRenderer& renderer);
 
 private:
-    // What the timeline section works on: the editor and its catalog, the
-    // preview and the renderer it drives, and the animation the selected use
-    // resolves to. Bundled because all three steps below want most of it.
-    struct TimelineContext {
-        AnimationCatalogEditor& editor;
-        const AssetManifest& manifest;
-        AnimationPreviewDebugUi& preview;
-        VulkanRenderer& renderer;
-        const AnimationCatalog& catalog;
-        AnimationUse selectedUse;
-        RenderAnimation selectedAnimation;
-        bool& changed;
-    };
+    struct Context;
 
-    void openEventEditor(
-        const AnimationCatalog::TimelineEvent* event,
-        const TimelineContext& timeline);
-    void drawTimelineEventList(
-        const TimelineContext& timeline,
-        std::span<const AnimationUseDefinition> definitions);
-    void drawTimelineEventEditor(const TimelineContext& timeline);
+    static void drawClipSpeeds(Context& context);
+    static void drawUses(Context& context);
+    void drawTimeline(Context& context);
+    // The first page of a use's timeline: its events and its start gate.
+    void drawEvents(Context& context, AnimationUse use);
+    void drawStartGate(Context& context, AnimationUse use);
+    // The other page: one event's name and place, a new one's without `event`.
+    void openEvent(Context& context, AnimationUse use, const AnimationCatalog::TimelineEvent* event);
+    void drawEventEditor(Context& context, AnimationUse use);
+    void closeEvent(Context& context);
 
-    enum class TimelinePage : uint8_t {
-        EventList,
-        EventEditor,
-    };
-
-    int timelineUseIndex_ = 6;
-    int gateSourceUseIndex_ = 6;
-    int gateEventIndex_ = 0;
-    TimelinePage timelinePage_ = TimelinePage::EventList;
+    // Indices into animationUseDefinitions().
+    std::size_t timelineUse_ = 6;
+    std::size_t gateSourceUse_ = 6;
+    std::size_t gateEvent_ = 0;
+    bool editingEvent_ = false;
+    // Empty while a new event is made.
     std::string originalEventId_;
     char eventName_[64] {};
 };

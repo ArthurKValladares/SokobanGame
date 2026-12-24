@@ -81,18 +81,18 @@ void testCrumblingFloorRoundTripAndValidation()
     CHECK(Puzzle::parseDefinition(lines, "bridge") == definition);
     CHECK(solution::puzzleDigest(definition) != plain);
     const auto board = Puzzle::loadFromLines(lines, "bridge");
-    CHECK(board.tileAt(1, 0, 0) == tile);
+    CHECK(board.tileAt({ 1, 0, 0 }) == tile);
     CHECK(board.isWalkable({ 1, 0, 1 }));
     CHECK(!board.isWalkable({ 1, 0, 0 }));
     checkThrowsContaining([&] {
         (void)Puzzle::parseDefinition({ record, record, "@layer 0", ".." }, "duplicate");
-    }, "Crumbling floor");
+    }, "crumbling floor");
     checkThrowsContaining([&] {
         (void)Puzzle::parseDefinition({ record, "@layer 0", "." }, "outside");
-    }, "Crumbling floor");
+    }, "crumbling floor");
     checkThrowsContaining([&] {
         (void)Puzzle::parseDefinition({ record, "@layer 0", ".#" }, "wall");
-    }, "Crumbling floor");
+    }, "crumbling floor");
 }
 
 void testPistonMetadataRejectsInvalidDirectionsCellsAndSources()
@@ -110,8 +110,8 @@ void testPistonMetadataRejectsInvalidDirectionsCellsAndSources()
         const auto lines = linesFor(record("\"" + std::string(directions[turn]) + "\""));
         const auto parsed = Puzzle::parseDefinition(lines, "directional piston");
         const auto puzzle = Puzzle::loadFromDefinition(parsed, "directional piston");
-        const auto type = puzzle.authoredTileAt(5, 0, 1);
-        CHECK(pistonOrientationQuarterTurns(type) == turn);
+        const auto type = puzzle.authoredTileAt({ 5, 0, 1 });
+        CHECK(tileTypeQuarterTurns(type) == turn);
         CHECK(puzzle.pistons().size() == 1);
         CHECK(puzzle.pistons()[0].pressurePlates.size() == 3);
         CHECK(puzzle.pistonForPressurePlate({ 2, 0, 1 }) == puzzle.pistonAt({ 5, 0, 1 }));
@@ -134,18 +134,18 @@ void testPistonMetadataRejectsInvalidDirectionsCellsAndSources()
     checkThrowsContaining([&] {
         auto lines = linesFor(valid);
         lines.back() = "QPb% #";
-        (void)Puzzle::parseDefinition(lines, "wrong placeholder");
-    }, "placeholder");
+        (void)Puzzle::parseDefinition(lines, "wrong symbol");
+    }, "needs one of these");
     checkThrowsContaining([&] {
         auto lines = linesFor(valid);
         lines.back() = "QPb%";
         (void)Puzzle::parseDefinition(lines, "outside piston");
-    }, "placeholder");
+    }, "outside the board");
     checkThrowsContaining([&] {
         auto lines = linesFor(valid);
         lines.insert(lines.begin(), valid);
         (void)Puzzle::parseDefinition(lines, "duplicate piston");
-    }, "Piston");
+    }, "more than one record");
     checkThrowsContaining([&] {
         auto lines = linesFor(valid);
         lines.erase(lines.begin());
@@ -221,11 +221,13 @@ void testFenceEdgesRoundTripIndependentlyOfOccupants()
     const auto disk = Puzzle::parseDefinition(Puzzle::serializeLayerRows(rows), "generated edge");
     CHECK(disk.fences == generated.fences());
     CHECK(disk.layers[1][1][0] == ' ');
-    for (const std::string bad : { R"({"cell":[0,0,0],"edge":"up"})",
-             R"({"cell":[1,0,0],"edge":"west"})", R"({"cell":[4294967296,0,0],"edge":"west"})" }) {
+    for (const auto& [record, error] : std::initializer_list<std::pair<std::string, std::string_view>> {
+             { R"({"cell":[0,0,0],"edge":"up"})", "'edge' cannot be 'up'" },
+             { R"({"cell":[1,0,0],"edge":"west"})", "inside the board" },
+             { R"({"cell":[4294967296,0,0],"edge":"west"})", "out of range" } }) {
         checkThrowsContaining([&] {
-            (void)Puzzle::parseDefinition({ "@fence " + bad, "@layer 0", "Q" }, "bad fence");
-        }, "Fence");
+            (void)Puzzle::parseDefinition({ "@fence " + record, "@layer 0", "Q" }, "bad fence");
+        }, error);
     }
 }
 
@@ -247,13 +249,13 @@ void testButtonPlacementsRoundTripAndKeepPlateSemantics()
     for (std::size_t index = 0; index < buttons.size(); ++index) {
         const TileType tile = buttons[index];
         const GridPosition3 cell { static_cast<int>(index + 1), 0, 1 };
-        CHECK(puzzle.tileAt(cell.x, cell.y, cell.z) == tile);
+        CHECK(puzzle.tileAt(cell) == tile);
         CHECK(puzzle.plateAt(cell) == tile);
         CHECK(puzzle.isWalkable(cell));
         CHECK(tileTypeIsButton(tile) && tileTypeIsSignalSource(tile));
         CHECK(tileTypeIsPlate(tile) && tileTypeIsSurfaceEntity(tile));
         CHECK(!tileTypeIsSolidBlock(tile));
-        CHECK(buttonOrientationQuarterTurns(tile) == index);
+        CHECK(tileTypeQuarterTurns(tile) == index);
         CHECK(charToTileType(tileTypeToChar(tile)) == tile);
         CHECK(tileTypeFromName(tileTypeName(tile)) == tile);
     }
@@ -274,7 +276,7 @@ void testButtonPlacementsRoundTripAndKeepPlateSemantics()
     CHECK(tileTypeToChar(TileType::Button) == 'b');
     CHECK(tileTypeFromName("Button") == TileType::ButtonNorth);
     CHECK(!tileTypeIsButton(TileType::PressurePlate));
-    CHECK(!buttonOrientationQuarterTurns(TileType::PressurePlate));
+    CHECK(!tileTypeQuarterTurns(TileType::PressurePlate));
     const auto legacyCovered = Puzzle::parseDefinition({
         "@plate {\"cell\":[0,0,1],\"tile\":\"Button\"}",
         "@layer 0", ".", "@layer 1", "Q",
@@ -311,7 +313,7 @@ void testLeverPlacementsRoundTripAndKeepPlateSemantics()
         CHECK(tileTypeIsLever(tile) && tileTypeIsSignalSource(tile));
         CHECK(tileTypeIsPlate(tile) && tileTypeIsSurfaceEntity(tile));
         CHECK(!tileTypeIsSolidBlock(tile));
-        CHECK(leverOrientationQuarterTurns(tile) == index);
+        CHECK(tileTypeQuarterTurns(tile) == index);
         CHECK(charToTileType(tileTypeToChar(tile)) == tile);
         CHECK(tileTypeFromName(tileTypeName(tile)) == tile);
         covered.plates.push_back({ cell, tile });
@@ -325,7 +327,6 @@ void testLeverPlacementsRoundTripAndKeepPlateSemantics()
     }
     CHECK(tileTypeFromName("Lever") == TileType::LeverNorth);
     CHECK(!tileTypeIsLever(TileType::ButtonNorth));
-    CHECK(!leverOrientationQuarterTurns(TileType::ButtonNorth));
 }
 
 void testSerializationRoundTrip()
@@ -371,19 +372,19 @@ void testRobotHeadingsRoundTripAsMovableUnits()
         CHECK(tileTypeCanCoverSurface(tile, TileType::PressurePlate));
         CHECK(!tileTypeCanCoverSurface(tile, TileType::RailStraightEastWest));
         CHECK(!tileTypeAllowsEntity(tile));
-        CHECK(robotOrientationQuarterTurns(tile) == index);
+        CHECK(tileTypeQuarterTurns(tile) == index);
         CHECK(charToTileType(tileTypeToChar(tile)) == tile);
         CHECK(tileTypeFromName(tileTypeName(tile)) == tile);
         CHECK(rotateTileType(tile, 1) == robots[(index + 1) % robots.size()]);
         CHECK(rotateTileType(tile, -1) == robots[(index + 3) % robots.size()]);
-        CHECK(puzzle.tileAt(cell.x, cell.y, cell.z) ==
+        CHECK(puzzle.tileAt(cell) ==
             (index == 1 ? TileType::PressurePlate : TileType::Air));
     }
     CHECK(puzzle.plateAt({ 2, 0, 1 }) == TileType::PressurePlate);
     CHECK(puzzle.movableLinkColor(2) == std::optional<Vec3>(Vec3 { 0.2f, 0.4f, 0.8f }));
     CHECK(tileTypeFromName("Robot") == TileType::RobotNorth);
     CHECK(!tileTypeIsRobot(TileType::Rock));
-    CHECK(!robotOrientationQuarterTurns(TileType::Rock));
+    CHECK(!tileTypeQuarterTurns(TileType::Rock));
 }
 
 void testRoundRocksRoundTripAsLinkedMovableUnits()
@@ -405,7 +406,7 @@ void testRoundRocksRoundTripAsLinkedMovableUnits()
     CHECK(puzzle.movableTiles()[0].position == GridPosition3({ 1, 0, 1 }));
     CHECK(puzzle.movableTiles()[1].type == TileType::Rock);
     CHECK(puzzle.movablesAreLinked(0, 1));
-    CHECK(puzzle.tileAt(1, 0, 1) == TileType::PressurePlate);
+    CHECK(puzzle.tileAt({ 1, 0, 1 }) == TileType::PressurePlate);
     CHECK(tileTypeIsMovableObject(TileType::RoundRock));
     CHECK(tileTypeCanStandOnPlate(TileType::RoundRock));
     CHECK(tileTypeToChar(TileType::RoundRock) == '\\');
@@ -446,7 +447,7 @@ void testCrystalAuthoringPreservesLegacySymbols()
     checkThrowsContaining([] {
         (void)Puzzle::parseDefinition({ "@crystal {\"cell\":[1,0,1]}",
             "@layer 0", "..", "@layer 1", "Qb" }, "bad crystal");
-    }, "matching rock tile");
+    }, "needs one of these");
 }
 
 void testGemsAndReceiversRoundTripWithoutChangingLegacySymbols()
@@ -492,7 +493,7 @@ void testGemsAndReceiversRoundTripWithoutChangingLegacySymbols()
     CHECK(puzzle.gemReceivers() == std::vector<GridPosition3>({ { 1, 0, 1 }, { 2, 0, 1 } }));
     CHECK(puzzle.pressurePlates() == std::vector<GridPosition3>({ { 3, 0, 1 }, { 5, 0, 1 } }));
     CHECK(puzzle.plateAt({ 1, 0, 1 }) == TileType::GemReceiver);
-    CHECK(puzzle.tileAt(1, 0, 1) == TileType::GemReceiver);
+    CHECK(puzzle.tileAt({ 1, 0, 1 }) == TileType::GemReceiver);
     CHECK(puzzle.isWalkable({ 1, 0, 1 }));
 
     definition.layers = { { "QR" } };
@@ -504,17 +505,17 @@ void testGemsAndReceiversRoundTripWithoutChangingLegacySymbols()
 
     checkThrowsContaining([] {
         (void)Puzzle::parseDefinition({ R"(@gem {"cell":[1,0,0]})", "@layer 0", "QP" }, "bad gem");
-    }, "requires a rock tile");
+    }, "needs one of these");
     checkThrowsContaining([] {
         (void)Puzzle::parseDefinition({ R"(@gemreceiver {"cell":[1,0,0]})", "@layer 0", "QR" }, "bad receiver");
-    }, "requires a pressure plate tile");
+    }, "needs one of these");
     checkThrowsContaining([] {
         (void)Puzzle::parseDefinition({ R"(@gem {"cell":[1,0,0]})", R"(@gem {"cell":[1,0,0]})",
             "@layer 0", "QR" }, "duplicate gem");
-    }, "Duplicate gem piece cell");
+    }, "more than one record");
     checkThrowsContaining([] {
         (void)Puzzle::parseDefinition({ R"(@gemreceiver {"cell":[2,0,0]})", "@layer 0", "QP" }, "outside receiver");
-    }, "outside board");
+    }, "outside the board");
 }
 
 void testPlainMirrorsAreMirrorRecordsOverTheMirrorSymbols()
@@ -592,15 +593,15 @@ void testPlainMirrorsAreMirrorRecordsOverTheMirrorSymbols()
             (void)Puzzle::parseDefinition(records, "bad mirror");
         }, expected);
     };
-    rejected({ R"(@mirror {"cell":[1,0,1],"kind":"plain"})" }, "matching mirror tile",
+    rejected({ R"(@mirror {"cell":[1,0,1],"kind":"plain"})" }, "needs one of these",
         { "@layer 0", "..", "@layer 1", "QR" });
-    rejected({ R"(@mirror {"cell":[1,0,1],"kind":"silvered"})" }, "Unknown mirror kind");
-    rejected({ R"(@mirror {"cell":[7,0,1],"kind":"plain"})" }, "outside board");
+    rejected({ R"(@mirror {"cell":[1,0,1],"kind":"silvered"})" }, "'kind' must be");
+    rejected({ R"(@mirror {"cell":[7,0,1],"kind":"plain"})" }, "outside the board");
     rejected({ R"(@mirror {"cell":[1,0,1],"kind":"plain"})",
-        R"(@mirror {"cell":[1,0,1],"kind":"plain"})" }, "Duplicate mirror cell");
-    rejected({ R"(@mirror {"cell":[1,0,1]})" }, "Invalid mirror metadata");
-    rejected({ R"(@mirror [1,0,1])" }, "Invalid mirror metadata");
-    rejected({ R"(@mirror {"cell":[1,0],"kind":"plain"})" }, "three integers");
+        R"(@mirror {"cell":[1,0,1],"kind":"plain"})" }, "more than one record");
+    rejected({ R"(@mirror {"cell":[1,0,1]})" }, "Invalid mirror");
+    rejected({ R"(@mirror [1,0,1])" }, "Invalid mirror");
+    rejected({ R"(@mirror {"cell":[1,0],"kind":"plain"})" }, "three numbers");
 }
 
 void testCameraMetadataRoundTripAndValidation()
@@ -754,7 +755,7 @@ void testLevelTypeRecord()
             R"({"type":"underwater"})", R"({"type":3})", R"({})", R"(["grounded"])", R"({"type":"Grounded"})" }) {
         checkThrowsContaining([&] {
             (void)Puzzle::parseDefinition({ "@level " + payload, "@layer 0", "C." }, "bad record");
-        }, "requires 'type'");
+        }, "Invalid level: 'type'");
     }
     checkThrowsContaining([&] {
         (void)Puzzle::parseDefinition(
@@ -784,7 +785,7 @@ void testLevelTypeRecord()
         checkThrowsContaining([&] {
             (void)Puzzle::parseDefinition(
                 { "@level {\"islands\":" + islands + ",\"type\":\"floating\"}", "@layer 0", "C." }, "bad islands");
-        }, "names no island biome in 'islands'");
+        }, "Invalid level: 'islands'");
     }
 }
 
@@ -1026,11 +1027,11 @@ void testClericStartsAndWardrobesRoundTrip()
     CHECK(characterTypeFromName("cleric") == CharacterType::Cleric);
 
     checkThrowsContaining([] { (void)Puzzle::parseDefinition({ "@cleric {\"cell\":[8,0,1]}",
-        "@layer 0", "...", "@layer 1", "C  " }, "bad Cleric cell"); }, "outside board");
+        "@layer 0", "...", "@layer 1", "C  " }, "bad Cleric cell"); }, "outside the board");
     checkThrowsContaining([] { (void)Puzzle::parseDefinition({ "@cleric {\"cell\":[0,0,1]}",
-        "@cleric {\"cell\":[0,0,1]}", "@layer 0", "...", "@layer 1", "C  " }, "duplicate Cleric"); }, "Duplicate cleric");
+        "@cleric {\"cell\":[0,0,1]}", "@layer 0", "...", "@layer 1", "C  " }, "duplicate Cleric"); }, "more than one record");
     checkThrowsContaining([] { (void)Puzzle::parseDefinition({ "@cleric {\"cell\":[1,0,1]}",
-        "@layer 0", "...", "@layer 1", "CR " }, "Cleric on rock"); }, "matching player");
+        "@layer 0", "...", "@layer 1", "CR " }, "Cleric on rock"); }, "needs one of these");
 }
 
 void testRangerStartsAndWardrobesRoundTrip()
@@ -1117,16 +1118,16 @@ void testPowerupsRoundTripAndRemainWalkable()
     checkThrowsContaining([] {
         (void)Puzzle::parseDefinition({ "@powerup {\"cell\":[1,0,1],\"type\":\"unknown\"}",
             "@layer 0", "..", "@layer 1", "CD" }, "bad powerup type");
-    }, "Unknown powerup");
+    }, "'type' cannot be");
     checkThrowsContaining([] {
         (void)Puzzle::parseDefinition({ "@powerup {\"cell\":[1,0,1],\"type\":\"force-push\"}",
             "@powerup {\"cell\":[1,0,1],\"type\":\"rotator\"}",
             "@layer 0", "..", "@layer 1", "CD" }, "duplicate powerup");
-    }, "Duplicate powerup");
+    }, "or a unit");
     checkThrowsContaining([] {
         (void)Puzzle::parseDefinition({ "@powerup {\"cell\":[1,0,1],\"type\":\"force-push\"}",
             "@layer 0", "..", "@layer 1", "C#" }, "powerup on wall");
-    }, "placeholder or a unit");
+    }, "or a unit");
 }
 
 void testEngineerStartsAndWardrobesRoundTrip()
@@ -1161,11 +1162,11 @@ void testEngineerStartsAndWardrobesRoundTrip()
         (void)Puzzle::parseDefinition({ "@engineer {\"cell\":[0,0,1]}",
             "@engineer {\"cell\":[0,0,1]}", "@layer 0", "...", "@layer 1", "C  " },
             "duplicate Engineer");
-    }, "Duplicate engineer");
+    }, "more than one record");
     checkThrowsContaining([] {
         (void)Puzzle::parseDefinition({ "@engineer {\"cell\":[1,0,1]}",
             "@layer 0", "...", "@layer 1", "CR " }, "Engineer on rock");
-    }, "matching player");
+    }, "needs one of these");
 }
 
 void testWardrobeVariantsRoundTripAndRemainTraversable()
@@ -1200,7 +1201,7 @@ void testWardrobeVariantsRoundTripAndRemainTraversable()
         CHECK(wardrobe != nullptr);
         CHECK(wardrobe && wardrobe->character == characters[i]);
         CHECK(wardrobeTileForCharacter(characters[i]) ==
-            puzzle.tileAt(position.x, position.y, position.z));
+            puzzle.tileAt(position));
     }
 }
 
@@ -1227,7 +1228,7 @@ void testStoneWallVariantsRoundTripAndSupportUnits()
     for (std::size_t i = 0; i < walls.size(); ++i) {
         const int x = static_cast<int>(i + 1);
         const TileType tile = walls[i];
-        CHECK(puzzle.tileAt(x, 0, 1) == tile);
+        CHECK(puzzle.tileAt({ x, 0, 1 }) == tile);
         CHECK(charToTileType(tileTypeToChar(tile)) == tile);
         CHECK(tileTypeFromName(tileTypeName(tile)) == tile);
         CHECK(tileTypeIsWall(tile));
@@ -1265,10 +1266,10 @@ void testWaterLayerMetadataAndTileResolution()
     const Puzzle puzzle =
         Puzzle::loadFromDefinition(definition, "water metadata");
     CHECK(puzzle.waterLayer() == 0U);
-    CHECK(puzzle.authoredTileAt(0, 0, 0) == TileType::Air);
-    CHECK(puzzle.tileAt(0, 0, 0) == TileType::Water);
-    CHECK(puzzle.tileAt(1, 0, 0) == TileType::Ground);
-    CHECK(puzzle.tileAt(2, 0, 0) == TileType::Water);
+    CHECK(puzzle.authoredTileAt({ 0, 0, 0 }) == TileType::Air);
+    CHECK(puzzle.tileAt({ 0, 0, 0 }) == TileType::Water);
+    CHECK(puzzle.tileAt({ 1, 0, 0 }) == TileType::Ground);
+    CHECK(puzzle.tileAt({ 2, 0, 0 }) == TileType::Water);
     CHECK(puzzle.width() == 3);
     CHECK(puzzle.height() == 1);
     CHECK(puzzle.isWalkable({ 0, 0, 1 }));
@@ -1314,7 +1315,7 @@ void testDecorationMetadataRoundTrip()
         Puzzle::loadFromDefinition(parsed, "decoration round trip");
     CHECK(puzzle.decorations().size() == 1);
     CHECK(puzzle.decorations().front() == decoration);
-    CHECK(puzzle.tileAt(1, 0, 1) == TileType::Air);
+    CHECK(puzzle.tileAt({ 1, 0, 1 }) == TileType::Air);
     CHECK(puzzle.isWalkable({ 1, 0, 1 }));
 }
 
@@ -1363,7 +1364,7 @@ void testSelectorMetadataRoundTripAndLookup()
     CHECK(puzzle.selectorAt({ 1, 0, 1 })->target ==
         std::optional { PuzzleId { 18 } });
     CHECK(puzzle.selectorAt({ 0, 0, 1 }) == nullptr);
-    CHECK(puzzle.tileAt(1, 0, 1) == TileType::Air);
+    CHECK(puzzle.tileAt({ 1, 0, 1 }) == TileType::Air);
     CHECK(puzzle.isWalkable({ 1, 0, 1 }));
 }
 
@@ -1381,7 +1382,7 @@ void testEnemyGateMetadataRoundTripAndValidation()
     CHECK(serialized.back() == "C G");
     CHECK(Puzzle::parseDefinition(serialized, "enemy gate round trip") == definition);
     const auto puzzle = Puzzle::loadFromDefinition(definition, "enemy gate runtime");
-    CHECK(puzzle.tileAt(2, 0, 1) == TileType::EnemyGate);
+    CHECK(puzzle.tileAt({ 2, 0, 1 }) == TileType::EnemyGate);
     CHECK(!puzzle.isWalkable({ 2, 0, 1 }));
     CHECK(tileTypeFromName("Enemy Gate") == TileType::EnemyGate);
     checkThrowsContaining([] {
@@ -1401,7 +1402,7 @@ void testEnemyGateMetadataRoundTripAndValidation()
             "@gate {\"cell\":[9,0,1],\"plates\":[],\"color\":[1,0,1],\"enemyGate\":true}",
             "@layer 0", "...", "@layer 1", "C G",
         }, "invalid enemy gate cell");
-    }, "inside the board");
+    }, "outside the board");
 }
 
 void testGateMetadataRoundTripAndValidation()
@@ -1535,7 +1536,7 @@ void testRotatorMetadataRoundTripAndValidation()
                 .pressurePlates = { { 1, 0, 1 } },
             } },
         }, "rotator record without tile");
-    }, "must contain a Rotator tile");
+    }, "must contain its tile: Rotator");
     checkThrowsContaining([] {
         (void)Puzzle::parseDefinition(
             {
@@ -1611,7 +1612,7 @@ void testElevatorMetadataRoundTripAndValidation()
             .layers = { { "..." }, { "CP " } },
             .elevators = { { .cell = { 2, 0, 0 }, .levels = { 0, 1 } } },
         }, "elevator record without tile");
-    }, "must contain an Elevator tile");
+    }, "must contain its tile: Elevator");
     checkThrowsContaining([] {
         (void)Puzzle::parseDefinition(
             {
@@ -2036,10 +2037,10 @@ void testPlatePropertyAndCoveredPlateRecords()
     const Puzzle puzzle = Puzzle::loadFromDefinition(parsed, "plate puzzle");
     CHECK(puzzle.coveredPlates().size() == 3);
     // A unit standing on a plate leaves the plate in the static grid.
-    CHECK(puzzle.tileAt(0, 0, 1) == TileType::End);
-    CHECK(puzzle.tileAt(2, 0, 1) == TileType::PressurePlate);
+    CHECK(puzzle.tileAt({ 0, 0, 1 }) == TileType::End);
+    CHECK(puzzle.tileAt({ 2, 0, 1 }) == TileType::PressurePlate);
     // Mirrors leave their plate in the static grid, just like other units.
-    CHECK(puzzle.tileAt(3, 0, 1) == TileType::RotatorClockwise);
+    CHECK(puzzle.tileAt({ 3, 0, 1 }) == TileType::RotatorClockwise);
     CHECK(puzzle.plateAt({ 3, 0, 1 }) == TileType::RotatorClockwise);
     CHECK(puzzle.plateAt({ 4, 0, 1 }) == TileType::RotatorCounterClockwise);
     CHECK(puzzle.plateAt({ 5, 0, 1 }) == TileType::End);
@@ -2101,7 +2102,7 @@ void testPlatePropertyAndCoveredPlateRecords()
                 "..",
             },
             "duplicate plate");
-    }, "more than one plate record");
+    }, "more than one Plate record");
 }
 
 void testParserRejectsMalformedStructure()
@@ -2225,7 +2226,7 @@ void testParserRejectsMalformedStructure()
               "@selector {\"id\":2,\"cell\":[0,0,0],\"target\":null}",
               "@layer 0", "C" },
             "duplicate selector cell");
-    }, "more than one selector at cell");
+    }, "more than one selector at the same cell");
     checkThrowsContaining([] {
         (void)Puzzle::parseDefinition(
             { "@layer 0", "C",
@@ -2269,15 +2270,13 @@ void testPuzzleValidationErrors()
         (void)Puzzle::loadFromLayers({ { "..." }, { "LC " } }, "unsupported ladder");
     }, "same layer");
     checkThrowsContaining([] {
-        (void)Puzzle::loadFromLayers(
-            { { "." }, { "C" } },
-            "unsupported selector",
-            std::nullopt,
-            {},
-            { Puzzle::PuzzleSelector {
+        (void)Puzzle::loadFromDefinition({
+            .layers = { { "." }, { "C" } },
+            .selectors = { Puzzle::PuzzleSelector {
                 .id = 1,
                 .cell = { 0, 0, 0 },
-            } });
+            } },
+        }, "unsupported selector");
     }, "supported walkable cell");
 }
 
@@ -2287,10 +2286,10 @@ void testMinecartMetadataRoutesAndValidation()
     // The shared corner GLB is authored north-west. These rotations must
     // agree with the connector masks or a track can look joined in the editor
     // while route construction sees it as disconnected.
-    CHECK(railOrientationQuarterTurns(TileType::RailCornerNorthWest) == 0U);
-    CHECK(railOrientationQuarterTurns(TileType::RailCornerNorthEast) == 1U);
-    CHECK(railOrientationQuarterTurns(TileType::RailCornerSouthEast) == 2U);
-    CHECK(railOrientationQuarterTurns(TileType::RailCornerSouthWest) == 3U);
+    CHECK(tileTypeQuarterTurns(TileType::RailCornerNorthWest) == 0U);
+    CHECK(tileTypeQuarterTurns(TileType::RailCornerNorthEast) == 1U);
+    CHECK(tileTypeQuarterTurns(TileType::RailCornerSouthEast) == 2U);
+    CHECK(tileTypeQuarterTurns(TileType::RailCornerSouthWest) == 3U);
     const Puzzle::Definition eastDefinition {
         .layers = {
             { "......" },
@@ -2375,9 +2374,9 @@ void testRaggedLayersNormalizeToAir()
     CHECK(puzzle.playerStart() == GridPosition3({ 0, 0, 1 }));
     CHECK(puzzle.movableTiles().size() == 1);
     CHECK(puzzle.movableTiles()[0].position == GridPosition3({ 1, 1, 1 }));
-    CHECK(puzzle.tileAt(0, 0, 1) == TileType::Air);
-    CHECK(puzzle.tileAt(1, 1, 1) == TileType::Air);
-    CHECK(puzzle.tileAt(3, 1, 1) == TileType::Air);
+    CHECK(puzzle.tileAt({ 0, 0, 1 }) == TileType::Air);
+    CHECK(puzzle.tileAt({ 1, 1, 1 }) == TileType::Air);
+    CHECK(puzzle.tileAt({ 3, 1, 1 }) == TileType::Air);
     CHECK(puzzle.supportingTileAt({ 0, 0, 1 }) == TileType::Ground);
     CHECK(puzzle.isWalkable({ 0, 0, 1 }));
     CHECK(!puzzle.isWalkable({ 3, 1, 1 }));
@@ -2429,14 +2428,14 @@ void testBoardZoomRecord()
 {
     TEST("boardZoomRecord");
     Puzzle::Definition definition { .layers = { { "C." } } };
-    CHECK(!Puzzle::loadFromLines({ "C." }, "legacy screen").zoom());
+    CHECK((Puzzle::loadFromLines({ "C." }, "legacy screen").framedBox() == BoardZoom { .width = 2 }));
     CHECK((Puzzle::automaticZoom(definition) == BoardZoom { .width = 2 }));
     CHECK(!Puzzle::automaticZoom({ .layers = { { "  " } } }));
     definition.zoom = BoardZoom { .cell = { -2, 1, 0 }, .width = 9, .height = 5, .depth = 2 };
     auto lines = Puzzle::serializeDefinition(definition);
     CHECK(lines.front() == R"(@zoom {"cell":[-2,1,0],"size":[9,5,2]})");
     CHECK(Puzzle::parseDefinition(lines, "board zoom") == definition);
-    CHECK(Puzzle::loadFromLines(lines, "board zoom").zoom() == definition.zoom);
+    CHECK(Puzzle::loadFromLines(lines, "board zoom").framedBox() == definition.zoom);
     definition.zoom->scale = 1.25f;
     lines = Puzzle::serializeDefinition(definition);
     CHECK(Puzzle::parseDefinition(lines, "scaled zoom") == definition);
@@ -2491,8 +2490,8 @@ void testLadderRequiresSameLayerGround()
         { "..." },
         { "L.C" },
     }, "valid ladder");
-    CHECK(puzzle.tileAt(0, 0, 1) == TileType::Ladder);
-    CHECK(puzzle.tileAt(1, 0, 1) == TileType::Ground);
+    CHECK(puzzle.tileAt({ 0, 0, 1 }) == TileType::Ladder);
+    CHECK(puzzle.tileAt({ 1, 0, 1 }) == TileType::Ground);
 }
 
 void testFileLoadingHandlesCrLfAndMissingFiles()
@@ -2603,7 +2602,7 @@ void testMinecartGatePreservesRailsAndRoutes()
         const auto text = Puzzle::serializeDefinition(definition);
         const auto parsed = Puzzle::parseDefinition(text, "gate rail round trip");
         const Puzzle puzzle = Puzzle::loadFromDefinition(parsed, "gate rail");
-        CHECK(puzzle.tileAt(1, 0, 1) == TileType::MinecartGate);
+        CHECK(puzzle.tileAt({ 1, 0, 1 }) == TileType::MinecartGate);
         CHECK(puzzle.plateAt({ 1, 0, 1 }) == rail);
         CHECK(Puzzle::serializeDefinition(parsed) == text);
     }
@@ -2726,17 +2725,24 @@ void testTileRotationMetadata()
     CHECK(Puzzle::parseDefinition(Puzzle::serializeDefinition(legacy),
         "rotated legacy tiles") == legacy);
 
+    // Also of tiles that have a symbol in the file that is not their own.
+    Puzzle::Definition pieces { .layers = { { "...." }, { "C   " } }, .pistons = { { .cell = { 1, 0, 1 } } } };
+    pieces.layers[1][0][1] = tileTypeToChar(TileType::PistonEast);
+    pieces.layers[1][0][2] = tileTypeToChar(TileType::PowerupForcePush);
+    pieces.tileRotations = { { { 1, 0, 1 }, 1 }, { { 2, 0, 1 }, 2 } };
+    CHECK(Puzzle::parseDefinition(Puzzle::serializeDefinition(pieces), "rotated pieces") == pieces);
+
     auto bad = definition;
     bad.tileRotations.push_back(bad.tileRotations.front());
-    checkThrowsContaining([&] { (void)Puzzle::serializeDefinition(bad); }, "Duplicate tile rotation");
-    checkThrowsContaining([&] { (void)Puzzle::loadFromDefinition(bad, "duplicate rotation"); }, "Duplicate tile rotation");
+    checkThrowsContaining([&] { (void)Puzzle::serializeDefinition(bad); }, "more than one Tile rotation");
+    checkThrowsContaining([&] { (void)Puzzle::loadFromDefinition(bad, "duplicate rotation"); }, "more than one Tile rotation");
     for (const GridPosition3 cell : { GridPosition3 { -1, 0, 0 },
              GridPosition3 { 4, 0, 0 }, GridPosition3 { 0, 2, 0 },
              GridPosition3 { 0, 0, 2 }, GridPosition3 { 0, 0, 1 } }) {
         bad = definition;
         bad.tileRotations[0].cell = cell;
-        checkThrowsContaining([&] { (void)Puzzle::serializeDefinition(bad); }, "non-air tile inside");
-        checkThrowsContaining([&] { (void)Puzzle::loadFromDefinition(bad, "invalid rotation cell"); }, "non-air tile inside");
+        checkThrowsContaining([&] { (void)Puzzle::serializeDefinition(bad); }, "Tile rotation");
+        checkThrowsContaining([&] { (void)Puzzle::loadFromDefinition(bad, "invalid rotation cell"); }, "Tile rotation");
     }
     for (const uint8_t turns : { uint8_t { 0 }, uint8_t { 4 }, uint8_t { 255 } }) {
         bad = definition;
@@ -2767,7 +2773,7 @@ void testTileRotationMetadata()
             "@tilerotation {\"cell\":[1,0,0],\"quarterTurns\":2}",
             "@layer 0", "C#",
         }, "duplicate parsed rotation");
-    }, "Duplicate tile rotation");
+    }, "more than one Tile rotation");
     checkThrowsContaining([] {
         (void)Puzzle::parseDefinition({ "@layer 0", "C#",
             "@tilerotation {\"cell\":[1,0,0],\"quarterTurns\":1}",
@@ -2799,7 +2805,7 @@ void testCliffWallStylesAreSolidAndSaveSplatAssignments()
     for (std::size_t index = 0; index < cliffs.size(); ++index) {
         const int x = static_cast<int>(index + 1);
         const TileType tile = cliffs[index];
-        CHECK(puzzle.tileAt(x, 0, 1) == tile);
+        CHECK(puzzle.tileAt({ x, 0, 1 }) == tile);
         CHECK(tileTypeFromName(tileTypeName(tile)) == tile);
         CHECK(charToTileType(tileTypeToChar(tile)) == tile);
         CHECK(cliffWallVariantFor(tile) == index);
@@ -2847,7 +2853,7 @@ int main()
         auto bad = lecternDefinition;
         bad.lecterns.push_back(bad.lecterns[0]);
         (void)Puzzle::loadFromDefinition(bad, "duplicate");
-    }, "Duplicate lectern");
+    }, "more than one Lectern");
     checkThrowsContaining([&] {
         auto bad = lecternDefinition;
         bad.lecterns[0].cell = { 0, 0, 1 };
@@ -2857,11 +2863,11 @@ int main()
         (void)Puzzle::parseDefinition({ "@lectern {\"cell\":[1,0,1],\"text\":3}", "@layer 0", "CT" }, "bad text");
     }, "Invalid lectern");
     CHECK(Puzzle::loadFromLayers({ { ".." }, { "CT" } }, "blank book").lecternAt({ 1, 0, 1 })->text.empty());
-    CHECK(lecternPuzzle.tileAt(1, 0, 1) == TileType::LecternSouth);
+    CHECK(lecternPuzzle.tileAt({ 1, 0, 1 }) == TileType::LecternSouth);
     CHECK(Puzzle::loadFromLines({
         "@lectern {\"cell\":[1,0,1],\"text\":\"Legacy book\"}",
         "@layer 0", "..", "@layer 1", "CT",
-    }, "legacy book").tileAt(1, 0, 1) == TileType::LecternSouth);
+    }, "legacy book").tileAt({ 1, 0, 1 }) == TileType::LecternSouth);
     constexpr std::array lecternTiles { TileType::LecternNorth, TileType::LecternEast,
         TileType::LecternSouth, TileType::LecternWest };
     for (std::size_t direction = 0; direction < lecternTiles.size(); ++direction) {
@@ -2870,13 +2876,13 @@ int main()
         const auto lines = Puzzle::serializeDefinition(rotated);
         CHECK(Puzzle::parseDefinition(lines, "rotated book").lecterns == rotated.lecterns);
         const auto puzzle = Puzzle::loadFromLines(lines, "rotated book");
-        CHECK(puzzle.tileAt(1, 0, 1) == lecternTiles[direction]);
+        CHECK(puzzle.tileAt({ 1, 0, 1 }) == lecternTiles[direction]);
         CHECK(puzzle.lecternAt({ 1, 0, 1 })->text == rotated.lecterns[0].text);
         CHECK(!puzzle.isWalkable({ 1, 0, 1 }));
         CHECK(Puzzle::loadFromLines({
             "@lectern {\"cell\":[1,0,1],\"text\":\"Book\",\"direction\":" + std::to_string(direction) + "}",
             "@layer 0", "..", "@layer 1", "CT",
-        }, "metadata direction").tileAt(1, 0, 1) == lecternTiles[direction]);
+        }, "metadata direction").tileAt({ 1, 0, 1 }) == lecternTiles[direction]);
     }
     for (const std::string value : { "-1", "4", "256", "4294967296", "18446744073709551615",
              "1.5", "true", "null", "\"north\"" }) {

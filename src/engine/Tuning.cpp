@@ -2,7 +2,6 @@
 
 #include "engine/AtomicFile.hpp"
 
-#include <algorithm>
 #include <array>
 #include <cctype>
 #include <charconv>

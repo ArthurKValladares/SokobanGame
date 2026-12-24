@@ -31,7 +31,8 @@ that. A function that tests and tools also call without an arena takes
 allocation operators, warm a path up, and fail if it allocates at all. The
 first covers gameplay updates, building and preparing render frames, effects,
 skinning, background islands, menus and the source watcher. The second drives
-the Maker through its tools, panels and dialogs.
+the Maker through its tools, panels and dialogs. `developer_windows` and
+`puzzle_editor_debug_ui` do the same for the developer windows.
 
 ```powershell
 ctest --preset dev -R allocations

@@ -1,6 +1,7 @@
 #include "TestHarness.hpp"
 
 #include "engine/GameplayLoop.hpp"
+#include "engine/LinkColors.hpp"
 #include "engine/MakerDraftStore.hpp"
 #include "engine/MakerPuzzleTiles.hpp"
 #include "engine/MakerRecoveryStore.hpp"
@@ -297,7 +298,7 @@ void testPuzzleLecternAndWardrobe()
     const auto puzzleBoard = loaded.buildPlaytestPuzzle();
     CHECK(puzzleBoard.has_value());
     if (!puzzleBoard) return;
-    CHECK(puzzleBoard->authoredTileAt(book.x, book.y, book.z) == TileType::LecternEast);
+    CHECK(puzzleBoard->authoredTileAt(book) == TileType::LecternEast);
     CHECK(puzzleBoard->lecternAt(book) && puzzleBoard->lecternAt(book)->text == text);
     CHECK(puzzleBoard->wardrobeAt(wardrobe) && puzzleBoard->wardrobeAt(wardrobe)->character == CharacterType::Engineer);
 }
@@ -633,7 +634,7 @@ void testOverworldPortalsPairAcrossScreens()
     CHECK(maker.recolorSelectedLinkGroup(color));
     const auto checkColor = [&](MakerSession& session, GridPosition3 cell) {
         const auto* portal = session.overworldPortalAt(cell);
-        CHECK(portal && PuzzleEditor::sameLinkColor(portal->color, color));
+        CHECK(portal && linkColors::same(portal->color, color));
     };
     checkColor(maker, first);
     checkColor(maker, second);
@@ -1507,8 +1508,8 @@ void testPlaytestSnapshotsUnsavedDraft()
     CHECK(session.editor().historyStats().undoRecords == 1);
     CHECK(session.editor().loadedDocumentPath().empty());
     if (first) {
-        CHECK(first->tileAt(0, 5, 1) == TileType::Wall);
-        CHECK(first->tileAt(1, 5, 1) == TileType::Wall);
+        CHECK(first->tileAt({ 0, 5, 1 }) == TileType::Wall);
+        CHECK(first->tileAt({ 1, 5, 1 }) == TileType::Wall);
     }
 
     CHECK(session.beginStroke({ 4, 5 }));
@@ -1520,8 +1521,8 @@ void testPlaytestSnapshotsUnsavedDraft()
     const auto second = session.buildPlaytestPuzzle();
     CHECK(second.has_value());
     if (second) {
-        CHECK(second->tileAt(0, 5, 1) == TileType::Wall);
-        CHECK(second->tileAt(4, 5, 1) == TileType::Air);
+        CHECK(second->tileAt({ 0, 5, 1 }) == TileType::Wall);
+        CHECK(second->tileAt({ 4, 5, 1 }) == TileType::Air);
     }
     CHECK(session.editor().activeLayer() == 0);
     CHECK(session.editor().selectedTile() == TileType::ConveyorRight);
@@ -1533,7 +1534,7 @@ void testPlaytestSnapshotsUnsavedDraft()
     CHECK(session.undo());
     CHECK(tileAt(session, { 0, 5, 1 }) == TileType::Air);
     if (first) {
-        CHECK(first->tileAt(0, 5, 1) == TileType::Wall);
+        CHECK(first->tileAt({ 0, 5, 1 }) == TileType::Wall);
     }
 }
 
@@ -1925,7 +1926,7 @@ void testMakerZoomFollowsTheDraft()
     CHECK(reopened.loadDraft(store, "Close"));
     CHECK(reopened.editor().zoom() == close);
     const auto puzzleBoard = reopened.buildPlaytestPuzzle();
-    CHECK(puzzleBoard && puzzleBoard->zoom() == close);
+    CHECK(puzzleBoard && puzzleBoard->framedBox() == close);
     CHECK(reopened.newDraft(7, 3));
     CHECK(!reopened.editor().zoom());
 }
@@ -2687,7 +2688,7 @@ void testConnectDeviceAndPreserveExistingDrivers()
     CHECK(editor.linkEndpointAt(source)->kind == Kind::Object);
     CHECK(editor.linkSourcesForDevice(gate).empty());
     CHECK(editor.linkSourcesForDevice(otherGate).empty());
-    CHECK(!PuzzleEditor::sameLinkColor(*editor.linkEndpointColor({ gate, Kind::Device }),
+    CHECK(!linkColors::same(*editor.linkEndpointColor({ gate, Kind::Device }),
         *editor.linkEndpointColor({ source, Kind::Source })));
     CHECK(maker.saveDraft(store, "Wiring") == MakerSession::SaveDraftResult::Saved);
     maker.setTool(MakerSession::Tool::Connect);
@@ -2718,7 +2719,7 @@ void testConnectDeviceAndPreserveExistingDrivers()
     const std::vector<GridPosition3> threeSources { source, extraSource, otherSource };
     CHECK(editor.linkSourcesForDevice(gate) == threeSources);
     CHECK(editor.linkSourcesForDevice(otherGate) == std::vector<GridPosition3> { otherSource });
-    CHECK(PuzzleEditor::sameLinkColor(group, *editor.linkEndpointColor({ gate, Kind::Device })));
+    CHECK(linkColors::same(group, *editor.linkEndpointColor({ gate, Kind::Device })));
     CHECK(maker.renameLinkGroup(Group::Device, group, "North gate"));
     CHECK(!maker.createSelectedLinkGroup("north gate"));
     CHECK(!maker.createSelectedLinkGroup("bad\nname"));
@@ -2845,7 +2846,7 @@ void testConnectPortalsAndMovableObjects()
     CHECK(editor.objectLinks().size() == 3);
     CHECK(maker.createSelectedLinkGroup("Spare rocks"));
     const Vec3 spare = *editor.linkEndpointColor({ lastRock, Kind::Object });
-    CHECK(!PuzzleEditor::sameLinkColor(group, spare));
+    CHECK(!linkColors::same(group, spare));
     CHECK(maker.disconnectSelectedLink());
     CHECK(!editor.linkEndpointColor({ lastRock, Kind::Object }));
     CHECK(editor.linkGroupName(Group::Object, spare) == "Spare rocks");

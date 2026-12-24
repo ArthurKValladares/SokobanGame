@@ -5,7 +5,6 @@
 #include "engine/Tuning.hpp"
 
 #include <array>
-#include <cstdint>
 #include <string_view>
 
 namespace sokoban::config {

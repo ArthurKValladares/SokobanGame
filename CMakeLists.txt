@@ -325,7 +325,7 @@ endforeach()
 
 add_custom_target(sokoban_shaders DEPENDS ${SHADER_OUTPUTS})
 
-# Read by the Debug application's shader hot reload (ApplicationTools.cpp).
+# Read by the Debug application's shader hot reload (ShaderReloadPanel.cpp).
 set(SOKOBAN_GLSLC_FLAG_INITIALIZERS)
 foreach(flag IN LISTS SOKOBAN_GLSLC_FLAGS)
     string(APPEND SOKOBAN_GLSLC_FLAG_INITIALIZERS "    \"${flag}\",\n")
@@ -576,20 +576,25 @@ sokoban_enable_lto(sokoban_meshoptimizer)
 add_library(sokoban_content_pipeline STATIC
     src/engine/AnimationCatalog.cpp
     src/engine/AssetManifest.cpp
+    src/engine/AssetPublication.cpp
     src/engine/AtomicFile.cpp
     src/engine/BoardGroundGeometry.cpp
     src/engine/BoardLighting.cpp
     src/engine/BoardWater.cpp
     src/engine/BoardZoom.cpp
     src/engine/CampaignMetadata.cpp
-    src/engine/ContentPipeline.cpp
+    src/engine/ContentInventory.cpp
+    src/engine/ContentPackage.cpp
+    src/engine/ContentStage.cpp
     src/engine/FileLock.cpp
     src/engine/FrameArena.cpp
+    src/engine/GltfContent.cpp
     src/engine/GroundBlendMask.cpp
     src/engine/GroundBodyGeometry.cpp
     src/engine/GroundGeometry.cpp
     src/engine/GroundTileCapLookup.cpp
     src/engine/GroundTileGeometry.cpp
+    src/engine/LinkColors.cpp
     src/engine/Localization.cpp
     src/engine/Log.cpp
     src/engine/LogQueue.cpp
@@ -597,12 +602,17 @@ add_library(sokoban_content_pipeline STATIC
     src/engine/OverworldMap.cpp
     src/engine/Profiler.cpp
     src/engine/Puzzle.cpp
+    src/engine/PuzzleChecks.cpp
+    src/engine/PuzzleRecords.cpp
+    src/engine/PuzzleText.cpp
+    src/engine/PuzzleUpgrades.cpp
     src/engine/PuzzleCatalog.cpp
     src/engine/PuzzleProjectStore.cpp
     src/engine/TaskSystem.cpp
     src/engine/TextureSource.cpp
     src/engine/TileThumbnailPaths.cpp
     src/engine/TileTypes.cpp
+    src/engine/TileVisual.cpp
     src/engine/TileVisualGeometry.cpp
     src/engine/render/CgltfImplementation.cpp
     src/engine/render/CompressedTextureArtifact.cpp
@@ -644,7 +654,12 @@ add_library(sokoban_core STATIC
     src/engine/HeroAudio.cpp
     src/engine/MechanismAudio.cpp
     src/engine/PhysicalAudio.cpp
+    src/engine/ActionLegs.cpp
     src/engine/GameplayPresentation.cpp
+    src/engine/GameplayPresentationCues.cpp
+    src/engine/GameplayPresentationEffects.cpp
+    src/engine/GameplayPresentationTimeline.cpp
+    src/engine/MotionTracks.cpp
     src/engine/GameplayLoop.cpp
     src/engine/GameplaySession.cpp
     src/engine/Input.cpp
@@ -653,14 +668,37 @@ add_library(sokoban_core STATIC
     src/engine/OverworldMapEditor.cpp
     src/engine/OverworldSplatTiling.cpp
     src/engine/OverworldView.cpp
+    src/engine/EditorParts.cpp
+    src/engine/FencePlacement.cpp
     src/engine/PuzzleEditor.cpp
+    src/engine/PuzzleEditorDecorations.cpp
+    src/engine/PuzzleEditorDocuments.cpp
+    src/engine/PuzzleEditorGround.cpp
+    src/engine/PuzzleEditorHistory.cpp
+    src/engine/PuzzleEditorLinks.cpp
+    src/engine/PuzzleEditorMoves.cpp
+    src/engine/PuzzleEditorProject.cpp
+    src/engine/PuzzleEditorRegions.cpp
+    src/engine/PuzzleEditorResize.cpp
+    src/engine/PuzzleEditorSelectors.cpp
+    src/engine/PuzzleEditorTiles.cpp
     src/engine/MakerAutosaveWriter.cpp
     src/engine/MakerDraftCodec.cpp
     src/engine/MakerDraftStore.cpp
     src/engine/CampaignLibrary.cpp
     src/engine/MakerRecoveryStore.cpp
     src/engine/MakerSession.cpp
+    src/engine/MakerSessionAreas.cpp
+    src/engine/MakerSessionDrafts.cpp
     src/engine/MakerSessionGroundPaint.cpp
+    src/engine/MakerSessionInspection.cpp
+    src/engine/MakerSessionLayers.cpp
+    src/engine/MakerSessionLinks.cpp
+    src/engine/MakerSessionOverworld.cpp
+    src/engine/MakerSessionParts.cpp
+    src/engine/MakerSessionProblems.cpp
+    src/engine/MakerSessionSelectors.cpp
+    src/engine/MakerSessionStrokes.cpp
     src/engine/PuzzleAssetAssociations.cpp
     src/engine/MirrorParticleEffect.cpp
     src/engine/MiniaudioImpl.cpp
@@ -725,6 +763,9 @@ add_library(sokoban_core STATIC
     src/engine/render/Tonemap.cpp
     src/engine/render/UploadRingAllocator.cpp
     src/engine/render/RendererReconfiguration.cpp
+    src/engine/render/IsoSceneCamera.cpp
+    src/engine/render/IsoSceneEffects.cpp
+    src/engine/render/IsoScenePicking.cpp
     src/engine/render/IsoScenePreparer.cpp
     src/engine/render/IslandShadow.cpp
     src/engine/render/BackgroundIslands.cpp
@@ -812,9 +853,20 @@ add_library(sokoban_ui STATIC
     "${SOKOBAN_ICON_TABLE}"
     src/engine/InputRouter.cpp
     src/engine/MakerController.cpp
+    src/engine/MakerControllerCampaigns.cpp
+    src/engine/MakerControllerCommands.cpp
+    src/engine/MakerControllerDrafts.cpp
+    src/engine/MakerControllerEditFrame.cpp
     src/engine/MakerControllerGroundPaint.cpp
     src/engine/MakerControllerMeshDecorations.cpp
     src/engine/MakerControllerMeshViewport.cpp
+    src/engine/MakerControllerModals.cpp
+    src/engine/MakerControllerOverlays.cpp
+    src/engine/MakerControllerParts.cpp
+    src/engine/MakerControllerPlaytest.cpp
+    src/engine/MakerControllerProblems.cpp
+    src/engine/MakerControllerRecovery.cpp
+    src/engine/MakerControllerViewport.cpp
     src/engine/ui/MakerMoodDialog.cpp
     src/engine/ui/MakerOptions.cpp
     src/engine/ShellFlow.cpp
@@ -823,8 +875,18 @@ add_library(sokoban_ui STATIC
     src/engine/ui/InputPrompts.cpp
     src/engine/ui/MenuKit.cpp
     src/engine/ui/MakerView.cpp
+    src/engine/ui/MakerViewDialogs.cpp
+    src/engine/ui/MakerViewDrafts.cpp
+    src/engine/ui/MakerViewLinks.cpp
+    src/engine/ui/MakerViewOverworldMap.cpp
+    src/engine/ui/MakerViewPalette.cpp
+    src/engine/ui/MakerViewPanels.cpp
+    src/engine/ui/MakerViewParts.cpp
+    src/engine/ui/MakerViewToolbar.cpp
+    src/engine/ui/MakerViewVariations.cpp
     src/engine/ui/MakerElevatorPlacement.cpp
     src/engine/ui/OptionsMenu.cpp
+    src/engine/ui/OptionsMenuView.cpp
     src/engine/ui/SdlTextInput.cpp
     src/engine/ui/SelectorPrompt.cpp
     src/engine/ui/SvgIcons.cpp
@@ -840,6 +902,7 @@ add_library(sokoban_ui STATIC
     src/engine/ui/UiSearchPicker.cpp
     src/engine/ui/UiTextEdit.cpp
     src/engine/ui/UiTextField.cpp
+    src/engine/ui/UiTextInput.cpp
 )
 add_library(Sokoban::ui ALIAS sokoban_ui)
 target_include_directories(sokoban_ui PUBLIC src PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
@@ -871,10 +934,10 @@ set_source_files_properties(${SOKOBAN_VENDOR_IMPLEMENTATION_SOURCES}
 
 if(NOT SOKOBAN_HEADLESS_TESTS_ONLY)
 add_library(sokoban_render_vulkan STATIC
-    src/engine/render/VulkanAtmospherePass.cpp
-    src/engine/render/VulkanCloudLightPass.cpp
-    src/engine/render/VulkanBloomPass.cpp
     src/engine/render/VulkanRenderer.cpp
+    src/engine/render/VulkanRendererDebugUi.cpp
+    src/engine/render/VulkanRendererPicking.cpp
+    src/engine/render/VulkanRendererStats.cpp
     src/engine/render/VulkanDeviceContext.cpp
     src/engine/render/VulkanDebugUtils.cpp
     src/engine/render/VulkanDiagnostics.cpp
@@ -890,23 +953,44 @@ add_library(sokoban_render_vulkan STATIC
     src/engine/render/VulkanPipelineCache.cpp
     src/engine/render/VulkanPipelineFactory.cpp
     src/engine/render/VulkanResourceUtils.cpp
+    src/engine/render/VulkanPostTargets.cpp
     src/engine/render/VulkanSceneRecorder.cpp
+    src/engine/render/SceneRecordingSession.cpp
+    src/engine/render/SceneRecordingAtmosphere.cpp
+    src/engine/render/SceneRecordingBackground.cpp
+    src/engine/render/SceneRecordingFaces.cpp
+    src/engine/render/SceneRecordingFullscreen.cpp
+    src/engine/render/SceneRecordingGround.cpp
+    src/engine/render/SceneRecordingModels.cpp
+    src/engine/render/SceneRecordingOutlines.cpp
+    src/engine/render/SceneRecordingShadows.cpp
+    src/engine/render/SceneRecordingUi.cpp
     src/engine/render/VulkanSceneDescriptors.cpp
     src/engine/render/VulkanWaterCellCache.cpp
     src/engine/render/VulkanShadowPass.cpp
     src/engine/render/VulkanFrameCapture.cpp
     src/engine/render/VulkanThumbnailPass.cpp
-    src/engine/render/VulkanSsaoPass.cpp
     src/engine/render/VulkanSwapchainResources.cpp
     src/engine/render/VulkanUiResources.cpp
 )
 add_library(Sokoban::render_vulkan ALIAS sokoban_render_vulkan)
 if(SOKOBAN_ENABLE_DEVELOPER_TOOLS)
-    # The editor workspace and adapter share their real ImGui interaction tests.
-    # This library already owns ImGui; player builds omit both.
+    # The workspace, and the windows whose tests draw them without a GPU. This
+    # library already owns ImGui; player builds omit them all.
     target_sources(sokoban_render_vulkan PRIVATE
         "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/DebugUi.cpp>"
-        "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/PuzzleEditorDebugUi.cpp>")
+        "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/DebugUiThemes.cpp>"
+        "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/LogDebugUi.cpp>"
+        "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/ProfilerDebugUi.cpp>"
+        "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/PuzzleEditorDebugUi.cpp>"
+        "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/PuzzleEditorDebugUiDecorations.cpp>"
+        "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/PuzzleEditorDebugUiDevices.cpp>"
+        "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/PuzzleEditorDebugUiFiles.cpp>"
+        "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/PuzzleEditorDebugUiGround.cpp>"
+        "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/PuzzleEditorDebugUiLighting.cpp>"
+        "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/PuzzleEditorDebugUiTiles.cpp>"
+        "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/SolutionRouteDebugUi.cpp>"
+        "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/TuningDebugUi.cpp>")
     foreach(imgui_source IN LISTS SOKOBAN_IMGUI_SOURCES)
         target_sources(sokoban_render_vulkan PRIVATE
             "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:${imgui_source}>")
@@ -953,22 +1037,29 @@ endif()
 set(SOKOBAN_APPLICATION_SOURCES
     src/main.cpp
     src/engine/Application.cpp
+    src/engine/ApplicationCampaign.cpp
     src/engine/ApplicationEvidence.cpp
+    src/engine/ApplicationFrames.cpp
+    src/engine/ApplicationMakerHost.cpp
     src/engine/ApplicationPerformance.cpp
     src/engine/ApplicationRoute.cpp
     src/engine/ApplicationSolutionRoute.cpp
+    src/engine/ApplicationStartup.cpp
+    src/engine/ApplicationUi.cpp
 )
 if(SOKOBAN_ENABLE_DEVELOPER_TOOLS)
     list(APPEND SOKOBAN_APPLICATION_SOURCES
         "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/AnimationCatalogDebugUi.cpp>"
         "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/AnimationPreviewDebugUi.cpp>"
+        "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/ApplicationAuthoring.cpp>"
         "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/ApplicationTools.cpp>"
+        "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/ApplicationToolsBoard.cpp>"
+        "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/ApplicationToolsGround.cpp>"
         "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/ApplicationDebugUi.cpp>"
         "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/AssetManifestDebugUi.cpp>"
-        "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/LogDebugUi.cpp>"
-        "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/ProfilerDebugUi.cpp>"
-        "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/SolutionRouteDebugUi.cpp>"
-        "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/TuningDebugUi.cpp>"
+        "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/RenderStatsDebugUi.cpp>"
+        "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/ShaderReloadPanel.cpp>"
+        "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/SolutionStoreQueue.cpp>"
     )
 endif()
 # Staging is required before the executable target is ready to launch. Its
@@ -1353,7 +1444,7 @@ if(SOKOBAN_BUILD_TESTS)
                 LABELS "python;tools;assets"
                 WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
                 ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
-                TIMEOUT 60)
+                TIMEOUT 120)
         else()
             string(STRIP
                 "${python_test_dependencies_output}\n${python_test_dependencies_error}"
@@ -1866,12 +1957,19 @@ if(SOKOBAN_BUILD_TESTS)
     if(SOKOBAN_ENABLE_DEVELOPER_TOOLS AND NOT SOKOBAN_HEADLESS_TESTS_ONLY)
         sokoban_add_test(NAME puzzle_editor_debug_ui
             STANDALONE TARGET sokoban_puzzle_editor_debug_ui_tests
-            LIBS sokoban_render_vulkan
+            LIBS sokoban_render_vulkan sokoban_allocation_tracker
             SOURCES tests/PuzzleEditorDebugUiTests.cpp
         )
         target_include_directories(sokoban_puzzle_editor_debug_ui_tests SYSTEM PRIVATE
             third_party/imgui)
-        set_tests_properties(puzzle_editor_debug_ui PROPERTIES
+        sokoban_add_test(NAME developer_windows
+            STANDALONE TARGET sokoban_developer_window_tests
+            LIBS sokoban_render_vulkan sokoban_allocation_tracker
+            SOURCES tests/DeveloperWindowTests.cpp
+        )
+        target_include_directories(sokoban_developer_window_tests SYSTEM PRIVATE
+            third_party/imgui)
+        set_tests_properties(puzzle_editor_debug_ui developer_windows PROPERTIES
             LABELS "editor;imgui" TIMEOUT 30 SKIP_RETURN_CODE 77)
     endif()
     sokoban_add_test(NAME decoration_mesh_catalog

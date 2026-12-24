@@ -31,6 +31,5 @@ inline constexpr Vec4 tileGridLineColor { 0.26f, 0.27f, 0.29f, 0.42f };
 inline constexpr float tileGridLineWidth = 1.25f;
 inline constexpr float minimumTileGridLineWidth = 0.0f;
 inline constexpr float maximumTileGridLineWidth = 12.0f;
-inline constexpr float tileGridElevationOffset = 0.015f;
 
 } // namespace sokoban::config

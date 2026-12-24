@@ -1,7 +1,7 @@
 #include "engine/render/VulkanThumbnailPass.hpp"
 
 #include "engine/Log.hpp"
-#include "engine/TileThumbnailBake.hpp"
+#include "engine/TileThumbnailPaths.hpp"
 #include "engine/TileTypes.hpp"
 #include "engine/render/ImageData.hpp"
 #include "engine/render/VulkanMemoryAllocator.hpp"
@@ -240,24 +240,11 @@ void VulkanThumbnailPass::loadThumbnail(TileType tile, Thumbnail& target)
     };
 
     try {
-        const VkImageCreateInfo imageInfo {
-            .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
-            .imageType = VK_IMAGE_TYPE_2D,
-            .format = format,
-            .extent = { image.width, image.height, 1 },
-            .mipLevels = 1,
-            .arrayLayers = 1,
-            .samples = VK_SAMPLE_COUNT_1_BIT,
-            .tiling = VK_IMAGE_TILING_OPTIMAL,
-            .usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT |
-                VK_IMAGE_USAGE_SAMPLED_BIT,
-            .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
-            .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
-        };
         target.image = vulkanResources::createImage(
             *allocator_,
             device_,
-            imageInfo,
+            vulkanResources::imageInfo2D(format, { image.width, image.height },
+                VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT),
             VK_IMAGE_ASPECT_COLOR_BIT,
             "Tile thumbnail render target");
 
@@ -285,11 +272,7 @@ void VulkanThumbnailPass::loadThumbnail(TileType tile, Thumbnail& target)
             target.image.image,
             vulkanResources::subresourceRange(VK_IMAGE_ASPECT_COLOR_BIT),
             {},
-            {
-                VK_PIPELINE_STAGE_2_COPY_BIT,
-                VK_ACCESS_2_TRANSFER_WRITE_BIT,
-                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-            });
+            vulkanResources::transferWrite);
 
         const VkBufferImageCopy copyRegion {
             .imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
@@ -307,16 +290,8 @@ void VulkanThumbnailPass::loadThumbnail(TileType tile, Thumbnail& target)
             commandBuffer,
             target.image.image,
             vulkanResources::subresourceRange(VK_IMAGE_ASPECT_COLOR_BIT),
-            {
-                VK_PIPELINE_STAGE_2_COPY_BIT,
-                VK_ACCESS_2_TRANSFER_WRITE_BIT,
-                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-            },
-            {
-                VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-                VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
-                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-            });
+            vulkanResources::transferWrite,
+            vulkanResources::shaderRead);
         fence = vulkanResources::submitOneShotCommands(
             device_, graphicsQueue_, commandBuffer, "thumbnail");
         // The deferred main-thread service admits only one thumbnail per

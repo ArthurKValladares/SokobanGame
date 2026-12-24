@@ -254,9 +254,9 @@ void testRoundTripAndBests()
     CHECK_MESSAGE(progress != nullptr && progress->bestMoves == 30, "worse move count ignored");
     CHECK_MESSAGE(progress != nullptr && progress->bestTimeSeconds == 40.0, "better time recorded independently");
 
-    const sokoban::DecodedPlayerProfile decoded =
+    const sokoban::PlayerProfile decoded =
         sokoban::decodePlayerProfile(profile.serialize());
-    CHECK_MESSAGE(decoded.profile == profile, "current profile round-trips");
+    CHECK_MESSAGE(decoded == profile, "current profile round-trips");
 
     auto incomplete = nlohmann::json::parse(profile.serialize());
     incomplete["settings"]["gameplay"].erase("simulationSpeed");
@@ -278,15 +278,15 @@ void testLanguagePersistence()
     profile.settings.locale.language = "pt-BR";
     const std::string saved = profile.serialize(ProfileSections::SettingsOnly);
     CHECK(nlohmann::json::parse(saved).at("settings").at("locale").at("language") == "pt-BR");
-    CHECK(decodePlayerProfile(saved).profile.settings.locale.language == "pt-BR");
-    CHECK(decodePlayerProfile(saved).profile.settings == profile.settings);
+    CHECK(decodePlayerProfile(saved).settings.locale.language == "pt-BR");
+    CHECK(decodePlayerProfile(saved).settings == profile.settings);
 
     // Format 42 had no locale or separate Maker scale.
     auto previous = nlohmann::json::parse(saved);
     previous["format"] = 42;
     previous.at("settings").erase("locale");
     previous.at("settings").at("video").erase("makerUiScalePercent");
-    const auto migrated = decodePlayerProfile(previous.dump()).profile;
+    const auto migrated = decodePlayerProfile(previous.dump());
     CHECK(migrated.settings.locale.language.empty());
     auto expectedVideo = profile.settings.video;
     expectedVideo.makerUiScalePercent = expectedVideo.uiScalePercent;
@@ -295,8 +295,7 @@ void testLanguagePersistence()
     // Anything that is not a tag reads as "follow the system".
     for (const char* invalid : { "pt BR", "../x", "pt_BR", "ação" }) {
         profile.settings.locale.language = invalid;
-        CHECK(decodePlayerProfile(profile.serialize(ProfileSections::SettingsOnly))
-                  .profile.settings.locale.language.empty());
+        CHECK(decodePlayerProfile(profile.serialize(ProfileSections::SettingsOnly)).settings.locale.language.empty());
     }
     auto wrongType = nlohmann::json::parse(saved);
     wrongType.at("settings").at("locale")["language"] = 7;
@@ -313,13 +312,13 @@ void testUiScalePersistence()
     auto document = nlohmann::json::parse(profile.serialize(ProfileSections::SettingsOnly));
     auto& video = document.at("settings").at("video");
     video.erase("uiScalePercent");
-    CHECK(decodePlayerProfile(document.dump()).profile.settings.video.uiScalePercent == 125);
+    CHECK(decodePlayerProfile(document.dump()).settings.video.uiScalePercent == 125);
 
     for (const auto& [supplied, expected] : {
             std::pair { 25, 75 }, std::pair { 100, 100 },
             std::pair { 137, 137 }, std::pair { 250, 175 } }) {
         video["uiScalePercent"] = supplied;
-        CHECK(decodePlayerProfile(document.dump()).profile.settings.video.uiScalePercent == expected);
+        CHECK(decodePlayerProfile(document.dump()).settings.video.uiScalePercent == expected);
         profile.settings.video.uiScalePercent = supplied;
         const auto saved = nlohmann::json::parse(profile.serialize(ProfileSections::SettingsOnly));
         CHECK(saved.at("settings").at("video").at("uiScalePercent") == expected);
@@ -340,15 +339,15 @@ void testMakerUiScalePersistence()
     auto& video = previous.at("settings").at("video");
     video.erase("makerUiScalePercent");
     video["uiScalePercent"] = 150;
-    profile = decodePlayerProfile(previous.dump()).profile;
+    profile = decodePlayerProfile(previous.dump());
     CHECK(profile.settings.video.makerUiScale() == 1.5f);
 
     profile.settings.video.uiScalePercent = 125;
     for (const auto& [supplied, expected] : {
             std::pair { 25, 75 }, std::pair { 150, 150 }, std::pair { 250, 175 } }) {
         profile.settings.video.makerUiScalePercent = supplied;
-        const auto saved = profile.serializeForSave(ProfileSections::SettingsOnly);
-        const auto loaded = decodePlayerProfile(saved).profile.settings.video;
+        const auto saved = profile.serialize(ProfileSections::SettingsOnly);
+        const auto loaded = decodePlayerProfile(saved).settings.video;
         CHECK(loaded.uiScalePercent == 125);
         CHECK(loaded.makerUiScalePercent == expected);
     }
@@ -402,7 +401,7 @@ void testSectionedSerialization()
     CHECK_MESSAGE(progressOnly.find("\"settings\"") == std::string::npos,
         "progress-only file has no settings section");
     const sokoban::PlayerProfile progressDecoded =
-        sokoban::decodePlayerProfile(progressOnly).profile;
+        sokoban::decodePlayerProfile(progressOnly);
     CHECK_MESSAGE(progressDecoded.progressForPuzzle({ 15 }) != nullptr &&
             progressDecoded.progressForPuzzle({ 15 })->bestMoves == 12,
         "progress-only round-trips progress");
@@ -416,7 +415,7 @@ void testSectionedSerialization()
     CHECK_MESSAGE(settingsOnly.find("\"progress\"") == std::string::npos,
         "settings-only file has no progress section");
     const sokoban::PlayerProfile settingsDecoded =
-        sokoban::decodePlayerProfile(settingsOnly).profile;
+        sokoban::decodePlayerProfile(settingsOnly);
     CHECK_MESSAGE(settingsDecoded.progressEmpty(), "settings-only decodes empty progress");
     CHECK_MESSAGE(settingsDecoded.settings.audio.musicVolume == 0.25f,
         "settings-only round-trips settings");
@@ -424,7 +423,7 @@ void testSectionedSerialization()
     // A bare current-format document decodes as a fully default profile.
     const sokoban::PlayerProfile bare = sokoban::decodePlayerProfile(
         "{\"format\": " +
-        std::to_string(sokoban::currentPlayerProfileFormat) + "}").profile;
+        std::to_string(sokoban::currentPlayerProfileFormat) + "}");
     CHECK_MESSAGE(bare == sokoban::PlayerProfile {}, "sections are optional on read");
 }
 
@@ -582,23 +581,23 @@ void testActivePuzzleCheckpointRoundTrip()
     profile.worldContext = sokoban::PlayerProfile::WorldContext::Puzzle;
 
     const std::string serialized = profile.serialize();
-    const sokoban::DecodedPlayerProfile decoded =
+    const sokoban::PlayerProfile decoded =
         sokoban::decodePlayerProfile(serialized);
-    CHECK_MESSAGE(decoded.profile == profile, "active puzzle checkpoint round-trips exactly");
+    CHECK_MESSAGE(decoded == profile, "active puzzle checkpoint round-trips exactly");
     const auto current = nlohmann::json::parse(serialized);
     const auto& heroes = current["progress"]["activePuzzle"]["session"]["state"]["players"];
     CHECK(heroes[0]["character"] == "druid");
     CHECK(heroes[1]["character"] == "thief");
-    CHECK_MESSAGE(decoded.profile.currentPuzzle.value == 12, "current puzzle round-trips");
-    CHECK_MESSAGE(decoded.profile.activePuzzle->session.undoStack.size() == 1,
+    CHECK_MESSAGE(decoded.currentPuzzle.value == 12, "current puzzle round-trips");
+    CHECK_MESSAGE(decoded.activePuzzle->session.undoStack.size() == 1,
         "undo stack round-trips");
-    CHECK_MESSAGE(decoded.profile.activePuzzle->session.state == after,
+    CHECK_MESSAGE(decoded.activePuzzle->session.state == after,
         "exact committed game state round-trips");
-    CHECK_MESSAGE(decoded.profile.activePuzzle->session.state.unlockedGates == after.unlockedGates,
+    CHECK_MESSAGE(decoded.activePuzzle->session.state.unlockedGates == after.unlockedGates,
         "permanent gate unlocks round-trip in the committed checkpoint");
-    CHECK_MESSAGE(decoded.profile.activePuzzle->session.state.collectedPowerups == after.collectedPowerups,
+    CHECK_MESSAGE(decoded.activePuzzle->session.state.collectedPowerups == after.collectedPowerups,
         "consumed powerups round-trip in the committed checkpoint");
-    CHECK_MESSAGE(decoded.profile.activePuzzle->session.undoStack[0].after.crumbledFloors ==
+    CHECK_MESSAGE(decoded.activePuzzle->session.undoStack[0].after.crumbledFloors ==
             after.crumbledFloors,
         "broken floors round-trip in undo history");
 
@@ -646,7 +645,7 @@ void testActivePuzzleCheckpointRoundTrip()
     emptyUnlocks["progress"]["activePuzzle"]["session"]["state"].erase("unlockedGates");
     auto expectedEmptyUnlocks = profile;
     expectedEmptyUnlocks.activePuzzle->session.state.unlockedGates.clear();
-    CHECK_MESSAGE(sokoban::decodePlayerProfile(emptyUnlocks.dump()).profile == expectedEmptyUnlocks,
+    CHECK_MESSAGE(sokoban::decodePlayerProfile(emptyUnlocks.dump()) == expectedEmptyUnlocks,
         "empty gate unlock sets can be omitted");
     CHECK_MESSAGE(current["progress"]["activePuzzle"]["session"]["state"]
             .contains("players"),
@@ -692,14 +691,14 @@ void testActivePuzzleCheckpointRoundTrip()
         ["presentation"]["motions"][0].erase("teleportBeam");
     auto expectedOldColor = profile;
     expectedOldColor.activePuzzle->session.undoStack[0].presentation.motions[0].teleportBeam.reset();
-    CHECK_MESSAGE(sokoban::decodePlayerProfile(oldColor.dump()).profile == expectedOldColor,
+    CHECK_MESSAGE(sokoban::decodePlayerProfile(oldColor.dump()) == expectedOldColor,
         "teleports may omit the beam color");
     for (const auto color : { sokoban::BeamColor::Green, sokoban::BeamColor::Orange,
              sokoban::BeamColor::Pink, sokoban::BeamColor::Blue,
              sokoban::BeamColor::Yellow, sokoban::BeamColor::Red }) {
         auto colored = profile;
         colored.activePuzzle->session.undoStack[0].presentation.motions[0].teleportBeam = color;
-        CHECK_MESSAGE(sokoban::decodePlayerProfile(colored.serialize()).profile == colored,
+        CHECK_MESSAGE(sokoban::decodePlayerProfile(colored.serialize()) == colored,
             "known teleport beam colors round trip deterministically");
     }
     for (const nlohmann::json& invalidColor : {
@@ -725,7 +724,7 @@ void testActivePuzzleCheckpointRoundTrip()
     auto expectedContinuousMotion = profile;
     expectedContinuousMotion.activePuzzle->session.undoStack[0].presentation.motions[0].teleport = false;
     expectedContinuousMotion.activePuzzle->session.undoStack[0].presentation.motions[0].teleportBeam.reset();
-    CHECK_MESSAGE(sokoban::decodePlayerProfile(continuousMotion.dump()).profile == expectedContinuousMotion,
+    CHECK_MESSAGE(sokoban::decodePlayerProfile(continuousMotion.dump()) == expectedContinuousMotion,
         "continuous motion omits teleport flags");
     for (const nlohmann::json& invalidTeleport : {
              nlohmann::json(1), nlohmann::json("true"), nlohmann::json(nullptr) }) {
@@ -741,7 +740,7 @@ void testActivePuzzleCheckpointRoundTrip()
         ["presentation"]["motions"][0].erase("arcHeight");
     auto expectedStraightMotion = profile;
     expectedStraightMotion.activePuzzle->session.undoStack[0].presentation.motions[0].arcHeight = 0.0f;
-    CHECK_MESSAGE(sokoban::decodePlayerProfile(straightMotion.dump()).profile == expectedStraightMotion,
+    CHECK_MESSAGE(sokoban::decodePlayerProfile(straightMotion.dump()) == expectedStraightMotion,
         "straight motion omits the arc height");
     for (const nlohmann::json& invalidHeight : {
              nlohmann::json(-0.1), nlohmann::json(1e100),
@@ -984,11 +983,11 @@ void testPuzzleProgressAndOverworldCheckpoint()
     };
     profile.worldContext = sokoban::PlayerProfile::WorldContext::Overworld;
 
-    const sokoban::DecodedPlayerProfile decoded =
+    const sokoban::PlayerProfile decoded =
         sokoban::decodePlayerProfile(profile.serialize());
-    CHECK_MESSAGE(decoded.profile == profile,
+    CHECK_MESSAGE(decoded == profile,
         "puzzle progress and overworld checkpoint round-trip");
-    CHECK_MESSAGE(decoded.profile.overworldDiscovery.screens ==
+    CHECK_MESSAGE(decoded.overworldDiscovery.screens ==
             std::vector<uint32_t>({ 2, 7 }),
         "overworld fog discovery round-trips");
 
@@ -1032,9 +1031,9 @@ void testPreviousSaveMigratesToIndependentPuzzles()
     progress["activeScreen"] = { { "level", 0 }, { "screen", 1 }, { "levelElapsedSeconds", 3.5 },
         { "session", progress["activePuzzle"]["session"] } };
     progress.erase("activePuzzle");
-    const auto loaded = decodePlayerProfile(old.dump()).profile;
+    const auto loaded = decodePlayerProfile(old.dump());
     CHECK(loaded == expected);
-    CHECK(decodePlayerProfile(loaded.serializeForSave(ProfileSections::All)).profile == expected);
+    CHECK(decodePlayerProfile(loaded.serialize(ProfileSections::All)) == expected);
     CHECK(!nlohmann::json::parse(loaded.serialize())["progress"].contains("screens"));
 
     progress["currentScreen"] = 0;
@@ -1067,7 +1066,7 @@ void testStoreBackupsAndRecovery()
             return std::string(
                 std::istreambuf_iterator<char>(stream),
                 std::istreambuf_iterator<char>());
-        }()).profile.settings.audio.musicVolume == 0.25f,
+        }()).settings.audio.musicVolume == 0.25f,
         "backup contains prior valid profile");
 
     writeFile(store.primaryPath(), "{ definitely not json");
@@ -1482,7 +1481,7 @@ void testObsoleteProfilesAreSetAsideAndDoubleCorruption()
         "double corruption resets defaults");
     CHECK_MESSAGE(reset.profile == sokoban::PlayerProfile {}, "double corruption returns defaults");
     CHECK_MESSAGE(sokoban::decodePlayerProfile(
-        readFile(corruptStore.primaryPath())).profile ==
+        readFile(corruptStore.primaryPath())) ==
             sokoban::PlayerProfile {},
         "double corruption writes valid replacement");
 }
@@ -1580,7 +1579,7 @@ void testAsyncSaveCoalescingAndFlush()
         std::istreambuf_iterator<char> {}
     };
     stream.close();
-    CHECK_MESSAGE(sokoban::decodePlayerProfile(contents).profile.settings.audio.musicVolume == 0.75f,
+    CHECK_MESSAGE(sokoban::decodePlayerProfile(contents).settings.audio.musicVolume == 0.75f,
         "coalesced save writes newest profile");
 
     latest.settings.audio.musicVolume = 0.5f;
@@ -1606,7 +1605,7 @@ void testAsyncSaveDestructorFlushesNewestProfile()
         std::istreambuf_iterator<char>(stream),
         std::istreambuf_iterator<char> {}
     };
-    CHECK_MESSAGE(sokoban::decodePlayerProfile(contents).profile.settings.audio.soundVolume == 0.35f,
+    CHECK_MESSAGE(sokoban::decodePlayerProfile(contents).settings.audio.soundVolume == 0.35f,
         "async store destructor flushes newest profile");
 }
 
@@ -1773,7 +1772,7 @@ void testKeyboardChordsAndEditorBindingsRoundTrip()
         "a chord serializes its modifiers by name");
     CHECK_MESSAGE(!json["settings"]["input"]["undo"][0].contains("modifiers"),
         "a plain key has no modifiers property");
-    CHECK_MESSAGE(sokoban::decodePlayerProfile(serialized).profile == profile,
+    CHECK_MESSAGE(sokoban::decodePlayerProfile(serialized) == profile,
         "chords round-trip");
     for (std::size_t index = 0; index < sokoban::inputActionCount; ++index) {
         const auto action = static_cast<sokoban::InputAction>(index);
@@ -1959,9 +1958,9 @@ void testRobotCheckpointPersistsHeadingAndUndoHistory()
         .puzzle = { 0 }, .session = session.snapshot(),
     };
     const auto decoded = sokoban::decodePlayerProfile(profile.serialize());
-    CHECK(decoded.profile.activePuzzle.has_value());
-    if (!decoded.profile.activePuzzle) return;
-    const auto& checkpoint = decoded.profile.activePuzzle->session;
+    CHECK(decoded.activePuzzle.has_value());
+    if (!decoded.activePuzzle) return;
+    const auto& checkpoint = decoded.activePuzzle->session;
     CHECK(checkpoint.state == session.state());
     CHECK(checkpoint.undoStack == session.snapshot().undoStack);
     sokoban::GameplaySession restored;
@@ -1989,7 +1988,7 @@ void testEngineerInventoryProfileValidation()
     };
     const auto encoded = nlohmann::json::parse(profile.serialize());
     const auto decoded = sokoban::decodePlayerProfile(encoded.dump());
-    CHECK(decoded.profile.activePuzzle && decoded.profile.activePuzzle->session.state == state);
+    CHECK(decoded.activePuzzle && decoded.activePuzzle->session.state == state);
     for (const auto& invalid : { nlohmann::json { 2, 2 }, nlohmann::json { 999 },
              nlohmann::json { 0 }, nlohmann::json { -1 }, nlohmann::json { "2" },
              nlohmann::json(true) }) {

@@ -3,6 +3,7 @@
 
 #include "TestHarness.hpp"
 
+#include "engine/LinkColors.hpp"
 #include "engine/PuzzleEditor.hpp"
 #include "engine/SplatCanvas.hpp"
 #include "engine/MoodLibrary.hpp"
@@ -246,7 +247,7 @@ void testDocumentCommandsAndUndo()
     editor.paintCell({ 3, 1, 1 });
     CHECK(editor.documentLayers()[1][1][3] ==
         tileTypeToChar(TileType::CliffWall));
-    CHECK(editor.documentToPuzzle().tileAt(3, 1, 1) ==
+    CHECK(editor.documentToPuzzle().tileAt({ 3, 1, 1 }) ==
         TileType::CliffWall);
 
     const std::array mirrorTypes {
@@ -318,7 +319,7 @@ void testColorGroupsBecomeExplicitLinks()
     const std::vector<PuzzleEditor::LinkGroup> groups = editor.linkGroups();
     CHECK(groups.size() == 2);
     if (groups.size() == 2) {
-        CHECK(PuzzleEditor::sameLinkColor(groups[0].color, orange));
+        CHECK(linkColors::same(groups[0].color, orange));
         CHECK(groups[0].pressurePlates == Plates { plateA });
         CHECK(groups[0].gates == Plates { gate });
         CHECK(groups[1].pressurePlates == Plates { plateB });
@@ -326,7 +327,7 @@ void testColorGroupsBecomeExplicitLinks()
         CHECK(groups[1].rotators == Plates { rotator });
     }
     // Colors that look the same in the picker are the same group.
-    CHECK(PuzzleEditor::sameLinkColor(blue, { 0.2001f, 0.4f, 1.0f }));
+    CHECK(linkColors::same(blue, { 0.2001f, 0.4f, 1.0f }));
     CHECK(editor.linkedPressurePlates({ 0.2001f, 0.4f, 1.0f }) ==
         Plates { plateB });
 
@@ -418,7 +419,7 @@ void testColorGroupsBecomeExplicitLinks()
     loaded.setActiveLinkColor(green);
     CHECK(loaded.pickTile({ rotator.x, rotator.y, 0 }) ==
         TileType::RotatorClockwise);
-    CHECK(PuzzleEditor::sameLinkColor(loaded.activeLinkColor(), blue));
+    CHECK(linkColors::same(loaded.activeLinkColor(), blue));
 }
 
 void testButtonsKeepLinksThroughStackingConversionAndSave()
@@ -577,7 +578,7 @@ void testExplicitLinksBecomeColorGroupsOnLoad()
     PuzzleEditor editor = makeEditor(project);
     CHECK(editor.loadDocument(path, false));
     CHECK(editor.status().find("distinct colors") != std::string::npos);
-    CHECK(!PuzzleEditor::sameLinkColor(
+    CHECK(!linkColors::same(
         editor.gates()[0].color, editor.gates()[1].color));
     CHECK(editor.linkColorAt(first) == editor.linkColorAt(gateA));
     CHECK(editor.linkColorAt(second) == editor.linkColorAt(gateB));
@@ -710,8 +711,8 @@ void testUnitsAndMirrorsStackOnPlates()
 
     const Puzzle puzzle = editor.documentToPuzzle();
     CHECK(puzzle.coveredPlates().size() == 2);
-    CHECK(puzzle.tileAt(4, 1, 1) == TileType::PressurePlate);
-    CHECK(puzzle.tileAt(2, 1, 1) == TileType::RotatorCounterClockwise);
+    CHECK(puzzle.tileAt({ 4, 1, 1 }) == TileType::PressurePlate);
+    CHECK(puzzle.tileAt({ 2, 1, 1 }) == TileType::RotatorCounterClockwise);
 
     const std::filesystem::path path =
         project.source / "puzzles/puzzle0.scr";
@@ -792,9 +793,9 @@ void testGemsAndReceiversKeepStacksThroughEditingAndSaving()
     loaded.initialize(project.source, project.runtime, {});
     CHECK(loaded.loadDocument(path, false));
     CHECK(loaded.documentDefinition() == authored);
-    CHECK(loaded.documentToPuzzle().tileAt(1, 1, 1) == TileType::GemReceiver);
-    CHECK(loaded.documentToPuzzle().tileAt(3, 1, 1) == TileType::GemReceiver);
-    CHECK(loaded.documentToPuzzle().tileAt(5, 1, 1) == TileType::GemReceiver);
+    CHECK(loaded.documentToPuzzle().tileAt({ 1, 1, 1 }) == TileType::GemReceiver);
+    CHECK(loaded.documentToPuzzle().tileAt({ 3, 1, 1 }) == TileType::GemReceiver);
+    CHECK(loaded.documentToPuzzle().tileAt({ 5, 1, 1 }) == TileType::GemReceiver);
     CHECK(loaded.beginMove(first));
     CHECK(loaded.moveObject(empty));
     CHECK(loaded.documentLayers()[1][1][1] == tileTypeToChar(TileType::GemReceiver));
@@ -828,7 +829,7 @@ void testCrumblingFloorBrushReplacesGroundAndKeepsRotation()
     CHECK(editor.documentToPuzzle().isWalkable({ 1, 0, 1 }));
     CHECK(editor.tileRotationQuarterTurns(cell) == 1);
     CHECK(editor.tryUndoEdit());
-    CHECK(editor.documentToPuzzle().tileAt(1, 0, 0) == TileType::Ground);
+    CHECK(editor.documentToPuzzle().tileAt({ 1, 0, 0 }) == TileType::Ground);
     CHECK(editor.tryRedoEdit());
     const auto path = project.source / "bridge.scr";
     CHECK(editor.saveDocument(path).sourceSaved());
@@ -1183,6 +1184,12 @@ void testTileValidationAndMultipleHeroPlacement()
     editor.setCell({ 2, 1, 1 }, TileType::Ladder);
     CHECK(editor.documentLayers()[1][1][2] == tileTypeToChar(TileType::Ladder));
 
+    // Cells that the board has yet to grow to are not ground.
+    CHECK(!editor.setCell({ 6, 1, 0 }, TileType::Ladder));
+    CHECK(editor.documentWidth() == 4 && editor.status().find("Ladders must") != std::string::npos);
+    CHECK(editor.setCell({ 4, 1, 0 }, TileType::Ladder) && editor.documentWidth() == 5);
+    CHECK(editor.tryUndoEdit() && editor.documentWidth() == 4);
+
     editor.setCell({ 3, 2, 1 }, TileType::Rogue);
     editor.setCell({ 2, 2, 1 }, TileType::Knight);
     int heroCount = 0;
@@ -1228,6 +1235,42 @@ void testAddLayerBelowShiftsContentAndWaterAndIsUndoable()
         tileTypeToChar(TileType::Ground));
     CHECK(editor.documentLayers()[1][0][0] ==
         tileTypeToChar(TileType::Rogue));
+}
+
+void testNewLayerHasTheSizeOfTheBoard()
+{
+    TEST("newLayerHasTheSizeOfTheBoard");
+    TemporaryProject project;
+    PuzzleEditor editor = makeEditor(project);
+    editor.newDocument(3, 2, false);
+    // A size that was typed in but not applied yet.
+    editor.setRequestedSize(5, 4);
+    editor.addLayerAbove();
+    CHECK(editor.documentLayers()[2] == std::vector<std::string>(2, std::string(3, tileTypeToChar(TileType::Air))));
+}
+
+void testDeletingALayerKeepsTheSelectedFlag()
+{
+    TEST("deletingALayerKeepsTheSelectedFlag");
+    const char ground = tileTypeToChar(TileType::Ground);
+    const char air = tileTypeToChar(TileType::Air);
+    Puzzle::Definition board { .layers = { { std::string(3, ground) }, { std::string(3, ground) },
+        { std::string(3, air) } } };
+    board.selectors = { { .id = 1, .cell = { 0, 0, 1 } }, { .id = 2, .cell = { 1, 0, 2 } },
+        { .id = 3, .cell = { 2, 0, 2 } } };
+    PuzzleEditor editor;
+    editor.loadDraft(board);
+    CHECK(editor.selectSelector(1));
+    editor.setActiveLayer(1);
+    editor.deleteActiveLayer();
+    CHECK((editor.selectors().size() == 2 && editor.selectedSelectorIndex() == std::size_t { 0 }));
+
+    // The selected flag goes with its layer, and no other is selected instead.
+    editor.loadDraft(board);
+    CHECK(editor.selectSelector(0));
+    editor.setActiveLayer(1);
+    editor.deleteActiveLayer();
+    CHECK(editor.selectors().size() == 2 && !editor.selectedSelectorIndex());
 }
 
 void testSaveLoadAndRuntimeMirror()
@@ -1639,9 +1682,9 @@ void testUndoAfterSaveKeepsTheRevertedBoardAsADraft()
         CHECK(editor.openDocument(other));
         CHECK(editor.hasInProgressDraft(edited));
         CHECK(editor.openDocument(edited));
-        CHECK(editor.documentToPuzzle().tileAt(1, 1, 1) == TileType::Air);
+        CHECK(editor.documentToPuzzle().tileAt({ 1, 1, 1 }) == TileType::Air);
         CHECK(editor.tryRedoEdit());
-        CHECK(editor.documentToPuzzle().tileAt(1, 1, 1) == TileType::Wall);
+        CHECK(editor.documentToPuzzle().tileAt({ 1, 1, 1 }) == TileType::Wall);
         CHECK(!editor.dirty());
         CHECK(!editor.hasInProgressDraft(edited));
 
@@ -1673,9 +1716,9 @@ void testPuzzleIdsAndDraftHistorySurviveProjectEdits()
     editor.deletePuzzle(first);
     CHECK(editor.hasInProgressDraft(second.path));
     CHECK(editor.openDocument(second.path));
-    CHECK(editor.documentToPuzzle().tileAt(1, 1, 1) == TileType::Wall);
+    CHECK(editor.documentToPuzzle().tileAt({ 1, 1, 1 }) == TileType::Wall);
     CHECK(editor.tryRedoEdit());
-    CHECK(editor.documentToPuzzle().tileAt(2, 1, 1) == TileType::Wall);
+    CHECK(editor.documentToPuzzle().tileAt({ 2, 1, 1 }) == TileType::Wall);
     CHECK(editor.tryUndoEdit());
     CHECK(editor.loadedDocumentPath() == second.path);
     CHECK(!std::filesystem::exists(first.path));
@@ -1784,10 +1827,10 @@ void testWaterLayerEditingPersistenceAndLayerRenumbering()
     editor.setWaterLayer(0);
     CHECK(editor.waterLayer() == 0U);
     CHECK(editor.dirty());
-    CHECK(editor.documentToPuzzle().tileAt(3, 2, 0) == TileType::Ground);
+    CHECK(editor.documentToPuzzle().tileAt({ 3, 2, 0 }) == TileType::Ground);
 
     editor.setCell({ 3, 2, 0 }, TileType::Air);
-    CHECK(editor.documentToPuzzle().tileAt(3, 2, 0) == TileType::Water);
+    CHECK(editor.documentToPuzzle().tileAt({ 3, 2, 0 }) == TileType::Water);
 
     editor.setActiveLayer(0);
     editor.addLayerAbove();
@@ -1920,9 +1963,9 @@ void testEditingAnImportedPuzzleMigratesItsOpenDrafts()
     CHECK(!std::filesystem::exists(oldSecond));
     CHECK(editor.hasInProgressDraft(puzzles[0].path));
     CHECK(editor.openDocument(puzzles[0].path));
-    CHECK(editor.documentToPuzzle().tileAt(1, 0, 1) == TileType::Wall);
+    CHECK(editor.documentToPuzzle().tileAt({ 1, 0, 1 }) == TileType::Wall);
     CHECK(editor.tryUndoEdit());
-    CHECK(editor.documentToPuzzle().tileAt(1, 0, 1) == TileType::Air);
+    CHECK(editor.documentToPuzzle().tileAt({ 1, 0, 1 }) == TileType::Air);
 }
 
 void testPuzzleDeleteAndRestoreKeepIdentity()
@@ -1945,9 +1988,9 @@ void testPuzzleDeleteAndRestoreKeepIdentity()
     CHECK(editor.collectPuzzles().front().id != first.id);
     editor.restoreDeletedPuzzle(archived[0].path);
     CHECK(editor.loadedDocumentPath() == first.path);
-    CHECK(editor.documentToPuzzle().tileAt(1, 1, 1) == TileType::Wall);
+    CHECK(editor.documentToPuzzle().tileAt({ 1, 1, 1 }) == TileType::Wall);
     CHECK(editor.tryUndoEdit());
-    CHECK(editor.documentToPuzzle().tileAt(1, 1, 1) == TileType::Air);
+    CHECK(editor.documentToPuzzle().tileAt({ 1, 1, 1 }) == TileType::Air);
     CHECK(editor.collectPuzzles().front().name == "Clockwork Garden");
     CHECK(editor.collectDeletedPuzzles().empty());
     editor.deletePuzzle(first);
@@ -2604,7 +2647,7 @@ void testTileDecorationCatalogAndSurfacePlacement()
     CHECK(editor.decorations().back() == *preview);
     CHECK(editor.tryUndoEdit());
     CHECK(editor.decorations().empty());
-    CHECK(editor.documentToPuzzle().tileAt(1, 1, 1) == TileType::Wall);
+    CHECK(editor.documentToPuzzle().tileAt({ 1, 1, 1 }) == TileType::Wall);
     CHECK(editor.tryRedoEdit());
     CHECK(editor.decorations().size() == 1);
     CHECK(editor.decorations().front() == *preview);
@@ -3725,7 +3768,7 @@ void testSelectorEditingPreservesPuzzleIdentity()
     CHECK(editor.editingOverworld());
     editor.setSelectedTile(TileType::End);
     editor.paintCell({ 2, 1, 1 });
-    CHECK(editor.documentToPuzzle().tileAt(2, 1, 1) != TileType::End);
+    CHECK(editor.documentToPuzzle().tileAt({ 2, 1, 1 }) != TileType::End);
     CHECK(editor.status().find("not allowed") != std::string::npos);
     editor.setTool(PuzzleEditor::Tool::Selectors);
     editor.setCell({ 3, 0, 1 }, TileType::Wall);
@@ -4230,6 +4273,12 @@ void testOverworldPlayerTileMovesAcrossComponents()
     CHECK(editor.loadDocument(screen2));
     editor.setCell({ 0, 1, 1 }, TileType::Player);
     CHECK(editor.saveDocument(screen2));
+    // Both screens were written, with the same line ends on every system.
+    for (const char* name : { "screen1.scr", "screen2.scr" }) {
+        std::ifstream file(project.source / "overworld" / name, std::ios::binary);
+        const std::string text { std::istreambuf_iterator<char>(file), {} };
+        CHECK(!text.empty() && text.find('\r') == std::string::npos);
+    }
 
     const Puzzle::Definition first = Puzzle::loadDefinitionFromFile(
         project.source / "overworld/screen1.scr");
@@ -4378,7 +4427,7 @@ void testPistonsKeepWiresThroughRegionMoveRecolorAndLayerEdits()
     auto loaded = makeEditor(project);
     CHECK(loaded.loadDocument(path, false));
     CHECK(loaded.documentDefinition().pistons == editor.documentDefinition().pistons);
-    CHECK(loaded.documentToPuzzle().authoredTileAt(2, 1, 1) == TileType::PistonEast);
+    CHECK(loaded.documentToPuzzle().authoredTileAt({ 2, 1, 1 }) == TileType::PistonEast);
 }
 
 void testPistonOverworldCompositionTranslatesSignalSources()
@@ -4408,7 +4457,7 @@ void testPistonOverworldCompositionTranslatesSignalSources()
     CHECK(board.pistons().size() == 2);
     CHECK(board.pistonAt({ 2, 1, 1 })->pressurePlates == (std::vector<GridPosition3> { { 0, 1, 1 } }));
     CHECK(board.pistonAt({ 5, 1, 1 })->pressurePlates == (std::vector<GridPosition3> { { 3, 1, 1 } }));
-    CHECK(board.authoredTileAt(5, 1, 1) == TileType::PistonWest);
+    CHECK(board.authoredTileAt({ 5, 1, 1 }) == TileType::PistonWest);
 }
 
 void testLockPlateEditor()
@@ -5022,7 +5071,7 @@ void testMinecartGateStacksOnRailsAndSurvivesEditing()
     CHECK(editor.setCell(gate, TileType::RailStraightEastWest));
     CHECK(editor.setCell(gate, TileType::MinecartGate));
     CHECK(editor.documentPlateAt(gate) == TileType::RailStraightEastWest);
-    CHECK(editor.documentToPuzzle().tileAt(2, 1, 1) == TileType::MinecartGate);
+    CHECK(editor.documentToPuzzle().tileAt({ 2, 1, 1 }) == TileType::MinecartGate);
     CHECK(editor.tryUndoEdit());
     CHECK(editor.documentLayers()[1][1][2] == '-');
     CHECK(editor.tryRedoEdit());
@@ -5153,11 +5202,11 @@ void testRockGroundVariantsPreserveBrushesAndPaint()
     const auto puzzle = Puzzle::loadFromDefinition(definition, "all rock variants");
     x = 0;
     for (TileType tile : group->variants()) {
-        CHECK(puzzle.tileAt(static_cast<uint32_t>(x++), 1, 0) == tile);
+        CHECK(puzzle.tileAt({ x++, 1, 0 }) == tile);
     }
     // Ladder validation must treat the new brushes exactly like old ground.
     const auto ladder = Puzzle::loadFromLayers({ { "cL" }, { "Q " } }, "rock-side ladder");
-    CHECK(ladder.tileAt(0, 0, 0) == TileType::GroundRock10);
+    CHECK(ladder.tileAt({ 0, 0, 0 }) == TileType::GroundRock10);
 }
 
 void testStoneWallVariantsPreserveBrushesAndSave()
@@ -5190,7 +5239,7 @@ void testStoneWallVariantsPreserveBrushesAndSave()
     CHECK(loaded.loadDocument(source, false));
     x = 1;
     for (TileType tile : group->variants()) {
-        CHECK(puzzle.tileAt(x, 1, 1) == tile);
+        CHECK(puzzle.tileAt({ x, 1, 1 }) == tile);
         CHECK(loaded.pickTile({ x, 1, 1 }) == tile);
         ++x;
     }
@@ -5748,7 +5797,7 @@ void testWaterStreamsAndLilyPadsSurviveEditingAndSaving()
     CHECK(loaded.loadDocument(path, false));
     CHECK(loaded.documentDefinition() == before);
     const auto puzzle = loaded.documentToPuzzle();
-    CHECK(puzzle.tileAt(2, 1, 0) == TileType::StreamRight);
+    CHECK(puzzle.tileAt({ 2, 1, 0 }) == TileType::StreamRight);
     CHECK(puzzle.movableTiles().size() == 1);
     CHECK(puzzle.movableTiles().front().type == TileType::LilyPad);
 }
@@ -5934,7 +5983,7 @@ void testWaterTilesMoveAndEraseWithoutDrainingTheWater()
     editor.setWaterLayer(0);
     CHECK(editor.eraseCell({ 4, 1, 0 }));
     CHECK(editor.documentLayers()[0][1][4] == tileTypeToChar(TileType::Air));
-    CHECK(editor.documentToPuzzle().tileAt(4, 1, 0) == TileType::Water);
+    CHECK(editor.documentToPuzzle().tileAt({ 4, 1, 0 }) == TileType::Water);
 }
 
 void testRobotBrushPreservesHeadingPlatesAndUndoThroughSave()
@@ -6497,13 +6546,13 @@ int main()
         CHECK(editor.lecterns()[0].text.empty());
         CHECK(editor.tryRedoEdit());
         const std::string text = editor.lecterns()[0].text;
-        CHECK(editor.documentToPuzzle().tileAt(1, 1, 1) == TileType::LecternSouth);
+        CHECK(editor.documentToPuzzle().tileAt({ 1, 1, 1 }) == TileType::LecternSouth);
         CHECK(editor.setCell({ 1, 1, 1 }, TileType::LecternEast));
         CHECK(editor.lecterns()[0].text == text);
         CHECK(editor.tryUndoEdit());
-        CHECK(editor.documentToPuzzle().tileAt(1, 1, 1) == TileType::LecternSouth);
+        CHECK(editor.documentToPuzzle().tileAt({ 1, 1, 1 }) == TileType::LecternSouth);
         CHECK(editor.tryRedoEdit());
-        CHECK(editor.documentToPuzzle().tileAt(1, 1, 1) == TileType::LecternEast);
+        CHECK(editor.documentToPuzzle().tileAt({ 1, 1, 1 }) == TileType::LecternEast);
         CHECK(!editor.setCell({ 1, 1, 1 }, TileType::LecternEast));
         CHECK(editor.pickTile({ 1, 1, 1 }) == TileType::LecternEast);
         CHECK(editor.selectedTile() == TileType::LecternEast);
@@ -6511,7 +6560,7 @@ int main()
         CHECK(editor.moveObject({ 3, 1, 1 }));
         CHECK(editor.lecterns()[0].cell == GridPosition3({ 3, 1, 1 }));
         CHECK(editor.lecterns()[0].text == text);
-        CHECK(editor.documentToPuzzle().tileAt(3, 1, 1) == TileType::LecternEast);
+        CHECK(editor.documentToPuzzle().tileAt({ 3, 1, 1 }) == TileType::LecternEast);
         CHECK(editor.tryUndoEdit());
         CHECK(editor.lecterns()[0].cell == GridPosition3({ 1, 1, 1 }));
         editor.setActiveLayer(1);
@@ -6522,7 +6571,7 @@ int main()
         const auto path = project.source / "lectern.scr";
         CHECK(editor.saveDocument(path).sourceSaved());
         CHECK(Puzzle::loadFromFile(path).lecternAt({ 1, 1, 1 })->text == text);
-        CHECK(Puzzle::loadFromFile(path).tileAt(1, 1, 1) == TileType::LecternEast);
+        CHECK(Puzzle::loadFromFile(path).tileAt({ 1, 1, 1 }) == TileType::LecternEast);
         CHECK(!editor.dirty());
         CHECK(editor.setCell({ 1, 1, 1 }, TileType::LecternWest));
         CHECK(editor.dirty());
@@ -6547,7 +6596,7 @@ int main()
         CHECK(editor.setCell({ -1, 0, 1 }, TileType::Wall));
         CHECK(editor.lecterns()[0].cell == GridPosition3({ 2, 1, 1 }));
         CHECK(editor.lecterns()[0].text == text);
-        CHECK(editor.documentToPuzzle().tileAt(2, 1, 1) == TileType::LecternEast);
+        CHECK(editor.documentToPuzzle().tileAt({ 2, 1, 1 }) == TileType::LecternEast);
     }
     testButtonsKeepLinksThroughStackingConversionAndSave();
     testButtonPlacementsKeepLinksThroughRotationStackingAndSave();
@@ -6578,6 +6627,8 @@ int main()
     testCrumblingFloorBrushReplacesGroundAndKeepsRotation();
     testTileValidationAndMultipleHeroPlacement();
     testAddLayerBelowShiftsContentAndWaterAndIsUndoable();
+    testNewLayerHasTheSizeOfTheBoard();
+    testDeletingALayerKeepsTheSelectedFlag();
     testSaveLoadAndRuntimeMirror();
     testCharacterSelectionPersistsAndIsUndoable();
     testAtomicSaveFailuresPreserveCommittedFilesAndExposeMirrorStaleness();

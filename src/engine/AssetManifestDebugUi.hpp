@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <memory>
 #include <optional>
+#include <string>
 
 struct SDL_Window;
 
@@ -19,24 +20,16 @@ public:
     void draw(AssetManifestEditor& editor, AudioSystem& audio, SDL_Window* window);
 
 private:
-    struct ItemAction {
-        int moveDirection = 0;
-        bool remove = false;
-    };
-
-    [[nodiscard]] ItemAction drawItemActions(std::size_t index, std::size_t count) const;
-    void drawTextures(AssetManifestEditor& editor);
-    void drawModels(AssetManifestEditor& editor);
-    void drawAnimations(AssetManifestEditor& editor);
-    void drawTiles(AssetManifestEditor& editor);
-    void drawSounds(AssetManifestEditor& editor, AudioSystem& audio);
-    void drawMusic(AssetManifestEditor& editor);
-
     struct SoundFileRequest {
         std::size_t soundIndex;
         std::size_t fileIndex;
     };
     struct SoundFileDialog;
+
+    void drawDocumentControls(AssetManifestEditor& editor);
+    void drawSounds(AssetManifestEditor& editor, AudioSystem& audio);
+    [[nodiscard]] bool drawSoundFiles(const AssetManifestEditor& editor, AudioSystem& audio,
+        AssetManifest::SoundSet& sound, std::size_t soundIndex);
     void beginSoundFileDialog(AssetManifestEditor& editor, SDL_Window* window);
     void finishSoundFileDialog(AssetManifestEditor& editor);
 
@@ -44,6 +37,9 @@ private:
     std::optional<SoundFileRequest> soundFileRequest_;
     std::shared_ptr<SoundFileDialog> soundFileDialog_;
     std::string soundStatus_;
+    // The document's path as text, kept while it stays the same.
+    std::filesystem::path shownPath_;
+    std::string shownPathText_;
 };
 
 } // namespace sokoban

@@ -121,7 +121,7 @@ void testProtectionEdgesCoalesceAlliesAndStaySilentWhenUnchanged()
     action.after = action.before;
     action.after.enemies[0].cell = { 3, 1, 1 };
     std::vector<GameplaySoundCue> cues;
-    appendHeroSoundCues(cues, puzzle, action, { });
+    appendHeroSoundCues(cues, puzzle, action, actionLegs(&puzzle, action, {}, 0.1f));
     CHECK(
         std::ranges::count(
             cues, GameplaySound::ProtectionOn, &GameplaySoundCue::sound) == 1);
@@ -130,17 +130,17 @@ void testProtectionEdgesCoalesceAlliesAndStaySilentWhenUnchanged()
             cues, GameplaySound::ProtectionOff, &GameplaySoundCue::sound) == 0);
     action.before = action.after;
     cues.clear();
-    appendHeroSoundCues(cues, puzzle, action, { });
+    appendHeroSoundCues(cues, puzzle, action, actionLegs(&puzzle, action, {}, 0.1f));
     CHECK(cues.empty());
     action.after.enemies[0].cell = { 4, 1, 1 };
     cues.clear();
-    appendHeroSoundCues(cues, puzzle, action, { });
+    appendHeroSoundCues(cues, puzzle, action, actionLegs(&puzzle, action, {}, 0.1f));
     CHECK(
         std::ranges::count(
             cues, GameplaySound::ProtectionOff, &GameplaySoundCue::sound) == 1);
     action.reversed = true;
     cues.clear();
-    appendHeroSoundCues(cues, puzzle, action, { });
+    appendHeroSoundCues(cues, puzzle, action, actionLegs(&puzzle, action, {}, 0.1f));
     CHECK(cues.empty());
 }
 
@@ -197,7 +197,7 @@ void testVisibleCharacterChangesWaitForLongAnimationCompletion()
     action.before = rules::initialState(puzzle);
     action.after = rules::step(puzzle, action.before, MoveDirection::Right);
     std::vector<GameplaySoundCue> cues;
-    appendHeroSoundCues(cues, puzzle, action, { });
+    appendHeroSoundCues(cues, puzzle, action, actionLegs(&puzzle, action, {}, 0.1f));
     const auto changed = std::ranges::find(
         cues, GameplaySound::WardrobeChange, &GameplaySoundCue::sound);
     CHECK(changed != cues.end());

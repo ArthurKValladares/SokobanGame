@@ -1,7 +1,7 @@
 #include "engine/AnimationEventSequencer.hpp"
+#include "engine/Lookup.hpp"
 
 #include <algorithm>
-#include <cmath>
 
 namespace sokoban {
 
@@ -43,8 +43,7 @@ AnimationEventSequencer::advance(
     std::vector<FiredEvent> fired;
     for (const AnimationCatalog::TimelineEvent& event :
          catalog.events(instance.use)) {
-        if (std::ranges::find(instance.firedEvents, event.id) !=
-            instance.firedEvents.end()) {
+        if (contains(instance.firedEvents, event.id)) {
             continue;
         }
         const float eventSourceTime =

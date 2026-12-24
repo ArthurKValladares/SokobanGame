@@ -10,6 +10,7 @@
 #include "engine/RenderFrameParts.hpp"
 #include "engine/SplatCanvas.hpp"
 #include "engine/TileThumbnailBake.hpp"
+#include "engine/TileThumbnailPaths.hpp"
 #include "engine/render/RenderAssetRequirements.hpp"
 #include "engine/render/RendererConfig.hpp"
 #include "engine/render/FrameRetirementQueue.hpp"
@@ -1626,7 +1627,8 @@ void exerciseMakerDecorationViewport(sokoban::VulkanRenderer& renderer,
             .offset = {0.25f, -0.5f, 2.0f}, .color = color, .intensity = 9.0f,
         };
         const std::size_t selected = editingPost ? 0 : 1;
-        renderFrameParts::appendDecorations(frame, {post, mesh}, manifest, selected, {}, filter);
+        renderFrameParts::appendDecorations(
+            frame, {post, mesh}, manifest, {.selected = selected, .pickFilter = filter});
         if (frame.tiles[1 - selected].editorDecorationIndex ||
             frame.tiles[selected].editorDecorationHighlight != RenderFrameData::EditorDecorationHighlight::Selected ||
             frame.lighting.pointLights[0].emitterTileIndex != selected)
@@ -2242,7 +2244,7 @@ void exerciseNativeGroundBypassesLegacyProcessing(SDL_Window* window)
     require(expectedCapPatches > initial.tiles.size() && expectedVisibleCapPatches > initial.tiles.size(),
         "Native fixture lost the raised tile's authored chamfer facets");
     // This camera sees the east, south and top logical faces of every tile.
-    // appendIsoFace also culls authored cap patches that face away from it.
+    // The face builder also culls authored cap patches that face away from it.
     const auto expectedFaces = initial.tiles.size() * 3 + expectedVisibleCapPatches;
 
     UiDrawData ui;
@@ -2302,8 +2304,9 @@ void exerciseNativeGroundBypassesLegacyProcessing(SDL_Window* window)
             .name = "Path", .base = "GroundGrass", .detail = "GroundRock",
             .mask = "GroundSplatMap", .paintedMask = mask,
         }};
-        for (auto& tile : frame.tiles)
-            renderFrameParts::applyGroundSplat(frame, tile, manifest, maps, {});
+        const std::vector<Puzzle::GroundPaint> paint;
+        renderFrameParts::GroundPainter painter(frame, manifest);
+        for (auto& tile : frame.tiles) painter.paint(tile, {maps, paint});
         require(frame.paintedGroundMasks().size() == 1, "The ground should share its authored mask");
         renderer.beginDebugUiFrame();
         renderer.drawFrame(renderer.prepareFrame(std::move(frame)), ui);

@@ -83,6 +83,21 @@ struct MovementLoopState {
     bool elevatorTravel = false;
 };
 
+// What the world on screen sounds like while it goes on, as opposed to the
+// sounds of what happens in it. Default-constructed for a world that is
+// paused, covered or not there.
+struct ContinuousSounds {
+    // A hero whose steps nothing tracks is walking on the ground. Heroes the
+    // footfall tracker follows sound their own contacts.
+    bool walking = false;
+    // A stone is scraping the ground, whatever moves it.
+    bool stoneScraping = false;
+    MovementLoopState movement;
+    // Where the board's atmosphere is heard from, in tiles, height included.
+    // None silences it.
+    std::optional<Vec3> listener;
+};
+
 // World-space context is carried with the event, so delayed cues retain the
 // location and identity of the source that scheduled them.
 struct SoundSource {

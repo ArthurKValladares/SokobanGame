@@ -1,10 +1,11 @@
 #include "engine/RenderFrameParts.hpp"
-#include "engine/TileDecorations.hpp"
 
-#include "engine/Rules.hpp"
+#include "engine/CliffWallGeometry.hpp"
+#include "engine/GroundBodyGeometry.hpp"
+#include "engine/GroundGeometry.hpp"
+#include "engine/GroundTileGeometry.hpp"
 #include "engine/RobotVisuals.hpp"
-#include "engine/render/MirrorConfig.hpp"
-#include "engine/render/RenderAssetRequirements.hpp"
+#include "engine/TileDecorations.hpp"
 #include "engine/render/SceneConfig.hpp"
 #include "engine/render/SelectorRenderConfig.hpp"
 #include "engine/render/WaterGeometry.hpp"
@@ -17,47 +18,94 @@
 
 namespace sokoban::renderFrameParts {
 
-void applyGroundSplat(
-    RenderFrameData& frame, RenderFrameData::Tile& tile, const AssetManifest& manifest,
-    const std::vector<Puzzle::GroundSplat>& splats,
-    const std::vector<Puzzle::GroundPaint>& paint,
-    GridPosition origin, bool showColors, OverworldScreenId screen,
-    std::span<const GroundMaskPreview> previews, std::optional<GroundRock> rock)
+// -------------------------------------------------------------------- Ground
+
+GroundSplatTextures groundTextures(
+    const Puzzle::GroundSplat* splat, const GroundSplatTextures& defaultPaint,
+    const GroundRock& rock, const AssetManifest& manifest)
+{
+    const auto find = manifest.textureFinder();
+    return splat
+        ? groundSplatTexturesForMaterials(find, splat->base, splat->detail, find(splat->mask),
+              splat->texture2, splat->texture3, rock.body, rock.color)
+        : withGroundRock(defaultPaint, find, rock);
+}
+
+void GroundPainter::paint(
+    RenderFrameData::Tile& tile, const Board& board, std::optional<GroundRock> rock)
 {
     if (tile.effect != RenderSurfaceEffect::GroundSplat) return;
-    const GridPosition3 local { tile.cell.x - origin.x, tile.cell.y - origin.y, tile.cell.z };
-    const Puzzle::GroundSplat* splat = Puzzle::groundSplatAt(splats, paint, local);
-    if (!rock) rock = Puzzle::groundRockAt(splats, paint, local);
-    const auto findTexture = [&manifest](std::string_view name) { return manifest.findTextureIdByName(name); };
-    if (!splat && rock->body != GroundBodySet::Classic) {
-        // The board's default paint, which only the frame knows, on this rock.
-        const auto* region = frame.groundSplatRegionAt(tile.cell);
-        tile.groundSplat = withGroundRock(region ? region->textures : frame.groundSplat, findTexture, *rock);
-        tile.groundSplatOrigin = origin;
-    }
-    if (!splat && previews.empty()) return;
-    const auto mapIndex = splat ? static_cast<std::size_t>(splat - splats.data()) : 0;
-    const auto preview = std::ranges::find_if(previews, [&](const GroundMaskPreview& item) {
-        return item.screen == screen && item.mapIndex == mapIndex;
+    const auto look = Puzzle::groundLookAt(board.splats, board.paint,
+        { tile.cell.x - board.origin.x, tile.cell.y - board.origin.y, tile.cell.z });
+    if (!rock) rock = look.rock;
+    const auto map = look.splat ? static_cast<std::size_t>(look.splat - board.splats.data()) : 0;
+    const auto preview = std::ranges::find_if(previews_, [&](const GroundMaskPreview& item) {
+        return item.screen == board.screen && item.mapIndex == map;
     });
-    if (splat) {
-        tile.groundSplat = groundSplatTexturesForMaterials(findTexture,
-            splat->base, splat->detail, manifest.findTextureIdByName(splat->mask),
-            splat->texture2, splat->texture3, rock->body, rock->color);
-    } else if (preview != previews.end()) {
-        const auto* region = frame.groundSplatRegionAt(tile.cell);
-        tile.groundSplat = withGroundRock(region ? region->textures : frame.groundSplat, findTexture, *rock);
-    } else {
-        return;
-    }
-    tile.groundSplatOrigin = origin;
-    if (showColors && splat) {
-        tile.color = { splat->color.x, splat->color.y, splat->color.z, tile.color.w };
+    const bool masked = look.splat || preview != previews_.end();
+    // The frame's default paint on the classic rock is what a tile that says
+    // nothing already takes.
+    if (!masked && rock->body == GroundBodySet::Classic) return;
+    tile.groundSplat = texturesOf(look.splat, tile.cell, *rock);
+    tile.groundSplatOrigin = board.origin;
+    if (!masked) return;
+    if (showColors_ && look.splat) {
+        tile.color = toVec4(look.splat->color, tile.color.w);
         tile.effect = RenderSurfaceEffect::Standard;
         return;
     }
-    const auto& mask = preview == previews.end() ? splat->paintedMask : preview->mask;
-    tile.paintedGroundMask = frame.registerPaintedGroundMask(mask);
+    tile.paintedGroundMask = frame_.registerPaintedGroundMask(
+        preview != previews_.end() ? preview->mask : look.splat->paintedMask);
+}
+
+const GroundSplatTextures& GroundPainter::texturesOf(
+    const Puzzle::GroundSplat* splat, GridPosition3 cell, const GroundRock& rock)
+{
+    const GroundSplatTextures* defaultPaint = nullptr;
+    if (!splat) {
+        const auto* region = frame_.groundSplatRegionAt(cell);
+        defaultPaint = region ? &region->textures : &frame_.groundSplat;
+    }
+    const std::span known(looks_.data(), std::min(lookCount_, looks_.size()));
+    const auto same = std::ranges::find_if(known, [&](const Look& look) {
+        return look.splat == splat && look.defaultPaint == defaultPaint && look.rock == rock;
+    });
+    if (same != known.end()) return same->textures;
+    // More looks than there is room for only costs finding some of them again.
+    Look& look = looks_[lookCount_++ % looks_.size()];
+    look = { splat, defaultPaint, rock,
+        groundTextures(splat, defaultPaint ? *defaultPaint : GroundSplatTextures {}, rock, manifest_) };
+    return look.textures;
+}
+
+void processModuleGeometry(
+    std::span<RenderFrameData::Tile> tiles, const AssetManifest& manifest, FrameArena* arena)
+{
+    processGroundBodyGeometry(tiles, arena);
+    processCliffWallGeometry(tiles, manifest, arena);
+    processJoinedWallGeometry(tiles, manifest, arena);
+    processGroundTileGeometry(tiles, manifest, arena);
+}
+
+void processFrameGround(
+    RenderFrameData& frame,
+    const AssetManifest& manifest,
+    const PresentationSettings& settings,
+    FrameArena* arena,
+    GroundGeometryCache* cache)
+{
+    const std::span tiles(frame.tiles.data(), frame.tiles.size());
+    processModuleGeometry(tiles, manifest, arena);
+    if (!settings.geometry.processGroundGeometry) return;
+    processGroundGeometry(tiles, manifest, arena, cache);
+    if (!settings.geometry.smoothGroundRim) return;
+    frame.requestedGroundRimWidth = settings.geometry.groundRimWidth;
+    frame.requestedGroundRimDepth = settings.geometry.groundRimDepth;
+    for (auto& tile : tiles) {
+        if (!tile.groundGeometryEligible) continue;
+        tile.groundRimWidth = frame.requestedGroundRimWidth;
+        tile.groundRimDepth = frame.requestedGroundRimDepth;
+    }
 }
 
 // ---------------------------------------------- Small shared shaping helpers
@@ -81,12 +129,7 @@ void appendLinkedObjectAura(
     const float oldHeight = aura.height;
     applyTileScale(aura, config::linkedObjectAuraScale);
     aura.baseElevation -= (aura.height - oldHeight) * 0.5f;
-    aura.color = {
-        color.x,
-        color.y,
-        color.z,
-        config::linkedObjectAuraOpacity,
-    };
+    aura.color = toVec4(color, config::linkedObjectAuraOpacity);
     aura.blurBehind = false;
     aura.pickOnly = false;
     aura.pickable = false;
@@ -205,39 +248,70 @@ void appendPortalVisual(
     }
 }
 
-uint32_t facingQuarterTurns(MoveDirection direction)
+void scrollBelts(RenderFrameData& frame, const AssetManifest& manifest, float offset)
 {
-    switch (direction) {
-    case MoveDirection::Down:
-        return 0;
-    case MoveDirection::Left:
-        return 1;
-    case MoveDirection::Up:
-        return 2;
-    case MoveDirection::Right:
-        return 3;
+    for (auto& tile : frame.tiles) {
+        if (!tile.model.isCube() && manifest.model(tile.model).hasScrollingMaterial()) {
+            tile.beltScrollOffset = offset;
+        }
     }
-    return 0;
 }
 
 // --------------------------------------------------------- Animation lookups
 
-RenderAnimation animationFor(
-    const AnimationCatalog* catalog,
-    AnimationUse use,
-    RenderAnimation fallback)
+namespace {
+
+RenderAnimation manifestAnimationFor(const AssetManifest& manifest, AnimationUse use)
 {
-    return catalog != nullptr ? catalog->animation(use) : fallback;
+    switch (use) {
+    case AnimationUse::PlayerIdle:
+    case AnimationUse::EnemyIdle:
+    case AnimationUse::MirrorPreviewPlayerIdle:
+    case AnimationUse::EditorPlayerIdle:
+    case AnimationUse::EditorEnemyIdle:
+    case AnimationUse::ThumbnailPlayerIdle:
+    case AnimationUse::ThumbnailEnemyIdle:
+        return manifest.playerIdleAnimation();
+    case AnimationUse::PlayerMove:
+        return manifest.playerMoveAnimation();
+    case AnimationUse::PlayerPush:
+        return manifest.playerPushAnimation();
+    case AnimationUse::PlayerPull:
+        return manifest.playerPullAnimation();
+    case AnimationUse::PlayerDeath:
+        return manifest.playerDeathAnimation();
+    case AnimationUse::PlayerDeadIdle:
+    case AnimationUse::MirrorPreviewPlayerDeadIdle:
+        return manifest.playerDeadIdleAnimation();
+    case AnimationUse::EnemyAttack:
+        return manifest.enemyAttackAnimation();
+    default:
+        return noAnimation;
+    }
 }
 
-float animationTimeFor(
+} // namespace
+
+RenderAnimation animationFor(
+    const AnimationCatalog* catalog, const AssetManifest& manifest, AnimationUse use)
+{
+    return catalog != nullptr ? catalog->animation(use) : manifestAnimationFor(manifest, use);
+}
+
+float animationTimeFor(const AnimationCatalog* catalog, AnimationUse use, float timeSeconds)
+{
+    return catalog != nullptr ? timeSeconds * catalog->effectiveSpeed(use) : timeSeconds;
+}
+
+void playAnimation(
+    RenderFrameData::Tile& tile,
     const AnimationCatalog* catalog,
+    const AssetManifest& manifest,
     AnimationUse use,
     float timeSeconds)
 {
-    return catalog != nullptr
-        ? timeSeconds * catalog->effectiveSpeed(use)
-        : timeSeconds;
+    tile.animation = animationFor(catalog, manifest, use);
+    tile.animationTimeSeconds = animationTimeFor(catalog, use, timeSeconds);
 }
 
 uint64_t authoredAnimationInstance(TileType tile, GridPosition3 cell)
@@ -257,8 +331,9 @@ void appendWardrobeMarker(
     GridPosition3 cell,
     CharacterType character,
     const AssetManifest& manifest,
-    RenderAnimation idleAnimation,
-    float animationTimeSeconds,
+    const AnimationCatalog* catalog,
+    AnimationUse idle,
+    float timeSeconds,
     bool editorPreview)
 {
     constexpr float markerSize = 0.30f;
@@ -279,12 +354,10 @@ void appendWardrobeMarker(
         .affectsCameraFit = false,
         .interactionOutline = true,
         .model = manifest.characterModel(character),
-        .animation = idleAnimation,
         .animationInstanceId = authoredAnimationInstance(
             wardrobeTileForCharacter(character), cell),
-        .animationLoops = true,
-        .animationTimeSeconds = animationTimeSeconds,
     };
+    playAnimation(marker, catalog, manifest, idle, timeSeconds);
     frame.tiles.push_back(marker);
 }
 
@@ -308,10 +381,7 @@ void appendLadderSegment(
         : 0U;
     frame.tiles.push_back({
         .cell = ladderCell,
-        .position = {
-            static_cast<float>(ladderCell.x),
-            static_cast<float>(ladderCell.y),
-        },
+        .position = toVec2(ladderCell),
         .color = { 1.0f, 1.0f, 1.0f, preview ? 0.62f : 1.0f },
         .baseElevation = static_cast<float>(ladderCell.z),
         .height = 1.0f,
@@ -326,62 +396,24 @@ void appendLadderSegment(
 
 // --------------------------------------------------------------------- Water
 
-void appendWaterSurface(
-    RenderFrameData& frame,
-    GridPosition3 cell,
-    Vec2 position,
-    Vec2 size,
-    bool editorPreview,
-    uint32_t shorelineMask,
-    bool pickable,
-    uint32_t streamDirection,
-    uint32_t streamBoundaryMask)
+RenderFrameData::WaterSurface* appendWaterSurface(
+    RenderFrameData& frame, GridPosition3 cell, Vec2 position, Vec2 size)
 {
-    frame.waterSurfaces.push_back({
+    const bool appended = frame.waterSurfaces.push_back({
         .cell = cell,
         .position = position,
         .size = size,
         .color = frame.waterRendering.surfaceColor,
-        .elevation = static_cast<float>(cell.z) + 1.0f -
-            config::waterDepthBelowGround +
-            (editorPreview ? 0.02f : 0.0f),
-        .shorelineMask = shorelineMask,
-        .streamDirection = streamDirection,
-        .streamBoundaryMask = streamBoundaryMask,
-        .isEditorPreview = editorPreview,
-        .pickable = pickable,
+        .elevation = static_cast<float>(cell.z) + 1.0f - config::waterDepthBelowGround,
     });
-}
-
-void appendWaterCellSurface(
-    RenderFrameData& frame,
-    GridPosition3 cell,
-    bool editorPreview,
-    uint32_t shorelineMask,
-    bool pickable,
-    uint32_t streamDirection,
-    uint32_t streamBoundaryMask)
-{
-    appendWaterSurface(
-        frame,
-        cell,
-        {
-            static_cast<float>(cell.x),
-            static_cast<float>(cell.y),
-        },
-        { 1.0f, 1.0f },
-        editorPreview,
-        shorelineMask,
-        pickable,
-        streamDirection,
-        streamBoundaryMask);
+    return appended ? &frame.waterSurfaces.back() : nullptr;
 }
 
 void OffshoreWindow::measure()
 {
     // Along each row first, then the nearest over the rows around a corner:
     // the straight distance without searching a square for every corner.
-    std::array<int, landCells * (cells + 1)> alongRow {};
+    std::array<int, std::size_t { landCells } * (cells + 1)> alongRow {};
     for (int row = 0; row < landCells; ++row) {
         int* const along = alongRow.data() + static_cast<std::ptrdiff_t>(row) * (cells + 1);
         int distance = limit;
@@ -412,19 +444,19 @@ void OffshoreWindow::measure()
 
 uint32_t waterStreamDirectionForTile(TileType tile)
 {
-    switch (tile) {
-    case TileType::StreamUp: return 1;
-    case TileType::StreamRight: return 2;
-    case TileType::StreamDown: return 3;
-    case TileType::StreamLeft: return 4;
-    default: return 0;
-    }
+    return tileTypeIsWaterStream(tile) ? *tileTypeQuarterTurns(tile) + 1 : 0;
 }
 
 float lilyPadBob(Vec2 position, float timeSeconds)
 {
     return std::sin(timeSeconds * 1.65f + position.x * 0.73f +
         position.y * 0.51f) * 0.012f;
+}
+
+float lilyPadRideOffset(Vec2 position, float floatingAmount, float timeSeconds)
+{
+    return -1.0f + config::lilyPadRideHeight +
+        floatingAmount * (-config::waterDepthBelowGround + lilyPadBob(position, timeSeconds));
 }
 
 void applyLilyPadVisual(RenderFrameData::Tile& tile, float timeSeconds,
@@ -444,72 +476,41 @@ void applyLilyPadVisual(RenderFrameData::Tile& tile, float timeSeconds,
     tile.color = { 1.0f, 1.0f, 1.0f, tile.color.w };
 }
 
-RenderFrameData::WaterGridBounds waterGridBoundsFor(
-    const std::optional<RenderFrameData::CameraExtent>& gameplayExtent)
+RenderFrameData::WaterGridBounds waterGridBoundsFor(const RenderFrameData::CameraExtent& extent)
 {
-    if (!gameplayExtent) {
-        return {};
-    }
-    return {
-        .originX = gameplayExtent->originX,
-        .originY = gameplayExtent->originY,
-        .width = gameplayExtent->width,
-        .height = gameplayExtent->height,
-    };
-}
-
-// ------------------------------------------------------------- Camera extent
-
-void includeCameraCell(
-    std::optional<RenderFrameData::CameraExtent>& extent,
-    GridPosition3 cell)
-{
-    if (cell.x < 0 || cell.y < 0 || cell.z < 0) {
-        return;
-    }
-    if (!extent) {
-        extent = RenderFrameData::CameraExtent {
-            .originX = cell.x,
-            .originY = cell.y,
-            .originZ = cell.z,
-        };
-        return;
-    }
-
-    const int maxX = std::max(
-        extent->originX + static_cast<int>(extent->width),
-        cell.x + 1);
-    const int maxY = std::max(
-        extent->originY + static_cast<int>(extent->height),
-        cell.y + 1);
-    const int maxZ = std::max(
-        extent->originZ + static_cast<int>(extent->depth),
-        cell.z + 1);
-    extent->originX = std::min(extent->originX, cell.x);
-    extent->originY = std::min(extent->originY, cell.y);
-    extent->originZ = std::min(extent->originZ, cell.z);
-    extent->width = static_cast<uint32_t>(maxX - extent->originX);
-    extent->height = static_cast<uint32_t>(maxY - extent->originY);
-    extent->depth = static_cast<uint32_t>(maxZ - extent->originZ);
+    return { .originX = extent.originX, .originY = extent.originY, .width = extent.width, .height = extent.height };
 }
 
 // -------------------------------------------------------------- Ground splat
 
-// Ground splat textures are optional: a manifest without them leaves the ids
-// unset and ground falls back to the flat tile color. `location` selects that
-// screen's splat map; an empty location (the editor) takes the shared map.
-[[nodiscard]] GroundSplatTextures groundSplatTextures(
-    const AssetManifest& manifest,
-    std::optional<PuzzleId> location)
+GroundSplatTextures groundSplatTextures(
+    const AssetManifest& manifest, std::optional<PuzzleId> location)
 {
-    return groundSplatTexturesForPuzzle(
-        [&manifest](std::string_view name) {
-            return manifest.findTextureIdByName(name);
-        },
-        location);
+    return groundSplatTexturesForPuzzle(manifest.textureFinder(), location);
+}
+
+GroundSplatTextures overworldGroundSplatTextures(
+    const AssetManifest& manifest, OverworldScreenId screen, bool useNumberedMaps)
+{
+    return useNumberedMaps
+        ? groundSplatTexturesForOverworldScreen(manifest.textureFinder(), screen)
+        : groundSplatTexturesForPuzzle(manifest.textureFinder(), std::nullopt);
 }
 
 // --------------------------------------------------------------- Decorations
+
+namespace {
+
+Vec3 decorationRotationRadians(const Puzzle::Decoration& decoration)
+{
+    return {
+        degreesToRadians(decoration.rotationDegrees.x),
+        degreesToRadians(decoration.rotationDegrees.y),
+        degreesToRadians(decoration.rotationDegrees.z),
+    };
+}
+
+} // namespace
 
 RenderFrameData::Tile decorationVisual(
     const Puzzle::Decoration& decoration,
@@ -518,8 +519,6 @@ RenderFrameData::Tile decorationVisual(
     std::optional<std::size_t> editorIndex,
     RenderFrameData::EditorDecorationHighlight highlight)
 {
-    constexpr float radiansPerDegree =
-        3.14159265358979323846f / 180.0f;
     const RenderModel model = manifest.modelIdByName(decoration.model);
     const bool robot = manifest.model(model).name == "Robot";
     const GridPosition3 cell {
@@ -552,11 +551,7 @@ RenderFrameData::Tile decorationVisual(
         .animationCrossfades = !robot,
         .modelTransform = RenderFrameData::ModelTransform {
             .translation = decoration.position,
-            .rotationRadians = {
-                decoration.rotationDegrees.x * radiansPerDegree,
-                decoration.rotationDegrees.y * radiansPerDegree,
-                decoration.rotationDegrees.z * radiansPerDegree,
-            },
+            .rotationRadians = decorationRotationRadians(decoration),
             .scale = decoration.scale,
             .pivot = pivot,
         },
@@ -572,99 +567,59 @@ Vec3 decorationLightPosition(const Puzzle::Decoration& decoration)
     if (!decoration.pointLight) {
         return decoration.position;
     }
-    constexpr float radiansPerDegree =
-        3.14159265358979323846f / 180.0f;
-    Vec3 offset {
+    const Vec3 offset {
         decoration.pointLight->offset.x * decoration.scale.x,
         decoration.pointLight->offset.y * decoration.scale.y,
         decoration.pointLight->offset.z * decoration.scale.z,
     };
-    const Vec3 rotation {
-        decoration.rotationDegrees.x * radiansPerDegree,
-        decoration.rotationDegrees.y * radiansPerDegree,
-        decoration.rotationDegrees.z * radiansPerDegree,
-    };
-    float cosine = std::cos(rotation.x);
-    float sine = std::sin(rotation.x);
-    offset = { offset.x,
-        cosine * offset.y - sine * offset.z,
-        sine * offset.y + cosine * offset.z };
-    cosine = std::cos(rotation.y);
-    sine = std::sin(rotation.y);
-    offset = { cosine * offset.x + sine * offset.z,
-        offset.y,
-        -sine * offset.x + cosine * offset.z };
-    cosine = std::cos(rotation.z);
-    sine = std::sin(rotation.z);
-    offset = { cosine * offset.x - sine * offset.y,
-        sine * offset.x + cosine * offset.y,
-        offset.z };
-    return { decoration.position.x + offset.x,
-        decoration.position.y + offset.y,
-        decoration.position.z + offset.z };
+    return decoration.position + rotateEulerXyz(offset, decorationRotationRadians(decoration));
 }
 
 void appendDecorations(
     RenderFrameData& frame,
     const std::vector<Puzzle::Decoration>& decorations,
     const AssetManifest& manifest,
-    std::optional<std::size_t> selected,
-    std::optional<std::size_t> hovered,
-    DecorationPickFilter pickFilter,
-    const std::function<bool(GridPosition3)>& visibleCell,
-    GridPosition origin)
+    const DecorationView& view)
 {
+    using Highlight = RenderFrameData::EditorDecorationHighlight;
+    const Vec2 shift = toVec2(view.origin);
     for (std::size_t index = 0; index < decorations.size(); ++index) {
         const Puzzle::Decoration& decoration = decorations[index];
         const GridPosition3 cell {
-            static_cast<int>(std::floor(decoration.position.x)) + origin.x,
-            static_cast<int>(std::floor(decoration.position.y)) + origin.y,
+            static_cast<int>(std::floor(decoration.position.x)) + view.origin.x,
+            static_cast<int>(std::floor(decoration.position.y)) + view.origin.y,
             static_cast<int>(std::floor(decoration.position.z)),
         };
-        if (visibleCell && !visibleCell(cell)) {
+        if (view.visibleCell && *view.visibleCell && !(*view.visibleCell)(cell)) {
             continue;
         }
-        const std::size_t decorationTileIndex = frame.tiles.size();
         if (decoration.pointLight &&
-            frame.lighting.pointLightCount <
-                RenderFrameData::pointLightCapacity) {
-            const Puzzle::Decoration::PointLight& source =
-                *decoration.pointLight;
-            Vec3 lightPosition = decorationLightPosition(decoration);
-            lightPosition.x += static_cast<float>(origin.x);
-            lightPosition.y += static_cast<float>(origin.y);
+            frame.lighting.pointLightCount < RenderFrameData::pointLightCapacity) {
+            const Puzzle::Decoration::PointLight& source = *decoration.pointLight;
             frame.lighting.pointLights[frame.lighting.pointLightCount++] = {
-                .position = lightPosition,
+                .position = decorationLightPosition(decoration) + Vec3 { shift.x, shift.y, 0.0f },
                 .color = source.color,
                 .intensity = source.intensity,
                 .range = source.range,
                 .castsShadows = source.castsShadows,
                 .shadowBias = source.shadowBias,
                 .shadowOpacity = source.shadowOpacity,
-                .emitterTileIndex = decorationTileIndex,
+                .emitterTileIndex = frame.tiles.size(),
             };
         }
-        const bool selectable = pickFilter == DecorationPickFilter::All ||
-            (pickFilter != DecorationPickFilter::None &&
-             (pickFilter == DecorationPickFilter::Tile) == TileDecorations::isTileDecoration(decoration.model));
-        const RenderFrameData::EditorDecorationHighlight highlight =
-            selectable && selected == index
-            ? RenderFrameData::EditorDecorationHighlight::Selected
-            : (selectable && hovered == index
-                ? RenderFrameData::EditorDecorationHighlight::Hovered
-                : RenderFrameData::EditorDecorationHighlight::None);
-        auto tile = decorationVisual(
-            decorations[index],
-            manifest,
-            false,
-            selectable ? std::optional<std::size_t>(index) : std::nullopt,
-            highlight);
-        tile.cell.x += origin.x;
-        tile.cell.y += origin.y;
-        tile.position.x += static_cast<float>(origin.x);
-        tile.position.y += static_cast<float>(origin.y);
-        tile.modelTransform->translation.x += static_cast<float>(origin.x);
-        tile.modelTransform->translation.y += static_cast<float>(origin.y);
+        const bool selectable = view.pickFilter == DecorationPickFilter::All ||
+            (view.pickFilter != DecorationPickFilter::None &&
+             (view.pickFilter == DecorationPickFilter::Tile) == TileDecorations::isTileDecoration(decoration.model));
+        const Highlight highlight = !selectable ? Highlight::None
+            : view.selected == index ? Highlight::Selected
+            : view.hovered == index ? Highlight::Hovered
+                                    : Highlight::None;
+        auto tile = decorationVisual(decoration, manifest, false,
+            selectable ? std::optional<std::size_t>(index) : std::nullopt, highlight);
+        tile.cell = cell;
+        tile.position += shift;
+        tile.modelTransform->translation.x += shift.x;
+        tile.modelTransform->translation.y += shift.y;
         frame.tiles.push_back(tile);
     }
 }
@@ -696,11 +651,7 @@ void appendSelector(
         selectorRender::modelName(state));
     const float diameter = 0.70f;
     const float height = 0.079f;
-    const Vec3 translation {
-        static_cast<float>(selector.cell.x),
-        static_cast<float>(selector.cell.y),
-        static_cast<float>(selector.cell.z),
-    };
+    const Vec3 translation = toVec3(selector.cell);
     const float inset = (1.0f - diameter) * 0.5f;
     const Vec2 position { translation.x + inset, translation.y + inset };
     if (preview && pickable) {

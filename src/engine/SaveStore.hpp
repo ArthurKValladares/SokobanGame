@@ -101,15 +101,9 @@ public:
     [[nodiscard]] const std::string& status() const { return status_; }
 
 private:
-    [[nodiscard]] bool recoverInterruptedWrites();
-    [[nodiscard]] bool recoverInterruptedWrite(const std::filesystem::path& path);
+    // What load() does while nothing about the storage itself is wrong.
+    [[nodiscard]] LoadResult loadFiles();
     void writePrimary(const PlayerProfile& profile, bool updateBackup);
-    void archiveCorruptFile(const std::filesystem::path& path);
-    // Renames every recoverable artifact written in an older profile format
-    // out of the way. Returns the newest such format, if any.
-    [[nodiscard]] std::optional<int> setAsideObsoleteArtifacts();
-    static void setAsideObsoleteFile(
-        const std::filesystem::path& path, int format);
     [[nodiscard]] bool deletionMarked() const;
     [[nodiscard]] std::string removeRecoverableArtifacts() const;
 

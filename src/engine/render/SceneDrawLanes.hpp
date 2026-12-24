@@ -363,7 +363,6 @@ struct WindLanes {
     const Vec2 direction = length > 0.0001f
         ? Vec2 { wind.direction.x / length, wind.direction.y / length }
         : Vec2 { 1.0f, 0.0f };
-    constexpr float twoPi = 6.28318530718f;
     const float perUnit = twoPi / std::max(wind.gustLength, 0.01f);
     return {
         .directionAndTime = { direction.x, direction.y,

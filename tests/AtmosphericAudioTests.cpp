@@ -366,19 +366,24 @@ void testFootstepPoolAndSuspendedMovement()
     CHECK(occupiedVoices(voices) == 2);
     CHECK(std::abs(voices[0].volume - 0.05f) < 0.00001f);
     CHECK(std::abs(voices[1].volume - 0.1f) < 0.00001f);
-    audio.update(0.016f, true, true, true, true);
+    const ContinuousSounds moving {
+        .walking = true,
+        .stoneScraping = true,
+        .movement = { .minecartTravel = true, .elevatorTravel = true },
+    };
+    audio.update(0.016f, moving);
     CHECK(audio.loopRequestedForTest("stone-drag"));
     CHECK(audio.loopRequestedForTest("minecart-travel"));
     CHECK(audio.loopRequestedForTest("elevator-moving"));
     const auto before = occupiedVoices(audio.voicesForTest("footsteps"));
-    audio.update(0.0f, true, true, true, true);
+    audio.update(0.0f, moving);
     CHECK(!audio.loopRequestedForTest("stone-drag"));
     CHECK(!audio.loopRequestedForTest("minecart-travel"));
     CHECK(!audio.loopRequestedForTest("elevator-moving"));
     CHECK(occupiedVoices(audio.voicesForTest("footsteps")) == before);
-    audio.update(-0.1f, true, true, true, true);
+    audio.update(-0.1f, moving);
     CHECK(occupiedVoices(audio.voicesForTest("footsteps")) == before);
-    audio.update(0.016f, true, false);
+    audio.update(0.016f, { .walking = true });
     CHECK(occupiedVoices(audio.voicesForTest("footsteps")) == before + 1);
     audio.stopOneShots();
     CHECK(occupiedVoices(audio.voicesForTest("footsteps")) == 0);
@@ -544,21 +549,20 @@ void testMovementLoopsFollowRequestsAndSuspendTogether()
         "robot-travel", "ice-slide", "lily-drift",
     };
     const MovementLoopState all { .robotTravel = true, .iceSlide = true, .lilyDrift = true };
-    audio.update(0.016f, false, false, false, false, std::nullopt, all);
+    audio.update(0.016f, { .movement = all });
     for (const auto name : names) CHECK(audio.loopRequestedForTest(name));
     CHECK(sampleEnergy(audio.renderFramesForTest(1024)) > 0.0f);
-    audio.update(0.016f, false, false, false, false, std::nullopt,
-        { .iceSlide = true, .lilyDrift = true });
+    audio.update(0.016f, { .movement = { .iceSlide = true, .lilyDrift = true } });
     CHECK(!audio.loopRequestedForTest("robot-travel"));
     CHECK(audio.loopRequestedForTest("ice-slide"));
     CHECK(audio.loopRequestedForTest("lily-drift"));
     for (const float dt : { 0.0f, -0.1f, std::numeric_limits<float>::quiet_NaN() }) {
-        audio.update(dt, false, false, false, false, std::nullopt, all);
+        audio.update(dt, { .movement = all });
         for (const auto name : names) CHECK(!audio.loopRequestedForTest(name));
     }
-    audio.update(0.016f, false, false, false, false, std::nullopt, all);
+    audio.update(0.016f, { .movement = all });
     for (const auto name : names) CHECK(audio.loopRequestedForTest(name));
-    audio.update(0.016f, false, false);
+    audio.update(0.016f);
     for (const auto name : names) CHECK(!audio.loopRequestedForTest(name));
     static_cast<void>(audio.renderFramesForTest(48000));
     CHECK(sampleEnergy(audio.renderFramesForTest(512)) == 0.0f);

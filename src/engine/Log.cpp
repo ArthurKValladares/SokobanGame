@@ -141,6 +141,77 @@ namespace {
     return !error;
 }
 
+// The file that the writer thread adds to. A new one is begun when it is full.
+class LogFile {
+public:
+    // What went wrong and what was done since the last time it was asked.
+    struct Events {
+        bool failed = false;
+        uint64_t rotations = 0;
+        uint64_t rotationFailures = 0;
+    };
+
+    [[nodiscard]] bool isOpen() const { return stream_.is_open(); }
+    [[nodiscard]] Events takeEvents() { return std::exchange(events_, {}); }
+
+    // Moves on to another file, or to none when the path is empty.
+    void open(const std::filesystem::path& path)
+    {
+        close();
+        path_ = path;
+        size_ = 0;
+        if (path.empty()) return;
+        std::error_code error;
+        std::filesystem::create_directories(path.parent_path(), error);
+        if (error || !openLogFile(stream_, path, size_)) events_.failed = true;
+    }
+
+    void write(const std::string& line, const Configuration& configuration)
+    {
+        if (!isOpen()) return;
+        const std::uintmax_t most = configuration.maxFileBytes;
+        if (most != 0 && size_ != 0 && line.size() > most - std::min(size_, most)) {
+            rotate(configuration.maxArchivedFiles);
+        }
+        if (stream_) stream_ << line;
+        if (stream_) size_ += line.size();
+        else events_.failed = true;
+    }
+
+    void flush()
+    {
+        if (!isOpen()) return;
+        stream_.flush();
+        if (!stream_) events_.failed = true;
+    }
+
+    void close()
+    {
+        if (isOpen()) stream_.close();
+        stream_.clear();
+    }
+
+private:
+    void rotate(std::size_t archiveCount)
+    {
+        stream_.flush();
+        close();
+        if (rotateLogFile(path_, archiveCount)) {
+            ++events_.rotations;
+            stream_.open(path_, std::ios::out | std::ios::trunc);
+            size_ = 0;
+        } else {
+            ++events_.rotationFailures;
+            (void)openLogFile(stream_, path_, size_);
+        }
+    }
+
+    std::ofstream stream_;
+    std::filesystem::path path_;
+    std::uintmax_t size_ = 0;
+    Events events_;
+};
+
 class ProcessLogger {
 public:
     ProcessLogger()
@@ -342,6 +413,15 @@ public:
         return result;
     }
 
+    bool updateHistory(HistorySnapshot& snapshot)
+    {
+        std::lock_guard lock(mutex_);
+        if (snapshot.revision == historyRevision_) return false;
+        snapshot.revision = historyRevision_;
+        snapshot.entries.assign(history_.begin(), history_.end());
+        return true;
+    }
+
     void clearHistory()
     {
         std::lock_guard lock(mutex_);
@@ -384,204 +464,106 @@ private:
         }
     }
 
+    // What the writer thread takes from the others for one round.
+    struct Work {
+        std::vector<detail::Record> records;
+        uint64_t dropped = 0;
+        uint64_t requestedFlush = 0;
+        uint64_t fileConfiguration = 0;
+        std::filesystem::path path;
+        Configuration configuration;
+        // Something asks for a flush: its time, a request or the end.
+        bool flush = false;
+    };
+
+    Work waitForWork(uint64_t appliedFileConfiguration, std::chrono::steady_clock::time_point nextFlush)
+    {
+        std::unique_lock lock(mutex_);
+        wake_.wait_until(lock, nextFlush, [&] {
+            return stopping_ || !queue_->empty() || pendingDroppedMessages_ != 0 ||
+                fileConfigurationGeneration_ != appliedFileConfiguration ||
+                flushRequestGeneration_ > flushCompletedGeneration_;
+        });
+        const bool flushNow = std::chrono::steady_clock::now() >= nextFlush ||
+            flushRequestGeneration_ > flushCompletedGeneration_;
+        Work work {
+            .records = queue_->takeAll(),
+            .dropped = std::exchange(pendingDroppedMessages_, 0),
+            .requestedFlush = flushRequestGeneration_,
+            .fileConfiguration = fileConfigurationGeneration_,
+            .path = requestedFilePath_,
+            .configuration = configuration_,
+            .flush = flushNow || stopping_,
+        };
+        writerActive_ = !work.records.empty() || work.dropped != 0 ||
+            work.fileConfiguration != appliedFileConfiguration || flushNow;
+        return work;
+    }
+
+    // Tells the others what was done. True when the writer is to stop.
+    bool finishWork(const Work& work, LogFile& file)
+    {
+        const LogFile::Events events = file.takeEvents();
+        std::lock_guard lock(mutex_);
+        diagnostics_.writtenMessages += work.records.size();
+        if (work.dropped != 0) ++diagnostics_.droppedMessageReports;
+        if (work.flush) {
+            ++diagnostics_.flushes;
+            flushCompletedGeneration_ = std::max(flushCompletedGeneration_, work.requestedFlush);
+        }
+        if (events.failed) ++diagnostics_.fileSinkFailures;
+        diagnostics_.fileRotations += events.rotations;
+        diagnostics_.fileRotationFailures += events.rotationFailures;
+        diagnostics_.fileSinkOpen = file.isOpen();
+        writerActive_ = false;
+        drained_.notify_all();
+        return stopping_ && queue_->empty() && pendingDroppedMessages_ == 0;
+    }
+
     void writerMain()
     {
-        std::ofstream file;
-        std::uintmax_t fileSize = 0;
+        LogFile file;
         uint64_t appliedFileConfiguration = 0;
-        auto nextPeriodicFlush =
-            std::chrono::steady_clock::now() +
-            configuration_.flushInterval;
-
-        for (;;) {
-            std::vector<detail::Record> records;
-            uint64_t dropped = 0;
-            uint64_t requestedFlush = 0;
-            uint64_t requestedFileConfiguration = 0;
-            std::filesystem::path requestedPath;
-            Configuration configuration;
-            bool stopping = false;
-            bool periodicFlush = false;
-            {
-                std::unique_lock lock(mutex_);
-                wake_.wait_until(lock, nextPeriodicFlush, [&] {
-                    return stopping_ ||
-                        !queue_->empty() ||
-                        pendingDroppedMessages_ != 0 ||
-                        fileConfigurationGeneration_ !=
-                            appliedFileConfiguration ||
-                        flushRequestGeneration_ >
-                            flushCompletedGeneration_;
-                });
-                periodicFlush =
-                    std::chrono::steady_clock::now() >=
-                    nextPeriodicFlush;
-                records = queue_->takeAll();
-                dropped = std::exchange(
-                    pendingDroppedMessages_, 0);
-                requestedFlush = flushRequestGeneration_;
-                requestedFileConfiguration =
-                    fileConfigurationGeneration_;
-                requestedPath = requestedFilePath_;
-                configuration = configuration_;
-                stopping = stopping_;
-                writerActive_ =
-                    !records.empty() ||
-                    dropped != 0 ||
-                    requestedFileConfiguration !=
-                        appliedFileConfiguration ||
-                    periodicFlush ||
-                    requestedFlush > flushCompletedGeneration_;
+        auto nextFlush = std::chrono::steady_clock::now() + configuration_.flushInterval;
+        bool stop = false;
+        while (!stop) {
+            Work work = waitForWork(appliedFileConfiguration, nextFlush);
+            const bool echo = work.configuration.stderrEnabled;
+            if (work.fileConfiguration != appliedFileConfiguration) {
+                file.open(work.path);
+                if (echo && !work.path.empty() && !file.isOpen()) {
+                    std::cerr << "Log: could not open log file " << work.path.string() << '\n';
+                }
+                appliedFileConfiguration = work.fileConfiguration;
             }
-
-            bool fileConfigurationChanged =
-                requestedFileConfiguration !=
-                appliedFileConfiguration;
-            bool fileOpenFailed = false;
-            uint64_t fileRotations = 0;
-            uint64_t fileRotationFailures = 0;
-            if (fileConfigurationChanged) {
-                file.close();
-                file.clear();
-                fileSize = 0;
-                if (!requestedPath.empty()) {
-                    std::error_code error;
-                    std::filesystem::create_directories(
-                        requestedPath.parent_path(), error);
-                    if (error || !openLogFile(file, requestedPath, fileSize)) {
-                        fileOpenFailed = true;
-                        if (configuration.stderrEnabled) {
-                            std::cerr
-                                << "Log: could not open log file "
-                                << requestedPath.string() << '\n';
-                        }
-                    }
-                }
-                appliedFileConfiguration =
-                    requestedFileConfiguration;
-            }
-
-            const auto writeLine = [&](const std::string& line) {
-                if (!file.is_open()) {
-                    return;
-                }
-                if (configuration.maxFileBytes != 0 &&
-                    fileSize != 0 &&
-                    line.size() > configuration.maxFileBytes -
-                        std::min(fileSize, configuration.maxFileBytes)) {
-                    file.flush();
-                    file.close();
-                    file.clear();
-                    if (rotateLogFile(
-                            requestedPath,
-                            configuration.maxArchivedFiles)) {
-                        ++fileRotations;
-                        file.open(requestedPath, std::ios::out | std::ios::trunc);
-                        fileSize = 0;
-                    } else {
-                        ++fileRotationFailures;
-                        (void)openLogFile(file, requestedPath, fileSize);
-                    }
-                    if (!file) {
-                        fileOpenFailed = true;
-                        return;
-                    }
-                }
-                file << line;
-                if (file) {
-                    fileSize += line.size();
-                } else {
-                    fileOpenFailed = true;
-                }
+            const auto write = [&](const detail::Record& record) {
+                const std::string line = formatRecord(record);
+                if (echo) std::cerr << line;
+                file.write(line, work.configuration);
+                work.flush |= record.level == Level::Error;
             };
-
-            if (dropped != 0) {
-                detail::Record report {
+            if (work.dropped != 0) {
+                write({
                     .timestamp = std::chrono::system_clock::now(),
                     .level = Level::Warning,
                     .category = Category::Logging,
-                    .message = "Dropped " + std::to_string(dropped) +
-                        " log message" +
-                        (dropped == 1 ? "" : "s") +
-                        " because the queue was full",
-                };
-                const std::string line = formatRecord(report);
-                if (configuration.stderrEnabled) {
-                    std::cerr << line;
-                }
-                writeLine(line);
+                    .message = "Dropped " + std::to_string(work.dropped) + " log message" +
+                        (work.dropped == 1 ? "" : "s") + " because the queue was full",
+                });
             }
-
-            bool containsError = false;
-            for (const detail::Record& record : records) {
-                const std::string line = formatRecord(record);
-                if (configuration.stderrEnabled) {
-                    std::cerr << line;
-                }
-                writeLine(line);
-                containsError |= record.level == Level::Error;
+            std::ranges::for_each(work.records, write);
+            if (work.flush) {
+                if (echo) std::cerr.flush();
+                file.flush();
+                nextFlush = std::chrono::steady_clock::now() + work.configuration.flushInterval;
             }
-
-            const bool mustFlush =
-                periodicFlush ||
-                containsError ||
-                stopping ||
-                requestedFlush > flushCompletedGeneration_;
-            if (mustFlush) {
-                if (configuration.stderrEnabled) {
-                    std::cerr.flush();
-                }
-                if (file.is_open()) {
-                    file.flush();
-                    if (!file) {
-                        fileOpenFailed = true;
-                    }
-                }
-                nextPeriodicFlush =
-                    std::chrono::steady_clock::now() +
-                    configuration.flushInterval;
-            }
-
-            bool shouldStop = false;
-            {
-                std::lock_guard lock(mutex_);
-                diagnostics_.writtenMessages += records.size();
-                if (dropped != 0) {
-                    ++diagnostics_.droppedMessageReports;
-                }
-                if (mustFlush) {
-                    ++diagnostics_.flushes;
-                    flushCompletedGeneration_ = std::max(
-                        flushCompletedGeneration_,
-                        requestedFlush);
-                }
-                if (fileOpenFailed) {
-                    ++diagnostics_.fileSinkFailures;
-                }
-                diagnostics_.fileRotations += fileRotations;
-                diagnostics_.fileRotationFailures += fileRotationFailures;
-                diagnostics_.fileSinkOpen = file.is_open();
-                writerActive_ = false;
-                shouldStop = stopping_ &&
-                    queue_->empty() &&
-                    pendingDroppedMessages_ == 0;
-                drained_.notify_all();
-            }
-            if (shouldStop) {
-                break;
-            }
+            stop = finishWork(work, file);
         }
-
-        if (file.is_open()) {
-            file.flush();
-            file.close();
-        }
-        {
-            std::lock_guard lock(mutex_);
-            diagnostics_.fileSinkOpen = false;
-            writerActive_ = false;
-            drained_.notify_all();
-        }
+        file.close();
+        std::lock_guard lock(mutex_);
+        diagnostics_.fileSinkOpen = false;
+        writerActive_ = false;
+        drained_.notify_all();
     }
 
     std::mutex mutex_;
@@ -661,6 +643,11 @@ HistorySnapshot historySnapshot(
     std::optional<uint64_t> knownRevision)
 {
     return processLogger().historySnapshot(knownRevision);
+}
+
+bool updateHistory(HistorySnapshot& snapshot)
+{
+    return processLogger().updateHistory(snapshot);
 }
 
 void clearHistory()

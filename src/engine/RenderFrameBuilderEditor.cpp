@@ -1,47 +1,32 @@
 #include "engine/RenderFrameBuilder.hpp"
 
 #include "engine/AmbientMotes.hpp"
-#include "engine/EffectLights.hpp"
 #include "engine/AnimationCatalog.hpp"
-#include "engine/Beams.hpp"
-#include "engine/GemVisuals.hpp"
-#include "engine/CliffWallGeometry.hpp"
+#include "engine/EffectLights.hpp"
 #include "engine/ElevatorVisuals.hpp"
 #include "engine/GateEffect.hpp"
-#include "engine/GroundGeometry.hpp"
-#include "engine/GroundBodyGeometry.hpp"
+#include "engine/GemVisuals.hpp"
 #include "engine/GroundTileGeometry.hpp"
+#include "engine/LinkColors.hpp"
+#include "engine/Lookup.hpp"
 #include "engine/MinecartGateVisuals.hpp"
 #include "engine/ParticleConfig.hpp"
-#include "engine/PistonVisuals.hpp"
 #include "engine/RenderFrameParts.hpp"
-#include "engine/RotatorVisuals.hpp"
 #include "engine/Rules.hpp"
 #include "engine/TileTypes.hpp"
 #include "engine/TurretRayTrace.hpp"
-#include "engine/render/MirrorConfig.hpp"
-#include "engine/render/RenderAssetRequirements.hpp"
 #include "engine/render/SceneConfig.hpp"
-#include "engine/render/SelectorRenderConfig.hpp"
 #include "engine/render/WaterGeometry.hpp"
 
-#include "engine/RobotVisuals.hpp"
-
 #include <algorithm>
-#include <array>
-#include <cmath>
-#include <stdexcept>
+#include <utility>
 
-// The editor frame, and `tileVisual`.
+// The editor frame.
 //
-// Split out of RenderFrameBuilder.cpp, where it sat in a second anonymous
-// namespace below the gameplay builder. It shares 22 helpers with gameplay;
-// those are in RenderFrameParts.hpp. What is here is the part that is only the
-// editor's: previews of the tile being placed, pick targets, hover and
-// selection highlighting, and the neighbouring overworld screens.
-//
-// `tileVisual` is public and lives here because the editor is its only caller
-// inside this pair - the other callers are the thumbnail bake and the palette.
+// It shares its parts with gameplay; those are in RenderFrameParts.hpp. What
+// is here is only the editor's: previews of the tile being placed, pick
+// targets, hover and selection highlighting, the neighbouring overworld
+// screens and the debug view.
 
 namespace sokoban {
 
@@ -49,141 +34,547 @@ using namespace renderFrameParts;
 
 namespace {
 
+using Input = RenderFrameBuilder::EditorInput;
+using Definition = Puzzle::Definition;
+using RenderTile = RenderFrameData::Tile;
+using LinkColorKind = Input::LinkColorPreview::Kind;
+
+constexpr float previewOpacity = 0.68f;
 constexpr Vec4 resizeRemovedColor { 0.94f, 0.07f, 0.09f, 0.56f };
 constexpr Vec4 resizeAddedColor { 0.05f, 0.33f, 0.98f, 0.56f };
 
-bool authoredGemReceiversFilled(
-    const Puzzle::LayerRows& layers, const std::vector<Puzzle::Plate>& covered)
+// What an unfinished board holds. An empty cell of its water layer is water.
+TileType tileIn(const Definition& board, GridPosition3 cell)
+{
+    if (cell.x < 0 || cell.y < 0 || cell.z < 0 ||
+        std::cmp_greater_equal(cell.z, board.layers.size())) {
+        return TileType::Air;
+    }
+    const auto& layer = board.layers[static_cast<std::size_t>(cell.z)];
+    if (std::cmp_greater_equal(cell.y, layer.size())) return TileType::Air;
+    const std::string& row = layer[static_cast<std::size_t>(cell.y)];
+    if (std::cmp_greater_equal(cell.x, row.size())) return TileType::Air;
+    const TileType authored =
+        charToTileType(row[static_cast<std::size_t>(cell.x)]).value_or(TileType::Air);
+    return authored == TileType::Air && board.waterLayer == static_cast<uint32_t>(cell.z)
+        ? TileType::Water : authored;
+}
+
+// The plate in a cell, alone or under a unit.
+std::optional<TileType> plateIn(const Definition& board, GridPosition3 cell)
+{
+    if (const auto* covered = findIn(board.plates, cell, &Puzzle::Plate::cell)) {
+        return covered->tile;
+    }
+    const TileType tile = tileIn(board, cell);
+    return tileTypeIsPlate(tile) ? std::optional { tile } : std::nullopt;
+}
+
+// Whether every gem receiver has its gem, which is what powers the emitters.
+bool gemReceiversFilled(const Definition& board)
 {
     const char receiver = tileTypeToChar(TileType::GemReceiver);
-    for (const auto& layer : layers) {
-        for (const auto& row : layer) {
+    for (const auto& layer : board.layers) {
+        for (const std::string& row : layer) {
             if (row.find(receiver) != std::string::npos) return false;
         }
     }
-    for (const auto& plate : covered) {
-        if (plate.tile != TileType::GemReceiver) continue;
-        const auto cell = plate.cell;
-        if (cell.z < 0 || std::cmp_greater_equal(cell.z, layers.size()) ||
-            cell.y < 0 || std::cmp_greater_equal(cell.y, layers[cell.z].size()) ||
-            cell.x < 0 || std::cmp_greater_equal(cell.x, layers[cell.z][cell.y].size()) ||
-            layers[cell.z][cell.y][cell.x] != tileTypeToChar(TileType::Gem)) return false;
-    }
-    return true;
+    return std::ranges::all_of(board.plates, [&](const Puzzle::Plate& plate) {
+        return plate.tile != TileType::GemReceiver || tileIn(board, plate.cell) == TileType::Gem;
+    });
 }
+
+// The document under edit and what the editor's view and tools make of it.
+class EditedBoard {
+public:
+    explicit EditedBoard(const Input& input)
+        : definition(input.editor.definition())
+        , layerCount(static_cast<int>(definition.layers.size()))
+        , activeLayer(static_cast<int>(input.editor.activeLayer()))
+        , layerLocked((input.editor.layerLocked() || input.isolateActiveLayer) &&
+              !input.resizePreview && !input.elevatorRoutePreview)
+        , size_ { static_cast<int>(input.editor.documentWidth()),
+              static_cast<int>(input.editor.documentHeight()) }
+        , route_(input.elevatorRoutePreview)
+    {
+        using Kind = PuzzleEditor::MoveObject::Kind;
+        if (const auto& move = input.editor.pendingMove()) {
+            // An edge move leaves the contents of its cell in place.
+            if (move->kind == Kind::Tile && !tileTypeIsFence(move->tile)) movedCell = move->source;
+            if (move->kind == Kind::PuzzleSelector) movedSelector = move->selectorId;
+        }
+    }
+
+    [[nodiscard]] TileType tileAt(GridPosition3 cell) const { return tileIn(definition, cell); }
+    [[nodiscard]] bool layerShown(int z) const { return !layerLocked || z == activeLayer; }
+    // In its columns and rows, on any layer.
+    [[nodiscard]] bool covers(GridPosition3 cell) const
+    {
+        return cell.x >= 0 && cell.y >= 0 && cell.x < size_.x && cell.y < size_.y;
+    }
+
+    [[nodiscard]] std::span<const int> elevatorStops(const Puzzle::Elevator& elevator) const
+    {
+        return route_ && route_->cell == elevator.cell ? route_->levels : elevator.levels;
+    }
+
+    template <typename Visitor>
+    void forEachShownCell(Visitor visit) const
+    {
+        GridPosition3 cell;
+        for (cell.z = 0; cell.z < layerCount; ++cell.z) {
+            if (!layerShown(cell.z)) continue;
+            for (cell.y = 0; cell.y < size_.y; ++cell.y) {
+                for (cell.x = 0; cell.x < size_.x; ++cell.x) visit(std::as_const(cell));
+            }
+        }
+    }
+
+    // Every tile, of whichever layers are shown.
+    template <typename Visitor>
+    void forEachTile(Visitor visit) const
+    {
+        for (const auto& layer : definition.layers) {
+            for (const std::string& row : layer) {
+                for (const char encoded : row) visit(charToTileType(encoded).value_or(TileType::Air));
+            }
+        }
+    }
+
+    const Definition& definition;
+    const int layerCount;
+    const int activeLayer;
+    const bool layerLocked;
+    // What a move under way has picked up.
+    std::optional<GridPosition3> movedCell;
+    std::optional<uint32_t> movedSelector;
+
+private:
+    GridPosition size_;
+    std::optional<Input::ElevatorRoutePreview> route_;
+};
+
+// ------------------------------------------------------------ The debug view
+
+// The document's links, routes and sight lines, drawn over it.
+class EditorDebugView {
+public:
+    EditorDebugView(const Input& input, const EditedBoard& board, RenderFrameData& frame, FrameArena* arena)
+        : input_(input), board_(board), frame_(frame)
+    {
+        frame.showOccludedEntities = true;
+        if (arena) {
+            frame.debugItemOutlines = { *arena, RenderFrameData::tileCapacity };
+            frame.debugItemLinks = { *arena, RenderFrameData::debugItemLinkCapacity };
+            frame.debugItemLabels = { *arena, RenderFrameData::tileCapacity };
+        }
+    }
+
+    void append()
+    {
+        for (const auto& group : input_.editor.linkGroupsView()) {
+            appendDeviceLinks(group);
+            appendObjectLinks(group);
+        }
+        for (const auto& elevator : board_.definition.elevators) appendElevatorRoute(elevator);
+        const auto& routes = input_.editor.minecartRoutesView();
+        for (std::size_t cart = 0; cart < board_.definition.minecarts.size(); ++cart) {
+            appendMinecartRoute(board_.definition.minecarts[cart], routes[cart]);
+        }
+        board_.forEachShownCell([&](GridPosition3 cell) {
+            if (visible(cell)) appendCell(cell);
+        });
+        for (const auto& selector : board_.definition.selectors) {
+            if (board_.movedSelector != selector.id &&
+                !contains(frame_.debugItemLabels, selector.cell, &RenderFrameData::DebugItemLabel::cell)) {
+                label(selector.cell, center(selector.cell, 1.0f));
+            }
+        }
+    }
+
+private:
+    using Link = RenderFrameData::DebugItemLink;
+    using LinkGroup = PuzzleEditor::LinkGroup;
+
+    [[nodiscard]] bool visible(GridPosition3 cell) const
+    {
+        return board_.layerShown(cell.z) && board_.movedCell != cell;
+    }
+
+    [[nodiscard]] static Vec3 center(GridPosition3 cell, float height)
+    {
+        return toVec3(cell) + Vec3 { 0.5f, 0.5f, height };
+    }
+
+    // The middle of a tile's top.
+    [[nodiscard]] static Vec3 anchor(const RenderTile& tile)
+    {
+        return { tile.position.x + tile.size.x * 0.5f, tile.position.y + tile.size.y * 0.5f,
+            tile.baseElevation + tile.height };
+    }
+
+    // The tile in a cell, or the plate under it, as a flat shape in `color`.
+    [[nodiscard]] RenderTile visualFor(GridPosition3 cell, Vec3 color, bool plate = false) const
+    {
+        const Definition& board = board_.definition;
+        const TileType top = board_.tileAt(cell);
+        const TileType type = plate ? plateIn(board, cell).value_or(top) : top;
+        auto tile = tileVisual(type, cell, input_.manifest, input_.settings);
+        // Procedural gates need a unit-height debug proxy instead of
+        // tileVisual's flat fallback.
+        if (tileTypeIsGate(type) || type == TileType::MinecartGate) {
+            tile.position = toVec2(cell);
+            tile.size = { 1.0f, 1.0f };
+            tile.baseElevation = static_cast<float>(cell.z);
+            tile.height = 1.0f;
+            tile.model = cubeModel;
+        }
+        // Match the cart's authored orientation on its underlying rail.
+        if (tileTypeIsMinecart(type)) {
+            tile.modelRotationQuarterTurns = tileTypeQuarterTurns(
+                plateIn(board, cell).value_or(TileType::Air)).value_or(0);
+        }
+        if (!plate) applyAuthoredTileRotation(tile, input_.editor.tileRotationQuarterTurns(cell));
+        tile.color = toVec4(color, 1.0f);
+        tile.pickable = false;
+        tile.showGrid = false;
+        tile.affectsCameraFit = false;
+        return tile;
+    }
+
+    void label(GridPosition3 cell, Vec3 position)
+    {
+        if (visible(cell) && frame_.debugItemLabels.size() < RenderFrameData::tileCapacity) {
+            frame_.debugItemLabels.push_back({ position, cell });
+        }
+    }
+
+    void outline(const RenderTile& tile)
+    {
+        if (visible(tile.cell) && frame_.debugItemOutlines.size() < RenderFrameData::tileCapacity &&
+            std::ranges::none_of(frame_.debugItemOutlines, [&](const RenderTile& existing) {
+                return existing.cell == tile.cell && existing.model == tile.model;
+            })) {
+            frame_.debugItemOutlines.push_back(tile);
+        }
+    }
+
+    void line(GridPosition3 fromCell, GridPosition3 toCell, Vec3 from, Vec3 to, Vec3 color, Link::Style style)
+    {
+        if (visible(fromCell) && visible(toCell) &&
+            frame_.debugItemLinks.size() < RenderFrameData::debugItemLinkCapacity) {
+            frame_.debugItemLinks.push_back({ from, to, toVec4(color, 1.0f), style });
+        }
+    }
+
+    void connect(const RenderTile& from, const RenderTile& to)
+    {
+        if (from.cell != to.cell) {
+            line(from.cell, to.cell, anchor(from), anchor(to), xyz(from.color), Link::Style::Dots);
+        }
+    }
+
+    // These are the editor's 8-bit color groups, including unsaved edits.
+    // Explicit device pressurePlates lists are rebuilt only when saving.
+    void appendDeviceLinks(const LinkGroup& group)
+    {
+        if (!group.hasDevice() || group.pressurePlates.empty()) return;
+        for (const GridPosition3 plate : group.pressurePlates) {
+            outline(visualFor(plate, group.color, true));
+        }
+        const auto devices = [&](const std::vector<GridPosition3>& cells, bool plate) {
+            for (const GridPosition3 cell : cells) {
+                const auto device = visualFor(cell, group.color, plate);
+                outline(device);
+                for (const GridPosition3 source : group.pressurePlates) {
+                    connect(visualFor(source, group.color, true), device);
+                }
+            }
+        };
+        devices(group.gates, false);
+        devices(group.rotators, true);
+        devices(group.lockPlates, true);
+        devices(group.pistons, false);
+        devices(group.minecarts, false);
+    }
+
+    void appendObjectLinks(const LinkGroup& group)
+    {
+        // Movable groups synchronize together; a star keeps large groups
+        // readable without inventing pressure-plate links to the objects.
+        const auto star = [&](const std::vector<GridPosition3>& cells) {
+            const auto first = visualFor(cells.front(), group.color);
+            for (const GridPosition3 cell : cells) {
+                const auto object = visualFor(cell, group.color);
+                outline(object);
+                connect(first, object);
+            }
+        };
+        if (group.objects.size() > 1) star(group.objects);
+        if (group.portals.size() == 2) star(group.portals);
+    }
+
+    void appendElevatorRoute(const Puzzle::Elevator& elevator)
+    {
+        const auto levels = board_.elevatorStops(elevator);
+        if (!visible(elevator.cell) || levels.size() < 2) return;
+        const auto platform = visualFor(elevator.cell, elevator.color, true);
+        outline(platform);
+        const auto cellOn = [&](int layer) {
+            return GridPosition3 { elevator.cell.x, elevator.cell.y, layer };
+        };
+        const auto point = [&](int layer) {
+            return anchor(platform) + Vec3 { 0.0f, 0.0f, static_cast<float>(layer - elevator.cell.z) };
+        };
+        for (std::size_t index = 1; index < levels.size(); ++index) {
+            const int from = levels[index - 1];
+            const int to = levels[index];
+            line(cellOn(from), cellOn(to), point(from), point(to), elevator.color,
+                Link::Style::BidirectionalArrows);
+        }
+        for (const int layer : levels) {
+            line(cellOn(layer), cellOn(layer), point(layer), point(layer), elevator.color, Link::Style::Stop);
+        }
+    }
+
+    void appendMinecartRoute(const Puzzle::Minecart& cart, const std::optional<Puzzle::MinecartRoute>& route)
+    {
+        if (!visible(cart.cell)) return;
+        const auto platform = visualFor(cart.cell, cart.color);
+        outline(platform);
+        if (!route) return;
+        const float top = anchor(platform).z;
+        const auto connectCells = [&](GridPosition3 from, GridPosition3 to, Link::Style style) {
+            const auto point = [&](GridPosition3 cell) {
+                return Vec3 { static_cast<float>(cell.x) + 0.5f, static_cast<float>(cell.y) + 0.5f, top };
+            };
+            line(from, to, point(from), point(to), cart.color, style);
+        };
+        if (route->stops.size() > 1) {
+            // A shuttle never travels beyond its last stop, even when
+            // connected rail continues farther. Loops use the whole track.
+            const std::size_t count = route->loop ? route->cells.size() : route->stopCellIndices.back() + 1;
+            const auto style = route->loop ? Link::Style::Arrows : Link::Style::BidirectionalArrows;
+            for (std::size_t index = 1; index < count; ++index) {
+                connectCells(route->cells[index - 1], route->cells[index], style);
+            }
+            if (route->loop) connectCells(route->cells.back(), route->cells.front(), style);
+        }
+        for (const GridPosition3 stop : route->stops) connectCells(stop, stop, Link::Style::Stop);
+    }
+
+    // The label, sight line and direction arrow of one cell.
+    void appendCell(GridPosition3 cell)
+    {
+        const TileType type = board_.tileAt(cell);
+        const TileType plate = plateIn(board_.definition, cell).value_or(type);
+        const auto linkColor = input_.editor.objectLinkColorAt(cell);
+        if (const auto direction = rules::turretDirectionForTile(type)) {
+            appendSightline(cell, *direction, linkColor.value_or(Vec3 { 1.0f, 0.25f, 0.12f }));
+        }
+        const auto configurable = [](TileType tile) {
+            return tileTypeIsSignalSource(tile) || tileTypeIsGate(tile) || tileTypeIsPiston(tile) ||
+                tileTypeIsRotator(tile) || tile == TileType::LockPlate ||
+                tile == TileType::Elevator || tile == TileType::Minecart ||
+                tileTypeIsPortal(tile) || tileTypeIsLectern(tile) ||
+                tile == TileType::MinecartGate || tileTypeIsTurret(tile);
+        };
+        if (configurable(type) || configurable(plate) || linkColor) {
+            // One label per authored cell, even when a configurable plate is
+            // covered. Lift it to the visible occupant's top.
+            label(cell, anchor(visualFor(cell, { 1.0f, 1.0f, 1.0f })));
+        }
+        if (const auto direction = rules::conveyorDirectionForTile(plate)) {
+            const Vec2 along = toVec2(rules::directionOffset(*direction)) * 0.38f;
+            const Vec3 delta { along.x, along.y, 0.0f };
+            const Vec3 from = center(cell, config::surfaceEntityHeight);
+            line(cell, cell, from - delta, from + delta, { 0.22f, 0.70f, 1.0f }, Link::Style::Arrows);
+        }
+    }
+
+    void appendSightline(GridPosition3 turret, MoveDirection direction, Vec3 color)
+    {
+        outline(visualFor(turret, color));
+        const auto point = [](GridPosition3 cell, GridPosition edge) {
+            const Vec2 offset = toVec2(edge) * 0.5f;
+            return center(cell, config::turretMuzzleElevation) + Vec3 { offset.x, offset.y, 0.0f };
+        };
+        const Vec2 muzzle = toVec2(rules::directionOffset(direction)) * config::turretMuzzleForwardOffset;
+        bool atMuzzle = true;
+        rules::traceTurretRayWithSegments(turret, direction, std::nullopt,
+            [this](GridPosition3 cell) { return rayCell(cell); },
+            [this](GridPosition3 cell, MoveDirection ray) { return portalCrossing(cell, ray); },
+            [&](const rules::TurretRaySegment& ray) {
+                Vec3 from = point(ray.from, ray.fromEdge);
+                if (std::exchange(atMuzzle, false)) {
+                    from += Vec3 { muzzle.x, muzzle.y, 0.0f };
+                }
+                line(ray.from, ray.to, from, point(ray.to, ray.toEdge), color, Link::Style::Sightline);
+            });
+    }
+
+    [[nodiscard]] bool occupied(GridPosition3 cell) const
+    {
+        return board_.movedCell != cell && tileTypeOccupiesBoardCell(board_.tileAt(cell));
+    }
+
+    // How the board a player would start on lets a ray through.
+    [[nodiscard]] rules::TurretRayCell rayCell(GridPosition3 cell) const
+    {
+        using RayCell = rules::TurretRayCell;
+        if (!board_.covers(cell) || cell.z < 0 || cell.z >= board_.layerCount) return RayCell::Blocked;
+        if (occupied(cell)) return RayCell::Occupied;
+        const TileType type = board_.tileAt(cell);
+        if (tileTypeIsGate(type)) {
+            const auto* gate = findIn(board_.definition.gates, cell, &Puzzle::Gate::cell);
+            return gate && startsOpen(*gate) ? RayCell::Open : RayCell::Blocked;
+        }
+        return type == TileType::Minecart || tileTypeAllowsEntity(type) ? RayCell::Open : RayCell::Blocked;
+    }
+
+    [[nodiscard]] bool startsOpen(const Puzzle::Gate& gate) const
+    {
+        bool engaged = true;
+        if (gate.enemyGate) {
+            board_.forEachTile([&](TileType tile) {
+                engaged &= tile != TileType::Enemy && !tileTypeIsTurret(tile);
+            });
+        } else {
+            bool hasPlate = false;
+            for (const auto& plate : board_.definition.linkColors) {
+                if (!linkColors::same(plate.color, gate.color)) continue;
+                hasPlate = true;
+                engaged &= occupied(plate.cell);
+            }
+            engaged &= hasPlate;
+        }
+        return engaged != gate.startOpen;
+    }
+
+    [[nodiscard]] std::optional<Puzzle::PortalCrossing> portalCrossing(
+        GridPosition3 cell, MoveDirection direction) const
+    {
+        const Definition& board = board_.definition;
+        const GridPosition incoming = rules::directionOffset(direction);
+        const TileType entrance = plateIn(board, cell).value_or(TileType::Air);
+        if (!tileTypeIsPortal(entrance) || portalEdgeOffset(entrance) != incoming) return std::nullopt;
+        for (const auto& group : input_.editor.linkGroupsView()) {
+            if (group.portals.size() != 2 || !contains(group.portals, cell)) continue;
+            const GridPosition3 exit = group.portals[group.portals[0] == cell ? 1 : 0];
+            const TileType portal = plateIn(board, exit).value_or(TileType::Air);
+            if (!tileTypeIsPortal(portal) || board_.movedCell == exit) return std::nullopt;
+            return Puzzle::crossingInto(exit, portal, incoming);
+        }
+        return std::nullopt;
+    }
+
+    const Input& input_;
+    const EditedBoard& board_;
+    RenderFrameData& frame_;
+};
+
+// ----------------------------------------------------------------- The frame
+
+// How the editor shows one tile.
+struct TilePlacement {
+    // What a tool would leave here.
+    bool preview = false;
+    // Stands in for a tile that a preview replaces: picked, not drawn.
+    bool pickOnly = false;
+    // Instead of the authored rotation.
+    std::optional<uint32_t> quarterTurns {};
+};
 
 class EditorFrameBuild {
 public:
-    explicit EditorFrameBuild(
-        const RenderFrameBuilder::EditorInput& input,
-        FrameArena* arena = nullptr)
+    EditorFrameBuild(const Input& input, FrameArena* arena)
         : input_(input)
         , arena_(arena)
-        , layers_(input.editor.documentLayers())
-        , activeLayer_(input.editor.activeLayer())
-        , layerCount_(static_cast<uint32_t>(layers_.size()))
-        , waterLayer_(input.editor.waterLayer())
-        , layerLocked_((input.editor.layerLocked() || input.isolateActiveLayer) &&
-              !input.resizePreview && !input.elevatorRoutePreview)
+        , board_(input)
+        , drawnBoard_ {
+            .definition = board_.definition,
+            .screen = input.overworldScreen,
+            .character = input.editor.character(),
+            .beamsPowered = gemReceiversFilled(board_.definition),
+            .edited = true,
+        }
     {
-        beamsPowered_ = authoredGemReceiversFilled(layers_, input.editor.coveredPlates());
         if (input.deleting && input.hoverCell && !input.resizePreview) {
             erasedFence_ = input.editor.fenceToErase(*input.hoverCell);
+        }
+        const auto& move = input.editor.pendingMove();
+        previewTile_ = input.deleting ? TileType::Air
+            : input.editorPreviewTile ? *input.editorPreviewTile
+            : move && move->kind == PuzzleEditor::MoveObject::Kind::Tile
+            ? move->tile : input.editor.selectedTile();
+        if (tileTypeIsWaterStream(previewTile_) && hoverTakes(previewTile_) &&
+            input.hoverCell != board_.movedCell) {
+            hoveredStream_ = input.hoverCell;
         }
     }
 
     [[nodiscard]] RenderFrameData build()
     {
-        RenderFrameData frame = initializeEditorFrame();
-        appendOverworldNeighbors(frame);
-        appendEditorLayers(frame);
-        appendDebugView(frame);
+        RenderFrameData frame = initializeFrame();
+        for (const auto& neighbor : input_.overworldNeighbors) {
+            if (neighbor.definition) appendNeighbor(frame, neighbor);
+        }
+        appendDocument(frame);
+        if (input_.showDebugView) {
+            EditorDebugView(input_, board_, frame, arena_).append();
+        }
         if (input_.resizePreview) {
             appendResizeFill(frame);
         } else {
-            appendEditorPreviews(frame);
+            appendPreviews(frame);
         }
-        appendEditorCamera(frame);
-        applyEditorScrollingMaterials(frame);
-        for (RenderFrameData::Tile& tile : frame.tiles) {
-            if (tile.groundModule && tile.cell.z > 0) {
-                const GridPosition3 below { tile.cell.x, tile.cell.y, tile.cell.z - 1 };
-                TileType support = documentTileAt(below);
-                for (const auto& neighbor : input_.overworldNeighbors) {
-                    if (!neighbor.definition || below.x < neighbor.origin.x || below.y < neighbor.origin.y ||
-                        below.x >= neighbor.origin.x + static_cast<int>(neighbor.width) ||
-                        below.y >= neighbor.origin.y + static_cast<int>(neighbor.height)) continue;
-                    support = definitionTileAt(*neighbor.definition,
-                        { below.x - neighbor.origin.x, below.y - neighbor.origin.y, below.z });
-                    break;
-                }
-                tile.groundModuleSupported = pendingTileMoveSource() != below && groundTileBottomSupport(support);
-            }
-            if (tile.effect != RenderSurfaceEffect::GroundSplat) continue;
-            // A brush shows the rock it would place, a carried tile its own.
-            std::optional<GroundRock> rock;
-            if (tile.isEditorPreview && !input_.deleting) {
-                rock = pendingTileMoveSource() ? input_.editor.groundRockAt(*pendingTileMoveSource())
-                                               : input_.editor.selectedGroundRock();
-            }
-            bool neighborTile = false;
-            for (const auto& neighbor : input_.overworldNeighbors) {
-                if (neighbor.definition && tile.cell.x >= neighbor.origin.x && tile.cell.y >= neighbor.origin.y &&
-                    tile.cell.x < neighbor.origin.x + static_cast<int>(neighbor.width) &&
-                    tile.cell.y < neighbor.origin.y + static_cast<int>(neighbor.height)) {
-                    applyGroundSplat(frame, tile, input_.manifest, neighbor.definition->groundSplats,
-                        neighbor.definition->groundPaint, neighbor.origin, input_.editor.showGroundAssignmentColors(),
-                        neighbor.screen, input_.groundMaskPreviews, rock);
-                    neighborTile = true;
-                    break;
-                }
-            }
-            if (!neighborTile) {
-                applyGroundSplat(frame, tile, input_.manifest, input_.editor.groundSplats(),
-                    input_.editor.groundPaint(), {}, input_.editor.showGroundAssignmentColors(),
-                    input_.overworldScreen.value_or(0), input_.groundMaskPreviews, rock);
-            }
-        }
-        processGroundBodyGeometry({ frame.tiles.data(), frame.tiles.size() }, arena_);
-        processCliffWallGeometry({ frame.tiles.data(), frame.tiles.size() }, input_.manifest, arena_);
-        processJoinedWallGeometry({ frame.tiles.data(), frame.tiles.size() }, input_.manifest, arena_);
-        processGroundTileGeometry({ frame.tiles.data(), frame.tiles.size() }, input_.manifest, arena_);
-        if (input_.settings.geometry.processGroundGeometry) {
-            processGroundGeometry({ frame.tiles.data(), frame.tiles.size() }, input_.manifest,
-                arena_, input_.groundGeometryCache);
-            if (input_.settings.geometry.smoothGroundRim) {
-                frame.requestedGroundRimWidth = input_.settings.geometry.groundRimWidth;
-                frame.requestedGroundRimDepth = input_.settings.geometry.groundRimDepth;
-                for (auto& tile : frame.tiles) if (tile.groundGeometryEligible) {
-                    tile.groundRimWidth = frame.requestedGroundRimWidth;
-                    tile.groundRimDepth = frame.requestedGroundRimDepth;
-                }
-            }
-        }
+        frameCamera(frame);
+        scrollBelts(frame, input_.manifest, input_.conveyorBeltScrollOffset);
+        markSupportedGround(frame, [&](GridPosition3 cell) {
+            const auto* neighbor = neighborAt(cell);
+            return board_.movedCell != cell && groundTileBottomSupport(neighbor
+                ? tileIn(*neighbor->definition, cell - neighbor->origin) : board_.tileAt(cell));
+        });
+        paintGround(frame);
+        processFrameGround(frame, input_.manifest, input_.settings, arena_, input_.groundGeometryCache);
         if (input_.resizePreview) {
             tintResizeTiles(frame);
         }
+        if (input_.ambientLife) {
+            appendAmbientLife(frame, input_.manifest, input_.settings);
+        }
+        appendEffectLights(frame, input_.settings);
         return frame;
     }
 
 private:
-    using LinkColorKind = RenderFrameBuilder::EditorInput::LinkColorPreview::Kind;
+    // A board in the frame: the document, or an overworld screen beside it.
+    // The cells of its definition count from its origin.
+    struct Board {
+        const Definition& definition;
+        std::optional<OverworldScreenId> screen;
+        GridPosition origin {};
+        CharacterType character = CharacterType::Rogue;
+        bool beamsPowered = true;
+        bool edited = false;
+    };
 
-    [[nodiscard]] std::span<const int> elevatorStops(const Puzzle::Elevator& elevator) const
+    // ------------------------------------------------------------- Lookups
+
+    [[nodiscard]] const Input::OverworldNeighbor* neighborAt(GridPosition3 cell) const
     {
-        const auto& preview = input_.elevatorRoutePreview;
-        if (preview && preview->cell == elevator.cell) return preview->levels;
-        return elevator.levels;
+        const auto found = std::ranges::find_if(input_.overworldNeighbors, [&](const auto& neighbor) {
+            return neighbor.definition && neighbor.contains(cell);
+        });
+        return found == input_.overworldNeighbors.end() ? nullptr : &*found;
     }
 
     [[nodiscard]] Vec3 previewLinkColor(Vec3 authored, LinkColorKind kind, uint32_t scope = 0) const
     {
         const auto& preview = input_.linkColorPreview;
-        if (preview && preview->kind == kind && preview->portalScope == scope &&
-            PuzzleEditor::sameLinkColor(authored, preview->original)) {
-            return preview->color;
-        }
-        return authored;
+        return preview && preview->kind == kind && preview->portalScope == scope &&
+                linkColors::same(authored, preview->original)
+            ? preview->color : authored;
     }
 
     [[nodiscard]] Vec3 previewPortalColor(
@@ -202,6 +593,66 @@ private:
         return previewLinkColor(portal.color, LinkColorKind::Portal, portal.scope);
     }
 
+    // The link color of the device in `cell`, or that of a new one.
+    template <typename Device>
+    [[nodiscard]] Vec4 deviceColor(
+        const Board& board, const std::vector<Device>& devices, GridPosition3 cell) const
+    {
+        const Device* const device = findIn(devices, cell, &Device::cell);
+        return toVec4(!device ? Device {}.color
+            : board.edited ? previewLinkColor(device->color, LinkColorKind::Device) : device->color, 1.0f);
+    }
+
+    [[nodiscard]] uint32_t authoredTurns(const Board& board, GridPosition3 cell, bool preview) const
+    {
+        if (!board.edited) {
+            const auto* rotation = findIn(board.definition.tileRotations, cell, &Puzzle::TileRotation::cell);
+            return rotation ? rotation->quarterTurns : 0U;
+        }
+        return preview && !board_.movedCell && !input_.deleting
+            ? input_.editor.selectedTileQuarterTurns()
+            : input_.editor.tileRotationQuarterTurns(preview ? board_.movedCell.value_or(cell) : cell);
+    }
+
+    [[nodiscard]] TileType previewWaterTileAt(GridPosition3 cell) const
+    {
+        if (hoveredStream_ == cell) return previewTile_;
+        const TileType tile = board_.tileAt(cell);
+        // Moving a stream removes its current, while retaining the water.
+        return board_.movedCell == cell && tileTypeIsWaterStream(tile) ? TileType::Water : tile;
+    }
+
+    // What borders a water surface on any side, off the board as well.
+    [[nodiscard]] TileType waterNeighborAt(GridPosition3 cell) const
+    {
+        if (!board_.layerShown(cell.z)) return TileType::Air;
+        if (board_.covers(cell)) return board_.tileAt(cell);
+        if (const auto* neighbor = neighborAt(cell)) {
+            return tileIn(*neighbor->definition, cell - neighbor->origin);
+        }
+        return board_.definition.waterLayer == static_cast<uint32_t>(cell.z)
+            ? TileType::Water : TileType::Air;
+    }
+
+    // Whether the hovered cell would take `tile` from the current tool.
+    [[nodiscard]] bool hoverTakes(TileType tile) const
+    {
+        const bool placingTiles = !board_.movedSelector &&
+            (input_.editor.tool() == PuzzleEditor::Tool::Tiles ||
+                input_.deleting || input_.editorPreviewTile || board_.movedCell);
+        if (!placingTiles || !input_.hoverCell) return false;
+        const GridPosition3 cell = *input_.hoverCell;
+        if (cell.z < 0 || !board_.layerShown(cell.z)) return false;
+        if (input_.allowOverworldScreenExpansion && !board_.covers(cell)) return true;
+        const bool onBoardOrBorder = cell.x >= -1 && cell.y >= -1 &&
+            cell.x <= static_cast<int>(input_.editor.documentWidth()) &&
+            cell.y <= static_cast<int>(input_.editor.documentHeight());
+        return onBoardOrBorder && (input_.deleting || tile == TileType::Air ||
+            input_.editor.canPlaceWaterTile(cell, tile));
+    }
+
+    // -------------------------------------------------------- Resizing a board
+
     [[nodiscard]] bool removedByResize(GridPosition3 cell) const
     {
         return input_.resizePreview && !input_.resizePreview->contains(cell);
@@ -217,31 +668,26 @@ private:
               std::max(static_cast<int>(frame.boardHeight), board.origin.y + board.size.y) - origin.y } };
     }
 
-    [[nodiscard]] static bool onPresentBoard(const RenderFrameData& frame, GridPosition3 cell)
-    {
-        return cell.x >= 0 && cell.y >= 0 && std::cmp_less(cell.x, frame.boardWidth) &&
-            std::cmp_less(cell.y, frame.boardHeight);
-    }
-
     void appendResizeFill(RenderFrameData& frame) const
     {
         const BoardResize& board = *input_.resizePreview;
+        const auto waterLayer = board_.definition.waterLayer;
         for (int y = board.origin.y; y < board.origin.y + board.size.y; ++y) {
             for (int x = board.origin.x; x < board.origin.x + board.size.x; ++x) {
-                if (onPresentBoard(frame, { x, y, 0 })) continue;
+                if (board_.covers({ x, y, 0 })) continue;
                 frame.tiles.push_back(tileVisual(TileType::Ground, { x, y, 0 },
                     input_.manifest, input_.settings));
                 // Resize fills upper layers with air, which an authored
                 // water layer treats as water in both editor and gameplay.
-                if (waterLayer_ && *waterLayer_ > 0 && *waterLayer_ < layerCount_) {
-                    const std::size_t first = frame.waterSurfaces.size();
-                    appendWaterCellSurface(frame, { x, y, static_cast<int>(*waterLayer_) },
-                        false, 0, false);
-                    if (frame.waterSurfaces.size() > first) {
-                        auto& surface = frame.waterSurfaces[first];
-                        surface.isResizePreview = true;
-                        surface.color = resizeAddedColor;
-                    }
+                if (!waterLayer || *waterLayer == 0 ||
+                    std::cmp_greater_equal(*waterLayer, board_.layerCount)) {
+                    continue;
+                }
+                const GridPosition3 cell { x, y, static_cast<int>(*waterLayer) };
+                if (auto* const water = appendWaterSurface(frame, cell, toVec2(cell))) {
+                    water->isResizePreview = true;
+                    water->pickable = false;
+                    water->color = resizeAddedColor;
                 }
             }
         }
@@ -249,19 +695,15 @@ private:
 
     void tintResizeTiles(RenderFrameData& frame) const
     {
-        for (auto& tile : frame.tiles) {
+        for (RenderTile& tile : frame.tiles) {
             if (tile.pickOnly || tile.editorDecorationIndex) continue;
             const bool removed = removedByResize(tile.cell);
-            const bool added = !removed && !onPresentBoard(frame, tile.cell);
-            if (!removed && !added) continue;
+            if (!removed && board_.covers(tile.cell)) continue;
             tile.isResizePreview = true;
-            if (tile.effect == RenderSurfaceEffect::GateEnergy ||
-                tile.effect == RenderSurfaceEffect::EnemyGateEnergy) {
-                tile.color = { resizeRemovedColor.x, resizeRemovedColor.y, resizeRemovedColor.z,
-                    resizeRemovedColor.w * tile.color.w };
-            } else {
-                tile.color = removed ? resizeRemovedColor : resizeAddedColor;
-            }
+            const bool energy = tile.effect == RenderSurfaceEffect::GateEnergy ||
+                tile.effect == RenderSurfaceEffect::EnemyGateEnergy;
+            tile.color = energy ? toVec4(xyz(resizeRemovedColor), resizeRemovedColor.w * tile.color.w)
+                : removed ? resizeRemovedColor : resizeAddedColor;
             tile.pickable = false;
             tile.showGrid = tile.showGrid && tile.groundTop;
             tile.affectsCameraFit = false;
@@ -271,1352 +713,355 @@ private:
         }
     }
 
-    void appendDebugView(RenderFrameData& frame) const
+    // ---------------------------------------------------- The tiles of a board
+
+    [[nodiscard]] static RenderTile pickVolume(GridPosition3 cell, float elevation, float height = 0.0f)
     {
-        if (!input_.showDebugView) {
-            return;
-        }
-        frame.showOccludedEntities = true;
-        if (arena_) {
-            frame.debugItemOutlines = FrameArray<RenderFrameData::Tile>(
-                *arena_, RenderFrameData::tileCapacity);
-            frame.debugItemLinks = FrameArray<RenderFrameData::DebugItemLink>(
-                *arena_, RenderFrameData::debugItemLinkCapacity);
-            frame.debugItemLabels = FrameArray<RenderFrameData::DebugItemLabel>(
-                *arena_, RenderFrameData::tileCapacity);
-        }
-        const auto visible = [this](GridPosition3 cell) {
-            return (!layerLocked_ || cell.z == static_cast<int>(activeLayer_)) &&
-                pendingTileMoveSource() != cell;
-        };
-        const auto visualFor = [&](GridPosition3 cell, Vec3 color, bool plate) {
-            const TileType type = plate
-                ? input_.editor.documentPlateAt(cell).value_or(
-                      documentTileAt(cell))
-                : documentTileAt(cell);
-            auto tile = tileVisual(type, cell, input_.manifest, input_.settings);
-            // Procedural gates need a unit-height debug proxy instead of
-            // tileVisual's flat fallback.
-            if (tileTypeIsGate(type) || type == TileType::MinecartGate) {
-                tile.position = { static_cast<float>(cell.x), static_cast<float>(cell.y) };
-                tile.size = { 1.0f, 1.0f };
-                tile.baseElevation = static_cast<float>(cell.z);
-                tile.height = 1.0f;
-                tile.model = cubeModel;
-            }
-            // Match the cart's authored orientation on its underlying rail.
-            if (tileTypeIsMinecart(type)) {
-                tile.modelRotationQuarterTurns = railOrientationQuarterTurns(
-                    input_.editor.documentPlateAt(cell).value_or(TileType::Air))
-                    .value_or(0);
-            }
-            if (!plate) applyAuthoredTileRotation(tile, input_.editor.tileRotationQuarterTurns(cell));
-            tile.color = { color.x, color.y, color.z, 1.0f };
-            tile.pickable = false;
-            tile.showGrid = false;
-            tile.affectsCameraFit = false;
-            return tile;
-        };
-        const auto anchor = [](const RenderFrameData::Tile& tile) {
-            return Vec3 {
-                tile.position.x + tile.size.x * 0.5f,
-                tile.position.y + tile.size.y * 0.5f,
-                tile.baseElevation + tile.height,
-            };
-        };
-        const auto configurable = [](TileType type) {
-            return tileTypeIsSignalSource(type) || tileTypeIsGate(type) ||
-                tileTypeIsPiston(type) ||
-                tileTypeIsRotator(type) || type == TileType::LockPlate ||
-                type == TileType::Elevator || type == TileType::Minecart ||
-                tileTypeIsPortal(type) || tileTypeIsLectern(type) ||
-                type == TileType::MinecartGate || tileTypeIsTurret(type);
-        };
-        const auto label = [&](GridPosition3 cell, Vec3 position) {
-            if (visible(cell) && frame.debugItemLabels.size() < RenderFrameData::tileCapacity) {
-                frame.debugItemLabels.push_back({ position, cell });
-            }
-        };
-        const auto outline = [&](const RenderFrameData::Tile& tile) {
-            if (visible(tile.cell) &&
-                frame.debugItemOutlines.size() < RenderFrameData::tileCapacity &&
-                !std::ranges::any_of(frame.debugItemOutlines, [&](const auto& existing) {
-                    return existing.cell == tile.cell && existing.model == tile.model;
-                })) {
-                frame.debugItemOutlines.push_back(tile);
-            }
-        };
-        const auto connect = [&](const RenderFrameData::Tile& from,
-                                 const RenderFrameData::Tile& to) {
-            if (visible(from.cell) && visible(to.cell) &&
-                from.cell != to.cell &&
-                frame.debugItemLinks.size() <
-                    RenderFrameData::debugItemLinkCapacity) {
-                frame.debugItemLinks.push_back({
-                    .from = anchor(from), .to = anchor(to), .color = from.color,
-                });
-            }
-        };
-        // These are the editor's 8-bit color groups, including unsaved edits.
-        // Explicit device pressurePlates lists are rebuilt only when saving.
-        const auto& groups = input_.editor.linkGroupsView();
-        for (const auto& group : groups) {
-            if (group.hasDevice() && !group.pressurePlates.empty()) {
-                for (GridPosition3 cell : group.pressurePlates) {
-                    outline(visualFor(cell, group.color, true));
-                }
-                const auto devices = [&](const auto& cells, bool coveredPlate) {
-                    for (GridPosition3 cell : cells) {
-                        const auto device = visualFor(cell, group.color, coveredPlate);
-                        outline(device);
-                        for (GridPosition3 plate : group.pressurePlates) {
-                            connect(visualFor(plate, group.color, true), device);
-                        }
-                    }
-                };
-                devices(group.gates, false);
-                devices(group.rotators, true);
-                devices(group.lockPlates, true);
-                devices(group.pistons, false);
-                devices(group.minecarts, false);
-            }
-            // Movable groups synchronize together; a star keeps large groups
-            // readable without inventing pressure-plate links to the objects.
-            if (group.objects.size() > 1) {
-                const auto first = visualFor(group.objects.front(), group.color, false);
-                for (GridPosition3 cell : group.objects) {
-                    const auto object = visualFor(cell, group.color, false);
-                    outline(object);
-                    connect(first, object);
-                }
-            }
-            if (group.portals.size() == 2) {
-                const auto first = visualFor(group.portals[0], group.color, false);
-                const auto second = visualFor(group.portals[1], group.color, false);
-                outline(first);
-                outline(second);
-                connect(first, second);
-            }
-        }
-
-        using Style = RenderFrameData::DebugItemLink::Style;
-        const auto segment = [&](GridPosition3 fromCell, GridPosition3 toCell,
-                                 Vec3 from, Vec3 to, Vec3 color, Style style) {
-            if (visible(fromCell) && visible(toCell) &&
-                frame.debugItemLinks.size() < RenderFrameData::debugItemLinkCapacity) {
-                frame.debugItemLinks.push_back({ from, to,
-                    { color.x, color.y, color.z, 1.0f }, style });
-            }
-        };
-        const auto stop = [&](GridPosition3 cell, Vec3 position, Vec3 color) {
-            segment(cell, cell, position, position, color, Style::Stop);
-        };
-        for (const auto& elevator : input_.editor.elevators()) {
-            const auto levels = elevatorStops(elevator);
-            if (!visible(elevator.cell) || levels.size() < 2) {
-                continue;
-            }
-            const auto platform = visualFor(elevator.cell, elevator.color, true);
-            outline(platform);
-            const auto point = [&](int layer) {
-                Vec3 result = anchor(platform);
-                result.z += static_cast<float>(layer - elevator.cell.z);
-                return result;
-            };
-            for (std::size_t index = 1; index < levels.size(); ++index) {
-                const int from = levels[index - 1];
-                const int to = levels[index];
-                segment({ elevator.cell.x, elevator.cell.y, from },
-                    { elevator.cell.x, elevator.cell.y, to }, point(from), point(to),
-                    elevator.color, Style::BidirectionalArrows);
-            }
-            for (int layer : levels) {
-                stop({ elevator.cell.x, elevator.cell.y, layer }, point(layer), elevator.color);
-            }
-        }
-        const auto& routes = input_.editor.minecartRoutesView();
-        for (std::size_t cartIndex = 0; cartIndex < input_.editor.minecarts().size(); ++cartIndex) {
-            const auto& cart = input_.editor.minecarts()[cartIndex];
-            if (!visible(cart.cell)) {
-                continue;
-            }
-            const auto platform = visualFor(cart.cell, cart.color, false);
-            outline(platform);
-            if (!routes[cartIndex]) continue;
-            const auto& route = *routes[cartIndex];
-            const auto point = [&](GridPosition3 cell) {
-                return Vec3 { static_cast<float>(cell.x) + 0.5f,
-                    static_cast<float>(cell.y) + 0.5f, anchor(platform).z };
-            };
-            if (route.stops.size() > 1) {
-                // A shuttle never travels beyond its last stop, even when
-                // connected rail continues farther. Loops use the whole track.
-                const std::size_t count = route.loop ? route.cells.size()
-                    : route.stopCellIndices.back() + 1;
-                const Style style = route.loop ? Style::Arrows : Style::BidirectionalArrows;
-                for (std::size_t index = 1; index < count; ++index) {
-                    const auto from = route.cells[index - 1];
-                    const auto to = route.cells[index];
-                    segment(from, to, point(from), point(to), cart.color, style);
-                }
-                if (route.loop) {
-                    const auto from = route.cells.back();
-                    const auto to = route.cells.front();
-                    segment(from, to, point(from), point(to), cart.color, style);
-                }
-            }
-            for (GridPosition3 cell : route.stops) {
-                stop(cell, point(cell), cart.color);
-            }
-        }
-
-        const auto occupied = [&](GridPosition3 cell) {
-            return pendingTileMoveSource() != cell && tileTypeOccupiesBoardCell(documentTileAt(cell));
-        };
-        const auto rayCell = [&](GridPosition3 cell) {
-            if (cell.x < 0 || cell.y < 0 || cell.z < 0 ||
-                cell.x >= static_cast<int>(input_.editor.documentWidth()) ||
-                cell.y >= static_cast<int>(input_.editor.documentHeight()) ||
-                cell.z >= static_cast<int>(layerCount_)) {
-                return rules::TurretRayCell::Blocked;
-            }
-            const TileType type = documentTileAt(cell);
-            if (occupied(cell)) {
-                return rules::TurretRayCell::Occupied;
-            }
-            if (tileTypeIsGate(type)) {
-                const auto gate = std::ranges::find(input_.editor.gates(), cell, &Puzzle::Gate::cell);
-                if (gate != input_.editor.gates().end()) {
-                    bool hasPlate = false;
-                    bool pressed = true;
-                    for (const auto& plate : input_.editor.pressurePlateColors()) {
-                        if (PuzzleEditor::sameLinkColor(plate.color, gate->color)) {
-                            hasPlate = true;
-                            pressed &= occupied(plate.cell);
-                        }
-                    }
-                    pressed &= hasPlate;
-                    if (gate->enemyGate) {
-                        pressed = true;
-                        for (const auto& layer : input_.editor.documentLayers()) {
-                            for (const auto& row : layer) {
-                                for (char token : row) {
-                                    const auto tile = charToTileType(token).value_or(TileType::Air);
-                                    if (tile == TileType::Enemy || tileTypeIsTurret(tile)) pressed = false;
-                                }
-                            }
-                        }
-                    }
-                    if (pressed != gate->startOpen) {
-                        return rules::TurretRayCell::Open;
-                    }
-                }
-                return rules::TurretRayCell::Blocked;
-            }
-            return type == TileType::Minecart || tileTypeAllowsEntity(type)
-                ? rules::TurretRayCell::Open : rules::TurretRayCell::Blocked;
-        };
-        const auto portalCrossing = [&](GridPosition3 cell, MoveDirection direction)
-            -> std::optional<Puzzle::PortalCrossing> {
-            const TileType entrance = input_.editor.documentPlateAt(cell).value_or(TileType::Air);
-            const GridPosition incoming = rules::directionOffset(direction);
-            if (!tileTypeIsPortal(entrance) || portalEdgeOffset(entrance) != incoming) {
-                return std::nullopt;
-            }
-            for (const auto& group : groups) {
-                if (group.portals.size() != 2 ||
-                    std::ranges::find(group.portals, cell) == group.portals.end()) {
-                    continue;
-                }
-                const auto exit = group.portals[group.portals[0] == cell ? 1 : 0];
-                const TileType exitTile = input_.editor.documentPlateAt(exit).value_or(TileType::Air);
-                if (!tileTypeIsPortal(exitTile) || pendingTileMoveSource() == exit) {
-                    return std::nullopt;
-                }
-                const GridPosition edge = portalEdgeOffset(exitTile);
-                const GridPosition outgoing { -edge.x, -edge.y };
-                GridPosition rotated = incoming;
-                int turns = 0;
-                while (rotated != outgoing) {
-                    rotated = { -rotated.y, rotated.x };
-                    ++turns;
-                }
-                return Puzzle::PortalCrossing { exit, outgoing, turns };
-            }
-            return std::nullopt;
-        };
-        for (uint32_t z = 0; z < layerCount_; ++z) {
-            for (uint32_t y = 0; y < input_.editor.documentHeight(); ++y) {
-                for (uint32_t x = 0; x < input_.editor.documentWidth(); ++x) {
-                    const GridPosition3 cell { static_cast<int>(x), static_cast<int>(y), static_cast<int>(z) };
-                    if (!visible(cell)) { continue; }
-                    const TileType type = documentTileAt(cell);
-                    if (const auto direction = rules::turretDirectionForTile(type)) {
-                        const Vec3 color = input_.editor.objectLinkColorAt(cell)
-                            .value_or(Vec3 { 1.0f, 0.25f, 0.12f });
-                        outline(visualFor(cell, color, false));
-                        const auto point = [](GridPosition3 position, GridPosition edge) {
-                            return Vec3 { static_cast<float>(position.x) + 0.5f + static_cast<float>(edge.x) * 0.5f,
-                                static_cast<float>(position.y) + 0.5f + static_cast<float>(edge.y) * 0.5f,
-                                static_cast<float>(position.z) + config::turretMuzzleElevation };
-                        };
-                        bool firstSegment = true;
-                        rules::traceTurretRayWithSegments(cell, *direction, std::nullopt,
-                            rayCell, portalCrossing, [&](const rules::TurretRaySegment& ray) {
-                            Vec3 from = point(ray.from, ray.fromEdge);
-                            if (firstSegment) {
-                                firstSegment = false;
-                                const auto offset = rules::directionOffset(*direction);
-                                from.x += static_cast<float>(offset.x) * config::turretMuzzleForwardOffset;
-                                from.y += static_cast<float>(offset.y) * config::turretMuzzleForwardOffset;
-                            }
-                            segment(ray.from, ray.to, from, point(ray.to, ray.toEdge), color, Style::Sightline);
-                        });
-                    }
-                    const TileType plate = input_.editor.documentPlateAt(cell).value_or(type);
-                    if (configurable(type) || configurable(plate) ||
-                        input_.editor.objectLinkColorAt(cell)) {
-                        // One label per authored cell, even when a configurable
-                        // plate is covered. Lift it to the visible occupant's top.
-                        label(cell, anchor(visualFor(cell, { 1.0f, 1.0f, 1.0f }, false)));
-                    }
-                    if (const auto direction = rules::conveyorDirectionForTile(plate)) {
-                        constexpr Vec3 color { 0.22f, 0.70f, 1.0f };
-                        Vec3 from { static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f,
-                            static_cast<float>(z) + config::surfaceEntityHeight };
-                        const auto offset = rules::directionOffset(*direction);
-                        const Vec3 delta { static_cast<float>(offset.x) * 0.38f, static_cast<float>(offset.y) * 0.38f, 0.0f };
-                        segment(cell, cell, from - delta, from + delta, color, Style::Arrows);
-                    }
-                }
-            }
-        }
-        for (const auto& selector : input_.editor.selectors()) {
-            if (pendingSelectorMoveId() == selector.id) { continue; }
-            if (std::ranges::any_of(frame.debugItemLabels, [&](const auto& existing) {
-                return existing.cell == selector.cell;
-            })) { continue; }
-            label(selector.cell, { static_cast<float>(selector.cell.x) + 0.5f,
-                static_cast<float>(selector.cell.y) + 0.5f,
-                static_cast<float>(selector.cell.z) + 1.0f });
-        }
-    }
-
-    [[nodiscard]] std::optional<GridPosition3> pendingTileMoveSource() const
-    {
-        const std::optional<PuzzleEditor::MoveObject>& move =
-            input_.editor.pendingMove();
-        // An edge move leaves the contents of its cell in place.
-        return move && move->kind == PuzzleEditor::MoveObject::Kind::Tile && !tileTypeIsFence(move->tile)
-            ? std::optional<GridPosition3> { move->source }
-            : std::nullopt;
-    }
-
-    [[nodiscard]] std::optional<uint32_t> pendingSelectorMoveId() const
-    {
-        const std::optional<PuzzleEditor::MoveObject>& move =
-            input_.editor.pendingMove();
-        return move &&
-                move->kind == PuzzleEditor::MoveObject::Kind::PuzzleSelector
-            ? std::optional<uint32_t> { move->selectorId }
-            : std::nullopt;
-    }
-
-    [[nodiscard]] TileType selectedPreviewTile() const
-    {
-        if (input_.deleting) return TileType::Air;
-        if (input_.editorPreviewTile) return *input_.editorPreviewTile;
-        const auto& move = input_.editor.pendingMove();
-        return move && move->kind == PuzzleEditor::MoveObject::Kind::Tile
-            ? move->tile : input_.editor.selectedTile();
-    }
-
-    [[nodiscard]] bool tilePreviewActive() const
-    {
-        return !pendingSelectorMoveId() &&
-            (input_.editor.tool() == PuzzleEditor::Tool::Tiles ||
-                input_.deleting || input_.editorPreviewTile || pendingTileMoveSource());
-    }
-
-    [[nodiscard]] bool hoverAllowsTilePreview(TileType tile) const
-    {
-        if (!tilePreviewActive() || !input_.hoverCell) return false;
-        const GridPosition3 cell = *input_.hoverCell;
-        const auto width = static_cast<int>(input_.editor.documentWidth());
-        const auto height = static_cast<int>(input_.editor.documentHeight());
-        const bool expansion = input_.allowOverworldScreenExpansion &&
-            (cell.x < 0 || cell.x >= width || cell.y < 0 || cell.y >= height);
-        return cell.z >= 0 &&
-            (expansion || (cell.x >= -1 && cell.y >= -1 && cell.x <= width && cell.y <= height)) &&
-            (!layerLocked_ || cell.z == static_cast<int>(activeLayer_)) &&
-            (expansion || input_.deleting || tile == TileType::Air ||
-                input_.editor.canPlaceWaterTile(cell, tile));
-    }
-
-    [[nodiscard]] std::optional<TileType> hoverStreamPreview() const
-    {
-        const TileType tile = selectedPreviewTile();
-        return tileTypeIsWaterStream(tile) && hoverAllowsTilePreview(tile) &&
-                input_.hoverCell != pendingTileMoveSource()
-            ? std::optional<TileType> { tile } : std::nullopt;
-    }
-
-    [[nodiscard]] TileType previewWaterTileAt(GridPosition3 cell) const
-    {
-        if (const auto stream = hoverStreamPreview();
-            stream && input_.hoverCell == cell) {
-            return *stream;
-        }
-        const TileType tile = documentTileAt(cell);
-        // Moving a stream removes its current, while retaining the water.
-        return pendingTileMoveSource() == cell && tileTypeIsWaterStream(tile)
-            ? TileType::Water : tile;
-    }
-
-    [[nodiscard]] RenderFrameData initializeEditorFrame() const
-    {
-        RenderFrameData frame = arena_ != nullptr
-            ? RenderFrameData(*arena_)
-            : RenderFrameData {};
-        frame.viewMode = RenderViewMode::Isometric3D;
-        const CameraAngles angles = input_.editor.cameraAngles().value_or(CameraAngles {});
-        frame.cameraPitchDegrees = angles.pitchDegrees;
-        frame.cameraYawDegrees = angles.yawDegrees;
-        frame.lighting = input_.lightingPreview
-            ? input_.settings.renderLighting(input_.lightingPreview)
-            : input_.settings.renderLighting(input_.editor.lighting(), input_.moodLibrary);
-        // A screen of the overworld is edited among its neighbours, as it is
-        // played: on the world's grid. A puzzle shows the islands it would
-        // be saved with if whoever draws it worked those out, and otherwise
-        // the ones it was last saved with.
-        const std::vector<BackgroundIsland>* stored = input_.editor.backgroundIslands().islands
-            ? &*input_.editor.backgroundIslands().islands : nullptr;
-        applyLevelBackground(
-            frame,
-            input_.editor.levelType(),
-            input_.editor.islandBiome(),
-            input_.overworldScreen || input_.editor.editingOverworld()
-                ? std::nullopt
-                : input_.backgroundIslands
-                    ? input_.backgroundIslands
-                    : std::optional<std::span<const BackgroundIsland>> {
-                          stored ? std::span<const BackgroundIsland> { *stored }
-                                 : std::span<const BackgroundIsland> {} },
-            input_.manifest);
-        frame.gridOverlay = input_.settings.renderGridOverlay();
-        frame.outputTransform = input_.settings.renderOutputTransform();
-        frame.waterRendering = input_.settings.renderWater(
-            input_.waterLookPreview ? input_.waterLookPreview : input_.editor.waterLook());
-        frame.boardWidth = input_.editor.documentWidth();
-        frame.boardHeight = input_.editor.documentHeight();
-        frame.boardDepth = std::max(layerCount_, 1U);
-        // Ordinary puzzles can be expanded by painting the one-cell border.
-        // Overworld component dimensions are fixed by layout.json, and a
-        // border would make a displayed neighbor look editable.
-        frame.gridPickBorder =
-            input_.allowBoardExpansion && !input_.editor.editingOverworld() &&
-                !input_.resizePreview ? 1U : 0U;
-        frame.groundRockSideTexture = input_.manifest.findTextureIdByName(groundRockSideTextureName);
-        // Previews the edited screen's own map, so what the brush paints is
-        // what is on screen. A scratch document belongs to no screen and falls
-        // back to the shared map.
-        frame.groundSplat = input_.overworldScreen
-            ? groundSplatTexturesForOverworldScreen(
-                  [&manifest = input_.manifest](std::string_view name) {
-                      return manifest.findTextureIdByName(name);
-                  },
-                  *input_.overworldScreen, input_.useNumberedGroundMaps)
-            : groundSplatTextures(input_.manifest,
-                  input_.useNumberedGroundMaps ? input_.puzzleId : std::nullopt);
-        frame.waterAnimationTimeSeconds = input_.worldAnimationTimeSeconds;
-        frame.effectAnimationTimeSeconds = input_.worldAnimationTimeSeconds;
-        frame.animationTransitionTimeSeconds =
-            input_.animationTransitionTimeSeconds;
-        frame.tiles.reserve(
-            static_cast<std::size_t>(frame.boardWidth) *
-                frame.boardHeight *
-                layerCount_ *
-                2 +
-            input_.editor.decorations().size() + 2);
-
-        return frame;
-    }
-
-    void appendEditorCamera(RenderFrameData& frame) const
-    {
-        auto gameplayExtent = gameplayExtentForTiles(
-            frame.boardWidth,
-            frame.boardHeight,
-            layerCount_,
-            [this](uint32_t x, uint32_t y, uint32_t z) {
-                return documentTileAt(x, y, z);
-            });
-        for (const auto& fence : input_.editor.fences()) {
-            includeCameraCell(gameplayExtent, fence.cell);
-        }
-        for (const auto& elevator : input_.editor.elevators()) {
-            for (int z : elevator.levels) {
-                includeCameraCell(gameplayExtent, { elevator.cell.x, elevator.cell.y, z });
-            }
-        }
-        if (input_.editor.zoom()) {
-            gameplayExtent = RenderFrameBuilder::cameraExtent(*input_.editor.zoom());
-        }
-        frame.cameraExtent =
-            gameplayExtent.value_or(RenderFrameData::CameraExtent {});
-        frame.waterGridBounds = waterGridBoundsFor(gameplayExtent);
-        if (input_.resizePreview) {
-            const BoardResize both = resizeFootprint(frame);
-            frame.cameraExtent = RenderFrameData::CameraExtent {
-                .originX = both.origin.x - 1,
-                .originY = both.origin.y - 1,
-                .originZ = -1,
-                .width = static_cast<uint32_t>(both.size.x) + 2,
-                .height = static_cast<uint32_t>(both.size.y) + 2,
-                .depth = frame.boardDepth + 2,
-            };
-        }
-    }
-
-    [[nodiscard]] TileType documentTileAt(
-        uint32_t x,
-        uint32_t y,
-        uint32_t z) const
-    {
-        if (z >= layers_.size() ||
-            y >= layers_[z].size() ||
-            x >= layers_[z][y].size()) {
-            return TileType::Air;
-        }
-        const TileType authored =
-            charToTileType(layers_[z][y][x]).value_or(TileType::Air);
-        if (authored == TileType::Air && waterLayer_ == z) {
-            return TileType::Water;
-        }
-        return authored;
-    }
-
-    [[nodiscard]] TileType documentTileAt(GridPosition3 position) const
-    {
-        if (position.x < 0 || position.y < 0 || position.z < 0) {
-            return TileType::Air;
-        }
-        return documentTileAt(
-            static_cast<uint32_t>(position.x),
-            static_cast<uint32_t>(position.y),
-            static_cast<uint32_t>(position.z));
-    }
-
-    [[nodiscard]] static TileType definitionTileAt(
-        const Puzzle::Definition& definition,
-        GridPosition3 position)
-    {
-        if (position.x < 0 || position.y < 0 || position.z < 0 ||
-            position.z >= static_cast<int>(definition.layers.size())) {
-            return TileType::Air;
-        }
-        const std::vector<std::string>& layer =
-            definition.layers[static_cast<std::size_t>(position.z)];
-        if (position.y >= static_cast<int>(layer.size()) ||
-            position.x >= static_cast<int>(
-                layer[static_cast<std::size_t>(position.y)].size())) {
-            return TileType::Air;
-        }
-        const TileType authored = charToTileType(
-            layer[static_cast<std::size_t>(position.y)]
-                 [static_cast<std::size_t>(position.x)])
-                                      .value_or(TileType::Air);
-        if (authored == TileType::Air && definition.waterLayer &&
-            *definition.waterLayer == static_cast<uint32_t>(position.z)) {
-            return TileType::Water;
-        }
-        return authored;
-    }
-
-    void appendOverworldNeighborTile(
-        RenderFrameData& frame,
-        const Puzzle::Definition& definition,
-        OverworldScreenId screen,
-        GridPosition origin,
-        GridPosition3 localCell,
-        TileType tile,
-        std::optional<uint32_t> rotationOverride = std::nullopt) const
-    {
-        if (tile == TileType::Air) {
-            return;
-        }
-        const GridPosition3 cell {
-            localCell.x + origin.x,
-            localCell.y + origin.y,
-            localCell.z,
-        };
-        const auto authoredRotation = std::ranges::find(definition.tileRotations,
-            localCell, &Puzzle::TileRotation::cell);
-        const uint32_t rotation = rotationOverride.value_or(
-            authoredRotation == definition.tileRotations.end() ? 0U : authoredRotation->quarterTurns);
-        const auto neighborTileAt = [&](GridPosition3 globalCell) {
-            return definitionTileAt(definition, {
-                globalCell.x - origin.x,
-                globalCell.y - origin.y,
-                globalCell.z,
-            });
-        };
-        if (tileTypeIsWater(tile)) {
-            appendWaterCellSurface(
-                frame,
-                cell,
-                false,
-                shorelineMaskForWaterCell(
-                    cell,
-                    [&](GridPosition3 adjacent) {
-                        return tileTypeIsSolidBlock(
-                            neighborTileAt(adjacent));
-                    }),
-                false,
-                waterStreamFlowForCell(cell, neighborTileAt),
-                streamBoundaryMaskForWaterCell(cell, tile, neighborTileAt));
-            return;
-        }
-        if (tile == TileType::Ladder) {
-            const std::size_t firstTile = frame.tiles.size();
-            appendLadderSegmentsForCell(
-                frame, cell, neighborTileAt, input_.manifest, false);
-            for (std::size_t index = firstTile;
-                 index < frame.tiles.size();
-                 ++index) {
-                frame.tiles[index].pickable = false;
-                frame.tiles[index].affectsCameraFit = false;
-                applyAuthoredTileRotation(frame.tiles[index], rotation);
-            }
-            return;
-        }
-        if (tile == TileType::MinecartGate) {
-            const auto covered = std::ranges::find(
-                definition.plates, localCell, &Puzzle::Plate::cell);
-            appendMinecartGateVisual(frame, cell,
-                covered != definition.plates.end() ? covered->tile : TileType::Air,
-                0.0f, 1.0f, false, rotation);
-            return;
-        }
-        if (tileTypeIsGate(tile)) {
-            const auto found = std::ranges::find(
-                definition.gates, localCell, &Puzzle::Gate::cell);
-            Puzzle::Gate gate { .cell = cell, .enemyGate = tile == TileType::EnemyGate };
-            if (found != definition.gates.end()) {
-                gate.color = found->color;
-                gate.startOpen = found->startOpen;
-            }
-            appendGateEffect(
-                frame,
-                gate,
-                input_.manifest,
-                gate.startOpen ? config::gateStartOpenEditorOpacity : 1.0f,
-                input_.worldAnimationTimeSeconds);
-            return;
-        }
-
-        RenderFrameData::Tile renderTile = tileVisual(
-            tile, cell, input_.manifest, input_.settings);
-        if (tileTypeIsBeamEmitter(tile)) {
-            renderTile.model = beamEmitterModel(input_.manifest, tile,
-                authoredGemReceiversFilled(definition.layers, definition.plates));
-        }
-        if (tile == TileType::GemReceiver) {
-            renderTile.model = gemReceiverModel(input_.manifest,
-                charToTileType(definition.layers[localCell.z][localCell.y][localCell.x]) ==
-                    TileType::Gem);
-        }
-        if (tileTypeIsPlayerStart(tile)) {
-            renderTile.model = input_.manifest.characterModel(
-                characterForStartTile(
-                    tile,
-                    input_.editor.editingOverworld()
-                        ? CharacterType::Lorekeeper
-                        : definition.character.value_or(
-                              CharacterType::Rogue)));
-        }
-        if (tileTypeIsRotator(tile)) {
-            const auto found = std::ranges::find(
-                definition.rotators, localCell, &Puzzle::Rotator::cell);
-            const Vec3 color = found != definition.rotators.end()
-                ? found->color
-                : Puzzle::Rotator {}.color;
-            renderTile.color = { color.x, color.y, color.z, 1.0f };
-        }
-        if (tileTypeIsLockPlate(tile)) {
-            const auto found = std::ranges::find(
-                definition.lockPlates, localCell, &Puzzle::LockPlate::cell);
-            const Vec3 color = found != definition.lockPlates.end()
-                ? found->color
-                : Puzzle::LockPlate {}.color;
-            renderTile.color = { color.x, color.y, color.z, 1.0f };
-        }
-        if (tileTypeIsPiston(tile)) {
-            const auto found = std::ranges::find(
-                definition.pistons, localCell, &Puzzle::Piston::cell);
-            const Vec3 color = found != definition.pistons.end()
-                ? found->color : Puzzle::Piston {}.color;
-            renderTile.color = { color.x, color.y, color.z, 1.0f };
-        }
-        if (tileTypeIsElevator(tile)) {
-            const auto found = std::ranges::find(
-                definition.elevators, localCell, &Puzzle::Elevator::cell);
-            renderTile.color = elevatorPlatformColor(
-                found != definition.elevators.end()
-                    ? found->color
-                    : Puzzle::Elevator {}.color,
-                1.0f);
-        }
-        if (tileTypeIsMinecart(tile)) {
-            const auto found = std::ranges::find(
-                definition.minecarts, localCell, &Puzzle::Minecart::cell);
-            const Vec3 color = found != definition.minecarts.end()
-                ? found->color
-                : Puzzle::Minecart {}.color;
-            renderTile.color = { color.x, color.y, color.z, 1.0f };
-            const auto stop = std::ranges::find(
-                definition.plates, localCell, &Puzzle::Plate::cell);
-            renderTile.modelRotationQuarterTurns = railOrientationQuarterTurns(
-                stop != definition.plates.end()
-                    ? stop->tile
-                    : TileType::Air)
-                .value_or(0);
-        }
-        if (tileTypeIsPortal(tile)) {
-            const auto portal = std::ranges::find(
-                definition.portals, localCell, &Puzzle::Portal::cell);
-            if (portal != definition.portals.end()) {
-                const Vec3 color = previewPortalColor(*portal, screen);
-                renderTile.color = {
-                    color.x, color.y, color.z, 1.0f
-                };
-            }
-        }
-        renderTile.pickable = input_.pickOverworldPortals && tileTypeIsPortal(tile);
-        renderTile.affectsCameraFit = false;
-        applyAuthoredTileRotation(renderTile, rotation);
-        applyEditorLilyPadSupport(renderTile, tile, neighborTileAt,
-            input_.worldAnimationTimeSeconds);
-        const bool animatedActor =
-            tileTypeIsPlayerStart(tile) || tile == TileType::Enemy;
-        const AnimationUse editorUse = tile == TileType::Enemy
-            ? AnimationUse::EditorEnemyIdle
-            : AnimationUse::EditorPlayerIdle;
-        renderTile.animation = animatedActor
-            ? animationFor(
-                  input_.animations,
-                  editorUse,
-                  input_.manifest.playerIdleAnimation())
-            : tileTypeIsRobot(tile) ? robotDriveAnimation(input_.manifest) : noAnimation;
-        renderTile.animationTimeSeconds = animatedActor
-            ? animationTimeFor(
-                  input_.animations,
-                  editorUse,
-                  input_.worldAnimationTimeSeconds)
-            : 0.0f;
-        if (tileTypeIsMovableObject(tile)) {
-            const auto link = std::ranges::find(
-                definition.objectLinks,
-                localCell,
-                &Puzzle::ObjectLink::cell);
-            if (link != definition.objectLinks.end()) {
-                appendLinkedObjectAura(frame, renderTile, link->color);
-            }
-        }
-        if (tileTypeIsPortal(tile)) {
-            appendPortalVisual(
-                frame,
-                renderTile,
-                tile,
-                input_.worldAnimationTimeSeconds,
-                input_.manifest.findTextureIdByName(
-                    config::turretGlowTextureName));
-        } else {
-            frame.tiles.push_back(renderTile);
-            if (const std::optional<CharacterType> character =
-                    wardrobeCharacterForTile(tile)) {
-                appendWardrobeMarker(
-                    frame,
-                    cell,
-                    *character,
-                    input_.manifest,
-                    animationFor(
-                        input_.animations,
-                        AnimationUse::EditorPlayerIdle,
-                        input_.manifest.playerIdleAnimation()),
-                    animationTimeFor(
-                        input_.animations,
-                        AnimationUse::EditorPlayerIdle,
-                        input_.worldAnimationTimeSeconds));
-                applyAuthoredTileRotation(frame.tiles.back(), rotation);
-                frame.tiles.back().pickable = false;
-                frame.tiles.back().affectsCameraFit = false;
-            }
-        }
-    }
-
-    void appendOverworldNeighbors(RenderFrameData& frame) const
-    {
-        for (const RenderFrameBuilder::EditorInput::OverworldNeighbor& neighbor :
-             input_.overworldNeighbors) {
-            if (neighbor.definition == nullptr) {
-                continue;
-            }
-            const Puzzle::Definition& definition = *neighbor.definition;
-            if (frame.groundSplatRegionCount <
-                RenderFrameData::groundSplatRegionCapacity) {
-                frame.groundSplatRegions[frame.groundSplatRegionCount++] = {
-                    .origin = neighbor.origin,
-                    .width = neighbor.width,
-                    .height = neighbor.height,
-                    .textures = groundSplatTexturesForOverworldScreen(
-                        [&manifest = input_.manifest](std::string_view name) {
-                            return manifest.findTextureIdByName(name);
-                        },
-                        neighbor.screen, input_.useNumberedGroundMaps),
-                };
-            }
-
-            for (std::size_t z = 0; z < definition.layers.size(); ++z) {
-                if (layerLocked_ && z != activeLayer_) {
-                    continue;
-                }
-                const std::vector<std::string>& layer = definition.layers[z];
-                for (std::size_t y = 0; y < layer.size(); ++y) {
-                    for (std::size_t x = 0; x < layer[y].size(); ++x) {
-                        const GridPosition3 localCell {
-                            static_cast<int>(x),
-                            static_cast<int>(y),
-                            static_cast<int>(z),
-                        };
-                        appendOverworldNeighborTile(
-                            frame,
-                            definition,
-                            neighbor.screen,
-                            neighbor.origin,
-                            localCell,
-                            definitionTileAt(definition, localCell));
-                        const auto covered = std::ranges::find(
-                            definition.plates,
-                            localCell,
-                            &Puzzle::Plate::cell);
-                        if (covered != definition.plates.end()) {
-                            appendOverworldNeighborTile(
-                                frame,
-                                definition,
-                                neighbor.screen,
-                                neighbor.origin,
-                                localCell,
-                                covered->tile,
-                                0U);
-                        }
-                    }
-                }
-            }
-
-            for (const auto& fence : definition.fences) {
-                if (layerLocked_ && fence.cell.z != static_cast<int>(activeLayer_)) continue;
-                appendOverworldNeighborTile(frame, definition, neighbor.screen,
-                    neighbor.origin, fence.cell, fence.tile, 0U);
-            }
-            appendDecorations(
-                frame,
-                definition.decorations,
-                input_.manifest,
-                std::nullopt,
-                std::nullopt,
-                DecorationPickFilter::None,
-                [this](GridPosition3 cell) {
-                    return !layerLocked_ ||
-                        cell.z == static_cast<int>(activeLayer_);
-                },
-                neighbor.origin);
-
-            for (Puzzle::PuzzleSelector selector : definition.selectors) {
-                if (layerLocked_ &&
-                    selector.cell.z != static_cast<int>(activeLayer_)) {
-                    continue;
-                }
-                selector.cell.x += neighbor.origin.x;
-                selector.cell.y += neighbor.origin.y;
-                appendSelector(
-                    frame,
-                    selector,
-                    input_.manifest,
-                    input_.selectorState,
-                    false,
-                    input_.pickOverworldSelectors);
-            }
-        }
-    }
-
-    void appendEditorTile(
-        RenderFrameData& frame,
-        int x,
-        int y,
-        int z,
-        TileType tile,
-        bool preview,
-        bool pickOnly = false,
-        std::optional<uint32_t> rotationOverride = std::nullopt) const
-    {
-        const GridPosition3 rotationCell { x, y, z };
-        const uint32_t rotation = rotationOverride.value_or(!preview
-            ? input_.editor.tileRotationQuarterTurns(rotationCell)
-            : pendingTileMoveSource()
-                ? input_.editor.tileRotationQuarterTurns(*pendingTileMoveSource())
-                : input_.deleting
-                    ? input_.editor.tileRotationQuarterTurns(rotationCell)
-                    : input_.editor.selectedTileQuarterTurns());
-        if (tile == TileType::Air) {
-            return;
-        }
-        if (tileTypeIsWater(tile)) {
-            if (pickOnly) {
-                frame.tiles.push_back({
-                    .cell = { x, y, z },
-                    .position = {
-                        static_cast<float>(x),
-                        static_cast<float>(y),
-                    },
-                    .baseElevation = static_cast<float>(z) + 1.0f -
-                        config::waterDepthBelowGround,
-                    .pickOnly = true,
-                    .showGrid = false,
-                    .affectsCameraFit = false,
-                });
-                return;
-            }
-            const GridPosition3 waterCell { x, y, z };
-            const auto renderedWaterTileAt = [&](GridPosition3 position) {
-                return position == waterCell ? tile : previewWaterTileAt(position);
-            };
-            const std::size_t firstSurface = frame.waterSurfaces.size();
-            appendWaterCellSurface(
-                frame,
-                waterCell,
-                preview,
-                shorelineMaskForWaterCell(
-                    waterCell,
-                    [this](GridPosition3 position) {
-                        return tileTypeIsSolidBlock(
-                            documentTileAt(position));
-                    }),
-                true,
-                waterStreamFlowForCell(waterCell, renderedWaterTileAt),
-                streamBoundaryMaskForWaterCell(waterCell, tile, renderedWaterTileAt));
-            if (removedByResize(waterCell) && frame.waterSurfaces.size() > firstSurface) {
-                auto& surface = frame.waterSurfaces.back();
-                surface.isResizePreview = true;
-                surface.color = resizeRemovedColor;
-                surface.pickable = false;
-            }
-            if (preview && tileTypeIsWaterStream(tile)) {
-                // The preview replaces the water surface, so it can remain
-                // flush with the surrounding shader instead of floating above it.
-                frame.waterSurfaces.back().elevation -= 0.02f;
-            }
-            if (preview && frame.waterSurfaces.size() > firstSurface) {
-                appendWaterCellEdges(frame, frame.waterSurfaces.back(),
-                    [this](GridPosition3 cell) { return waterNeighborAt(cell); });
-            }
-            return;
-        }
-        if (tile == TileType::Ladder) {
-            if (pickOnly) {
-                frame.tiles.push_back({
-                    .cell = { x, y, z },
-                    .position = {
-                        static_cast<float>(x),
-                        static_cast<float>(y),
-                    },
-                    .baseElevation = static_cast<float>(z) + 1.0f,
-                    .pickOnly = true,
-                    .showGrid = false,
-                    .affectsCameraFit = false,
-                });
-                return;
-            }
-            const auto tileAtForLadder =
-                [this, preview, x, y, z](GridPosition3 position) {
-                    if (preview &&
-                        position.x == x &&
-                        position.y == y &&
-                        position.z == z) {
-                        return TileType::Ladder;
-                    }
-                    return documentTileAt(position);
-                };
-            const std::size_t firstSegment = frame.tiles.size();
-            appendLadderSegmentsForCell(
-                frame,
-                { x, y, z },
-                tileAtForLadder,
-                input_.manifest,
-                preview);
-            for (std::size_t index = firstSegment; index < frame.tiles.size(); ++index) {
-                applyAuthoredTileRotation(frame.tiles[index], rotation);
-            }
-            return;
-        }
-        if (tile == TileType::MinecartGate) {
-            const GridPosition3 cell { x, y, z };
-            if (!pickOnly) {
-                TileType rail = input_.editor.documentPlateAt(cell).value_or(TileType::Air);
-                if (!tileTypeIsRail(rail)) {
-                    rail = documentTileAt(cell);
-                }
-                appendMinecartGateVisual(frame, cell, rail, 0.0f,
-                    preview ? 0.68f : 1.0f, true, rotation, preview);
-                frame.tiles.back().isEditorPreview = preview;
-            } else {
-                frame.tiles.push_back({
-                    .cell = cell,
-                    .position = { static_cast<float>(x), static_cast<float>(y) },
-                    .baseElevation = static_cast<float>(z),
-                    .height = 1.0f,
-                    .pickOnly = true,
-                    .showGrid = false,
-                });
-            }
-            return;
-        }
-        if (tileTypeIsGate(tile)) {
-            const GridPosition3 cell { x, y, z };
-            const auto found = std::ranges::find(
-                input_.editor.gates(), cell, &Puzzle::Gate::cell);
-            const Puzzle::Gate fallback { .cell = cell, .enemyGate = tile == TileType::EnemyGate };
-            const Puzzle::Gate& gate = found != input_.editor.gates().end()
-                ? *found : fallback;
-            if (!pickOnly) {
-                // A start-open gate is drawn faded: it is empty space
-                // until its plates are pressed.
-                const std::size_t firstParticle = frame.particles.size();
-                appendGateEffect(
-                    frame,
-                    gate,
-                    input_.manifest,
-                    (preview ? 0.68f : 1.0f) *
-                        (gate.startOpen
-                                ? config::gateStartOpenEditorOpacity
-                                : 1.0f),
-                    input_.worldAnimationTimeSeconds,
-                    found != input_.editor.gates().end()
-                        ? std::optional { previewLinkColor(gate.color, LinkColorKind::Device) }
-                        : std::nullopt);
-                if (removedByResize(cell) && frame.particles.size() > firstParticle) {
-                    frame.particles.erase(frame.particles.begin() + firstParticle, frame.particles.end());
-                }
-            }
-            frame.tiles.push_back({
-                .cell = cell,
-                .position = {
-                    static_cast<float>(x),
-                    static_cast<float>(y),
-                },
-                .color = { 0.0f, 0.0f, 0.0f, 0.0f },
-                .baseElevation = static_cast<float>(z),
-                .height = 1.0f,
-                .pickOnly = true,
-                .showGrid = false,
-                .isEditorPreview = preview,
-            });
-            return;
-        }
-
-        // Shared with the thumbnail bake, so a palette icon cannot end up
-        // looking different from the tile the editor draws.
-        RenderFrameData::Tile renderTile = tileVisual(
-            tile, { x, y, z }, input_.manifest, input_.settings);
-        if (tileTypeIsBeamEmitter(tile)) {
-            renderTile.model = beamEmitterModel(input_.manifest, tile, beamsPowered_);
-        }
-        if (tile == TileType::GemReceiver) {
-            renderTile.model = gemReceiverModel(input_.manifest,
-                !preview && documentTileAt({ x, y, z }) == TileType::Gem);
-        }
-        if (tileTypeIsPortal(tile)) {
-            const auto portal = std::ranges::find(
-                input_.editor.portals(),
-                GridPosition3 { x, y, z },
-                &Puzzle::Portal::cell);
-            if (portal != input_.editor.portals().end()) {
-                const auto tint = previewPortalColor(*portal, input_.overworldScreen);
-                renderTile.color = { tint.x, tint.y, tint.z, 1.0f };
-            }
-        }
-        if (tileTypeIsSignalSource(tile)) {
-            // In the editor a plate shows its own link color: the color is
-            // the link (see PuzzleEditor::linkGroups).
-            const auto color = std::ranges::find(
-                input_.editor.pressurePlateColors(),
-                GridPosition3 { x, y, z },
-                &Puzzle::LinkColor::cell);
-            if (color != input_.editor.pressurePlateColors().end()) {
-                const auto tint = previewLinkColor(color->color, LinkColorKind::Device);
-                renderTile.color = { tint.x, tint.y, tint.z, 1.0f };
-            }
-        }
-        if (tileTypeIsElevator(tile)) {
-            const GridPosition3 cell { x, y, z };
-            const auto found = std::ranges::find(
-                input_.editor.elevators(), cell, &Puzzle::Elevator::cell);
-            renderTile.color = elevatorPlatformColor(
-                found != input_.editor.elevators().end()
-                    ? found->color
-                    : Puzzle::Elevator {}.color,
-                1.0f);
-        }
-        if (tileTypeIsMinecart(tile)) {
-            const GridPosition3 cell { x, y, z };
-            const auto found = std::ranges::find(
-                input_.editor.minecarts(), cell, &Puzzle::Minecart::cell);
-            const Vec3 color = found != input_.editor.minecarts().end()
-                ? previewLinkColor(found->color, LinkColorKind::Device)
-                : Puzzle::Minecart {}.color;
-            renderTile.color = { color.x, color.y, color.z, 1.0f };
-            renderTile.modelRotationQuarterTurns = railOrientationQuarterTurns(
-                input_.editor.documentPlateAt(cell).value_or(TileType::Air))
-                .value_or(0);
-        }
-        if (tileTypeIsRotator(tile)) {
-            const GridPosition3 cell { x, y, z };
-            const auto found = std::ranges::find(
-                input_.editor.rotators(), cell, &Puzzle::Rotator::cell);
-            const Vec3 color = found != input_.editor.rotators().end()
-                ? previewLinkColor(found->color, LinkColorKind::Device)
-                : Puzzle::Rotator {}.color;
-            renderTile.color = { color.x, color.y, color.z, 1.0f };
-        }
-        if (tileTypeIsLockPlate(tile)) {
-            const GridPosition3 cell { x, y, z };
-            const auto found = std::ranges::find(
-                input_.editor.lockPlates(), cell, &Puzzle::LockPlate::cell);
-            const Vec3 color = found != input_.editor.lockPlates().end()
-                ? previewLinkColor(found->color, LinkColorKind::Device)
-                : Puzzle::LockPlate {}.color;
-            renderTile.color = { color.x, color.y, color.z, 1.0f };
-        }
-        if (tileTypeIsPiston(tile)) {
-            const GridPosition3 cell { x, y, z };
-            const auto found = std::ranges::find(
-                input_.editor.pistons(), cell, &Puzzle::Piston::cell);
-            const Vec3 color = found != input_.editor.pistons().end()
-                ? previewLinkColor(found->color, LinkColorKind::Device)
-                : Puzzle::Piston {}.color;
-            renderTile.color = { color.x, color.y, color.z, 1.0f };
-        }
-        if (tileTypeIsPlayerStart(tile)) {
-            renderTile.model = input_.manifest.characterModel(
-                characterForStartTile(tile, input_.editor.character()));
-        }
-        applyAuthoredTileRotation(renderTile, rotation);
-        applyEditorLilyPadSupport(renderTile, tile,
-            [this](GridPosition3 position) { return documentTileAt(position); },
-            input_.worldAnimationTimeSeconds);
-        renderTile.baseElevation += preview && tile != TileType::LilyPad ? 0.02f : 0.0f;
-        renderTile.pickOnly = pickOnly;
-        renderTile.isEditorPreview = preview;
-        const bool animatedActor =
-            tileTypeIsPlayerStart(tile) || tile == TileType::Enemy;
-        const AnimationUse editorUse = tile == TileType::Enemy
-            ? AnimationUse::EditorEnemyIdle
-            : AnimationUse::EditorPlayerIdle;
-        renderTile.animation = animatedActor
-            ? animationFor(
-                  input_.animations,
-                  editorUse,
-                  input_.manifest.playerIdleAnimation())
-            : tileTypeIsRobot(tile) ? robotDriveAnimation(input_.manifest) : noAnimation;
-        renderTile.animationTimeSeconds = animatedActor
-            ? animationTimeFor(
-                  input_.animations,
-                  editorUse,
-                  input_.worldAnimationTimeSeconds)
-            : 0.0f;
-        if (!preview && !pickOnly && !removedByResize(renderTile.cell) && tileTypeIsMovableObject(tile)) {
-            if (const std::optional<Vec3> linkColor =
-                    input_.editor.objectLinkColorAt({ x, y, z })) {
-                appendLinkedObjectAura(frame, renderTile, previewLinkColor(*linkColor, LinkColorKind::Object));
-            }
-        }
-        if (tileTypeIsPortal(tile)) {
-            const bool removed = !pickOnly && removedByResize(renderTile.cell);
-            if (removed) {
-                // Reuse the aperture volume as the doorway's silhouette and
-                // omit the energy beams and particles that extend past it.
-                renderTile.pickOnly = true;
-            }
-            const std::size_t first = frame.tiles.size();
-            appendPortalVisual(
-                frame,
-                renderTile,
-                tile,
-                input_.worldAnimationTimeSeconds,
-                input_.manifest.findTextureIdByName(
-                    config::turretGlowTextureName));
-            if (removed && frame.tiles.size() > first) {
-                frame.tiles[first].pickOnly = false;
-            }
-        } else {
-            frame.tiles.push_back(renderTile);
-            if (!pickOnly) {
-                if (const std::optional<CharacterType> character =
-                        wardrobeCharacterForTile(tile)) {
-                    appendWardrobeMarker(
-                        frame,
-                        { x, y, z },
-                        *character,
-                        input_.manifest,
-                        animationFor(
-                            input_.animations,
-                            AnimationUse::EditorPlayerIdle,
-                            input_.manifest.playerIdleAnimation()),
-                        animationTimeFor(
-                            input_.animations,
-                            AnimationUse::EditorPlayerIdle,
-                            input_.worldAnimationTimeSeconds),
-                        preview);
-                    applyAuthoredTileRotation(frame.tiles.back(), rotation);
-                }
-            }
-        }
-    }
-
-    static void appendEditorPickCell(
-        RenderFrameData& frame,
-        GridPosition3 cell,
-        bool affectsCameraFit = false)
-    {
-        frame.tiles.push_back({
+        return {
             .cell = cell,
-            .position = {
-                static_cast<float>(cell.x),
-                static_cast<float>(cell.y),
-            },
-            // Pick the visible top of the edited cell. Picking its lower plane
-            // introduces perspective parallax against a block preview.
-            .baseElevation = static_cast<float>(cell.z) + 1.0f,
+            .position = toVec2(cell),
+            .baseElevation = elevation,
+            .height = height,
             .pickOnly = true,
             .showGrid = false,
-            .affectsCameraFit = affectsCameraFit,
-        });
+        };
     }
 
-    void appendExpansionPickCells(RenderFrameData& frame) const
+    // Pick the visible top of the edited cell. Picking its lower plane
+    // introduces perspective parallax against a block preview.
+    static void appendPickCell(RenderFrameData& frame, GridPosition3 cell, bool affectsCameraFit = false)
     {
-        if (frame.gridPickBorder == 0) {
+        RenderTile volume = pickVolume(cell, static_cast<float>(cell.z) + 1.0f);
+        volume.affectsCameraFit = affectsCameraFit;
+        frame.tiles.push_back(volume);
+    }
+
+    // Draws `tile` in `local`, a cell of the board's definition.
+    void appendTile(RenderFrameData& frame, const Board& board, GridPosition3 local,
+        TileType tile, const TilePlacement& placement = {}) const
+    {
+        if (tile == TileType::Air) return;
+        const uint32_t turns = placement.quarterTurns
+            ? *placement.quarterTurns : authoredTurns(board, local, placement.preview);
+        if (tileTypeIsWater(tile)) {
+            appendWaterTile(frame, board, local, tile, placement);
+        } else if (tile == TileType::Ladder) {
+            appendLadderTile(frame, board, local, placement, turns);
+        } else if (tile == TileType::MinecartGate) {
+            appendMinecartGateTile(frame, board, local, placement, turns);
+        } else if (tileTypeIsGate(tile)) {
+            appendGateTile(frame, board, local, tile, placement);
+        } else {
+            appendModelTile(frame, board, local, tile, placement, turns);
+        }
+    }
+
+    void appendWaterTile(RenderFrameData& frame, const Board& board, GridPosition3 local,
+        TileType tile, const TilePlacement& placement) const
+    {
+        const GridPosition3 cell = local + board.origin;
+        if (placement.pickOnly) {
+            RenderTile volume = pickVolume(
+                cell, static_cast<float>(cell.z) + 1.0f - config::waterDepthBelowGround);
+            volume.affectsCameraFit = false;
+            frame.tiles.push_back(volume);
             return;
         }
-        const int expansionPickLayer = layerLocked_
-            ? static_cast<int>(activeLayer_)
-            : 0;
-        const int editorWidth = static_cast<int>(frame.boardWidth);
-        const int editorHeight = static_cast<int>(frame.boardHeight);
-        for (int x = -1; x <= editorWidth; ++x) {
-            appendEditorPickCell(
-                frame, { x, -1, expansionPickLayer }, true);
-            appendEditorPickCell(
-                frame, { x, editorHeight, expansionPickLayer }, true);
+        auto* const water = appendWaterCell(frame, cell,
+            [&](GridPosition3 at) {
+                return tileTypeIsSolidBlock(tileIn(board.definition, at - board.origin));
+            },
+            [&](GridPosition3 at) {
+                return at == cell ? tile
+                    : board.edited ? previewWaterTileAt(at) : tileIn(board.definition, at - board.origin);
+            });
+        if (!water) return;
+        water->pickable = board.edited;
+        if (board.edited && removedByResize(cell)) {
+            water->isResizePreview = true;
+            water->color = resizeRemovedColor;
+            water->pickable = false;
         }
-        for (int y = 0; y < editorHeight; ++y) {
-            appendEditorPickCell(
-                frame, { -1, y, expansionPickLayer }, true);
-            appendEditorPickCell(
-                frame, { editorWidth, y, expansionPickLayer }, true);
+        if (placement.preview) {
+            water->isEditorPreview = true;
+            // A stream replaces the water surface, so it can remain flush
+            // with the surrounding shader instead of floating above it.
+            if (!tileTypeIsWaterStream(tile)) water->elevation += 0.02f;
+            appendWaterCellEdges(frame, *water, [this](GridPosition3 at) { return waterNeighborAt(at); });
         }
+    }
+
+    void appendLadderTile(RenderFrameData& frame, const Board& board, GridPosition3 local,
+        const TilePlacement& placement, uint32_t turns) const
+    {
+        const GridPosition3 cell = local + board.origin;
+        if (placement.pickOnly) {
+            appendPickCell(frame, cell);
+            return;
+        }
+        const std::size_t first = frame.tiles.size();
+        appendLadderSegmentsForCell(frame, cell, [&](GridPosition3 at) {
+            return at == cell ? TileType::Ladder : tileIn(board.definition, at - board.origin);
+        }, input_.manifest, placement.preview);
+        for (std::size_t index = first; index < frame.tiles.size(); ++index) {
+            RenderTile& segment = frame.tiles[index];
+            applyAuthoredTileRotation(segment, turns);
+            if (!board.edited) {
+                segment.pickable = false;
+                segment.affectsCameraFit = false;
+            }
+        }
+    }
+
+    void appendMinecartGateTile(RenderFrameData& frame, const Board& board, GridPosition3 local,
+        const TilePlacement& placement, uint32_t turns) const
+    {
+        const GridPosition3 cell = local + board.origin;
+        if (placement.pickOnly) {
+            frame.tiles.push_back(pickVolume(cell, static_cast<float>(cell.z), 1.0f));
+            return;
+        }
+        // A brush can hover over the bare rail it would stand on.
+        TileType rail = plateIn(board.definition, local).value_or(TileType::Air);
+        if (!tileTypeIsRail(rail)) rail = tileIn(board.definition, local);
+        appendMinecartGateVisual(frame, cell, rail, 0.0f,
+            placement.preview ? previewOpacity : 1.0f, board.edited, turns, placement.preview);
+    }
+
+    void appendGateTile(RenderFrameData& frame, const Board& board, GridPosition3 local,
+        TileType tile, const TilePlacement& placement) const
+    {
+        Puzzle::Gate gate { .cell = local + board.origin, .enemyGate = tile == TileType::EnemyGate };
+        if (const auto* authored = findIn(board.definition.gates, local, &Puzzle::Gate::cell)) {
+            gate.color = board.edited
+                ? previewLinkColor(authored->color, LinkColorKind::Device) : authored->color;
+            gate.startOpen = authored->startOpen;
+            gate.enemyGate = authored->enemyGate;
+        }
+        if (!placement.pickOnly) {
+            const std::size_t firstParticle = frame.particles.size();
+            // A start-open gate is drawn faded: it is empty space until its
+            // plates are pressed.
+            appendGateEffect(frame, gate, input_.manifest,
+                (placement.preview ? previewOpacity : 1.0f) *
+                    (gate.startOpen ? config::gateStartOpenEditorOpacity : 1.0f),
+                input_.worldAnimationTimeSeconds);
+            if (board.edited && removedByResize(gate.cell)) {
+                frame.particles.erase(frame.particles.begin() + firstParticle, frame.particles.end());
+            }
+        }
+        if (board.edited) {
+            RenderTile volume = pickVolume(gate.cell, static_cast<float>(gate.cell.z), 1.0f);
+            volume.isEditorPreview = placement.preview;
+            frame.tiles.push_back(volume);
+        }
+    }
+
+    // What the board's records add to the look of a tile type.
+    void applyRecords(RenderTile& visual, const Board& board, GridPosition3 cell,
+        TileType tile, bool preview) const
+    {
+        const Definition& definition = board.definition;
+        if (tileTypeIsBeamEmitter(tile)) {
+            visual.model = beamEmitterModel(input_.manifest, tile, board.beamsPowered);
+        } else if (tile == TileType::GemReceiver) {
+            visual.model = gemReceiverModel(input_.manifest,
+                !preview && tileIn(definition, cell) == TileType::Gem);
+        } else if (tileTypeIsPlayerStart(tile)) {
+            visual.model = input_.manifest.characterModel(characterForStartTile(tile, board.character));
+        } else if (tileTypeIsRotator(tile)) {
+            visual.color = deviceColor(board, definition.rotators, cell);
+        } else if (tileTypeIsLockPlate(tile)) {
+            visual.color = deviceColor(board, definition.lockPlates, cell);
+        } else if (tileTypeIsPiston(tile)) {
+            visual.color = deviceColor(board, definition.pistons, cell);
+        } else if (tileTypeIsMinecart(tile)) {
+            visual.color = deviceColor(board, definition.minecarts, cell);
+            visual.modelRotationQuarterTurns = tileTypeQuarterTurns(
+                plateIn(definition, cell).value_or(TileType::Air)).value_or(0);
+        } else if (tileTypeIsElevator(tile)) {
+            const auto* elevator = findIn(definition.elevators, cell, &Puzzle::Elevator::cell);
+            visual.color = elevatorPlatformColor(
+                elevator ? elevator->color : Puzzle::Elevator {}.color, 1.0f);
+        } else if (tileTypeIsPortal(tile)) {
+            if (const auto* portal = findIn(definition.portals, cell, &Puzzle::Portal::cell)) {
+                visual.color = toVec4(previewPortalColor(*portal, board.screen), 1.0f);
+            }
+        } else if (tileTypeIsSignalSource(tile) && board.edited) {
+            // In the editor a plate shows its own link color: the color is
+            // the link (see PuzzleEditor::linkGroups).
+            if (const auto* link = findIn(definition.linkColors, cell, &Puzzle::LinkColor::cell)) {
+                visual.color = toVec4(previewLinkColor(link->color, LinkColorKind::Device), 1.0f);
+            }
+        }
+    }
+
+    void appendModelTile(RenderFrameData& frame, const Board& board, GridPosition3 local,
+        TileType tile, const TilePlacement& placement, uint32_t turns) const
+    {
+        const GridPosition3 cell = local + board.origin;
+        const float time = input_.worldAnimationTimeSeconds;
+        const bool removed = board.edited && removedByResize(cell);
+        // Shared with the thumbnail bake, so a palette icon cannot end up
+        // looking different from the tile the editor draws.
+        RenderTile visual = tileVisual(tile, cell, input_.manifest, input_.settings);
+        applyRecords(visual, board, local, tile, placement.preview);
+        applyAuthoredTileRotation(visual, turns);
+        applyEditorLilyPadSupport(visual, tile,
+            [&](GridPosition3 at) { return tileIn(board.definition, at - board.origin); }, time);
+        if (placement.preview && tile != TileType::LilyPad) visual.baseElevation += 0.02f;
+        visual.pickOnly = placement.pickOnly;
+        visual.isEditorPreview = placement.preview;
+        if (!board.edited) {
+            visual.pickable = input_.pickOverworldPortals && tileTypeIsPortal(tile);
+            visual.affectsCameraFit = false;
+        }
+        if (tileTypeIsPlayerStart(tile) || tile == TileType::Enemy) {
+            playAnimation(visual, input_.animations, input_.manifest,
+                tile == TileType::Enemy ? AnimationUse::EditorEnemyIdle : AnimationUse::EditorPlayerIdle, time);
+        }
+        if (tileTypeIsMovableObject(tile) && !placement.preview && !placement.pickOnly && !removed) {
+            if (const auto* link = findIn(board.definition.objectLinks, local, &Puzzle::ObjectLink::cell)) {
+                appendLinkedObjectAura(frame, visual,
+                    board.edited ? previewLinkColor(link->color, LinkColorKind::Object) : link->color);
+            }
+        }
+        if (tileTypeIsPortal(tile)) {
+            // For a portal a resize removes, reuse the aperture volume as the
+            // doorway's silhouette and omit the energy beams and particles
+            // that extend past it.
+            const bool silhouette = removed && !placement.pickOnly;
+            visual.pickOnly |= silhouette;
+            const std::size_t first = frame.tiles.size();
+            appendPortalVisual(frame, visual, tile, time,
+                input_.manifest.findTextureIdByName(config::turretGlowTextureName));
+            if (silhouette && frame.tiles.size() > first) frame.tiles[first].pickOnly = false;
+            return;
+        }
+        frame.tiles.push_back(visual);
+        const auto character = wardrobeCharacterForTile(tile);
+        if (character && !placement.pickOnly) {
+            appendWardrobeMarker(frame, cell, *character, input_.manifest,
+                input_.animations, AnimationUse::EditorPlayerIdle, time, placement.preview);
+            RenderTile& marker = frame.tiles.back();
+            applyAuthoredTileRotation(marker, turns);
+            if (!board.edited) {
+                marker.pickable = false;
+                marker.affectsCameraFit = false;
+            }
+        }
+    }
+
+    // ------------------------------------------------- Neighbouring screens
+
+    void appendNeighbor(RenderFrameData& frame, const Input::OverworldNeighbor& neighbor) const
+    {
+        const Definition& definition = *neighbor.definition;
+        if (frame.groundSplatRegionCount < RenderFrameData::groundSplatRegionCapacity) {
+            frame.groundSplatRegions[frame.groundSplatRegionCount++] = {
+                .origin = neighbor.origin,
+                .width = neighbor.width,
+                .height = neighbor.height,
+                .textures = overworldGroundSplatTextures(
+                    input_.manifest, neighbor.screen, input_.useNumberedGroundMaps),
+            };
+        }
+        const Board board {
+            .definition = definition,
+            .screen = neighbor.screen,
+            .origin = neighbor.origin,
+            .character = input_.editor.editingOverworld()
+                ? CharacterType::Lorekeeper : definition.character.value_or(CharacterType::Rogue),
+            .beamsPowered = gemReceiversFilled(definition),
+        };
+        GridPosition3 cell;
+        for (cell.z = 0; std::cmp_less(cell.z, definition.layers.size()); ++cell.z) {
+            if (!board_.layerShown(cell.z)) continue;
+            const auto& layer = definition.layers[static_cast<std::size_t>(cell.z)];
+            for (cell.y = 0; std::cmp_less(cell.y, layer.size()); ++cell.y) {
+                const std::string& row = layer[static_cast<std::size_t>(cell.y)];
+                for (cell.x = 0; std::cmp_less(cell.x, row.size()); ++cell.x) {
+                    appendTile(frame, board, cell, tileIn(definition, cell));
+                    if (const auto* covered = findIn(definition.plates, cell, &Puzzle::Plate::cell)) {
+                        appendTile(frame, board, cell, covered->tile, { .quarterTurns = 0U });
+                    }
+                }
+            }
+        }
+        for (const auto& fence : definition.fences) {
+            if (board_.layerShown(fence.cell.z)) {
+                appendTile(frame, board, fence.cell, fence.tile, { .quarterTurns = 0U });
+            }
+        }
+        appendDecorations(frame, definition.decorations, input_.manifest,
+            { .visibleCell = &shownCell_, .origin = neighbor.origin });
+        for (Puzzle::PuzzleSelector selector : definition.selectors) {
+            if (!board_.layerShown(selector.cell.z)) continue;
+            selector.cell = selector.cell + neighbor.origin;
+            appendSelector(frame, selector, input_.manifest, input_.selectorState,
+                false, input_.pickOverworldSelectors);
+        }
+    }
+
+    // --------------------------------------------------------- The document
+
+    // Cells around the board that a brush can extend it to.
+    void appendExpansionPickCells(RenderFrameData& frame) const
+    {
+        if (frame.gridPickBorder == 0) return;
+        const int z = board_.layerLocked ? board_.activeLayer : 0;
+        const int width = static_cast<int>(frame.boardWidth);
+        const int height = static_cast<int>(frame.boardHeight);
+        for (int x = -1; x <= width; ++x) {
+            appendPickCell(frame, { x, -1, z }, true);
+            appendPickCell(frame, { x, height, z }, true);
+        }
+        for (int y = 0; y < height; ++y) {
+            appendPickCell(frame, { -1, y, z }, true);
+            appendPickCell(frame, { width, y, z }, true);
+        }
+    }
+
+    [[nodiscard]] bool columnIsEmpty(GridPosition3 cell) const
+    {
+        for (cell.z = 0; cell.z < board_.layerCount; ++cell.z) {
+            if (board_.tileAt(cell) != TileType::Air) return false;
+        }
+        return true;
     }
 
     void appendAuthoredCells(RenderFrameData& frame) const
     {
-        for (uint32_t z = 0; z < layerCount_; ++z) {
-            if (layerLocked_ && z != activeLayer_) {
-                continue;
+        const bool erasesTiles = input_.deleting && !input_.resizePreview &&
+            !erasedFence_ && !tileTypeIsFence(input_.editor.selectedTile());
+        const auto erased = erasesTiles ? input_.hoverCell : std::nullopt;
+        board_.forEachShownCell([&](GridPosition3 cell) {
+            const TileType tile = board_.tileAt(cell);
+            if (tile == TileType::Air &&
+                (board_.layerLocked || (cell.z == 0 && columnIsEmpty(cell)))) {
+                appendPickCell(frame, cell);
+                return;
             }
-            for (uint32_t y = 0; y < frame.boardHeight; ++y) {
-                for (uint32_t x = 0; x < frame.boardWidth; ++x) {
-                    const TileType tile = documentTileAt(x, y, z);
-                    if (layerLocked_ && tile == TileType::Air) {
-                        appendEditorPickCell(frame, {
-                            static_cast<int>(x),
-                            static_cast<int>(y),
-                            static_cast<int>(z),
-                        });
-                        continue;
-                    }
-                    if (!layerLocked_ && z == 0 &&
-                        tile == TileType::Air &&
-                        columnIsEmpty(x, y)) {
-                        appendEditorPickCell(frame, {
-                            static_cast<int>(x),
-                            static_cast<int>(y),
-                            0,
-                        });
-                        continue;
-                    }
-                    const bool deletePreviewTarget = !input_.resizePreview &&
-                        !erasedFence_ && !tileTypeIsFence(input_.editor.selectedTile()) &&
-                        input_.deleting && input_.hoverCell &&
-                        *input_.hoverCell == GridPosition3 {
-                            static_cast<int>(x),
-                            static_cast<int>(y),
-                            static_cast<int>(z),
-                    };
-                    const bool movePreviewSource =
-                        pendingTileMoveSource() ==
-                        std::optional<GridPosition3>({
-                            static_cast<int>(x),
-                            static_cast<int>(y),
-                            static_cast<int>(z),
-                        });
-                    const bool streamPreviewTarget = tileTypeIsWater(tile) &&
-                        hoverStreamPreview() && input_.hoverCell == GridPosition3 {
-                            static_cast<int>(x), static_cast<int>(y), static_cast<int>(z),
-                        };
-                    appendEditorTile(
-                        frame,
-                        static_cast<int>(x),
-                        static_cast<int>(y),
-                        static_cast<int>(z),
-                        tile,
-                        false,
-                        deletePreviewTarget || movePreviewSource || streamPreviewTarget);
-                    appendCoveredPlate(frame, {
-                        static_cast<int>(x),
-                        static_cast<int>(y),
-                        static_cast<int>(z),
-                    });
-                    if (tileTypeIsElevator(tile)) {
-                        appendElevatorStops(frame, {
-                            static_cast<int>(x),
-                            static_cast<int>(y),
-                            static_cast<int>(z),
-                        });
-                    }
-                }
-            }
-        }
+            appendTile(frame, drawnBoard_, cell, tile, {
+                .pickOnly = erased == cell || board_.movedCell == cell ||
+                    (hoveredStream_ == cell && tileTypeIsWater(tile)),
+            });
+            appendCoveredPlate(frame, cell);
+            if (tileTypeIsElevator(tile)) appendElevatorStops(frame, cell);
+        });
     }
 
     // The other stops of the elevator authored at `cell`, as dithered
     // platforms that cannot be picked, so the route reads in the editor.
     void appendElevatorStops(RenderFrameData& frame, GridPosition3 cell) const
     {
-        const auto found = std::ranges::find(
-            input_.editor.elevators(), cell, &Puzzle::Elevator::cell);
-        if (found == input_.editor.elevators().end()) {
-            return;
-        }
-        for (const int stop : elevatorStops(*found)) {
-            if (stop == cell.z) {
-                continue;
-            }
-            RenderFrameData::Tile ghost = tileVisual(
-                TileType::Elevator,
-                { cell.x, cell.y, stop },
-                input_.manifest,
-                input_.settings);
-            ghost.color = elevatorPlatformColor(found->color, 1.0f);
+        const auto* elevator = findIn(board_.definition.elevators, cell, &Puzzle::Elevator::cell);
+        if (!elevator) return;
+        for (const int stop : board_.elevatorStops(*elevator)) {
+            if (stop == cell.z) continue;
+            RenderTile ghost = tileVisual(TileType::Elevator, { cell.x, cell.y, stop },
+                input_.manifest, input_.settings);
+            ghost.color = elevatorPlatformColor(elevator->color, 1.0f);
             ghost.isEditorPreview = true;
             ghost.pickable = false;
             ghost.showGrid = false;
@@ -1631,69 +1076,49 @@ private:
     // but never takes picks from it: hover, delete and move address the top.
     void appendCoveredPlate(RenderFrameData& frame, GridPosition3 cell) const
     {
-        const auto covered = std::ranges::find(
-            input_.editor.coveredPlates(), cell, &Puzzle::Plate::cell);
-        if (covered == input_.editor.coveredPlates().end()) {
-            return;
-        }
+        const auto* covered = findIn(board_.definition.plates, cell, &Puzzle::Plate::cell);
+        if (!covered) return;
         const std::size_t first = frame.tiles.size();
-        appendEditorTile(frame, cell.x, cell.y, cell.z, covered->tile, false, false, 0U);
+        appendTile(frame, drawnBoard_, cell, covered->tile, { .quarterTurns = 0U });
         if (tileTypeIsElevator(covered->tile)) appendElevatorStops(frame, cell);
         for (std::size_t index = first; index < frame.tiles.size(); ++index) {
             frame.tiles[index].pickable = false;
         }
     }
 
-    [[nodiscard]] bool columnIsEmpty(uint32_t x, uint32_t y) const
+    void appendFences(RenderFrameData& frame) const
     {
-        for (uint32_t layer = 1; layer < layerCount_; ++layer) {
-            if (documentTileAt(x, y, layer) != TileType::Air) {
-                return false;
+        const auto& move = input_.editor.pendingMove();
+        for (const auto& fence : board_.definition.fences) {
+            if (!board_.layerShown(fence.cell.z)) continue;
+            auto visual = tileVisual(fence.tile, fence.cell, input_.manifest, input_.settings);
+            visual.isEditorPreview = erasedFence_ == fence ||
+                (move && move->source == fence.cell && move->tile == fence.tile);
+            if (visual.isEditorPreview) {
+                auto volume = visual;
+                volume.isEditorPreview = false;
+                volume.pickOnly = true;
+                frame.tiles.push_back(volume);
             }
+            frame.tiles.push_back(visual);
         }
-        return true;
     }
 
-    [[nodiscard]] TileType waterNeighborAt(GridPosition3 cell) const
-    {
-        if (layerLocked_ && cell.z != static_cast<int>(activeLayer_)) return TileType::Air;
-        if (cell.x >= 0 && cell.y >= 0 &&
-            cell.x < static_cast<int>(input_.editor.documentWidth()) &&
-            cell.y < static_cast<int>(input_.editor.documentHeight())) {
-            return documentTileAt(cell);
-        }
-        for (const auto& neighbor : input_.overworldNeighbors) {
-            const int x = cell.x - neighbor.origin.x;
-            const int y = cell.y - neighbor.origin.y;
-            if (neighbor.definition && x >= 0 && y >= 0 &&
-                x < static_cast<int>(neighbor.width) && y < static_cast<int>(neighbor.height)) {
-                return definitionTileAt(*neighbor.definition, { x, y, cell.z });
-            }
-        }
-        return waterLayer_ == static_cast<uint32_t>(cell.z) ? TileType::Water : TileType::Air;
-    }
-
-    void appendEditorWater(RenderFrameData& frame) const
+    // The sides of every water surface so far, and the sea around the board.
+    void appendWaterSurroundings(RenderFrameData& frame) const
     {
         for (auto& water : frame.waterSurfaces) {
-            appendWaterCellEdges(frame, water,
-                [this](GridPosition3 cell) { return waterNeighborAt(cell); });
+            appendWaterCellEdges(frame, water, [this](GridPosition3 cell) { return waterNeighborAt(cell); });
         }
-        if (waterLayer_ &&
-            (!layerLocked_ || *waterLayer_ == activeLayer_)) {
+        const auto waterLayer = board_.definition.waterLayer;
+        if (waterLayer && board_.layerShown(static_cast<int>(*waterLayer))) {
             // Leave both board footprints available to the preview. An
             // exterior strip drawn across new ground can obscure the tint.
             const BoardResize inside = input_.resizePreview ? resizeFootprint(frame)
                 : BoardResize { .size = { static_cast<int>(frame.boardWidth), static_cast<int>(frame.boardHeight) } };
-            appendUnboundedWaterExterior(
-                frame,
-                static_cast<uint32_t>(inside.size.x),
-                static_cast<uint32_t>(inside.size.y),
-                *waterLayer_,
-                false,
-                [this](GridPosition3 position) {
-                    return tileTypeIsSolidBlock(documentTileAt(position));
-                },
+            appendUnboundedWaterExterior(frame,
+                static_cast<uint32_t>(inside.size.x), static_cast<uint32_t>(inside.size.y), *waterLayer,
+                [this](GridPosition3 cell) { return tileTypeIsSolidBlock(board_.tileAt(cell)); },
                 inside.origin);
         }
         setWaterOffshoreDistances(frame, [this](GridPosition3 cell) {
@@ -1701,343 +1126,214 @@ private:
         });
     }
 
-    void appendEditorLayers(RenderFrameData& frame) const
+    void appendDocument(RenderFrameData& frame) const
     {
         appendExpansionPickCells(frame);
         appendAuthoredCells(frame);
-        const auto& move = input_.editor.pendingMove();
-        for (const auto& fence : input_.editor.fences()) {
-            if (layerLocked_ && fence.cell.z != static_cast<int>(activeLayer_)) continue;
-            auto visual = tileVisual(fence.tile, fence.cell, input_.manifest, input_.settings);
-            visual.isEditorPreview = erasedFence_ == fence ||
-                (move && move->source == fence.cell && move->tile == fence.tile);
-            if (visual.isEditorPreview) {
-                auto pickVolume = visual;
-                pickVolume.isEditorPreview = false;
-                pickVolume.pickOnly = true;
-                frame.tiles.push_back(pickVolume);
+        appendFences(frame);
+        appendWaterSurroundings(frame);
+        appendDecorations(frame, board_.definition.decorations, input_.manifest, {
+            .selected = input_.editor.decorationToolActive()
+                ? input_.editor.selectedDecorationIndex() : std::nullopt,
+            .hovered = input_.hoverDecoration,
+            .pickFilter = input_.decorationPickFilter,
+            .visibleCell = &shownCell_,
+        });
+        const auto moveSource = input_.selectingMoveSource && !tileTypeIsFence(input_.editor.selectedTile())
+            ? input_.hoverCell : std::nullopt;
+        for (const auto& selector : board_.definition.selectors) {
+            if (board_.layerShown(selector.cell.z)) {
+                appendSelector(frame, selector, input_.manifest, input_.selectorState,
+                    board_.movedSelector == selector.id || moveSource == selector.cell, true);
             }
-            frame.tiles.push_back(visual);
-        }
-        appendEditorWater(frame);
-        appendDecorations(
-            frame,
-            input_.editor.decorations(),
-            input_.manifest,
-            input_.editor.decorationToolActive() ? input_.editor.selectedDecorationIndex() : std::nullopt,
-            input_.hoverDecoration,
-            input_.decorationPickFilter,
-            [this](GridPosition3 cell) {
-                return !layerLocked_ ||
-                    cell.z == static_cast<int>(activeLayer_);
-            });
-        const std::optional<uint32_t> movingSelector =
-            pendingSelectorMoveId();
-        for (const Puzzle::PuzzleSelector& selector :
-            input_.editor.selectors()) {
-            if (layerLocked_ &&
-                selector.cell.z != static_cast<int>(activeLayer_)) {
-                continue;
-            }
-            const bool hoveredMoveSource = !tileTypeIsFence(input_.editor.selectedTile()) &&
-                input_.selectingMoveSource && input_.hoverCell &&
-                selector.cell == *input_.hoverCell;
-            appendSelector(
-                frame,
-                selector,
-                input_.manifest,
-                input_.selectorState,
-                movingSelector == selector.id || hoveredMoveSource,
-                true);
         }
     }
 
-    void appendEditorPreviews(RenderFrameData& frame) const
+    // ------------------------------------------------- What a tool would do
+
+    void appendTilePreview(RenderFrameData& frame) const
     {
-        const std::optional<uint32_t> movingSelector =
-            pendingSelectorMoveId();
-        if (const std::optional<GridPosition3> source =
-                pendingTileMoveSource();
-            source && (!layerLocked_ || source->z == static_cast<int>(activeLayer_))) {
-            appendEditorTile(
-                frame,
-                source->x,
-                source->y,
-                source->z,
-                selectedPreviewTile(),
-                true);
-        }
-        const TileType selectedTile = selectedPreviewTile();
-        if (input_.previewOverworldSelector && input_.hoverCell && !input_.deleting) {
-            appendSelector(frame, { .cell = *input_.hoverCell }, input_.manifest,
-                input_.selectorState, true, false);
-        } else if (tileTypeIsFence(selectedTile) && hoverAllowsTilePreview(selectedTile)) {
-            const Puzzle::Fence preview { *input_.hoverCell, selectedTile };
+        const GridPosition3 hovered = *input_.hoverCell;
+        if (tileTypeIsFence(previewTile_)) {
             // Painting the same edge from either side is a no-op.
-            if (!std::ranges::binary_search(input_.editor.fences(), preview.edgeKey(),
-                    {}, &Puzzle::Fence::edgeKey)) {
-                appendEditorTile(frame, preview.cell.x, preview.cell.y, preview.cell.z,
-                    preview.tile, true, false, 0U);
+            const Puzzle::Fence fence { hovered, previewTile_ };
+            if (!std::ranges::binary_search(
+                    board_.definition.fences, fence.edgeKey(), {}, &Puzzle::Fence::edgeKey)) {
+                appendTile(frame, drawnBoard_, hovered, previewTile_, { .preview = true, .quarterTurns = 0U });
             }
-        } else if (hoverAllowsTilePreview(selectedTile) && !erasedFence_ &&
-            !(input_.deleting && tileTypeIsFence(input_.editor.selectedTile()))) {
-            const TileType hoveredTile =
-                documentTileAt(*input_.hoverCell);
-            const TileType previewTile = selectedTile == TileType::Air
-                ? hoveredTile
-                : selectedTile;
-            if (input_.hoverCell != pendingTileMoveSource()) {
-                appendEditorTile(
-                    frame,
-                    input_.hoverCell->x,
-                    input_.hoverCell->y,
-                    input_.hoverCell->z,
-                    previewTile,
-                    true);
-            }
+            return;
         }
-
-        if (input_.hoverCell && movingSelector) {
-            const auto source = std::ranges::find(
-                input_.editor.selectors(),
-                *movingSelector,
-                &Puzzle::PuzzleSelector::id);
-            if (source != input_.editor.selectors().end() &&
-                source->cell != *input_.hoverCell) {
-                Puzzle::PuzzleSelector preview = *source;
-                preview.cell = *input_.hoverCell;
-                appendSelector(
-                    frame,
-                    preview,
-                    input_.manifest,
-                    input_.selectorState,
-                    true);
-            }
-        }
-
-        if (!input_.hoverDecoration && input_.hoverCell) {
-            const auto automatic = input_.decorationPreviews
-                ? std::vector<Puzzle::Decoration> {}
-                : input_.editor.decorationPlacementPreviews(*input_.hoverCell);
-            const auto previews = input_.decorationPreviews.value_or(automatic);
-            if (std::ranges::all_of(previews, [this](const auto& preview) {
-                    return input_.manifest.findModelIdByName(preview.model).has_value();
-                })) {
-                for (const auto& preview : previews) {
-                    frame.tiles.push_back(decorationVisual(preview, input_.manifest, true));
-                }
-            }
+        const bool erasingFences = erasedFence_ ||
+            (input_.deleting && tileTypeIsFence(input_.editor.selectedTile()));
+        if (!erasingFences && hovered != board_.movedCell) {
+            // An eraser shows the tile it would take.
+            appendTile(frame, drawnBoard_, hovered,
+                previewTile_ == TileType::Air ? board_.tileAt(hovered) : previewTile_, { .preview = true });
         }
     }
 
-    void applyEditorScrollingMaterials(RenderFrameData& frame) const
+    void appendDecorationPreviews(RenderFrameData& frame) const
     {
-        for (RenderFrameData::Tile& tile : frame.tiles) {
-            if (!tile.model.isCube() &&
-                input_.manifest.model(tile.model).hasScrollingMaterial()) {
-                tile.beltScrollOffset = input_.conveyorBeltScrollOffset;
+        const auto placed = input_.decorationPreviews
+            ? std::vector<Puzzle::Decoration> {}
+            : input_.editor.decorationPlacementPreviews(*input_.hoverCell);
+        const auto previews = input_.decorationPreviews.value_or(placed);
+        if (std::ranges::all_of(previews, [this](const auto& preview) {
+                return input_.manifest.findModelIdByName(preview.model).has_value();
+            })) {
+            for (const auto& preview : previews) {
+                frame.tiles.push_back(decorationVisual(preview, input_.manifest, true));
             }
         }
     }
 
-    const RenderFrameBuilder::EditorInput& input_;
-    FrameArena* arena_ = nullptr;
-    const Puzzle::LayerRows& layers_;
-    uint32_t activeLayer_ = 0;
-    uint32_t layerCount_ = 0;
-    std::optional<uint32_t> waterLayer_;
-    bool layerLocked_ = false;
-    bool beamsPowered_ = true;
+    void appendPreviews(RenderFrameData& frame) const
+    {
+        if (board_.movedCell && board_.layerShown(board_.movedCell->z)) {
+            appendTile(frame, drawnBoard_, *board_.movedCell, previewTile_, { .preview = true });
+        }
+        if (!input_.hoverCell) return;
+        if (input_.previewOverworldSelector && !input_.deleting) {
+            appendSelector(frame, { .cell = *input_.hoverCell }, input_.manifest, input_.selectorState, true);
+        } else if (hoverTakes(previewTile_)) {
+            appendTilePreview(frame);
+        }
+        if (board_.movedSelector) {
+            const auto* source = findIn(
+                board_.definition.selectors, *board_.movedSelector, &Puzzle::PuzzleSelector::id);
+            if (source && source->cell != *input_.hoverCell) {
+                Puzzle::PuzzleSelector moved = *source;
+                moved.cell = *input_.hoverCell;
+                appendSelector(frame, moved, input_.manifest, input_.selectorState, true);
+            }
+        }
+        if (!input_.hoverDecoration) appendDecorationPreviews(frame);
+    }
+
+    // ----------------------------------------------------- The frame around it
+
+    void paintGround(RenderFrameData& frame) const
+    {
+        const PuzzleEditor& editor = input_.editor;
+        GroundPainter painter(frame, input_.manifest);
+        painter.showColors(editor.showGroundAssignmentColors());
+        painter.showPreviews(input_.groundMaskPreviews);
+        // A brush shows the rock it would place, a carried tile its own.
+        const GroundRock brushRock = board_.movedCell
+            ? editor.groundRockAt(*board_.movedCell) : editor.selectedGroundRock();
+        for (RenderTile& tile : frame.tiles) {
+            if (tile.effect != RenderSurfaceEffect::GroundSplat) continue;
+            const auto* neighbor = neighborAt(tile.cell);
+            const Definition& definition = neighbor ? *neighbor->definition : board_.definition;
+            painter.paint(tile, {
+                .splats = definition.groundSplats,
+                .paint = definition.groundPaint,
+                .origin = neighbor ? neighbor->origin : GridPosition {},
+                .screen = neighbor ? neighbor->screen : input_.overworldScreen.value_or(0),
+            }, tile.isEditorPreview && !input_.deleting ? std::optional { brushRock } : std::nullopt);
+        }
+    }
+
+    // The islands the board stands among. A screen of the overworld is edited
+    // among its neighbours, as it is played: on the world's grid. A puzzle
+    // shows the islands it would be saved with if whoever draws it worked
+    // those out, and otherwise the ones it was last saved with.
+    [[nodiscard]] std::optional<std::span<const BackgroundIsland>> backgroundIslands() const
+    {
+        if (input_.overworldScreen || input_.editor.editingOverworld()) return std::nullopt;
+        if (input_.backgroundIslands) return input_.backgroundIslands;
+        const auto& stored = board_.definition.backgroundIslands.islands;
+        return stored ? std::span<const BackgroundIsland>(*stored) : std::span<const BackgroundIsland>();
+    }
+
+    [[nodiscard]] RenderFrameData initializeFrame() const
+    {
+        const Definition& document = board_.definition;
+        const PresentationSettings& settings = input_.settings;
+        RenderFrameData frame = arena_ ? RenderFrameData(*arena_) : RenderFrameData {};
+        frame.viewMode = RenderViewMode::Isometric3D;
+        const CameraAngles angles = document.cameraAngles.value_or(CameraAngles {});
+        frame.cameraPitchDegrees = angles.pitchDegrees;
+        frame.cameraYawDegrees = angles.yawDegrees;
+        frame.lighting = input_.lightingPreview
+            ? settings.renderLighting(input_.lightingPreview)
+            : settings.renderLighting(document.lighting, input_.moodLibrary);
+        applyLevelBackground(
+            frame, document.levelType, document.islandBiome, backgroundIslands(), input_.manifest);
+        frame.gridOverlay = settings.renderGridOverlay();
+        frame.outputTransform = settings.renderOutputTransform();
+        frame.waterRendering = settings.renderWater(
+            input_.waterLookPreview ? input_.waterLookPreview : document.waterLook);
+        frame.boardWidth = input_.editor.documentWidth();
+        frame.boardHeight = input_.editor.documentHeight();
+        frame.boardDepth = static_cast<uint32_t>(std::max(board_.layerCount, 1));
+        // Ordinary puzzles can be expanded by painting the one-cell border.
+        // Overworld component dimensions are fixed by layout.json, and a
+        // border would make a displayed neighbor look editable.
+        frame.gridPickBorder = input_.allowBoardExpansion &&
+            !input_.editor.editingOverworld() && !input_.resizePreview ? 1U : 0U;
+        frame.groundRockSideTexture = input_.manifest.findTextureIdByName(groundRockSideTextureName);
+        // Previews the edited screen's own map, so what the brush paints is
+        // what is on screen. A scratch document belongs to no screen and falls
+        // back to the shared map.
+        frame.groundSplat = input_.overworldScreen
+            ? overworldGroundSplatTextures(
+                  input_.manifest, *input_.overworldScreen, input_.useNumberedGroundMaps)
+            : groundSplatTextures(
+                  input_.manifest, input_.useNumberedGroundMaps ? input_.puzzleId : std::nullopt);
+        frame.waterAnimationTimeSeconds = input_.worldAnimationTimeSeconds;
+        frame.effectAnimationTimeSeconds = input_.worldAnimationTimeSeconds;
+        frame.animationTransitionTimeSeconds = input_.animationTransitionTimeSeconds;
+        frame.tiles.reserve(static_cast<std::size_t>(frame.boardWidth) * frame.boardHeight *
+                document.layers.size() * 2 +
+            document.decorations.size() + 2);
+        return frame;
+    }
+
+    void frameCamera(RenderFrameData& frame) const
+    {
+        const Definition& document = board_.definition;
+        const auto framed = document.zoom ? document.zoom : Puzzle::automaticZoom(document);
+        const auto extent = framed ? RenderFrameBuilder::cameraExtent(*framed) : RenderFrameData::CameraExtent {};
+        frame.cameraExtent = extent;
+        if (framed) frame.waterGridBounds = waterGridBoundsFor(extent);
+        if (input_.resizePreview) {
+            const BoardResize both = resizeFootprint(frame);
+            frame.cameraExtent = RenderFrameData::CameraExtent {
+                .originX = both.origin.x - 1,
+                .originY = both.origin.y - 1,
+                .originZ = -1,
+                .width = static_cast<uint32_t>(both.size.x) + 2,
+                .height = static_cast<uint32_t>(both.size.y) + 2,
+                .depth = frame.boardDepth + 2,
+            };
+        }
+    }
+
+    const Input& input_;
+    FrameArena* const arena_;
+    const EditedBoard board_;
+    const Board drawnBoard_;
+    // What decorations and other screens' pieces ask before they are drawn.
+    const std::function<bool(GridPosition3)> shownCell_ =
+        [this](GridPosition3 cell) { return board_.layerShown(cell.z); };
     std::optional<Puzzle::Fence> erasedFence_;
+    // The tile the current tool would place; air for an eraser.
+    TileType previewTile_ = TileType::Air;
+    // Where the tool would place a stream, whose neighbours bend toward it.
+    std::optional<GridPosition3> hoveredStream_;
 };
 
 } // namespace
 
 RenderFrameData RenderFrameBuilder::buildEditor(const EditorInput& input)
 {
-    RenderFrameData frame = EditorFrameBuild(input).build();
-    if (input.ambientLife) {
-        appendAmbientLife(frame, input.manifest, input.settings);
-    }
-    appendEffectLights(frame, input.settings);
-    return frame;
+    return EditorFrameBuild(input, nullptr).build();
 }
 
-RenderFrameData RenderFrameBuilder::buildEditor(
-    const EditorInput& input,
-    FrameArena& arena)
+RenderFrameData RenderFrameBuilder::buildEditor(const EditorInput& input, FrameArena& arena)
 {
-    RenderFrameData frame = EditorFrameBuild(input, &arena).build();
-    if (input.ambientLife) {
-        appendAmbientLife(frame, input.manifest, input.settings);
-    }
-    appendEffectLights(frame, input.settings);
-    return frame;
-}
-
-RenderFrameData::Tile tileVisual(
-    TileType tile,
-    GridPosition3 cell,
-    const AssetManifest& manifest,
-    const PresentationSettings& settings)
-{
-    if (tileTypeIsGround(tile)) {
-        return groundTileVisual(tile, cell, manifest, settings.tileScale(tile));
-    }
-    if (tile == TileType::CrumblingFloor) {
-        // The slab hangs from the walking plane at the top of its support cell.
-        constexpr float thickness = 0.14f;
-        return {
-            .cell = cell,
-            .position = { static_cast<float>(cell.x), static_cast<float>(cell.y) },
-            .color = tileColor(tile),
-            .baseElevation = static_cast<float>(cell.z + 1) - thickness,
-            .height = thickness,
-            .showGrid = false,
-            .model = manifest.modelForTile(tile),
-        };
-    }
-    if (tileTypeIsFence(tile)) {
-        // The model and pick volume straddle only the shared edge. Neither
-        // the scale nor the authored rotation of the underlying tile applies.
-        const GridPosition edge = fenceEdgeOffset(tile);
-        const Vec2 size = edge.x == 0 ? Vec2 { 1.0f, 0.10f } : Vec2 { 0.10f, 1.0f };
-        return {
-            .cell = cell,
-            .position = {
-                static_cast<float>(cell.x) + (1.0f + edge.x - size.x) * 0.5f,
-                static_cast<float>(cell.y) + (1.0f + edge.y - size.y) * 0.5f,
-            },
-            .size = size,
-            .color = tileColor(tile),
-            .baseElevation = static_cast<float>(cell.z),
-            .height = 0.84f,
-            .showGrid = false,
-            .model = manifest.modelForTile(tile),
-            .modelRotationQuarterTurns = static_cast<uint32_t>(tile) -
-                static_cast<uint32_t>(TileType::FenceNorth),
-        };
-    }
-    const bool surfaceEntity = tileTypeIsSurfaceEntity(tile);
-    const bool edgeControl = tileTypeIsButton(tile) || tileTypeIsLever(tile);
-    const uint32_t edgeControlQuarterTurns = tileTypeIsLever(tile)
-        ? leverOrientationQuarterTurns(tile).value_or(0)
-        : buttonOrientationQuarterTurns(tile).value_or(0);
-    const bool rail = tileTypeIsRail(tile);
-    const bool conveyor = tileTypeIsConveyor(tile);
-    const bool rotator = tileTypeIsRotator(tile) || tileTypeIsLockPlate(tile);
-    const bool elevator = tileTypeIsElevator(tile);
-    // Edge controls keep their authored compact footprint and edge placement
-    // inside a unit tile transform, just like the other source-scale models.
-    const float tileSize = rail || elevator || edgeControl || tile == TileType::GemReceiver || tileTypeIsPowerup(tile)
-        ? 1.0f
-        : rotator
-        ? config::rotatorPlateWidthDepth
-        : (surfaceEntity ? settings.geometry.surfaceEntityWidthDepth : 1.0f);
-    const float centeredOffset = (1.0f - tileSize) * 0.5f;
-
-    Vec4 color = tileColor(tile);
-    if (tileTypeIsPlayerStart(tile) || tile == TileType::Enemy ||
-        tileTypeIsTurret(tile) || tileTypeIsRobot(tile) || tile == TileType::Ladder ||
-        tile == TileType::LilyPad || tileTypeIsBeamEmitter(tile)) {
-        color = { 1.0f, 1.0f, 1.0f, 1.0f };
-    }
-    if (tile == TileType::Ice) {
-        color.w = config::iceTintAlpha;
-    }
-    if (elevator) {
-        color = elevatorPlatformColor(Puzzle::Elevator {}.color, 1.0f);
-    }
-
-    const RenderModel model = tileTypeIsPlayerStart(tile)
-        ? manifest.characterModel(characterForStartTile(tile)) : manifest.modelForTile(tile);
-    RenderFrameData::Tile visual {
-        .cell = cell,
-        .position = {
-            static_cast<float>(cell.x) + centeredOffset,
-            static_cast<float>(cell.y) + centeredOffset,
-        },
-        .size = { tileSize, tileSize },
-        .color = color,
-        .baseElevation = static_cast<float>(cell.z),
-        // Conveyors are the reason this is shared: they are neither a surface
-        // entity nor a solid block, so anything that only tests those two ends
-        // up drawing them flat.
-        .height = tile == TileType::Ladder || edgeControl || tile == TileType::GemReceiver || tileTypeIsPowerup(tile)
-            ? 1.0f
-            : rotator
-            ? config::rotatorPlateHeight
-            : elevator
-            ? config::elevatorPlatformHeight
-            : surfaceEntity
-            ? settings.geometry.surfaceEntityHeight
-            : (conveyor
-                    ? config::conveyorTileHeight
-                    : (tileTypeIsSolidBlock(tile) ||
-                              tileTypeOccupiesBoardCell(tile) ||
-                              tileTypeIsMirror(tile) ||
-                              tileTypeIsWardrobe(tile)
-                            ? 1.0f
-                            : 0.0f)),
-        .pickHeight = tileTypeIsPowerup(tile)
-            ? std::optional { 0.34f } : tile == TileType::GemReceiver
-            ? std::optional { 0.14f } : std::nullopt,
-        .blurBehind = tile == TileType::Ice || tileTypeIsCrystal(tile),
-        .showGrid = !tileTypeIsPlayerStart(tile) && tile != TileType::LilyPad,
-        .affectsCameraFit = tileTypeAffectsCameraFit(tile),
-        .interactionOutline = tileTypeHasInteractionOutline(tile),
-        .facetedInteractionOutline = tileTypeIsCrystal(tile),
-        .model = model,
-        .animation = tileTypeIsPlayerStart(tile) || tile == TileType::Enemy
-            ? manifest.playerIdleAnimation()
-            : tileTypeIsRobot(tile) ? robotDriveAnimation(manifest) : noAnimation,
-        .animationInstanceId = tileTypeIsPlayerStart(tile) || tile == TileType::Enemy || tileTypeIsRobot(tile)
-            ? authoredAnimationInstance(tile, cell)
-            : uint64_t { 0 },
-        .animationCrossfades = !tileTypeIsRobot(tile),
-        // Conveyors, robots, turrets, mirrors, rails and edge controls carry an
-        // orientation in their tile type. Each family rotates one shared model.
-        .modelRotationQuarterTurns =
-            tileTypeIsPiston(tile)
-            ? pistonModelQuarterTurns(tile)
-            : edgeControl
-            ? edgeControlQuarterTurns
-            : rules::conveyorDirectionForTile(tile)
-            ? facingQuarterTurns(*rules::conveyorDirectionForTile(tile))
-            : rules::robotDirectionForTile(tile)
-            ? facingQuarterTurns(*rules::robotDirectionForTile(tile))
-            : rules::beamEmitterDirectionForTile(tile)
-            ? facingQuarterTurns(*rules::beamEmitterDirectionForTile(tile))
-            : (rules::turretDirectionForTile(tile)
-                    ? facingQuarterTurns(*rules::turretDirectionForTile(tile))
-                    : railOrientationQuarterTurns(tile).value_or(
-                          mirrorOrientationQuarterTurns(tile).value_or(
-                              lecternOrientationQuarterTurns(tile).value_or(0)))),
-        .modelRotationOffsetRadians = tileTypeIsMirror(tile)
-            ? config::mirrorModelRotationOffsetRadians
-            : 0.0f,
-        .effect = tileTypeHasSplatTop(tile)
-            ? RenderSurfaceEffect::GroundSplat
-            : (tile == TileType::PressurePlate || edgeControl || tile == TileType::End)
-            ? RenderSurfaceEffect::PlateEnergy
-            : RenderSurfaceEffect::Standard,
-        .cliffWall = tileTypeIsCliffWall(tile),
-        .cliffWallVariant = cliffWallVariantFor(tile),
-        .joinedWall = joinedWallFor(tile),
-        .joinedWallVariant = joinedWallVariantFor(tile),
-        .groundTop = tileTypeHasSplatTop(tile),
-    };
-    // Ladders must retain their one-unit repeat interval and wall offset.
-    if (!elevator && tile != TileType::Ladder) {
-        applyTileScale(
-            visual,
-            settings.tileScale(
-                tileTypeIsPlayerStart(tile) ? TileType::Player : tile));
-    }
-    if (tile == TileType::LilyPad) {
-        visual.pickHeight = config::lilyPadPickHeight * visual.height;
-    }
-    return visual;
+    return EditorFrameBuild(input, &arena).build();
 }
 
 } // namespace sokoban

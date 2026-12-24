@@ -1,10 +1,14 @@
 #pragma once
 
+#include "engine/Stopwatch.hpp"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
 
 namespace sokoban {
+
+struct RenderPhaseTiming;
 
 struct FrameTimeSummary {
     uint32_t sampleCount = 0;
@@ -39,6 +43,27 @@ private:
     std::size_t sampleCount_ = 0;
     std::size_t nextSample_ = 0;
     double latestMilliseconds_ = 0.0;
+};
+
+// As the renderer's statistics carry them. The second has the latest sample
+// alone, and does not sort the history.
+[[nodiscard]] RenderPhaseTiming renderPhaseTiming(const FrameTimeSummary& summary);
+[[nodiscard]] RenderPhaseTiming latestPhaseTiming(const FrameTimeTelemetry& telemetry);
+
+// Records how long it lived.
+class ScopedFrameTimer {
+public:
+    explicit ScopedFrameTimer(FrameTimeTelemetry& telemetry)
+        : telemetry_(telemetry)
+    {
+    }
+    ~ScopedFrameTimer() { telemetry_.record(elapsedMilliseconds(start_)); }
+    ScopedFrameTimer(const ScopedFrameTimer&) = delete;
+    ScopedFrameTimer& operator=(const ScopedFrameTimer&) = delete;
+
+private:
+    FrameTimeTelemetry& telemetry_;
+    SteadyTime start_ = std::chrono::steady_clock::now();
 };
 
 } // namespace sokoban

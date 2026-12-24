@@ -3,7 +3,7 @@
 #include "engine/EditorTilePalette.hpp"
 #include "engine/TileDecorations.hpp"
 #include "engine/text/MakerText.hpp"
-#include "engine/ui/MakerUnderwaterPalette.hpp"
+#include "engine/ui/MakerDecorationPalette.hpp"
 #include "engine/ui/Ui.hpp"
 
 #include <algorithm>
@@ -12,7 +12,6 @@
 #include <optional>
 #include <span>
 #include <string_view>
-#include <utility>
 
 namespace sokoban::makerPaletteVariants {
 
@@ -34,6 +33,11 @@ inline constexpr std::array beamColors { BeamColor::Green,
     // Lorekeeper, so keep that existing entry as the family representative.
     if (group->name == "Wardrobe") return TileType::WardrobeRogue;
     return group->tiles[0];
+}
+
+[[nodiscard]] constexpr bool sameTileFamily(TileType a, TileType b)
+{
+    return tileFamily(a) == tileFamily(b);
 }
 
 [[nodiscard]] constexpr bool hasTileVariants(TileType tile)
@@ -89,7 +93,7 @@ inline constexpr auto lonelyVariants = [] {
 [[nodiscard]] constexpr std::array<TileType, beamColors.size()> beamSwatches(
     TileType tile)
 {
-    const auto turns = beamEmitterOrientationQuarterTurns(tile).value_or(0);
+    const auto turns = tileTypeQuarterTurns(tile).value_or(0);
     std::array<TileType, beamColors.size()> result {};
     for (std::size_t index = 0; index < result.size(); ++index)
         result[index] = beamEmitterTile(beamColors[index], turns);
@@ -100,59 +104,6 @@ inline constexpr auto lonelyVariants = [] {
 {
     return tileTypeIsBeamEmitter(tile) ? std::optional { tileColor(tile) }
                                        : std::nullopt;
-}
-
-[[nodiscard]] constexpr Vec4 decorationColor(TileDecorations::Style style)
-{
-    if (const auto* underwater = makerUnderwaterPalette::find(style)) return underwater->color;
-    switch (style) {
-    case TileDecorations::Style::Pebbles:
-        return { 0.72f, 0.76f, 0.72f, 1.0f };
-    case TileDecorations::Style::Grass:
-        return { 0.40f, 0.78f, 0.32f, 1.0f };
-    case TileDecorations::Style::Moss:
-        return { 0.61f, 0.73f, 0.27f, 1.0f };
-    case TileDecorations::Style::Leaves:
-        return { 0.93f, 0.53f, 0.21f, 1.0f };
-    case TileDecorations::Style::Flowers:
-        return { 0.86f, 0.55f, 0.86f, 1.0f };
-    case TileDecorations::Style::Hedge:
-        return { 0.18f, 0.46f, 0.20f, 1.0f };
-    case TileDecorations::Style::SnowDrift:
-    case TileDecorations::Style::SnowCap:
-        return { 0.86f, 0.92f, 1.0f, 1.0f };
-    case TileDecorations::Style::Reeds:
-        return { 0.55f, 0.66f, 0.30f, 1.0f };
-    case TileDecorations::Style::DryStone:
-        return { 0.72f, 0.69f, 0.61f, 1.0f };
-    case TileDecorations::Style::SandDrift:
-        return { 0.93f, 0.80f, 0.58f, 1.0f };
-    case TileDecorations::Style::Ferns:
-        return { 0.42f, 0.66f, 0.24f, 1.0f };
-    case TileDecorations::Style::Shore:
-        return { 0.95f, 0.78f, 0.66f, 1.0f };
-    case TileDecorations::Style::Scree:
-        return { 0.42f, 0.47f, 0.54f, 1.0f };
-    case TileDecorations::Style::Tufts:
-        return { 0.86f, 0.72f, 0.42f, 1.0f };
-    case TileDecorations::Style::Pine:
-        return { 0.56f, 0.26f, 0.10f, 1.0f };
-    case TileDecorations::Style::Fence:
-        return { 0.79f, 0.58f, 0.33f, 1.0f };
-    case TileDecorations::Style::LogRail:
-        return { 0.62f, 0.45f, 0.29f, 1.0f };
-    case TileDecorations::Style::Rope:
-        return { 0.90f, 0.75f, 0.49f, 1.0f };
-    case TileDecorations::Style::Wattle:
-        return { 0.76f, 0.62f, 0.40f, 1.0f };
-    case TileDecorations::Style::IronRailing:
-        return { 0.52f, 0.55f, 0.62f, 1.0f };
-    case TileDecorations::Style::SnowFence:
-        return { 0.84f, 0.40f, 0.26f, 1.0f };
-    default:
-        break;
-    }
-    return { 0.40f, 0.78f, 0.32f, 1.0f };
 }
 
 // A small plan view shows the actual decorated sides, independently of the
@@ -187,7 +138,7 @@ inline void drawDecorationOrientation(
     if (brush.style == TileDecorations::Style::Fence)
         brush.layout = TileDecorations::Layout::Edge;
     const uint8_t mask = TileDecorations::edgeMask(brush);
-    const Vec4 color = decorationColor(brush.style);
+    const Vec4 color = makerDecorationPalette::entryFor(brush.style).color;
     constexpr std::array positions {
         Vec2 { 7, 5 }, Vec2 { 24, 7 }, Vec2 { 7, 24 }, Vec2 { 5, 7 }
     };
@@ -225,39 +176,6 @@ inline void drawDecorationOrientation(
                                                                   : 2.0f);
             }
         }
-    }
-}
-
-inline void drawTileOrientation(
-    UiContext& ui,
-    UiRect bounds,
-    uint32_t quarterTurns,
-    Vec4 color)
-{
-    const float size = std::min(bounds.size.x, bounds.size.y);
-    if (size <= 0.0f) return;
-    const float unit = size / 10.0f;
-    const Vec2 origin = bounds.position +
-        (bounds.size - Vec2 { size, size }) * 0.5f + Vec2 { 1.5f, 1.5f } * unit;
-    // Draw the arrow itself so these controls do not depend on a font having
-    // Unicode arrow glyphs. Each horizontal run rotates around the same square.
-    for (int row = 0; row < 7; ++row) {
-        const int width = row < 4 ? 1 + row * 2 : 1;
-        int x = (7 - width) / 2;
-        int y = row;
-        int w = width;
-        int h = 1;
-        for (uint32_t turn = 0; turn < quarterTurns % 4; ++turn) {
-            const int previousX = x;
-            x = 7 - y - h;
-            y = previousX;
-            std::swap(w, h);
-        }
-        ui.rect(
-            { origin +
-                  Vec2 { static_cast<float>(x), static_cast<float>(y) } * unit,
-              Vec2 { static_cast<float>(w), static_cast<float>(h) } * unit },
-            color);
     }
 }
 

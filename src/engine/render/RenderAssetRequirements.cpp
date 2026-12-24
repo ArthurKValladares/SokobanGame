@@ -1,9 +1,9 @@
 #include "engine/render/RenderAssetRequirements.hpp"
 #include "engine/CliffWallGeometry.hpp"
 #include "engine/ControlVisuals.hpp"
+#include "engine/Lookup.hpp"
 #include "engine/PistonVisuals.hpp"
 #include "engine/GemVisuals.hpp"
-#include "engine/GroundBodyGeometry.hpp"
 #include "engine/GroundTileGeometry.hpp"
 #include "engine/render/BackgroundIslands.hpp"
 #include "engine/render/SelectorRenderConfig.hpp"
@@ -50,7 +50,7 @@ std::vector<PuzzleId> puzzleAssetPrefetchTargets(
     const auto includeSelectable = [&](PuzzleId target, std::optional<uint32_t> selector = {}) {
         if (campaign.selectorViewState(profile, target, selector).status !=
                 PuzzleSelectorStatus::Unavailable &&
-            std::ranges::find(targets, target) == targets.end()) {
+            !contains(targets, target)) {
             targets.push_back(target);
         }
     };
@@ -289,14 +289,11 @@ void assignGroundBody(RenderFrameData::Tile& tile, const AssetManifest& manifest
     const std::vector<Puzzle::GroundSplat>& splats, const std::vector<Puzzle::GroundPaint>& paint,
     GridPosition3 cell)
 {
-    const Puzzle::GroundSplat* splat = Puzzle::groundSplatAt(splats, paint, cell);
-    const GroundRock rock = Puzzle::groundRockAt(splats, paint, cell);
-    if (rock.body == GroundBodySet::Classic) return;
-    const auto find = [&](std::string_view name) { return manifest.findTextureIdByName(name); };
-    tile.groundSplat = splat
-        ? groundSplatTexturesForMaterials(find, splat->base, splat->detail,
-              find(splat->mask), splat->texture2, splat->texture3, rock.body, rock.color)
-        : withGroundRock(groundSplatTexturesForPuzzle(find, std::nullopt), find, rock);
+    const auto look = Puzzle::groundLookAt(splats, paint, cell);
+    if (look.rock.body == GroundBodySet::Classic) return;
+    tile.groundSplat = renderFrameParts::groundTextures(look.splat,
+        look.splat ? GroundSplatTextures {} : renderFrameParts::groundSplatTextures(manifest, std::nullopt),
+        look.rock, manifest);
 }
 
 [[nodiscard]] ModuleTiles moduleTilesForPuzzle(
@@ -310,49 +307,34 @@ void assignGroundBody(RenderFrameData::Tile& tile, const AssetManifest& manifest
     const bool boardHasIce =
         std::ranges::any_of(puzzle.movableTiles(), isIce);
     ModuleTiles result;
-    for (uint32_t z = 0; z < puzzle.depth(); ++z) {
-        for (uint32_t y = 0; y < puzzle.height(); ++y) {
-            for (uint32_t x = 0; x < puzzle.width(); ++x) {
-                const TileType type = puzzle.tileAt(x, y, z);
-                if (!tileTypeIsGround(type) && !tileTypeIsCliffWall(type) &&
-                    joinedWallFor(type) == JoinedWall::None) {
-                    continue;
-                }
-                const GridPosition3 cell {
-                    static_cast<int>(x),
-                    static_cast<int>(y),
-                    static_cast<int>(z),
-                };
-                RenderFrameData::Tile tile =
-                    tileVisual(type, cell, manifest, settings);
-                if (!tile.groundModule && !tile.cliffWall &&
-                    tile.joinedWall == JoinedWall::None) {
-                    continue;
-                }
-                renderFrameParts::applyAuthoredTileRotation(
-                    tile, puzzle.tileRotationQuarterTurns(cell));
-                assignGroundBody(tile, manifest, puzzle.groundSplats(), puzzle.groundPaint(), cell);
-                bool iceMaySupport = false;
-                if (tile.groundModule && z > 0) {
-                    // The same rule the gameplay builder applies, with the
-                    // board's starting movables in place of live state.
-                    const GridPosition3 below { cell.x, cell.y, cell.z - 1 };
-                    const TileType support = puzzle.tileAt(x, y, z - 1);
-                    const bool fixedSupport = support != TileType::Ice &&
-                        groundTileBottomSupport(support);
-                    tile.groundModuleSupported = fixedSupport ||
-                        std::ranges::any_of(puzzle.movableTiles(),
-                            [&](const Puzzle::MovableTile& movable) {
-                                return isIce(movable) &&
-                                    movable.position == below;
-                            });
-                    iceMaySupport = !fixedSupport && boardHasIce;
-                }
-                result.tiles.push_back(tile);
-                result.iceMaySupport.push_back(iceMaySupport ? 1 : 0);
-            }
+    puzzle.forEachCell([&](const GridPosition3& cell) {
+        const TileType type = puzzle.tileAt(cell);
+        if (!tileTypeIsGround(type) && !tileTypeIsCliffWall(type) &&
+            joinedWallFor(type) == JoinedWall::None) {
+            return;
         }
-    }
+        RenderFrameData::Tile tile = tileVisual(type, cell, manifest, settings);
+        if (!tile.groundModule && !tile.cliffWall && tile.joinedWall == JoinedWall::None) {
+            return;
+        }
+        renderFrameParts::applyAuthoredTileRotation(tile, puzzle.tileRotationQuarterTurns(cell));
+        assignGroundBody(tile, manifest, puzzle.groundSplats(), puzzle.groundPaint(), cell);
+        bool iceMaySupport = false;
+        if (tile.groundModule && cell.z > 0) {
+            // The same rule the gameplay builder applies, with the board's
+            // starting movables in place of live state.
+            const GridPosition3 below { cell.x, cell.y, cell.z - 1 };
+            const TileType support = puzzle.tileAt(below);
+            const bool fixedSupport = support != TileType::Ice && groundTileBottomSupport(support);
+            tile.groundModuleSupported = fixedSupport ||
+                std::ranges::any_of(puzzle.movableTiles(), [&](const Puzzle::MovableTile& movable) {
+                    return isIce(movable) && movable.position == below;
+                });
+            iceMaySupport = !fixedSupport && boardHasIce;
+        }
+        result.tiles.push_back(tile);
+        result.iceMaySupport.push_back(iceMaySupport ? 1 : 0);
+    });
     return result;
 }
 
@@ -370,10 +352,7 @@ void requireSelectedModuleBodies(
     if (drawn.empty()) {
         return;
     }
-    processGroundBodyGeometry(drawn);
-    processCliffWallGeometry(drawn, manifest);
-    processJoinedWallGeometry(drawn, manifest);
-    processGroundTileGeometry(drawn, manifest);
+    renderFrameParts::processModuleGeometry(drawn, manifest);
     for (std::size_t index = 0; index < drawn.size(); ++index) {
         const RenderFrameData::Tile& tile = drawn[index];
         if (tile.groundBody) continue;
@@ -400,7 +379,7 @@ void requireAuthoredGroundSplats(RenderAssetRequirements& requirements,
     const AssetManifest& manifest, std::span<const Puzzle::GroundSplat> splats,
     std::span<const Puzzle::GroundPaint> paint)
 {
-    const auto find = [&](std::string_view name) { return manifest.findTextureIdByName(name); };
+    const auto find = manifest.textureFinder();
     for (const auto& splat : splats) {
         requirements.requireGroundSplat(groundSplatTexturesForMaterials(find,
             splat.base, splat.detail, find(splat.mask), splat.texture2, splat.texture3,
@@ -467,82 +446,45 @@ RenderAssetRequirements puzzleAssetRequirements(
     // they must be required like any model texture; unset ids are ignored.
     // Resolved through the same helper the frame builder uses, so preloading
     // cannot fetch a different board's map than the one that gets drawn.
-    const GroundSplatTextures splat = groundSplatTexturesForPuzzle(
-        [&manifest](std::string_view name) {
-            return manifest.findTextureIdByName(name);
-        },
-        location);
-    requirements.requireGroundSplat(splat);
+    requirements.requireGroundSplat(renderFrameParts::groundSplatTextures(manifest, location));
     requirements.requireTexture(manifest.findTextureIdByName(groundRockSideTextureName));
     requireAuthoredGroundSplats(requirements, manifest, puzzle.groundSplats(), puzzle.groundPaint());
 
-    for (uint32_t z = 0; z < puzzle.depth(); ++z) {
-        for (uint32_t y = 0; y < puzzle.height(); ++y) {
-            for (uint32_t x = 0; x < puzzle.width(); ++x) {
-                if (!included({
-                        static_cast<int>(x),
-                        static_cast<int>(y),
-                        static_cast<int>(z),
-                    })) {
-                    continue;
-                }
-                if (tileTypeIsWater(puzzle.tileAt(x, y, z))) {
-                    continue;
-                }
-                if (tileTypeIsGate(puzzle.tileAt(x, y, z))) {
-                    continue;
-                }
-                const TileType tile = puzzle.tileAt(x, y, z);
-                requirements.requireModel(manifest.modelForTile(tile));
-                if (tile == TileType::CrumblingFloor) {
-                    if (const auto shards = manifest.findModelIdByName("CrumblingFloorShards")) {
-                        requirements.requireModel(*shards);
-                        requirements.requireAnimation(manifest.animationIdByName("FloorCrumble"));
-                    }
-                }
-                if (tile == TileType::GemReceiver) {
-                    requirements.requireModel(gemReceiverModel(manifest, true));
-                }
-                if (const auto parts = controlModelParts(manifest, tile)) {
-                    requirements.requireModel(parts->base);
-                    requirements.requireModel(parts->moving);
-                }
-                if (tileTypeIsLever(tile)) {
-                    if (const auto onModel = manifest.findModelIdByName("LeverOn")) {
-                        requirements.requireModel(*onModel);
-                    }
-                }
-                // A plate under a mirror is not in the grid; ask for it too.
-                const std::optional<TileType> plate = puzzle.plateAt({
-                    static_cast<int>(x),
-                    static_cast<int>(y),
-                    static_cast<int>(z),
-                });
-                if (plate && *plate != tile) {
-                    requirements.requireModel(manifest.modelForTile(*plate));
-                    if (*plate == TileType::GemReceiver) {
-                        requirements.requireModel(gemReceiverModel(manifest, true));
-                    }
-                    if (const auto parts = controlModelParts(manifest, *plate)) {
-                        requirements.requireModel(parts->base);
-                        requirements.requireModel(parts->moving);
-                    }
-                    if (tileTypeIsLever(*plate)) {
-                        if (const auto onModel = manifest.findModelIdByName("LeverOn")) {
-                            requirements.requireModel(*onModel);
-                        }
-                    }
-                }
-                if (tileTypeIsRotator(plate.value_or(tile))) {
-                    if (const std::optional<RotatorModelParts> parts =
-                            rotatorModelParts(manifest, *plate)) {
-                        requirements.requireModel(parts->gear);
-                        requirements.requireModel(parts->icon);
-                    }
-                }
+    const auto requireTile = [&](TileType tile) {
+        requirements.requireModel(manifest.modelForTile(tile));
+        if (tile == TileType::CrumblingFloor) {
+            if (const auto shards = manifest.findModelIdByName("CrumblingFloorShards")) {
+                requirements.requireModel(*shards);
+                requirements.requireAnimation(manifest.animationIdByName("FloorCrumble"));
             }
         }
-    }
+        if (tile == TileType::GemReceiver) {
+            requirements.requireModel(gemReceiverModel(manifest, true));
+        }
+        if (const auto parts = controlModelParts(manifest, tile)) {
+            requirements.requireModel(parts->base);
+            requirements.requireModel(parts->moving);
+        }
+        if (tileTypeIsLever(tile)) {
+            if (const auto onModel = manifest.findModelIdByName("LeverOn")) {
+                requirements.requireModel(*onModel);
+            }
+        }
+        if (tileTypeIsRotator(tile)) {
+            if (const auto parts = rotatorModelParts(manifest, tile)) {
+                requirements.requireModel(parts->gear);
+                requirements.requireModel(parts->icon);
+            }
+        }
+    };
+    puzzle.forEachCell([&](const GridPosition3& cell) {
+        const TileType tile = puzzle.tileAt(cell);
+        if (!included(cell) || tileTypeIsWater(tile) || tileTypeIsGate(tile)) return;
+        requireTile(tile);
+        // A plate under a unit or a mirror is not in the grid; ask for it too.
+        const auto plate = puzzle.plateAt(cell);
+        if (plate && *plate != tile) requireTile(*plate);
+    });
     for (const Puzzle::MovableTile& movable : puzzle.movableTiles()) {
         if (included(movable.position)) {
             requirements.requireModel(manifest.modelForTile(movable.type));
@@ -618,8 +560,7 @@ RenderAssetRequirements puzzleAssetRequirements(
         return destinations;
     }
     for (const OverworldScreenRuntime& candidate : map.screens()) {
-        if (std::abs(candidate.slot.x - from->slot.x) +
-                std::abs(candidate.slot.y - from->slot.y) == 1) {
+        if (slotsShareEdge(candidate.slot, from->slot)) {
             destinations.push_back(candidate.id);
         }
     }
@@ -647,10 +588,8 @@ RenderAssetRequirements puzzleAssetRequirements(
     // shared one the board-wide set names.
     for (const OverworldScreenId screen : screens) {
         if (useNumberedGroundMaps) {
-            requirements.requireGroundSplat(groundSplatTexturesForOverworldScreen(
-                [&manifest](std::string_view name) {
-                    return manifest.findTextureIdByName(name);
-                }, screen));
+            requirements.requireGroundSplat(
+                renderFrameParts::overworldGroundSplatTextures(manifest, screen, true));
         }
         if (const auto* component = map.screen(screen)) {
             requireAuthoredGroundSplats(requirements, manifest, component->definition.groundSplats,
@@ -791,8 +730,7 @@ RenderAssetRequirements OverworldTransitionAssetPlanner::begin(
         if (const auto known = state.resolved.find(drawn);
             known != state.resolved.end()) {
             requirements.merge(known->second);
-        } else if (std::ranges::find(state.queued, drawn) ==
-            state.queued.end()) {
+        } else if (!contains(state.queued, drawn)) {
             state.queued.push_back(std::move(drawn));
         }
     };
@@ -865,21 +803,28 @@ RenderAssetRequirements renderAssetRequirementsForOverworldTransitions(
 
 namespace {
 
-// Ground rock variants take the low bits and cliff wall variants follow.
-constexpr uint32_t groundVariantCount =
-    static_cast<uint32_t>(groundRockVariantCount);
-constexpr uint32_t cliffVariantCount =
-    static_cast<uint32_t>(cliffWallModelNames[0].size());
-constexpr uint32_t cliffVariantBit = groundVariantCount;
-constexpr uint32_t hedgeVariantCount =
-    static_cast<uint32_t>(hedgeWallModelNames[0].size());
-constexpr uint32_t hedgeVariantBit = cliffVariantBit + cliffVariantCount;
-// One run of bits per joined wall family, in joinedWallFamilies order.
-constexpr uint32_t joinedVariantBit(std::size_t family)
+// Ground rock variants take the low bits, cliff wall variants follow, and
+// then those of each family of joined walls.
+constexpr auto groundVariantCount = static_cast<uint32_t>(groundRockVariantCount);
+constexpr auto cliffVariantCount = static_cast<uint32_t>(cliffWallVariantCount);
+constexpr auto joinedVariantCount = static_cast<uint32_t>(joinedWallVariantCount);
+
+constexpr uint64_t groundVariantBit(uint32_t variant)
 {
-    return hedgeVariantBit + static_cast<uint32_t>(family) * hedgeVariantCount;
+    return uint64_t { 1 } << variant;
 }
-static_assert(joinedVariantBit(joinedWallFamilies.size()) <= 64,
+
+constexpr uint64_t cliffVariantBit(uint32_t variant)
+{
+    return uint64_t { 1 } << (groundVariantCount + variant);
+}
+
+constexpr uint64_t joinedVariantBit(JoinedWall family, uint32_t variant)
+{
+    return uint64_t { 1 } << (groundVariantCount + cliffVariantCount +
+        (static_cast<uint32_t>(family) - 1) * joinedVariantCount + variant);
+}
+static_assert(groundRockVariantCount + cliffWallVariantCount + joinedWallFamilyCount * joinedWallVariantCount <= 64,
     "Module variants must fit the mask");
 
 } // namespace
@@ -888,19 +833,10 @@ uint64_t moduleBodyVariantsInFrame(const RenderFrameData& frame)
 {
     uint64_t variants = 0;
     for (const RenderFrameData::Tile& tile : frame.tiles) {
-        if (tile.groundModule) {
-            variants |= uint64_t { 1 } << (tile.groundRockVariant % groundVariantCount);
-        }
-        if (tile.cliffWall) {
-            variants |= uint64_t { 1 } << (cliffVariantBit +
-                tile.cliffWallVariant % cliffVariantCount);
-        }
-        for (std::size_t family = 0; family < joinedWallFamilies.size(); ++family) {
-            if (tile.joinedWall == joinedWallFamilies[family]) {
-                variants |= uint64_t { 1 } << (joinedVariantBit(family) +
-                    tile.joinedWallVariant % hedgeVariantCount);
-            }
-        }
+        if (tile.groundModule) variants |= groundVariantBit(tile.groundRockVariant % groundVariantCount);
+        if (tile.cliffWall) variants |= cliffVariantBit(tile.cliffWallVariant % cliffVariantCount);
+        if (tile.joinedWall != JoinedWall::None)
+            variants |= joinedVariantBit(tile.joinedWall, tile.joinedWallVariant % joinedVariantCount);
     }
     return variants;
 }
@@ -909,44 +845,26 @@ RenderAssetRequirements renderAssetRequirementsForModuleVariants(
     uint64_t variants, const AssetManifest& manifest)
 {
     RenderAssetRequirements requirements;
+    const auto require = [&](std::string_view name) {
+        if (const auto model = manifest.findModelIdByName(name)) requirements.requireModel(*model);
+    };
     for (uint32_t variant = 0; variant < groundVariantCount; ++variant) {
-        if ((variants & (uint64_t { 1 } << variant)) == 0) {
-            continue;
-        }
-        for (std::size_t shape = 0;
-             shape < tileModuleCanonicalMasks.size();
-             ++shape) {
+        if ((variants & groundVariantBit(variant)) == 0) continue;
+        for (std::size_t shape = 0; shape < tileModuleCanonicalMasks.size(); ++shape) {
             for (const bool square : { false, true }) {
-                for (const bool bottom : { false, true }) {
-                    if (const auto model = manifest.findModelIdByName(
-                            groundTileModelName(
-                                shape, variant, square, bottom))) {
-                        requirements.requireModel(*model);
-                    }
-                }
+                for (const bool bottom : { false, true })
+                    require(groundTileModelName(shape, variant, square, bottom));
             }
         }
     }
     for (uint32_t variant = 0; variant < cliffVariantCount; ++variant) {
-        if ((variants & (uint64_t { 1 } << (cliffVariantBit + variant))) == 0) {
-            continue;
-        }
-        for (const auto& shapes : cliffWallModelNames) {
-            if (const auto model = manifest.findModelIdByName(shapes[variant])) {
-                requirements.requireModel(*model);
-            }
-        }
+        if ((variants & cliffVariantBit(variant)) == 0) continue;
+        for (const auto& shape : cliffWallModelNames) require(shape[variant]);
     }
-    for (std::size_t family = 0; family < joinedWallFamilies.size(); ++family) {
-        for (uint32_t variant = 0; variant < hedgeVariantCount; ++variant) {
-            if ((variants & (uint64_t { 1 } << (joinedVariantBit(family) + variant))) == 0) {
-                continue;
-            }
-            for (const auto& shapes : joinedWallModelNames(joinedWallFamilies[family])) {
-                if (const auto model = manifest.findModelIdByName(shapes[variant])) {
-                    requirements.requireModel(*model);
-                }
-            }
+    for (const JoinedWall family : joinedWallFamilies) {
+        for (uint32_t variant = 0; variant < joinedVariantCount; ++variant) {
+            if ((variants & joinedVariantBit(family, variant)) == 0) continue;
+            for (const auto& shape : joinedWallModelNames(family)) require(shape[variant]);
         }
     }
     return requirements;

@@ -61,6 +61,11 @@ public:
             uint32_t width = 0;
             uint32_t height = 0;
             const Puzzle::Definition* definition = nullptr;
+
+            [[nodiscard]] bool contains(GridPosition3 cell) const
+            {
+                return inRectangle(cell, origin, width, height);
+            }
         };
 
         const AssetManifest& manifest;
@@ -150,6 +155,11 @@ public:
             uint32_t width = 0;
             uint32_t height = 0;
             const Puzzle::Definition* definition = nullptr;
+
+            [[nodiscard]] bool contains(GridPosition3 cell) const
+            {
+                return inRectangle(cell, origin, width, height);
+            }
         };
 
         struct ElevatorRoutePreview {

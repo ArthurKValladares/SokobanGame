@@ -1,6 +1,5 @@
 #include "engine/render/AssetLoadScheduler.hpp"
 
-#include <algorithm>
 #include <stdexcept>
 
 namespace sokoban {

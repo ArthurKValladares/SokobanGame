@@ -224,8 +224,10 @@ void testGameReadyTileDecorations()
     }) == std::ranges::count_if(TileDecorations::catalog, [](const auto& entry) {
         return !TileDecorations::isSectionStyle(entry.style);
     }));
-    const Puzzle puzzle = Puzzle::loadFromLayers({ { "." }, { "C" } },
-        "tile decorations", std::nullopt, decorations);
+    const Puzzle puzzle = Puzzle::loadFromDefinition({
+        .layers = { { "." }, { "C" } },
+        .decorations = decorations,
+    }, "tile decorations");
     const RenderAssetRequirements requirements = renderAssetRequirementsForPuzzle(puzzle, manifest);
     for (const Puzzle::Decoration& decoration : decorations) {
         CHECK(requirements.contains(manifest.modelIdByName(decoration.model)));
@@ -384,8 +386,10 @@ void testGameReadySceneryModels()
     CHECK(pieces == 168);
     CHECK(glowing == 30);
     CHECK(swaying == 45);
-    const Puzzle puzzle = Puzzle::loadFromLayers({ { "." }, { "C" } },
-        "scenery", std::nullopt, decorations);
+    const Puzzle puzzle = Puzzle::loadFromDefinition({
+        .layers = { { "." }, { "C" } },
+        .decorations = decorations,
+    }, "scenery");
     const RenderAssetRequirements requirements = renderAssetRequirementsForPuzzle(puzzle, manifest);
     for (const Puzzle::Decoration& decoration : decorations) {
         CHECK(requirements.contains(manifest.modelIdByName(decoration.model)));
@@ -518,8 +522,10 @@ void testGameReadyModularFenceDecorations()
     CHECK(std::ranges::count_if(manifest.models(), [](const auto& model) {
         return model.name.starts_with("TileDecorationFence");
     }) == 8);
-    const Puzzle puzzle = Puzzle::loadFromLayers({ { "." }, { "C" } },
-        "modular fence decorations", std::nullopt, decorations);
+    const Puzzle puzzle = Puzzle::loadFromDefinition({
+        .layers = { { "." }, { "C" } },
+        .decorations = decorations,
+    }, "modular fence decorations");
     const RenderAssetRequirements requirements = renderAssetRequirementsForPuzzle(puzzle, manifest);
     for (const Puzzle::Decoration& decoration : decorations) {
         CHECK(requirements.contains(manifest.modelIdByName(decoration.model)));

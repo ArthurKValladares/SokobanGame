@@ -106,7 +106,45 @@ bool isColorControl(UiControlId id)
     return id == svId || id == hueId;
 }
 
+bool isField(UiControlId id)
+{
+    return id >= firstFieldId && id < copyId;
+}
+
 } // namespace
+
+// One frame of the picker: where its parts go, and what the pointer holds.
+struct UiColorPicker::Frame {
+    UiContext& ui;
+    const UiColorPickerInput& input;
+    bool stacked = false; // The fields below the color, in a narrow window.
+    Vec2 size;            // Before `scale`, as are the numbers below.
+    float scale = 1.0f;
+
+    UiRect panel;
+    UiRect header;
+    // Where a press this frame has taken hold of the header.
+    std::optional<UiRect> grabbedHeader;
+    bool headerHeld = false;
+
+    // The square of saturation and value, and the bar of hues.
+    UiRect sv;
+    UiRect hue;
+    bool svHeld = false;
+    bool hueHeld = false;
+
+    UiRect copy;
+    UiRect cancel;
+    UiRect apply;
+    UiNavigation navigation;
+
+    [[nodiscard]] UiRect at(float x, float y, float width, float height) const
+    {
+        return { panel.position + Vec2 { x, y } * scale, Vec2 { width, height } * scale };
+    }
+    [[nodiscard]] float visualHeight() const { return stacked ? 172.0f : 222.0f; }
+    [[nodiscard]] Vec2 fields() const { return stacked ? Vec2 { 20.0f, 326.0f } : Vec2 { 318.0f, 63.0f }; }
+};
 
 void UiColorPicker::open(Vec3 initial, std::string_view title)
 {
@@ -252,282 +290,228 @@ void UiColorPicker::setHsv(float hue, float saturation, float value)
     syncFields();
 }
 
+void UiColorPicker::movePanel(Frame& frame, Vec2 viewport)
+{
+    UiContext& ui = frame.ui;
+    const float scale = frame.scale;
+    const Vec2 size = frame.size * scale;
+    const float margin = 12.0f * scale;
+    const Vec2 headerSize { size.x, 49.0f * scale };
+    const bool resized = viewport != previousViewport_ || size != previousPanelSize_;
+    previousViewport_ = viewport;
+    previousPanelSize_ = size;
+    Vec2 position = panelPosition_.value_or((viewport - size) * 0.5f);
+    if (resized) {
+        position.x = std::clamp(position.x, margin, std::max(margin, viewport.x - size.x - margin));
+        position.y = std::clamp(position.y, margin, std::max(margin, viewport.y - size.y - margin));
+    }
+
+    const UiRect header { position, headerSize };
+    if (ui.clicked(header)) {
+        frame.grabbedHeader = header;
+        headerGrab_ = *ui.mousePressPosition() - position;
+    }
+    const auto pointer = ui.dragPosition("color.window-header", header);
+    frame.headerHeld = pointer.has_value();
+    if (pointer && headerGrab_) {
+        if (resized && !frame.grabbedHeader) *headerGrab_ = *pointer - position;
+        const Vec2 target = *pointer - *headerGrab_;
+        // The panel can be moved aside even in a compact viewport. Keep the
+        // header reachable, and fit the whole panel again when the viewport
+        // changes.
+        const float gripWidth = 128.0f * scale;
+        position.x = std::clamp(target.x, margin + gripWidth - size.x, viewport.x - margin - gripWidth);
+        position.y = std::clamp(target.y, margin, viewport.y - margin - headerSize.y);
+    }
+    if (!pointer || !ui.mouseDown()) headerGrab_.reset();
+    panelPosition_ = position;
+    frame.panel = { position, size };
+    frame.header = { position, headerSize };
+
+    const float width = frame.stacked ? 332.0f : 276.0f;
+    frame.sv = frame.at(20.0f, 63.0f, width, frame.visualHeight());
+    frame.hue = frame.at(20.0f, 78.0f + frame.visualHeight(), width, 18.0f);
+    const Vec2 fields = frame.fields();
+    for (std::size_t i = 0; i < fieldBounds_.size(); ++i) {
+        // The first shares its line with the button that copies it.
+        fieldBounds_[i] = frame.at(fields.x + 48.0f, fields.y + 49.0f * static_cast<float>(i),
+            frame.size.x - fields.x - (i == 0 ? 164.0f : 68.0f), 34.0f);
+    }
+    frame.copy = frame.at(frame.size.x - 108.0f, fields.y, 88.0f, 34.0f);
+    frame.cancel = frame.at(frame.size.x - 230.0f, frame.size.y - 58.0f, 96.0f, 38.0f);
+    frame.apply = frame.at(frame.size.x - 124.0f, frame.size.y - 58.0f, 104.0f, 38.0f);
+}
+
+// Changes the color with the pointer, or with the arrow keys once Enter has
+// taken hold of the square or the bar.
+void UiColorPicker::adjustColor(Frame& frame)
+{
+    UiContext& ui = frame.ui;
+    if (frame.headerHeld) adjusting_ = false;
+    if (const auto pointer = ui.dragPosition("color.saturation-value", frame.sv)) {
+        const UiRect& sv = frame.sv;
+        frame.svHeld = ui.mouseDown();
+        adjusting_ = false;
+        setHsv(hue_, normalized(pointer->x, sv.position.x, sv.size.x),
+            1.0f - normalized(pointer->y, sv.position.y, sv.size.y));
+    }
+    if (const auto pointer = ui.dragPosition("color.hue", frame.hue)) {
+        frame.hueHeld = ui.mouseDown();
+        adjusting_ = false;
+        setHsv(360.0f * normalized(pointer->x, frame.hue.position.x, frame.hue.size.x), saturation_, value_);
+    }
+
+    frame.navigation = frame.headerHeld ? UiNavigation {} : frame.input.navigation;
+    if (adjusting_) {
+        frame.navigation.previous = frame.navigation.next = false;
+        const float dx = static_cast<float>(frame.input.horizontalStep);
+        const float dy = static_cast<float>(frame.input.verticalStep);
+        if (dx == 0.0f && dy == 0.0f) return;
+        if (focus_ == hueId) setHsv(std::fmod(hue_ + (dx + dy) * 3.0f + 360.0f, 360.0f), saturation_, value_);
+        else setHsv(hue_, saturation_ + dx * 0.02f, value_ + dy * 0.02f);
+    } else if (activeField_ && (frame.navigation.previous || frame.navigation.next)) {
+        submitText();
+        if (activeField_) frame.navigation.previous = frame.navigation.next = false;
+    }
+}
+
+void UiColorPicker::drawColor(const Frame& frame) const
+{
+    UiContext& ui = frame.ui;
+    const float scale = frame.scale;
+    ui.panel(frame.panel, UiPanelPattern::Diamonds);
+    ui.paperRect(frame.header, headerGrab_ || ui.hovered(frame.header) ? activeTitleBar : titleBar,
+        headerGrab_ ? UiPaper::Pressed : UiPaper::Strip, scale);
+    const UiRect title = frame.at(20.0f, 12.0f, frame.size.x - 69.0f, 32.0f);
+    ui.pushClip(title);
+    ui.heading(title.position, title_, ink, 25.0f * scale);
+    ui.popClip();
+    for (const float top : { 19.0f, 24.0f, 29.0f }) ui.rect(frame.at(frame.size.x - 34.0f, top, 14.0f, 1.0f), mutedInk);
+    ui.divider(frame.at(20.0f, 49.0f, frame.size.x - 40.0f, 1.0f));
+
+    if (focus_ == svId) drawFocus(ui, frame.sv, scale);
+    if (focus_ == hueId) drawFocus(ui, frame.hue, scale);
+    drawColorField(ui, frame.sv, colorValues::fromHsv({ hue_, 1.0f, 1.0f }), { saturation_, 1.0f - value_ }, scale,
+        frame.svHeld ? UiPaper::Pressed : UiPaper::Handle);
+    drawHueBar(ui, frame.hue, hue_, scale, frame.hueHeld ? UiPaper::Pressed : UiPaper::Handle);
+    const UiRect swatch = frame.at(20.0f, 110.0f + frame.visualHeight(), 56.0f, 28.0f);
+    ui.latticeSurface(swatch, opaque(color_), ink, scale);
+    ui.text(swatch.position + Vec2 { 66.0f, 2.0f } * scale, tr(ShellText::ColorPreview), mutedInk, 15.0f * scale);
+    if (adjusting_) {
+        ui.text(swatch.position + Vec2 { 130.0f, 4.0f } * scale, tr(ShellText::ColorArrowKeys), mutedInk,
+            13.0f * scale);
+    }
+}
+
+void UiColorPicker::drawFields(const Frame& frame, bool pressHandled)
+{
+    for (std::size_t i = 0; i < fieldInfo.size(); ++i) {
+        const UiRect bounds = fieldBounds_[i];
+        frame.ui.text(bounds.position + Vec2 { -48.0f, 7.0f } * frame.scale, fieldInfo[i].label, mutedInk,
+            14.0f * frame.scale);
+        const auto result = fields_[i].draw(frame.ui, fieldInfo[i].id, bounds, edits_[i],
+            {
+                .focused = activeField_ == i,
+                .extendSelection = frame.input.extendTextSelection,
+                .pressAlreadyHandled = pressHandled,
+                .textSize = textSize_,
+            });
+        if (activeField_ == i) caret_ = result.caret;
+    }
+}
+
+// Moves the focus, and starts and ends typing and adjusting with the keyboard.
+// Returns the control that was activated.
+UiControlId UiColorPicker::updateFocus(const Frame& frame)
+{
+    std::array<UiControlRegion, headerId> regions;
+    const auto add = [&](UiControlId id, UiRect bounds) { regions[id - 1] = { id, bounds }; };
+    add(svId, frame.sv);
+    add(hueId, frame.hue);
+    for (std::size_t i = 0; i < fieldBounds_.size(); ++i) add(firstFieldId + i, fieldBounds_[i]);
+    add(copyId, frame.copy);
+    add(cancelId, frame.cancel);
+    add(applyId, frame.apply);
+    regions[headerId - 1] = { headerId, frame.grabbedHeader.value_or(frame.header), true, false };
+
+    const auto interaction = frame.ui.resolveControls("Color picker", regions, focus_, frame.navigation);
+    const UiControlId previousFocus = std::exchange(focus_, interaction.focused);
+    const bool wasAdjusting = std::exchange(adjusting_, adjusting_ && isColorControl(focus_));
+    const bool wasTyping = textFocused();
+    const bool keyboardActivate =
+        frame.navigation.activate && !frame.ui.mousePressPosition() && !interaction.released;
+    if (keyboardActivate) {
+        if (isColorControl(interaction.activated)) adjusting_ = !wasAdjusting;
+        else if (wasTyping && interaction.activated == firstFieldId + *activeField_) submitText();
+    }
+    // Arrow/Tab navigation activates a field for typing. A mouse press goes
+    // through its caret hit-test before controls resolve.
+    const bool entered = !wasTyping && keyboardActivate && interaction.activated == focus_;
+    const bool moved = focus_ != previousFocus && (frame.navigation.previous || frame.navigation.next);
+    if (isField(focus_) && !textFocused() && (entered || moved)) {
+        const auto index = static_cast<std::size_t>(focus_ - firstFieldId);
+        focusField(index);
+        edits_[index].selectAll();
+    }
+    return interaction.activated;
+}
+
+UiColorPickerAction UiColorPicker::drawFooter(const Frame& frame, UiControlId activated)
+{
+    using Command = UiColorPickerAction::Command;
+    using Tone = uiControls::ButtonTone;
+    UiContext& ui = frame.ui;
+    const auto button = [&](UiControlId id, UiRect bounds, std::string_view label, Tone tone = Tone::Normal) {
+        return uiControls::button(ui, bounds, label,
+            { .tone = tone, .focused = focus_ == id, .activate = activated == id,
+                .contentScale = 0.73f * frame.scale });
+    };
+    const bool copied = button(copyId, frame.copy, tr(ShellText::ColorCopyHex));
+    const bool cancelled = button(cancelId, frame.cancel, tr(CommonText::Cancel));
+    const bool submitted = button(applyId, frame.apply, tr(CommonText::Apply), Tone::Accent);
+    if (submitted || copied) submitText();
+    const UiRect error = frame.at(20.0f, frame.size.y - 86.0f, frame.size.x - 40.0f, 23.0f);
+    ui.pushClip(error);
+    ui.text(error.position, fieldError_ ? tr(ShellText::ColorInvalidValue) : std::string_view(error_), errorInk,
+        15.0f * frame.scale);
+    ui.popClip();
+    if (cancelled) return { .command = Command::Cancel };
+    // A field that holds no color keeps the picker open.
+    if (activeField_) return {};
+    if (submitted) return { .command = Command::Apply, .color = color_ };
+    if (copied) return { .command = Command::CopyHex, .hex = colorValues::format(color_, Format::Hex) };
+    return {};
+}
+
 UiColorPickerAction UiColorPicker::draw(
     UiContext& ui,
     Vec2 viewport,
     float scale,
     const UiColorPickerInput& input)
 {
-    using Command = UiColorPickerAction::Command;
-    constexpr Vec2 preferred { 608.0f, 450.0f };
-    const bool stacked = viewport.x < 540.0f * scale && viewport.y > viewport.x;
-    const Vec2 logicalSize = stacked ? Vec2 { 372.0f, 652.0f } : preferred;
-    scale = std::min({ scale,
-                       viewport.x / (logicalSize.x + 24.0f),
-                       viewport.y / (logicalSize.y + 24.0f) });
-    if (!std::isfinite(scale) || scale <= 0.0f) return {};
-    const Vec2 panelSize = logicalSize * scale;
-    const float margin = 12.0f * scale;
-    const float headerHeight = 49.0f * scale;
-    const bool resized =
-        viewport != previousViewport_ || panelSize != previousPanelSize_;
-    previousViewport_ = viewport;
-    previousPanelSize_ = panelSize;
-    Vec2 position = panelPosition_.value_or((viewport - panelSize) * 0.5f);
-    if (resized) {
-        position.x = std::clamp(
-            position.x,
-            margin,
-            std::max(margin, viewport.x - panelSize.x - margin));
-        position.y = std::clamp(
-            position.y,
-            margin,
-            std::max(margin, viewport.y - panelSize.y - margin));
-    }
+    Frame frame { .ui = ui, .input = input };
+    frame.stacked = viewport.x < 540.0f * scale && viewport.y > viewport.x;
+    frame.size = frame.stacked ? Vec2 { 372.0f, 652.0f } : Vec2 { 608.0f, 450.0f };
+    frame.scale = std::min(
+        { scale, viewport.x / (frame.size.x + 24.0f), viewport.y / (frame.size.y + 24.0f) });
+    if (!std::isfinite(frame.scale) || frame.scale <= 0.0f) return {};
+    textSize_ = 17.0f * frame.scale;
+    movePanel(frame, viewport);
 
-    const UiRect headerBeforeDrag { position, { panelSize.x, headerHeight } };
-    const bool grabbedHeader = ui.clicked(headerBeforeDrag);
-    if (grabbedHeader) headerGrab_ = *ui.mousePressPosition() - position;
-    const auto pointer =
-        ui.dragPosition("color.window-header", headerBeforeDrag);
-    if (pointer && headerGrab_) {
-        if (resized && !grabbedHeader) *headerGrab_ = *pointer - position;
-        const Vec2 target = *pointer - *headerGrab_;
-        // The panel can be moved aside even in a compact viewport. Keep the
-        // header reachable, and fit the whole panel again when the viewport
-        // changes.
-        const float gripWidth = 128.0f * scale;
-        position.x = std::clamp(
-            target.x,
-            margin + gripWidth - panelSize.x,
-            viewport.x - margin - gripWidth);
-        position.y =
-            std::clamp(target.y, margin, viewport.y - margin - headerHeight);
+    bool pressHandled = std::exchange(pressHandled_, false);
+    if (const auto press = ui.mousePressPosition(); press && !pressHandled) {
+        if (frame.grabbedHeader) submitText();
+        else (void)handleTextPress(ui, *press, input.extendTextSelection);
+        pressHandled_ = false;
+        pressHandled = true;
     }
-    if (!pointer || !ui.mouseDown()) headerGrab_.reset();
-    panelPosition_ = position;
-
-    const UiRect panel { position, panelSize };
-    const auto boundsAt = [&](float x, float y, float w, float h) -> UiRect {
-        return { panel.position + Vec2 { x, y } * scale,
-                 Vec2 { w, h } * scale };
-    };
-    const float visualWidth = stacked ? 332.0f : 276.0f;
-    const float visualHeight = stacked ? 172.0f : 222.0f;
-    const UiRect sv = boundsAt(20.0f, 63.0f, visualWidth, visualHeight);
-    const UiRect hue =
-        boundsAt(20.0f, 78.0f + visualHeight, visualWidth, 18.0f);
-    const UiRect swatch = boundsAt(20.0f, 110.0f + visualHeight, 56.0f, 28.0f);
-    const float valuesX = stacked ? 20.0f : 318.0f;
-    const float valuesY = stacked ? 326.0f : 63.0f;
-    const float fieldsWidth = logicalSize.x - valuesX - 68.0f;
-    const UiRect copy = boundsAt(logicalSize.x - 108.0f, valuesY, 88.0f, 34.0f);
-    const UiRect cancel =
-        boundsAt(logicalSize.x - 230.0f, logicalSize.y - 58.0f, 96.0f, 38.0f);
-    const UiRect apply =
-        boundsAt(logicalSize.x - 124.0f, logicalSize.y - 58.0f, 104.0f, 38.0f);
-    for (std::size_t i = 0; i < fieldBounds_.size(); ++i) {
-        const float width = i == 0 ? fieldsWidth - 96.0f : fieldsWidth;
-        fieldBounds_[i] = boundsAt(
-            valuesX + 48.0f,
-            valuesY + 49.0f * static_cast<float>(i),
-            width,
-            34.0f);
-    }
-    textSize_ = 17.0f * scale;
-    bool handled = std::exchange(pressHandled_, false);
-    if (!handled) {
-        if (const auto press = ui.mousePressPosition()) {
-            if (grabbedHeader)
-                submitText();
-            else
-                (void)handleTextPress(ui, *press, input.extendTextSelection);
-            pressHandled_ = false;
-            handled = true;
-        }
-    }
-
     (void)updateField(false);
-    if (pointer) adjusting_ = false;
-    const auto svPointer = ui.dragPosition("color.saturation-value", sv);
-    if (svPointer) {
-        adjusting_ = false;
-        setHsv(
-            hue_,
-            normalized(svPointer->x, sv.position.x, sv.size.x),
-            1.0f - normalized(svPointer->y, sv.position.y, sv.size.y));
-    }
-    const auto huePointer = ui.dragPosition("color.hue", hue);
-    if (huePointer) {
-        adjusting_ = false;
-        setHsv(
-            360.0f * normalized(huePointer->x, hue.position.x, hue.size.x),
-            saturation_,
-            value_);
-    }
-
-    const bool wasAdjusting = adjusting_;
-    UiNavigation navigation = pointer ? UiNavigation {} : input.navigation;
-    if (adjusting_) {
-        navigation.previous = navigation.next = false;
-        if (input.horizontalStep || input.verticalStep) {
-            const float dx = static_cast<float>(input.horizontalStep);
-            const float dy = static_cast<float>(input.verticalStep);
-            if (focus_ == hueId) {
-                setHsv(
-                    std::fmod(hue_ + (dx + dy) * 3.0f + 360.0f, 360.0f),
-                    saturation_,
-                    value_);
-            } else {
-                setHsv(hue_, saturation_ + dx * 0.02f, value_ + dy * 0.02f);
-            }
-        }
-    } else if (activeField_ && (navigation.previous || navigation.next)) {
-        submitText();
-        if (activeField_) navigation.previous = navigation.next = false;
-    }
+    adjustColor(frame);
 
     const UiContext::Popup popup(ui, UiPopup::ColorPicker);
-    ui.panel(panel, UiPanelPattern::Diamonds);
-    const UiRect header { panel.position, { panelSize.x, headerHeight } };
-    ui.paperRect(header, headerGrab_ || ui.hovered(header) ? activeTitleBar : titleBar,
-        headerGrab_ ? UiPaper::Pressed : UiPaper::Strip, scale);
-    const UiRect title = boundsAt(20.0f, 12.0f, logicalSize.x - 69.0f, 32.0f);
-    ui.pushClip(title);
-    ui.heading(title.position, title_, ink, 25.0f * scale);
-    ui.popClip();
-    for (float top : { 19.0f, 24.0f, 29.0f }) {
-        ui.rect(boundsAt(logicalSize.x - 34.0f, top, 14.0f, 1.0f), mutedInk);
-    }
-    ui.divider(boundsAt(20.0f, 49.0f, logicalSize.x - 40.0f, 1.0f));
-    if (focus_ == svId) drawFocus(ui, sv, scale);
-    if (focus_ == hueId) drawFocus(ui, hue, scale);
-    drawColorField(
-        ui,
-        sv,
-        colorValues::fromHsv({ hue_, 1.0f, 1.0f }),
-        { saturation_, 1.0f - value_ },
-        scale,
-        svPointer && ui.mouseDown() ? UiPaper::Pressed : UiPaper::Handle);
-    drawHueBar(ui, hue, hue_, scale,
-        huePointer && ui.mouseDown() ? UiPaper::Pressed : UiPaper::Handle);
-    ui.latticeSurface(swatch, opaque(color_), ink, scale);
-    ui.text(
-        swatch.position + Vec2 { 66.0f, 2.0f } * scale,
-        tr(ShellText::ColorPreview),
-        mutedInk,
-        15.0f * scale);
-    if (adjusting_) {
-        ui.text(
-            swatch.position + Vec2 { 130.0f, 4.0f } * scale,
-            tr(ShellText::ColorArrowKeys),
-            mutedInk,
-            13.0f * scale);
-    }
-
-    std::array<UiControlRegion, 2 + fieldInfo.size() + 4> regions;
-    regions[0] = { svId, sv };
-    regions[1] = { hueId, hue };
-    for (std::size_t i = 0; i < fieldInfo.size(); ++i) {
-        const auto& field = fieldInfo[i];
-        const auto fieldBounds = fieldBounds_[i];
-        ui.text(
-            { panel.position.x + valuesX * scale,
-              fieldBounds.position.y + 7.0f * scale },
-            field.label,
-            mutedInk,
-            14.0f * scale);
-        const auto result = fields_[i].draw(
-            ui,
-            field.id,
-            fieldBounds,
-            edits_[i],
-            {
-                .focused = activeField_ == i,
-                .extendSelection = input.extendTextSelection,
-                .pressAlreadyHandled = handled,
-                .textSize = textSize_,
-            });
-        if (activeField_ == i) caret_ = result.caret;
-        regions[i + 2] = { firstFieldId + i, fieldBounds };
-    }
-    regions[regions.size() - 4] = { copyId, copy };
-    regions[regions.size() - 3] = { cancelId, cancel };
-    regions[regions.size() - 2] = { applyId, apply };
-    regions.back() = {
-        headerId, grabbedHeader ? headerBeforeDrag : header, true, false
-    };
-    const auto interaction =
-        ui.resolveControls("Color picker", regions, focus_, navigation);
-    const UiControlId previousFocus =
-        std::exchange(focus_, interaction.focused);
-    if (!isColorControl(focus_)) adjusting_ = false;
-    const bool keyboardActivate = navigation.activate &&
-        !ui.mousePressPosition() && !interaction.released;
-    const auto editedField = activeField_;
-    if (keyboardActivate) {
-        if (isColorControl(interaction.activated))
-            adjusting_ = !wasAdjusting;
-        else if (
-            editedField && interaction.activated == firstFieldId + *editedField)
-            submitText();
-    }
-    // Arrow/Tab navigation activates a field for typing. A mouse press goes
-    // through its caret hit-test before controls resolve.
-    const bool enteredField =
-        !editedField && keyboardActivate && interaction.activated == focus_;
-    const bool movedToField =
-        focus_ != previousFocus && (navigation.previous || navigation.next);
-    if (focus_ >= firstFieldId && focus_ < copyId && !activeField_ &&
-        (enteredField || movedToField)) {
-        const auto index = static_cast<std::size_t>(focus_ - firstFieldId);
-        focusField(index);
-        edits_[index].selectAll();
-    }
-
-    const auto button = [&](UiControlId id,
-                            UiRect bounds,
-                            std::string_view label,
-                            uiControls::ButtonTone tone) {
-        return uiControls::button(
-            ui,
-            bounds,
-            label,
-            {
-                .tone = tone,
-                .focused = focus_ == id,
-                .activate = interaction.activated == id,
-                .contentScale = 0.73f * scale,
-            });
-    };
-    const bool copied = button(
-        copyId,
-        copy,
-        tr(ShellText::ColorCopyHex),
-        uiControls::ButtonTone::Normal);
-    const bool cancelled = button(
-        cancelId,
-        cancel,
-        tr(CommonText::Cancel),
-        uiControls::ButtonTone::Normal);
-    const bool submitted = button(
-        applyId, apply, tr(CommonText::Apply), uiControls::ButtonTone::Accent);
-    if (submitted || copied) submitText();
-    const UiRect errorBounds =
-        boundsAt(20.0f, logicalSize.y - 86.0f, logicalSize.x - 40.0f, 23.0f);
-    const std::string_view error = fieldError_
-        ? std::string_view(tr(ShellText::ColorInvalidValue))
-        : std::string_view(error_);
-    ui.pushClip(errorBounds);
-    ui.text(errorBounds.position, error, errorInk, 15.0f * scale);
-    ui.popClip();
-    if (cancelled) return { .command = Command::Cancel };
-    if (activeField_) return {};
-    if (submitted) return { .command = Command::Apply, .color = color_ };
-    if (copied)
-        return { .command = Command::CopyHex,
-                 .hex = colorValues::format(color_, Format::Hex) };
-    return {};
+    drawColor(frame);
+    drawFields(frame, pressHandled);
+    return drawFooter(frame, updateFocus(frame));
 }
 
 } // namespace sokoban

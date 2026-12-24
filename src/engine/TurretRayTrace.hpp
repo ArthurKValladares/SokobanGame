@@ -2,7 +2,6 @@
 
 #include "engine/Rules.hpp"
 
-#include <algorithm>
 #include <utility>
 #include <cstdint>
 

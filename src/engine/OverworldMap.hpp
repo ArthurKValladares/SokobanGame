@@ -3,6 +3,7 @@
 #include "engine/Puzzle.hpp"
 
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <optional>
 #include <span>
@@ -19,6 +20,25 @@ struct OverworldSlot {
 
     bool operator==(const OverworldSlot&) const = default;
 };
+
+// How many screens `to` lies east and south of `from`.
+[[nodiscard]] constexpr GridPosition operator-(OverworldSlot to, OverworldSlot from)
+{
+    return { to.x - from.x, to.y - from.y };
+}
+
+// Whether two screens lie side by side.
+[[nodiscard]] inline bool slotsShareEdge(OverworldSlot a, OverworldSlot b)
+{
+    return gridDistance(a - b, {}) == 1;
+}
+
+// Whether two screens meet at an edge or a corner. A screen meets itself.
+[[nodiscard]] inline bool slotsMeet(OverworldSlot a, OverworldSlot b)
+{
+    const GridPosition apart = a - b;
+    return std::abs(apart.x) <= 1 && std::abs(apart.y) <= 1;
+}
 
 struct OverworldScreenSpec {
     OverworldScreenId id = 0;
@@ -38,12 +58,21 @@ struct OverworldLayout {
     uint32_t screenHeight = 0;
     std::vector<OverworldScreenSpec> screens;
     bool operator==(const OverworldLayout&) const = default;
+
+    // Where a screen's first cell lies on a board whose own first cell is that
+    // of the screen in slot `from`.
+    [[nodiscard]] GridPosition screenOrigin(OverworldSlot slot, OverworldSlot from) const
+    {
+        const GridPosition screensAway = slot - from;
+        return { screensAway.x * static_cast<int>(screenWidth), screensAway.y * static_cast<int>(screenHeight) };
+    }
 };
 
 // Strict, versioned layout I/O. The path names layout.json itself rather than
 // its parent directory so project transactions can stage or inspect one file.
 [[nodiscard]] OverworldLayout loadOverworldLayout(
     const std::filesystem::path& path);
+[[nodiscard]] std::string overworldScreenFilename(OverworldScreenId id);
 [[nodiscard]] std::optional<OverworldScreenId> overworldScreenIdFromFilename(
     const std::filesystem::path& path);
 void writeOverworldLayout(

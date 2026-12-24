@@ -1,10 +1,10 @@
 #include "engine/OverworldSplatTiling.hpp"
-#include "engine/render/GroundSplatNames.hpp"
 
 #include "engine/AssetManifest.hpp"
+#include "engine/Paths.hpp"
+#include "engine/render/GroundSplatNames.hpp"
 
 #include <algorithm>
-#include <cctype>
 #include <cstdint>
 #include <limits>
 #include <map>
@@ -14,20 +14,6 @@
 
 namespace sokoban {
 namespace {
-
-std::string pathIdentity(const std::string& path)
-{
-    std::string portable = path;
-    std::replace(portable.begin(), portable.end(), '\\', '/');
-    std::string identity =
-        std::filesystem::path(portable).lexically_normal().generic_string();
-#ifdef _WIN32
-    std::ranges::transform(identity, identity.begin(), [](unsigned char value) {
-        return static_cast<char>(std::tolower(value));
-    });
-#endif
-    return identity;
-}
 
 const AssetManifest::Texture* textureByName(
     const AssetManifest& manifest, const std::string& name)
@@ -48,12 +34,12 @@ std::string legacyMaskName(
 bool sameMaterials(
     const Puzzle::GroundSplat& left, const Puzzle::GroundSplat& right)
 {
-    const auto effective = [](const std::string& name, const char* fallback) -> std::string_view {
-        return name.empty() ? std::string_view(fallback) : std::string_view(name);
+    const auto effective = [](std::string_view name, std::string_view fallback) {
+        return name.empty() ? fallback : name;
     };
     return left.base == right.base && left.detail == right.detail &&
-        effective(left.texture2, "GroundAutumnGrass") == effective(right.texture2, "GroundAutumnGrass") &&
-        effective(left.texture3, "GroundAutumnRock") == effective(right.texture3, "GroundAutumnRock");
+        effective(left.texture2, groundSplatTexture2Name) == effective(right.texture2, groundSplatTexture2Name) &&
+        effective(left.texture3, groundSplatTexture3Name) == effective(right.texture3, groundSplatTexture3Name);
 }
 
 bool sameSelection(
@@ -146,7 +132,7 @@ OverworldSplatTilingPlan planOverworldSplatTiling(
         if (name.empty()) return;
         ++nameUses[name];
         if (const auto* texture = textureByName(request.manifest, name)) {
-            ++pathUses[pathIdentity(texture->path)];
+            ++pathUses[pathKey(portablePath(texture->path))];
         }
     };
     for (const auto& screen : request.screens) {
@@ -166,7 +152,7 @@ OverworldSplatTilingPlan planOverworldSplatTiling(
     std::set<std::string> allocatedPaths;
     for (const auto& texture : request.manifest.textures()) {
         allocatedNames.insert(texture.name);
-        allocatedPaths.insert(pathIdentity(texture.path));
+        allocatedPaths.insert(pathKey(portablePath(texture.path)));
     }
     const auto allocateCopy = [&](OverworldScreenId screen,
                                   const std::string& source) {
@@ -178,7 +164,7 @@ OverworldSplatTilingPlan planOverworldSplatTiling(
                 ? groundSplatMapAssetPathForOverworldScreen(screen)
                 : "custom/textures/" + name + ".png";
             if (allocatedNames.contains(name) ||
-                allocatedPaths.contains(pathIdentity(path)) ||
+                allocatedPaths.contains(pathKey(portablePath(path))) ||
                 (!request.sourceAssetRoot.empty() &&
                     std::filesystem::exists(request.sourceAssetRoot / path)) ||
                 (!request.runtimeAssetRoot.empty() &&
@@ -189,7 +175,7 @@ OverworldSplatTilingPlan planOverworldSplatTiling(
                 continue;
             }
             allocatedNames.insert(name);
-            allocatedPaths.insert(pathIdentity(path));
+            allocatedPaths.insert(pathKey(portablePath(path)));
             result.copies.push_back({ source, name, path });
             return name;
         }
@@ -197,7 +183,7 @@ OverworldSplatTilingPlan planOverworldSplatTiling(
 
     const auto* fallback = textureByName(
         request.manifest, std::string(groundSplatMapTextureName));
-    const std::string fallbackPath = fallback ? pathIdentity(fallback->path) : std::string {};
+    const std::string fallbackPath = fallback ? pathKey(portablePath(fallback->path)) : std::string {};
     std::size_t skipped = 0;
     const auto appendMap = [&](const OverworldSplatScreen& screen, bool isActive) {
         std::optional<Puzzle::GroundSplat> before;
@@ -205,8 +191,8 @@ OverworldSplatTilingPlan planOverworldSplatTiling(
         if (screen.definition.groundSplats.empty()) {
             if (selected.base != groundSplatBaseTextureName ||
                 selected.detail != groundSplatDetailTextureName ||
-                (!selected.texture2.empty() && selected.texture2 != "GroundAutumnGrass") ||
-                (!selected.texture3.empty() && selected.texture3 != "GroundAutumnRock")) {
+                (!selected.texture2.empty() && selected.texture2 != groundSplatTexture2Name) ||
+                (!selected.texture3.empty() && selected.texture3 != groundSplatTexture3Name)) {
                 ++skipped;
                 return;
             }
@@ -226,7 +212,7 @@ OverworldSplatTilingPlan planOverworldSplatTiling(
         }
 
         const auto* texture = textureByName(request.manifest, after.mask);
-        const std::string path = texture ? pathIdentity(texture->path) : std::string {};
+        const std::string path = texture ? pathKey(portablePath(texture->path)) : std::string {};
         if (!texture || !screenOwnsMask(screen.id, after.mask) ||
             nameUses[after.mask] > 1 || pathUses[path] > 1 ||
             (!fallbackPath.empty() && path == fallbackPath)) {

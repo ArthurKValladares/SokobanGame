@@ -1,7 +1,6 @@
 #include "engine/render/PointShadowFaceCache.hpp"
 
 #include <algorithm>
-#include <ranges>
 #include <stdexcept>
 
 namespace sokoban {

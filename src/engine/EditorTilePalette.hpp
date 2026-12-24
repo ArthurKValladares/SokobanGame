@@ -1,12 +1,12 @@
 #pragma once
 
+#include "engine/Lookup.hpp"
 #include "engine/TileTypes.hpp"
 #include "engine/text/MakerText.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cstddef>
-#include <functional>
 #include <span>
 #include <string_view>
 
@@ -15,7 +15,10 @@ namespace sokoban::editorTilePalette {
 // Only the palette is grouped. Brushes and board files still use the exact
 // variant tile type chosen in the picker or with the eyedropper.
 struct Group {
+    // Identifies the group to tools and tests, so it stays English.
     std::string_view name;
+    // The name that the Maker shows.
+    MakerText label;
     std::array<TileType, std::max(groundRockVariantCount, characterRoster.size())> tiles;
     std::size_t count;
     // Direction variants remain available to saved boards and the eyedropper,
@@ -29,170 +32,96 @@ struct Group {
 
     [[nodiscard]] constexpr bool contains(TileType tile) const
     {
-        for (TileType variant : variants()) {
-            if (variant == tile) {
-                return true;
-            }
-        }
-        return false;
+        return sokoban::contains(variants(), tile);
     }
 };
 
+[[nodiscard]] constexpr Group groupOf(std::string_view name, MakerText label, TileRun tiles)
+{
+    Group group { name, label, {}, tiles.indexOf(tiles.last) + 1 };
+    for (std::size_t index = 0; index < group.count; ++index) group.tiles[index] = tiles[index];
+    return group;
+}
+
+// The first variant of ground and of stone walls is not next to the others.
+[[nodiscard]] constexpr Group groupOf(
+    std::string_view name, MakerText label, TileType first, TileRun others)
+{
+    Group group = groupOf(name, label, others);
+    std::ranges::rotate(group.tiles, group.tiles.end() - 1);
+    group.tiles[0] = first;
+    ++group.count;
+    return group;
+}
+
+[[nodiscard]] constexpr Group joinedWallGroup(std::string_view name, MakerText label, JoinedWall family)
+{
+    const TileType first = joinedWallTile(family);
+    return groupOf(name, label, { first, TileRun { first, first }[joinedWallVariantCount - 1] });
+}
+
 [[nodiscard]] constexpr Group wardrobeGroup()
 {
-    Group group { "Wardrobe", {}, characterRoster.size() };
+    Group group { "Wardrobe", MakerText::PaletteWardrobe, {}, characterRoster.size() };
     std::ranges::transform(characterRoster, group.tiles.begin(), &CharacterDefinition::wardrobeTile);
     return group;
 }
 
-inline constexpr std::array<Group, 35> groups {{
-    { "Ground", { TileType::Ground, TileType::GroundRock02,
-                  TileType::GroundRock03, TileType::GroundRock04,
-                  TileType::GroundRock05, TileType::GroundRock06,
-                  TileType::GroundRock07, TileType::GroundRock08,
-                  TileType::GroundRock09, TileType::GroundRock10 }, 10 },
-    { "Wall", { TileType::Wall, TileType::WallStone02,
-                TileType::WallStone03, TileType::WallStone04,
-                TileType::WallStone05, TileType::WallStone06,
-                TileType::WallStone07, TileType::WallStone08 }, wallStoneVariantCount },
-    { "Cliff Wall", { TileType::CliffWall, TileType::CliffWall02 }, cliffWallVariantCount },
-    { "Hedge Wall", { TileType::HedgeWall, TileType::HedgeWall02,
-                      TileType::HedgeWall03, TileType::HedgeWall04 }, hedgeWallVariantCount },
-    { "Sandstone Wall", { TileType::SandstoneWall, TileType::SandstoneWall02,
-                          TileType::SandstoneWall03, TileType::SandstoneWall04 },
-      sandstoneWallVariantCount },
-    { "Basalt Wall", { TileType::BasaltWall, TileType::BasaltWall02,
-                       TileType::BasaltWall03, TileType::BasaltWall04 },
-      basaltWallVariantCount },
-    { "Mossy Ruin Wall", { TileType::MossyRuinWall, TileType::MossyRuinWall02,
-                           TileType::MossyRuinWall03, TileType::MossyRuinWall04 },
-      mossyRuinWallVariantCount },
-    { "Log Palisade Wall", { TileType::LogPalisadeWall, TileType::LogPalisadeWall02,
-                             TileType::LogPalisadeWall03, TileType::LogPalisadeWall04 },
-      logPalisadeWallVariantCount },
-    { "Adobe Wall", { TileType::AdobeWall, TileType::AdobeWall02,
-                      TileType::AdobeWall03, TileType::AdobeWall04 },
-      adobeWallVariantCount },
-    { "Stacked Slate Wall", { TileType::StackedSlateWall, TileType::StackedSlateWall02,
-      TileType::StackedSlateWall03, TileType::StackedSlateWall04 },
-      stackedSlateWallVariantCount },
-    { "Ice Block Wall", { TileType::IceBlockWall, TileType::IceBlockWall02,
-      TileType::IceBlockWall03, TileType::IceBlockWall04 },
-      iceBlockWallVariantCount },
-    { "Packed Snow Wall", { TileType::PackedSnowWall, TileType::PackedSnowWall02,
-      TileType::PackedSnowWall03, TileType::PackedSnowWall04 },
-      packedSnowWallVariantCount },
-    { "Fence", { TileType::FenceNorth, TileType::FenceEast,
-                 TileType::FenceSouth, TileType::FenceWest }, 4, true },
-    { "Conveyor", { TileType::ConveyorUp, TileType::ConveyorRight,
-                    TileType::ConveyorDown, TileType::ConveyorLeft }, 4, true },
-    { "Water Stream", { TileType::StreamUp, TileType::StreamRight,
-                        TileType::StreamDown, TileType::StreamLeft }, 4, true },
-    { "Mirror", { TileType::PlainMirrorNorthWest, TileType::PlainMirrorNorthEast,
-                  TileType::PlainMirrorSouthWest, TileType::PlainMirrorSouthEast }, 4, true },
-    { "Magic Mirror", { TileType::MagicMirrorNorthWest,
-                        TileType::MagicMirrorNorthEast,
-                        TileType::MagicMirrorSouthWest,
-                        TileType::MagicMirrorSouthEast }, 4, true },
-    { "Turret", { TileType::TurretNorth, TileType::TurretEast,
-                  TileType::TurretSouth, TileType::TurretWest }, 4, true },
-    { "Robot", { TileType::RobotNorth, TileType::RobotEast,
-                  TileType::RobotSouth, TileType::RobotWest }, 4, true },
-    { "Green Beam Emitter", { TileType::BeamEmitterGreenNorth,
-                              TileType::BeamEmitterGreenEast,
-                              TileType::BeamEmitterGreenSouth,
-                              TileType::BeamEmitterGreenWest }, 4, true },
-    { "Orange Beam Emitter", { TileType::BeamEmitterOrangeNorth,
-                               TileType::BeamEmitterOrangeEast,
-                               TileType::BeamEmitterOrangeSouth,
-                               TileType::BeamEmitterOrangeWest }, 4, true },
-    { "Pink Beam Emitter", { TileType::BeamEmitterPinkNorth,
-                             TileType::BeamEmitterPinkEast,
-                             TileType::BeamEmitterPinkSouth,
-                             TileType::BeamEmitterPinkWest }, 4, true },
-    { "Blue Beam Emitter", { TileType::BeamEmitterBlueNorth,
-                             TileType::BeamEmitterBlueEast,
-                             TileType::BeamEmitterBlueSouth,
-                             TileType::BeamEmitterBlueWest }, 4, true },
-    { "Yellow Beam Emitter", { TileType::BeamEmitterYellowNorth,
-                               TileType::BeamEmitterYellowEast,
-                               TileType::BeamEmitterYellowSouth,
-                               TileType::BeamEmitterYellowWest }, 4, true },
-    { "Red Beam Emitter", { TileType::BeamEmitterRedNorth,
-                            TileType::BeamEmitterRedEast,
-                            TileType::BeamEmitterRedSouth,
-                            TileType::BeamEmitterRedWest }, 4, true },
-    { "Portal", { TileType::PortalNorth, TileType::PortalEast,
-                  TileType::PortalSouth, TileType::PortalWest }, 4, true },
-    { "Button", { TileType::ButtonNorth, TileType::ButtonEast,
-                  TileType::ButtonSouth, TileType::ButtonWest }, 4, true },
-    { "Lever", { TileType::LeverNorth, TileType::LeverEast,
-                 TileType::LeverSouth, TileType::LeverWest }, 4, true },
-    { "Lectern", { TileType::LecternNorth, TileType::LecternEast,
-                   TileType::LecternSouth, TileType::LecternWest }, 4, true },
-    { "Rotator", { TileType::RotatorClockwise,
-                   TileType::RotatorCounterClockwise }, 2 },
-    { "Piston", { TileType::PistonNorth, TileType::PistonEast,
-                  TileType::PistonSouth, TileType::PistonWest }, 4, true },
-    { "Rail Straight", { TileType::RailStraightNorthSouth,
-                         TileType::RailStraightEastWest }, 2, true },
-    { "Rail Corner", { TileType::RailCornerNorthEast,
-                       TileType::RailCornerSouthEast,
-                       TileType::RailCornerSouthWest,
-                       TileType::RailCornerNorthWest }, 4, true },
-    { "Rail Stop", { TileType::RailStopNorthSouth,
-                     TileType::RailStopEastWest }, 2, true },
-    wardrobeGroup(),
-}};
+// The directions of a tile.
+[[nodiscard]] constexpr Group turning(std::string_view name, MakerText label, TileRun tiles)
+{
+    Group group = groupOf(name, label, tiles);
+    group.rotationOnly = true;
+    return group;
+}
 
-// A group's name also identifies it to tools and tests, so it stays English.
-// These are the names the Maker shows, in the order of the groups above.
-inline constexpr std::array<MakerText, groups.size()> groupLabels {
-    MakerText::PaletteGround,
-    MakerText::PaletteWall,
-    MakerText::PaletteCliffWall,
-    MakerText::PaletteHedgeWall,
-    MakerText::PaletteSandstoneWall,
-    MakerText::PaletteBasaltWall,
-    MakerText::PaletteMossyRuinWall,
-    MakerText::PaletteLogPalisadeWall,
-    MakerText::PaletteAdobeWall,
-    MakerText::PaletteStackedSlateWall,
-    MakerText::PaletteIceBlockWall,
-    MakerText::PalettePackedSnowWall,
-    MakerText::PaletteFence,
-    MakerText::PaletteConveyor,
-    MakerText::PaletteWaterStream,
-    MakerText::PaletteMirror,
-    MakerText::PaletteMagicMirror,
-    MakerText::PaletteTurret,
-    MakerText::PaletteRobot,
-    MakerText::PaletteGreenBeamEmitter,
-    MakerText::PaletteOrangeBeamEmitter,
-    MakerText::PalettePinkBeamEmitter,
-    MakerText::PaletteBlueBeamEmitter,
-    MakerText::PaletteYellowBeamEmitter,
-    MakerText::PaletteRedBeamEmitter,
-    MakerText::PalettePortal,
-    MakerText::PaletteButton,
-    MakerText::PaletteLever,
-    MakerText::PaletteLectern,
-    MakerText::PaletteRotator,
-    MakerText::PalettePiston,
-    MakerText::PaletteRailStraight,
-    MakerText::PaletteRailCorner,
-    MakerText::PaletteRailStop,
-    MakerText::PaletteWardrobe,
+inline constexpr std::array groups {
+    groupOf("Ground", MakerText::PaletteGround, TileType::Ground, groundRockTiles),
+    groupOf("Wall", MakerText::PaletteWall, TileType::Wall, wallStoneTiles),
+    groupOf("Cliff Wall", MakerText::PaletteCliffWall, cliffWallTiles),
+    joinedWallGroup("Hedge Wall", MakerText::PaletteHedgeWall, JoinedWall::Hedge),
+    joinedWallGroup("Sandstone Wall", MakerText::PaletteSandstoneWall, JoinedWall::Sandstone),
+    joinedWallGroup("Basalt Wall", MakerText::PaletteBasaltWall, JoinedWall::Basalt),
+    joinedWallGroup("Mossy Ruin Wall", MakerText::PaletteMossyRuinWall, JoinedWall::MossyRuin),
+    joinedWallGroup("Log Palisade Wall", MakerText::PaletteLogPalisadeWall, JoinedWall::LogPalisade),
+    joinedWallGroup("Adobe Wall", MakerText::PaletteAdobeWall, JoinedWall::Adobe),
+    joinedWallGroup("Stacked Slate Wall", MakerText::PaletteStackedSlateWall, JoinedWall::StackedSlate),
+    joinedWallGroup("Ice Block Wall", MakerText::PaletteIceBlockWall, JoinedWall::IceBlock),
+    joinedWallGroup("Packed Snow Wall", MakerText::PalettePackedSnowWall, JoinedWall::PackedSnow),
+    turning("Fence", MakerText::PaletteFence, fenceTiles),
+    Group { "Conveyor", MakerText::PaletteConveyor,
+        { TileType::ConveyorUp, TileType::ConveyorRight, TileType::ConveyorDown, TileType::ConveyorLeft }, 4, true },
+    turning("Water Stream", MakerText::PaletteWaterStream, { TileType::StreamUp, TileType::StreamLeft }),
+    turning("Mirror", MakerText::PaletteMirror, plainMirrorTiles),
+    turning("Magic Mirror", MakerText::PaletteMagicMirror, magicMirrorTiles),
+    turning("Turret", MakerText::PaletteTurret, { TileType::TurretNorth, TileType::TurretWest }),
+    turning("Robot", MakerText::PaletteRobot, { TileType::RobotNorth, TileType::RobotWest }),
+    turning("Green Beam Emitter", MakerText::PaletteGreenBeamEmitter, beamEmitterTiles[0]),
+    turning("Orange Beam Emitter", MakerText::PaletteOrangeBeamEmitter, beamEmitterTiles[1]),
+    turning("Pink Beam Emitter", MakerText::PalettePinkBeamEmitter, beamEmitterTiles[2]),
+    turning("Blue Beam Emitter", MakerText::PaletteBlueBeamEmitter, beamEmitterTiles[3]),
+    turning("Yellow Beam Emitter", MakerText::PaletteYellowBeamEmitter, beamEmitterTiles[4]),
+    turning("Red Beam Emitter", MakerText::PaletteRedBeamEmitter, beamEmitterTiles[5]),
+    turning("Portal", MakerText::PalettePortal, portalTiles),
+    Group { "Button", MakerText::PaletteButton,
+        { TileType::ButtonNorth, TileType::ButtonEast, TileType::ButtonSouth, TileType::ButtonWest }, 4, true },
+    turning("Lever", MakerText::PaletteLever, { TileType::LeverNorth, TileType::LeverWest }),
+    Group { "Lectern", MakerText::PaletteLectern,
+        { TileType::LecternNorth, TileType::LecternEast, TileType::LecternSouth, TileType::LecternWest }, 4, true },
+    groupOf("Rotator", MakerText::PaletteRotator, { TileType::RotatorClockwise, TileType::RotatorCounterClockwise }),
+    turning("Piston", MakerText::PalettePiston, { TileType::PistonNorth, TileType::PistonWest }),
+    turning("Rail Straight", MakerText::PaletteRailStraight,
+        { TileType::RailStraightNorthSouth, TileType::RailStraightEastWest }),
+    turning("Rail Corner", MakerText::PaletteRailCorner,
+        { TileType::RailCornerNorthEast, TileType::RailCornerNorthWest }),
+    turning("Rail Stop", MakerText::PaletteRailStop,
+        { TileType::RailStopNorthSouth, TileType::RailStopEastWest }),
+    wardrobeGroup(),
 };
 
 [[nodiscard]] inline std::string_view localizedName(const Group& group)
 {
-    const Group* first = groups.data();
-    const std::less<const Group*> before;
-    if (before(&group, first) || !before(&group, first + groups.size())) {
-        return group.name;
-    }
-    return tr(groupLabels[static_cast<std::size_t>(&group - first)]);
+    return tr(group.label);
 }
 
 [[nodiscard]] constexpr bool isTerrain(TileType tile)
@@ -201,14 +130,22 @@ inline constexpr std::array<MakerText, groups.size()> groupLabels {
         tileTypeIsFence(tile);
 }
 
+// Where in the list each tile's group is, for the many times a frame that the
+// palette asks.
+inline constexpr auto groupByTile = [] {
+    std::array<uint8_t, tileTypeCount> result {};
+    result.fill(static_cast<uint8_t>(groups.size()));
+    for (std::size_t index = 0; index < groups.size(); ++index) {
+        for (const TileType tile : groups[index].variants())
+            result[static_cast<std::size_t>(tile)] = static_cast<uint8_t>(index);
+    }
+    return result;
+}();
+
 [[nodiscard]] constexpr const Group* groupFor(TileType tile)
 {
-    for (const Group& group : groups) {
-        if (group.contains(tile)) {
-            return &group;
-        }
-    }
-    return nullptr;
+    const auto index = static_cast<std::size_t>(tile);
+    return index < tileTypeCount && groupByTile[index] < groups.size() ? &groups[groupByTile[index]] : nullptr;
 }
 
 } // namespace sokoban::editorTilePalette

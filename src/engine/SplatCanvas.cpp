@@ -63,7 +63,7 @@ void distributeWeights(const std::array<uint32_t, 4>& source,
     const float t = (distance - featherStart) / feather;
     // Smoothstep, so the edge has no visible banding where it meets the
     // untouched map.
-    return 1.0f - (t * t * (3.0f - 2.0f * t));
+    return 1.0f - smoothstep(t);
 }
 
 } // namespace

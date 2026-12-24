@@ -107,17 +107,9 @@ public:
     AudioSystem(const AudioSystem&) = delete;
     AudioSystem& operator=(const AudioSystem&) = delete;
 
-    // Advances gameplay audio. playerWalking enables only the grounded cadence
-    // fallback; pose contacts use playFootstep directly. pushingStone means an
-    // actual stone is scraping ground, independently of its movement cause.
-    // Its random drag loop fades out when contact ends. Cart/elevator loops follow
-    // travel and fade out while stationary or when gameplay is suspended.
-    // An absent listener (menus, transitions, editor, suspension) stops ambient
-    // loops. Distance uses grid units, including vertical separation.
-    void update(float dt, bool playerWalking, bool pushingStone,
-        bool minecartMoving = false, bool elevatorMoving = false,
-        std::optional<Vec3> atmosphereListener = std::nullopt,
-        MovementLoopState movementLoops = {});
+    // Advances gameplay audio. Loops the world no longer asks for fade out,
+    // and none starts while no time passes.
+    void update(float dt, const ContinuousSounds& world = {});
     // Rebuild emitters, stop world effects, and retain marked reward tails.
     void setAtmosphericBoard(const Puzzle& puzzle);
 
@@ -160,9 +152,6 @@ public:
     void setSoundVolume(float volume);
     [[nodiscard]] float soundVolume() const { return soundVolume_; }
     void setFootstepVolume(float volume);
-    [[nodiscard]] float footstepVolume() const { return footstepVolume_; }
-    void setStoneDragVolume(float volume);
-    [[nodiscard]] float stoneDragVolume() const { return stoneDragVolume_; }
     void setFootstepIntervalSeconds(float seconds);
     [[nodiscard]] float footstepIntervalSeconds() const { return cadence_.intervalSeconds; }
     // Re-reads volumes and atmospheric settings (Debug hot reload

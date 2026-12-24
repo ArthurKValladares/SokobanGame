@@ -1,6 +1,8 @@
 #include "engine/AudioSystem.hpp"
 
 #include "engine/Log.hpp"
+#include "engine/Lookup.hpp"
+#include "engine/Stopwatch.hpp"
 #include "engine/PathText.hpp"
 
 #include "miniaudio.h"
@@ -362,8 +364,7 @@ AudioSystem::AudioSystem(std::filesystem::path audioRoot, const AssetManifest& m
         MA_SOUND_FLAG_STREAM);
     log::info(log::Category::Audio)
         << "Audio startup phase (us): total="
-        << std::chrono::duration_cast<std::chrono::microseconds>(
-               std::chrono::steady_clock::now() - startupStarted).count();
+        << microsecondsSince(startupStarted);
 }
 
 AudioSystem::~AudioSystem()
@@ -554,24 +555,20 @@ void AudioSystem::setAtmosphericBoard(const Puzzle& puzzleBoard)
     atmosphere_.reset(puzzleBoard);
 }
 
-void AudioSystem::update(float dt, bool playerWalking, bool pushingStone,
-    bool minecartMoving, bool elevatorMoving, std::optional<Vec3> atmosphereListener,
-    MovementLoopState movementLoops)
+void AudioSystem::update(float dt, const ContinuousSounds& world)
 {
     const bool advancing = dt > 0.0f && std::isfinite(dt);
-    playerWalking = playerWalking && advancing;
-    pushingStone = pushingStone && advancing;
-    setLoopingSound("minecart-travel", minecartMoving && advancing);
-    setLoopingSound("elevator-moving", elevatorMoving && advancing);
-    setLoopingSound("robot-travel", movementLoops.robotTravel && advancing);
-    setLoopingSound("ice-slide", movementLoops.iceSlide && advancing);
-    setLoopingSound("lily-drift", movementLoops.lilyDrift && advancing);
+    setLoopingSound("minecart-travel", world.movement.minecartTravel && advancing);
+    setLoopingSound("elevator-moving", world.movement.elevatorTravel && advancing);
+    setLoopingSound("robot-travel", world.movement.robotTravel && advancing);
+    setLoopingSound("ice-slide", world.movement.iceSlide && advancing);
+    setLoopingSound("lily-drift", world.movement.lilyDrift && advancing);
     for (const auto& set : engine_->oneShotSoundSets) {
         if (!set.atmosphere) {
             continue;
         }
-        const float target = atmosphereListener && advancing
-            ? atmosphere_.gain(*atmosphereListener, *set.atmosphere) : 0.0f;
+        const float target = world.listener && advancing
+            ? atmosphere_.gain(*world.listener, *set.atmosphere) : 0.0f;
         if (target <= 0.0f) {
             setLoopingSound(set.name, false);
             continue;
@@ -580,15 +577,15 @@ void AudioSystem::update(float dt, bool playerWalking, bool pushingStone,
         const float response = 1.0f - std::exp(-dt / config::atmosphereResponseSeconds);
         setLoopingSound(set.name, true, current + (target - current) * response);
     }
-    const int due = cadence_.update(dt, playerWalking);
-    if (due > 0 && available()) {
-        // Multiple due steps in one frame collapse into a single sound;
-        // stacking identical samples only changes loudness.
+    // Multiple due steps in one frame collapse into a single sound; stacking
+    // identical samples only changes loudness.
+    if (cadence_.update(dt, world.walking && advancing) > 0 && available()) {
         playFootstep();
     }
 
-    if (pushingStone != pushing_) {
-        pushing_ = pushingStone;
+    const bool pushing = world.stoneScraping && advancing;
+    if (pushing != pushing_) {
+        pushing_ = pushing;
         if (pushing_) {
             startStoneDrag();
         } else {
@@ -746,7 +743,7 @@ void AudioSystem::playMusicForPuzzle(
             return -1;
         }
         const int index = static_cast<int>(candidate - tracks.data());
-        return std::ranges::find(loaded, index) == loaded.end() ? -1 : index;
+        return !contains(loaded, index) ? -1 : index;
     };
     int target = loadedIndex(track);
     if (target < 0 && track && track->character) {
@@ -869,17 +866,6 @@ void AudioSystem::applyManifestVolumes()
     }
     setSoundVolume(soundVolume_);
     setMusicVolume(musicVolume_);
-}
-
-void AudioSystem::setStoneDragVolume(float volume)
-{
-    stoneDragVolume_ = std::clamp(volume, 0.0f, 1.0f);
-    if (engine_->engineInitialized) {
-        for (const int index : engine_->loadedStoneDrags) {
-            ma_sound_set_volume(&engine_->stoneDragSounds[static_cast<std::size_t>(index)],
-                soundVolume_ * stoneDragVolume_);
-        }
-    }
 }
 
 void AudioSystem::setMasterVolume(float volume)

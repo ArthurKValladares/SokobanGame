@@ -44,7 +44,8 @@ std::vector<GameplaySoundCue> sounds(
     const ActionPlan& action)
 {
     std::vector<GameplaySoundCue> cues;
-    appendPhysicalSoundCues(cues, puzzle, action, {}, action.durationSeconds);
+    appendPhysicalSoundCues(cues, puzzle, action,
+        actionLegs(&puzzle, action, {}, action.durationSeconds));
     return cues;
 }
 
@@ -79,9 +80,8 @@ void testSplashSharesLeadingEdgeTimingAndDeliversOnce()
     const auto contacts = waterEntryContacts(
         puzzle,
         flight.plan,
-        flight.legs,
-        flight.mechanicalDurationSeconds,
-        session.stepDurationSeconds());
+        actionLegs(&puzzle, flight.plan, flight.legs,
+            flight.mechanicalDurationSeconds, session.stepDurationSeconds()));
     CHECK(contacts.size() == 1);
     if (contacts.empty()) return;
     const float contactSeconds = contacts[0].triggerSeconds;
@@ -155,7 +155,8 @@ void testWaterDropLightHeavyAndStableIdentity()
           .to = { 1, 0, 0 },
           .durationSeconds = 1 },
     };
-    const auto contacts = waterEntryContacts(puzzle, action, {}, 1.0f);
+    const auto contacts = waterEntryContacts(
+        puzzle, action, actionLegs(&puzzle, action, {}, 1.0f));
     CHECK(contacts.size() == 2);
     if (contacts.size() != 2) return;
     checkNear(
@@ -178,7 +179,8 @@ void testWaterDropLightHeavyAndStableIdentity()
     action.after.movables.insert(
         action.after.movables.begin(),
         { .id = 42, .type = TileType::Rock, .cell = { 3, 0, 1 } });
-    CHECK(waterEntryContacts(puzzle, action, {}, 1.0f).empty());
+    CHECK(waterEntryContacts(
+        puzzle, action, actionLegs(&puzzle, action, {}, 1.0f)).empty());
     action.reversed = true;
     CHECK(sounds(puzzle, action).empty());
 }
@@ -248,7 +250,7 @@ void testWaterEntryIncludesEarlierPlatformLegTravel()
     action.after = first;
     action.after.movables[0].cell.x = 1;
     action.after.movables[0].fallen = true;
-    const std::vector<GameState> legs { first, action.after };
+    const std::vector<GameState> states { first, action.after };
     const float platformSeconds =
         0.25f * config::elevatorSecondsPerLayerPerStep * 2.0f;
     const float secondStart = 0.25f + platformSeconds;
@@ -259,12 +261,12 @@ void testWaterEntryIncludesEarlierPlatformLegTravel()
         .startSeconds = secondStart,
         .durationSeconds = 0.25f,
     });
-    const auto ends = physicalActionLegEnds(puzzle, action, legs, 0.5f, 0.25f);
-    CHECK(ends.size() == 2);
-    if (ends.size() == 2)
+    const auto legs = actionLegs(&puzzle, action, states, 0.5f, 0.25f);
+    CHECK(legs.size() == 2);
+    if (legs.size() == 2)
         checkNear(
-            ends[1], 0.5f + platformSeconds, "platform travel shifts next leg");
-    const auto contacts = waterEntryContacts(puzzle, action, legs, 0.5f);
+            legs[1].endSeconds, 0.5f + platformSeconds, "platform travel shifts next leg");
+    const auto contacts = waterEntryContacts(puzzle, action, legs);
     CHECK(contacts.size() == 1);
     if (!contacts.empty())
         checkNear(

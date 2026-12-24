@@ -33,7 +33,7 @@ public:
         uint32_t screen = 0;
         uint32_t id = 0;
 
-        bool operator==(const SelectorRef&) const = default;
+        auto operator<=>(const SelectorRef&) const = default;
     };
 
     struct PuzzleSelector {
@@ -138,8 +138,7 @@ public:
     // supplies the underlying rail even when a cart or unit covers it.
     [[nodiscard]] static MinecartRoute buildMinecartRoute(
         const Minecart& minecart,
-        const std::function<TileType(GridPosition3)>& railAt,
-        std::string_view sourceName);
+        const std::function<TileType(GridPosition3)>& railAt);
 
     // A plate (see TileProperty::Plate) authored underneath something already
     // standing on it: the layer grid holds the occupant, this record the
@@ -169,11 +168,7 @@ public:
         GridPosition3 cell {};
         Vec3 color {};
 
-        bool operator==(const LinkColor& other) const
-        {
-            return cell == other.cell && color.x == other.color.x &&
-                color.y == other.color.y && color.z == other.color.z;
-        }
+        bool operator==(const LinkColor&) const = default;
     };
 
     enum class LinkGroupKind : uint8_t {
@@ -233,20 +228,7 @@ public:
             float shadowBias = 0.01f;
             float shadowOpacity = 1.0f;
 
-            bool operator==(const PointLight& other) const
-            {
-                return offset.x == other.offset.x &&
-                    offset.y == other.offset.y &&
-                    offset.z == other.offset.z &&
-                    color.x == other.color.x &&
-                    color.y == other.color.y &&
-                    color.z == other.color.z &&
-                    intensity == other.intensity &&
-                    range == other.range &&
-                    castsShadows == other.castsShadows &&
-                    shadowBias == other.shadowBias &&
-                    shadowOpacity == other.shadowOpacity;
-            }
+            bool operator==(const PointLight&) const = default;
         };
 
         // Stable manifest model name. Board files never embed source asset
@@ -260,20 +242,7 @@ public:
         Vec3 scale { 1.0f, 1.0f, 1.0f };
         std::optional<PointLight> pointLight;
 
-        bool operator==(const Decoration& other) const
-        {
-            return model == other.model &&
-                position.x == other.position.x &&
-                position.y == other.position.y &&
-                position.z == other.position.z &&
-                rotationDegrees.x == other.rotationDegrees.x &&
-                rotationDegrees.y == other.rotationDegrees.y &&
-                rotationDegrees.z == other.rotationDegrees.z &&
-                scale.x == other.scale.x &&
-                scale.y == other.scale.y &&
-                scale.z == other.scale.z &&
-                pointLight == other.pointLight;
-        }
+        bool operator==(const Decoration&) const = default;
     };
 
     struct Lectern {
@@ -415,40 +384,46 @@ public:
     [[nodiscard]] static Definition loadDefinitionFromFile(
         const std::filesystem::path& path, bool* hasLegacySelectorTargets = nullptr);
     static Puzzle loadFromLines(const std::vector<std::string>& lines, std::string_view sourceName);
-    static Puzzle loadFromDefinition(const Definition& definition, std::string_view sourceName);
-    static Puzzle loadFromLayers(
-        const LayerRows& layers,
-        std::string_view sourceName,
-        std::optional<uint32_t> waterLayer = std::nullopt,
-        const std::vector<Decoration>& decorations = {},
-        const std::vector<PuzzleSelector>& selectors = {},
-        const std::vector<Gate>& gates = {},
-        const std::vector<Rotator>& rotators = {},
-        const std::vector<Plate>& plates = {},
-        CharacterType selectedCharacter = CharacterType::Rogue,
-        const std::vector<Elevator>& elevators = {},
-        const std::vector<Minecart>& minecarts = {},
-        const std::vector<ObjectLink>& objectLinks = {},
-        const std::vector<Portal>& portals = {},
-        const std::vector<LockPlate>& lockPlates = {},
-        const std::vector<Lectern>& lecterns = {},
-        const std::vector<Piston>& pistons = {});
+    static Puzzle loadFromDefinition(Definition definition, std::string_view sourceName);
+    static Puzzle loadFromLayers(LayerRows layers, std::string_view sourceName)
+    {
+        return loadFromDefinition({ .layers = std::move(layers) }, sourceName);
+    }
     [[nodiscard]] static Definition parseDefinition(
         const std::vector<std::string>& lines,
         std::string_view sourceName);
     [[nodiscard]] static std::vector<std::string> serializeDefinition(
         const Definition& definition);
+    // The contents of a board file with these lines.
+    [[nodiscard]] static std::string fileText(const std::vector<std::string>& lines);
     // The box around everything on the board but air and water, which is what
     // the camera frames without a `@zoom` record. Empty for an empty board.
     [[nodiscard]] static std::optional<BoardZoom> automaticZoom(const Definition& definition);
     static void validateGroundSplats(const Definition& definition, std::string_view sourceName);
+    // How a ground or cliff tile looks: its map, if the board has any, and the
+    // rock it shows, which is its own, else its map's, else the classic one.
+    struct GroundLook {
+        const GroundSplat* splat = nullptr;
+        GroundRock rock {};
+    };
+    [[nodiscard]] static GroundLook groundLookAt(
+        const std::vector<GroundSplat>& splats,
+        const std::vector<GroundPaint>& paint, GridPosition3 cell);
     [[nodiscard]] static const GroundSplat* groundSplatAt(
         const std::vector<GroundSplat>& splats,
-        const std::vector<GroundPaint>& paint, GridPosition3 cell);
-    // The rock a tile shows: its own, else its map's, else the classic one.
+        const std::vector<GroundPaint>& paint, GridPosition3 cell)
+    {
+        return groundLookAt(splats, paint, cell).splat;
+    }
     [[nodiscard]] static GroundRock groundRockAt(
         const std::vector<GroundSplat>& splats,
-        const std::vector<GroundPaint>& paint, GridPosition3 cell);
+        const std::vector<GroundPaint>& paint, GridPosition3 cell)
+    {
+        return groundLookAt(splats, paint, cell).rock;
+    }
+    // The tile written at a cell: Air outside the rows, and for a symbol that
+    // stands for no tile.
+    [[nodiscard]] static TileType authoredTile(const LayerRows& layers, GridPosition3 cell);
     [[nodiscard]] static LayerRows parseLayerRows(const std::vector<std::string>& lines, std::string_view sourceName);
     [[nodiscard]] static std::vector<std::string> serializeLayerRows(const LayerRows& layers);
 
@@ -490,6 +465,9 @@ public:
     [[nodiscard]] std::optional<PortalCrossing> portalCrossing(
         GridPosition3 from,
         GridPosition direction) const;
+    // What going in along `direction` becomes at the portal `tile` in `exit`.
+    [[nodiscard]] static PortalCrossing crossingInto(
+        GridPosition3 exit, TileType tile, GridPosition direction);
     [[nodiscard]] bool movablesAreLinked(
         std::size_t left, std::size_t right) const;
     [[nodiscard]] const std::vector<GridPosition3>& enemyStarts() const { return enemyStarts_; }
@@ -497,6 +475,14 @@ public:
     // Every gem receiver, including receivers authored beneath a unit.
     // These are global beam-power sockets, independent of signal-source wires.
     [[nodiscard]] const std::vector<GridPosition3>& gemReceivers() const { return gemReceivers_; }
+    // Calls `visit(cell)` for everything that signals the board: plates,
+    // buttons and levers first, then gem receivers.
+    template <typename Visitor>
+    void forEachSignalCell(Visitor visit) const
+    {
+        for (const GridPosition3 cell : pressurePlates_) visit(cell);
+        for (const GridPosition3 cell : gemReceivers_) visit(cell);
+    }
     // Authored collectibles in canonical layer/row/column order, including
     // those placed beneath an initial unit. Consumption belongs to GameState.
     [[nodiscard]] const std::vector<Powerup>& powerups() const { return powerups_; }
@@ -535,8 +521,8 @@ public:
     [[nodiscard]] const std::vector<GridPosition3>& ends() const { return ends_; }
     [[nodiscard]] std::optional<uint32_t> waterLayer() const { return waterLayer_; }
     [[nodiscard]] std::optional<CameraAngles> cameraAngles() const { return cameraAngles_; }
-    // Set only when the level's zoom was chosen by hand.
-    [[nodiscard]] const std::optional<BoardZoom>& zoom() const { return zoom_; }
+    // What the camera frames: the zoom chosen by hand, or the whole board.
+    [[nodiscard]] const BoardZoom& framedBox() const { return framedBox_; }
     [[nodiscard]] const std::optional<BoardLighting>& lighting() const & { return lighting_; }
     [[nodiscard]] std::optional<BoardLighting> lighting() && { return std::move(lighting_); }
     [[nodiscard]] const std::optional<BoardWater>& waterLook() const { return waterLook_; }
@@ -556,14 +542,40 @@ public:
     [[nodiscard]] const std::vector<GroundPaint>& groundPaint() const { return groundPaint_; }
     [[nodiscard]] const std::vector<TileRotation>& tileRotations() const { return tileRotations_; }
     [[nodiscard]] uint32_t tileRotationQuarterTurns(GridPosition3 cell) const;
-    [[nodiscard]] TileType authoredTileAt(uint32_t x, uint32_t y, uint32_t z = 0) const;
-    [[nodiscard]] TileType tileAt(uint32_t x, uint32_t y, uint32_t z = 0) const;
+    [[nodiscard]] TileType authoredTileAt(GridPosition3 position) const;
+    // The same for any cell. There is only air off the board.
+    [[nodiscard]] TileType tileAt(GridPosition3 position) const;
+    // Calls `visit(cell)` for every cell in authored order.
+    template <typename Visitor>
+    void forEachCell(Visitor visit) const
+    {
+        GridPosition3 cell;
+        for (cell.z = 0; cell.z < static_cast<int>(depth_); ++cell.z) {
+            for (cell.y = 0; cell.y < static_cast<int>(height_); ++cell.y) {
+                for (cell.x = 0; cell.x < static_cast<int>(width_); ++cell.x) {
+                    visit(static_cast<const GridPosition3&>(cell));
+                }
+            }
+        }
+    }
     [[nodiscard]] std::optional<TileType> supportingTileAt(GridPosition3 position) const;
     [[nodiscard]] bool inBounds(GridPosition3 position) const;
+    // Bounds that include the plane units stand in on top of the highest layer.
+    [[nodiscard]] bool inStandingBounds(GridPosition3 position) const;
     [[nodiscard]] bool isWalkable(GridPosition3 position) const;
     [[nodiscard]] bool isEnd(GridPosition3 position) const;
 
 private:
+    void readTiles(const Definition& definition);
+    void requireRecords() const;
+    void findMinecartRoutes();
+    void finishLecterns();
+    [[nodiscard]] std::size_t tileIndex(GridPosition3 cell) const
+    {
+        return (static_cast<std::size_t>(cell.z) * height_ + static_cast<std::size_t>(cell.y)) * width_ +
+            static_cast<std::size_t>(cell.x);
+    }
+
     uint32_t width_ = 0;
     uint32_t height_ = 0;
     uint32_t depth_ = 0;
@@ -588,10 +600,13 @@ private:
     std::vector<Plate> coveredPlates_;
     std::vector<Fence> fences_;
     std::vector<GridPosition3> ends_;
+    // By cell. A unit leaves the plate beneath it in the first.
     std::vector<TileType> tiles_;
+    // The plate of each cell, whatever stands on it, or Air.
+    std::vector<TileType> plates_;
     std::optional<uint32_t> waterLayer_;
     std::optional<CameraAngles> cameraAngles_;
-    std::optional<BoardZoom> zoom_;
+    BoardZoom framedBox_;
     std::optional<BoardLighting> lighting_;
     std::optional<BoardWater> waterLook_;
     LevelType levelType_ = LevelType::Floating;

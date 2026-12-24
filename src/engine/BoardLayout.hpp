@@ -3,7 +3,6 @@
 #include "engine/Math.hpp"
 
 #include <cstdint>
-#include <optional>
 
 namespace sokoban {
 
@@ -14,10 +13,5 @@ struct BoardPixelLayout {
 };
 
 [[nodiscard]] BoardPixelLayout calculateBoardPixelLayout(Vec2 viewportSizePixels, uint32_t boardWidth, uint32_t boardHeight);
-[[nodiscard]] std::optional<GridPosition> pixelToGridPosition(
-    Vec2 pixelPosition,
-    const BoardPixelLayout& layout,
-    uint32_t boardWidth,
-    uint32_t boardHeight);
 
 } // namespace sokoban

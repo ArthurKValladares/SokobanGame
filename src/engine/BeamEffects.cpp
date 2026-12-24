@@ -6,6 +6,7 @@
 #include "engine/BeamConfig.hpp"
 #include "engine/GameplayPresentation.hpp"
 #include "engine/Profiler.hpp"
+#include "engine/StateUnits.hpp"
 #include "engine/TileTypes.hpp"
 
 #include <algorithm>
@@ -48,12 +49,6 @@ constexpr int32_t overlayOrder = 2;
     return static_cast<float>(hashed >> 8) * (1.0f / 16777216.0f);
 }
 
-[[nodiscard]] float smooth(float edge0, float edge1, float value)
-{
-    const float t = std::clamp((value - edge0) / (edge1 - edge0), 0.0f, 1.0f);
-    return t * t * (3.0f - 2.0f * t);
-}
-
 // A particle that lives `lifetime` seconds and is born again at once, at a
 // phase of its own. `age` runs from nought to one over each life.
 struct Life {
@@ -76,47 +71,9 @@ struct Life {
     return { static_cast<float>(offset.x), static_cast<float>(offset.y), 0.0f };
 }
 
-[[nodiscard]] Vec3 cellPoint(GridPosition3 cell, GridPosition edge)
+[[nodiscard]] Vec3 beamPoint(GridPosition3 cell, GridPosition side)
 {
-    return { static_cast<float>(cell.x) + 0.5f + static_cast<float>(edge.x) * 0.5f,
-        static_cast<float>(cell.y) + 0.5f + static_cast<float>(edge.y) * 0.5f,
-        static_cast<float>(cell.z) + config::beamElevation };
-}
-
-// Where a unit is drawn, as the corner of the tile it fills.
-[[nodiscard]] Vec3 drawnPosition(const GameplayPresentation* presentation,
-    EntityTarget target, GridPosition3 cell, uint8_t* seenTurns = nullptr)
-{
-    if (presentation != nullptr) {
-        if (target.kind == EntityKind::Movable) {
-            for (const auto& visual : presentation->movables()) {
-                if (visual.target != target) continue;
-                // Switch the traced headings of emitters and mirrors together
-                // halfway through the turn. A half turn never lights a third path.
-                if (seenTurns && visual.activatedTurn.progress >= 0.5f) {
-                    *seenTurns = rules::addQuarterTurns(*seenTurns, visual.activatedTurn.quarterTurns);
-                }
-                return visual.renderPosition;
-            }
-        } else if (target.kind == EntityKind::Player) {
-            for (const auto& visual : presentation->players()) {
-                if (visual.motion.target == target) return visual.motion.renderPosition;
-            }
-        } else if (target.kind == EntityKind::Enemy) {
-            for (const auto& visual : presentation->enemies()) {
-                if (visual.motion.target == target) return visual.motion.renderPosition;
-            }
-        }
-    }
-    return { static_cast<float>(cell.x), static_cast<float>(cell.y),
-        static_cast<float>(cell.z) };
-}
-
-[[nodiscard]] GridPosition3 nearestCell(Vec3 position)
-{
-    return { static_cast<int>(std::floor(position.x + 0.5f)),
-        static_cast<int>(std::floor(position.y + 0.5f)),
-        static_cast<int>(std::floor(position.z + 0.5f)) };
+    return cellPoint(cell, side, config::beamElevation);
 }
 
 // The middle of a drawn unit, at the height beams travel.
@@ -282,7 +239,7 @@ void appendMotes(RenderFrameData& frame, const BeamEffectTextures& textures,
                 0.025f * std::sin(time * 3.1f + static_cast<float>(index)));
         const float twinkle = 0.5f + 0.5f * std::sin(
             time * 9.0f + static_cast<float>(index) * 1.7f);
-        const float shown = std::sin(pi * life.age) * smooth(0.0f, 0.3f, runLength - along);
+        const float shown = std::sin(pi * life.age) * smoothstep(0.0f, 0.3f, runLength - along);
         if (shown <= 0.02f) {
             // Too faint to see, and a trail must not outlast its mote.
             continue;
@@ -334,7 +291,7 @@ void appendTouch(RenderFrameData& frame, const BeamEffectTextures& textures,
         const float size = lerp(0.52f, 1.05f, life.age) *
             (0.8f + 0.4f * chance(id, life.number, 6)) * std::sqrt(touch.strength);
         const float fade = config::beamTouchCloudOpacity * touch.strength *
-            smooth(0.0f, 0.16f, life.age) * (1.0f - smooth(0.50f, 1.0f, life.age));
+            smoothstep(0.0f, 0.16f, life.age) * (1.0f - smoothstep(0.50f, 1.0f, life.age));
         appendSprite(frame, textures.clouds[index % textures.clouds.size()], position,
             size, cloud, fade, 2.3f,
             2.0f * pi * chance(id, life.number, 7) +
@@ -453,29 +410,23 @@ void BeamEffectSystem::update(const Puzzle& puzzle, const GameState& state, floa
     const std::span movableDrawn(drawn, state.movables.size());
     const std::span playerDrawn(movableDrawn.data() + movableDrawn.size(), state.players.size());
     const std::span enemyDrawn(playerDrawn.data() + playerDrawn.size(), state.enemies.size());
-    for (std::size_t index = 0; index < state.movables.size(); ++index) {
-        const GameState::Movable& movable = state.movables[index];
-        movableDrawn[index] = drawnPosition(presentation, { EntityKind::Movable,
-            resolvedEntityId(EntityKind::Movable, movable.id, index) }, movable.cell,
-            &seen.movables[index].quarterTurns);
-        if (!movable.dead && !movable.fallen) {
-            seen.movables[index].cell = nearestCell(movableDrawn[index]);
+    const auto locate = [&](const auto& units, auto& seenUnits, std::span<Vec3> drawnUnits) {
+        for (std::size_t index = 0; index < units.size(); ++index) {
+            drawnUnits[index] = shownPosition(
+                presentation, rules::targetAt(units, index), units[index].cell, index);
+            if (rules::isLive(units[index])) seenUnits[index].cell = nearestCell(drawnUnits[index]);
         }
-    }
-    for (std::size_t index = 0; index < state.players.size(); ++index) {
-        const GameState::Player& player = state.players[index];
-        playerDrawn[index] = drawnPosition(presentation, { EntityKind::Player,
-            resolvedEntityId(EntityKind::Player, player.id, index) }, player.cell);
-        if (!player.dead) {
-            seen.players[index].cell = nearestCell(playerDrawn[index]);
-        }
-    }
-    for (std::size_t index = 0; index < state.enemies.size(); ++index) {
-        const GameState::Enemy& enemy = state.enemies[index];
-        enemyDrawn[index] = drawnPosition(presentation, { EntityKind::Enemy,
-            resolvedEntityId(EntityKind::Enemy, enemy.id, index) }, enemy.cell);
-        if (!enemy.dead && !enemy.fallen) {
-            seen.enemies[index].cell = nearestCell(enemyDrawn[index]);
+    };
+    locate(state.movables, seen.movables, movableDrawn);
+    locate(state.players, seen.players, playerDrawn);
+    locate(state.enemies, seen.enemies, enemyDrawn);
+    for (std::size_t index = 0; presentation && index < state.movables.size(); ++index) {
+        // Switch the traced headings of emitters and mirrors together halfway
+        // through the turn. A half turn never lights a third path.
+        const auto* visual = presentation->visualOf(rules::targetAt(state.movables, index), index);
+        if (visual && visual->activatedTurn.progress >= 0.5f) {
+            seen.movables[index].quarterTurns = rules::addQuarterTurns(
+                seen.movables[index].quarterTurns, visual->activatedTurn.quarterTurns);
         }
     }
 
@@ -498,7 +449,7 @@ void BeamEffectSystem::update(const Puzzle& puzzle, const GameState& state, floa
             carried.reset();
         }
         const Vec3 direction = directionVector(segment.direction);
-        Vec3 from = cellPoint(segment.from, segment.fromEdge);
+        Vec3 from = beamPoint(segment.from, segment.fromEdge);
         if (!continues) {
             // Out of the lens as the emitter is drawn, so the beam leaves
             // with it when it is pushed.
@@ -507,7 +458,7 @@ void BeamEffectSystem::update(const Puzzle& puzzle, const GameState& state, floa
         } else if (trace.segments[index - 1].end == rules::BeamEnd::Mirror && carried) {
             from = *carried;
         }
-        Vec3 to = cellPoint(segment.to, segment.toEdge);
+        Vec3 to = beamPoint(segment.to, segment.toEdge);
         if (segment.endMovable && *segment.endMovable < movableDrawn.size()) {
             const Vec3 centre = beamCentre(movableDrawn[*segment.endMovable]);
             to = segment.end == rules::BeamEnd::Mirror
@@ -521,8 +472,7 @@ void BeamEffectSystem::update(const Puzzle& puzzle, const GameState& state, floa
 
         Run run {
             .color = segment.color,
-            .emitter = resolvedEntityId(EntityKind::Movable,
-                state.movables[segment.emitter].id, segment.emitter),
+            .emitter = rules::idAt(state.movables, segment.emitter),
             .from = from,
             .to = to,
             .pathOffset = pathOffset,
@@ -534,7 +484,7 @@ void BeamEffectSystem::update(const Puzzle& puzzle, const GameState& state, floa
             if (lit.segment != index || !lit.terrain) {
                 continue;
             }
-            const float centre = dot(cellPoint(lit.cell, {}) - from, direction);
+            const float centre = dot(beamPoint(lit.cell, {}) - from, direction);
             const float near = std::clamp(centre - 0.5f, 0.0f, runLength);
             const float far = std::clamp(centre + 0.5f, 0.0f, runLength);
             if (far - near < 0.001f) {
@@ -579,7 +529,7 @@ void BeamEffectSystem::update(const Puzzle& puzzle, const GameState& state, floa
                 .position = onAxis,
                 .centre = centre,
                 .direction = direction,
-                .strength = 1.0f - smooth(touchCore, touchReach, aside),
+                .strength = 1.0f - smoothstep(touchCore, touchReach, aside),
                 .seed = static_cast<float>(mix(static_cast<uint32_t>(unit.id) * 2654435761U +
                     static_cast<uint32_t>(unit.kind)) % 65536U),
                 .inTerrain = std::ranges::any_of(run.terrain, [&](Vec2 stretch) {
@@ -589,27 +539,18 @@ void BeamEffectSystem::update(const Puzzle& puzzle, const GameState& state, floa
             });
         }
     };
-    for (std::size_t index = 0; index < state.players.size(); ++index) {
-        const GameState::Player& player = state.players[index];
-        if (!player.dead) {
-            touch({ EntityKind::Player,
-                resolvedEntityId(EntityKind::Player, player.id, index) }, playerDrawn[index]);
+    const auto touchLive = [&](const auto& units, std::span<const Vec3> drawnUnits, const auto& feels) {
+        for (std::size_t index = 0; index < units.size(); ++index) {
+            if (rules::isLive(units[index]) && feels(units[index])) {
+                touch(rules::targetAt(units, index), drawnUnits[index]);
+            }
         }
-    }
-    for (std::size_t index = 0; index < state.enemies.size(); ++index) {
-        const GameState::Enemy& enemy = state.enemies[index];
-        if (!enemy.dead && !enemy.fallen) {
-            touch({ EntityKind::Enemy,
-                resolvedEntityId(EntityKind::Enemy, enemy.id, index) }, enemyDrawn[index]);
-        }
-    }
-    for (std::size_t index = 0; index < state.movables.size(); ++index) {
-        const GameState::Movable& movable = state.movables[index];
-        if (!movable.dead && !movable.fallen && tileTypeIsOrganic(movable.type)) {
-            touch({ EntityKind::Movable,
-                resolvedEntityId(EntityKind::Movable, movable.id, index) }, movableDrawn[index]);
-        }
-    }
+    };
+    const auto always = [](const auto&) { return true; };
+    touchLive(state.players, playerDrawn, always);
+    touchLive(state.enemies, enemyDrawn, always);
+    touchLive(state.movables, movableDrawn,
+        [](const GameState::Movable& movable) { return tileTypeIsOrganic(movable.type); });
     touches_ = touches;
 }
 

@@ -19,6 +19,7 @@
 #include "engine/Rules.hpp"
 #include "engine/RobotVisuals.hpp"
 #include "engine/TileThumbnailBake.hpp"
+#include "engine/TileThumbnailPaths.hpp"
 #include "engine/render/IsoScenePreparer.hpp"
 #include "engine/render/RenderAssetRequirements.hpp"
 
@@ -342,7 +343,7 @@ void testEdgeControlsMatchAcrossGameplayEditorPreviewAndCoveredCells()
             const auto transform = IsoScenePreparer::modelTransformPoints(*tile);
             CHECK(Vec2({ transform.xPoint.x - transform.origin.x,
                       transform.xPoint.y - transform.origin.y }) ==
-                edgeTangents[leverOrientationQuarterTurns(variant).value_or(0)]);
+                edgeTangents[tileTypeQuarterTurns(variant).value_or(0)]);
         }
         CHECK(tile->effect == RenderSurfaceEffect::PlateEnergy);
     };
@@ -435,7 +436,6 @@ void testRigidControlComponentsFollowPresentation()
     const auto& settings = testSettings();
     constexpr GridPosition3 cell { 1, 1, 1 };
     constexpr Vec3 linkColor { 0.2f, 0.7f, 1.0f };
-    constexpr float halfPi = 1.57079632679489661923f;
     constexpr std::array variants { TileType::ButtonNorth, TileType::ButtonEast,
         TileType::ButtonSouth, TileType::ButtonWest, TileType::LeverNorth,
         TileType::LeverEast, TileType::LeverSouth, TileType::LeverWest,
@@ -600,9 +600,11 @@ void testLeversClickOnceInEitherDirectionAndStaySilentWhileLatched()
         presentation.resetEntities(off);
         const auto soundCues = [&](const GameState& before, const GameState& after,
                                    bool reversed = false) {
-            return presentation.buildActionSoundCues(puzzle, {
+            const GameplaySession::Action action {
                 .before = before, .after = after, .reversed = reversed,
-            }, {}, {}, 0.1f);
+            };
+            return presentation.buildActionSoundCues(
+                puzzle, action, actionLegs(&puzzle, action, {}, 0.1f), {});
         };
         for (const auto& [cues, expected] : {
                  std::pair { soundCues(off, on), GameplaySound::LeverOn },
@@ -1563,7 +1565,7 @@ void testTransientPistonStrokeRendersSoundsAndRoundTripsForUndo()
         CHECK(motion.startSeconds + motion.durationSeconds > controls[0].startSeconds);
     }
     const auto sounds = presentation.buildActionSoundCues(
-        puzzle, action, { after }, {}, action.durationSeconds, 0.4f);
+        puzzle, action, actionLegs(&puzzle, action, {}, action.durationSeconds, 0.4f), {});
     CHECK(std::ranges::count(sounds, GameplaySound::GateClose, &GameplaySoundCue::sound) == 1);
     CHECK(std::ranges::count(sounds, GameplaySound::GateOpen, &GameplaySoundCue::sound) == 1);
     for (const auto& cue : sounds) {
@@ -1608,7 +1610,7 @@ void testTransientPistonStrokeRendersSoundsAndRoundTripsForUndo()
         .session = { .state = after, .undoStack = { action },
             .activeHeroController = rules::playerControllerId(after, 0) },
     };
-    const auto restored = decodePlayerProfile(profile.serialize()).profile;
+    const auto restored = decodePlayerProfile(profile.serialize());
     CHECK(restored.activePuzzle.has_value());
     if (!restored.activePuzzle || restored.activePuzzle->session.undoStack.empty()) return;
     auto reverse = restored.activePuzzle->session.undoStack.front();
@@ -1618,8 +1620,8 @@ void testTransientPistonStrokeRendersSoundsAndRoundTripsForUndo()
     presentation.finishAction(after);
     presentation.beginAction(reverse, after);
     for (const auto& [time, pose] : samples) checkRenderedPose(reverse, after, end - time, pose);
-    CHECK(presentation.buildActionSoundCues(
-        puzzle, reverse, {}, {}, action.durationSeconds, 0.4f).empty());
+    CHECK(presentation.buildActionSoundCues(puzzle, reverse,
+        actionLegs(&puzzle, reverse, {}, action.durationSeconds, 0.4f), {}).empty());
 
     // Without transition cues, preserve the old endpoint-only behavior.
     const auto legacy = presentation.buildActionPresentation(action, &puzzle);
@@ -1678,28 +1680,28 @@ void testChainedPistonStrokesShareTheirLegClockWithActorsAndSounds()
     CHECK(timeline.durationSeconds > action.durationSeconds);
     const auto durations = plans::legDurations(&puzzle, before, legs, action.durationSeconds);
     CHECK(durations.size() == 2);
-    const auto legEnds = physicalActionLegEnds(puzzle, action, legs,
+    const auto timedLegs = actionLegs(&puzzle, action, legs,
         action.durationSeconds, 0.2f, changes);
-    CHECK(legEnds.size() == 2);
-    if (legEnds.size() != 2 || durations.size() != 2) return;
-    CHECK(std::abs(legEnds[0] - (durations[0] + 0.12f)) < 0.0001f);
-    CHECK(std::abs(legEnds[1] - (durations[0] + durations[1] + 0.24f)) < 0.0001f);
-    CHECK(std::abs(timeline.durationSeconds - legEnds.back()) < 0.0001f);
+    CHECK(timedLegs.size() == 2);
+    if (timedLegs.size() != 2 || durations.size() != 2) return;
+    const float firstEnd = timedLegs[0].endSeconds;
+    CHECK(std::abs(firstEnd - (durations[0] + 0.12f)) < 0.0001f);
+    CHECK(std::abs(timedLegs[1].endSeconds - (durations[0] + durations[1] + 0.24f)) < 0.0001f);
+    CHECK(std::abs(timeline.durationSeconds - timedLegs[1].endSeconds) < 0.0001f);
     CHECK(std::ranges::any_of(timeline.motions, [&](const auto& motion) {
         return motion.from.x == 4.0f && motion.to.x == 5.0f &&
-            std::abs(motion.startSeconds - legEnds[0]) < 0.0001f;
+            std::abs(motion.startSeconds - firstEnd) < 0.0001f;
     }));
     CHECK(std::ranges::any_of(timeline.controls, [&](const auto& track) {
         return track.cell == first && track.to == 1.0f &&
-            std::abs(track.startSeconds - legEnds[0]) < 0.0001f;
+            std::abs(track.startSeconds - firstEnd) < 0.0001f;
     }));
     action.presentation = timeline;
-    const auto sounds = presentation.buildActionSoundCues(
-        puzzle, action, legs, {}, action.durationSeconds, 0.2f, {}, changes);
+    const auto sounds = presentation.buildActionSoundCues(puzzle, action, timedLegs, {});
     CHECK(std::ranges::count(sounds, GameplaySound::GateClose, &GameplaySoundCue::sound) == 3);
     CHECK(std::ranges::any_of(sounds, [&](const auto& cue) {
         return cue.sound == GameplaySound::GateClose &&
-            std::abs(cue.triggerSeconds - legEnds[0]) < 0.0001f;
+            std::abs(cue.triggerSeconds - firstEnd) < 0.0001f;
     }));
 }
 

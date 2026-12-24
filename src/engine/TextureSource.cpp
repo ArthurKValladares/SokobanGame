@@ -1,7 +1,7 @@
 #include "engine/TextureSource.hpp"
 
-#include <algorithm>
-#include <cctype>
+#include "engine/Paths.hpp"
+
 #include <type_traits>
 
 namespace sokoban {
@@ -12,17 +12,6 @@ void appendKeyPart(std::string& key, std::string_view part)
     key += std::to_string(part.size());
     key.push_back(':');
     key.append(part);
-}
-
-std::string pathKey(const std::filesystem::path& path)
-{
-    std::string key = path.generic_string();
-#ifdef _WIN32
-    std::ranges::transform(key, key.begin(), [](unsigned char character) {
-        return static_cast<char>(std::tolower(character));
-    });
-#endif
-    return key;
 }
 
 } // namespace

@@ -11,7 +11,6 @@
 
 namespace sokoban::vulkanDebug {
 
-[[nodiscard]] bool debugUtilsExtensionAvailable();
 [[nodiscard]] VkDebugUtilsMessengerCreateInfoEXT validationMessengerCreateInfo();
 [[nodiscard]] VkResult createValidationMessenger(
     VkInstance instance,

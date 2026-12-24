@@ -35,10 +35,11 @@
 #include "engine/Math.hpp"
 #include "engine/PresentationSettings.hpp"
 #include "engine/PerformanceSessionRecorder.hpp"
+#include "engine/PlayedBoard.hpp"
 #include "engine/PlayerProfile.hpp"
+#include "engine/RenderFrameBuilder.hpp"
 #include "engine/SettingsCoordinator.hpp"
 #include "engine/Time.hpp"
-#include "engine/UserSettingsConfig.hpp"
 #include "engine/Window.hpp"
 #include "engine/render/VulkanRenderer.hpp"
 #include "engine/ui/FontAtlas.hpp"
@@ -56,12 +57,13 @@
 #include <filesystem>
 #include <functional>
 #include <future>
+#include <iosfwd>
 #include <memory>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
-#include <unordered_map>
+#include <utility>
 #include <vector>
 
 #ifndef SOKOBAN_ENABLE_DEBUG_UI
@@ -148,128 +150,158 @@ public:
 #endif
 
 private:
-    [[nodiscard]] bool gameplayRouteMode() const {
-        return !routeRecordPath_.empty() || routePlaybackMode();
-    }
-    [[nodiscard]] bool routePlaybackMode() const {
-        return static_cast<bool>(routeReplay_) || !solutionRoutePath_.empty();
-    }
-    void initializeSolutionRoute();
-    void startSolutionRouteSegment();
-    void prepareSolutionRouteInput(InputRouter::Frame& input, float& seconds);
-    void finishSolutionRouteFrame();
-    void finishSolutionRoute(bool complete);
-    void initializeGameplayRoute();
-    void prepareGameplayRouteInput(InputRouter::Frame& input, float& wallSeconds);
-    [[nodiscard]] double finishGameplayRouteFrame(const InputRouter::Frame& input, float wallSeconds);
-    void finishGameplayRoute(bool complete = true) noexcept;
-    void failGameplayRoute(std::string reason, bool aborted = false);
-    [[nodiscard]] std::string gameplayRouteStateFingerprint() const;
-    void servicePerformanceSession(uint64_t nextFrameId);
-    void stopPerformanceSession(bool complete = true) noexcept;
-    void collectPerformanceGpuFrames();
-    void recordPerformanceFrame(SessionFrame frame);
+    // The definitions are split by topic over Application*.cpp, in the order
+    // the groups below are in.
+
+    // --- Application.cpp: the main loop and the played board's update.
+    struct LoopFrame;
+    [[nodiscard]] bool renderLoopFrame(LoopFrame& frame);
+    [[nodiscard]] bool routeLoopInput(LoopFrame& frame);
+    void pumpEvents();
+    [[nodiscard]] bool confirmingQuit() const;
+    [[nodiscard]] SessionFrame describeSessionFrame(const LoopFrame& frame) const;
+    void reportStartup(const LoopFrame& frame);
+    [[nodiscard]] bool playingEditorDraft() const;
+    [[nodiscard]] bool editingDocument() const;
+    [[nodiscard]] bool detachedCameraActive() const;
+    void update(float dt, const InputRouter::Frame& input);
+    void updateGameplayCamera(float dt, const InputRouter::Frame& input);
+    [[nodiscard]] bool updateInsteadOfGameplay(float dt, const InputRouter::Frame& input);
+    void updateGameplay(float dt, const InputRouter::Frame& input);
 #if SOKOBAN_ENABLE_DEBUG_UI
-    void drawPerformanceSessionControls();
+    void captureSolve(const GameplayLoop::UpdateResult& result);
 #endif
-    void captureEvidenceScene();
-    void finishEvidenceCapture();
-    void appendEvidenceEffects(RenderFrameData& frame);
-    void loadCurrentWorld(bool previewEmptySlot = false);
-    void ensureMenuWorld();
-    void openTitleScreen();
-    void refreshCampaignList();
-    void selectCampaign(std::string_view id);
-    void activateCampaign(CampaignInfo incoming, const std::function<void()>& commit);
-    void installActiveCampaign(CampaignInfo incoming, CampaignContent content);
-    void renameCampaign(std::string_view id, std::string_view name) override;
-    void removeCampaign(std::string_view id) override;
+    void followPlayerAcrossScreens();
+    void presentGameplayEffects(PlayedBoard& board, const GameplayLoop::UpdateResult& result,
+        const GameplayLoop::InputFrame& input, float dt);
+    void playGameplaySounds(std::span<const GameplaySoundEvent> events);
+    void playUiSounds(std::span<const UiSoundQueue::Sounds> queues);
+    void updateGameplayAudio(float dt, const PlayedBoard& board);
+    // Foot contacts drive sound and optional dust from the same rendered pose.
+    void presentFootfalls(const RenderFrameData& frame, PlayedBoard& board, FrameArena& arena);
+
+    // --- ApplicationStartup.cpp
+    void loadFirstCampaign();
+    void applyDiagnosticOptions();
     void startHeroSkeletons();
     void pollHeroSkeletons();
-    // Foot contacts drive sound and optional dust from the same rendered pose.
-    void presentFootfalls(
-        const RenderFrameData& frame,
-        const Puzzle& puzzle,
-        const GameplaySession& session,
-        const GameplayPresentation& presentation,
-        ParticleSystem& particles,
-        FrameArena& arena);
-    [[nodiscard]] std::vector<SaveSlotInfo> saveSlotInfos() const;
-    [[nodiscard]] bool switchSaveSlot(int slot);
-    void deleteSaveSlot(int slot);
-#if SOKOBAN_ENABLE_DEBUG_UI
-    void wipeSaves();
-#endif
-    void persistSettings(bool immediate);
-    void startNewGame();
-    // Runs the launch shortcuts, or resumes the Debug session, before the
-    // first frame. Skipped by smoke and evidence runs.
+    void launch();
+    void openFirstWorld();
+    // Runs the launch shortcuts, or resumes the saved game, before the first
+    // frame. Skipped by smoke and evidence runs.
     void applyLaunchRequest();
+
+    // --- ApplicationFrames.cpp
+    // The ground a content build processed for a board, and which of its files
+    // that is: none for a board no build has seen.
+    struct BuiltGround {
+        RuntimeGroundGeometryStore store;
+        std::filesystem::path source;
+
+        void open(std::filesystem::path file)
+        {
+            store.invalidate();
+            source = std::move(file);
+        }
+    };
+    // The map under the board being played, when there is one.
+    struct PlayedOverworld {
+        const OverworldMap* map = nullptr;
+        // The campaign's own map, rather than one being edited.
+        bool campaign = false;
+        std::optional<OverworldScreenId> screen;
+    };
+    // Advances to the arena the previous prepared frame does not reference,
+    // clears it, and returns it. The only place a render-frame arena is reset.
+    [[nodiscard]] FrameArena& beginRenderFrameArena();
+    // Picks the frame for whatever is on screen: a Maker playtest or edit
+    // frame, an evidence fixture, a developer tool, or gameplay.
+    [[nodiscard]] RenderFrameData buildRenderFrame(const InputRouter::Frame& input, FrameArena& arena);
+    // Keeps every body of the ground and cliff variants an edited frame
+    // draws loaded; see the definition.
+    void warmEditedModuleBodies(const RenderFrameData& frame);
+    [[nodiscard]] RenderFrameBuilder::GameplayInput playedBoardInput(PlayedBoard& board) const;
+    void attachBuiltGround(RenderFrameData& frame, const PlayedBoard& board, BuiltGround& ground);
+    void addBoardEffects(RenderFrameData& frame, PlayedBoard& board, FrameArena& arena);
+    [[nodiscard]] PlayedOverworld playedOverworld() const;
+    [[nodiscard]] CameraAngles gameplayCameraAngles() const;
+    [[nodiscard]] RenderFrameData buildGameplayFrame(FrameArena& arena);
+    [[nodiscard]] RenderFrameData buildMakerPlaytestFrame(FrameArena& arena);
+    [[nodiscard]] std::optional<RenderFrameData> buildPuzzlePreviewRenderFrame(FrameArena& arena);
+#if SOKOBAN_ENABLE_DEBUG_UI
+    [[nodiscard]] RenderFrameData buildEditorRenderFrame(
+        const InputRouter::EditorInput& editorInput, FrameArena& arena);
+#endif
+
+    // --- ApplicationUi.cpp
+    [[nodiscard]] bool titleCampaignRenameOpen() const;
+    [[nodiscard]] bool handleNativeTextInputEvent(const SDL_Event& event);
+    [[nodiscard]] BindingDeviceClass activeBindingDevice() const;
+    [[nodiscard]] const VulkanRenderer::PreparedFrame* shownFrame() const;
+    // One UI frame; returns whether the developer workspace is visible, which
+    // the renderer needs too.
+    // UI motion uses wall-clock seconds independently of gameplay speed.
+    [[nodiscard]] bool drawUiFrame(const InputRouter::Frame& input, float dt);
+#if SOKOBAN_ENABLE_DEBUG_UI
+    [[nodiscard]] bool drawDeveloperWorkspace();
+#endif
+    void drawGameplayOverlays(Vec2 viewport);
+    void drawOptionsMenu(const InputRouter::Frame& input, Vec2 viewport, std::optional<Vec2> wheelPosition);
+    void drawSelectorPrompt();
+    void drawAssetLoadingOverlay(Vec2 viewport);
     [[nodiscard]] ShellFacts shellFacts() const;
     void handleShellEvent(const ShellEvent& event);
     void executeShellCommand(const ShellCommand& command);
     [[nodiscard]] bool shellMenuOpen() const;
-    [[nodiscard]] bool applyPuzzle(
-        Puzzle puzzle,
-        const GameplaySession::Snapshot* snapshot = nullptr,
-        std::optional<PuzzleId> location = std::nullopt,
-        bool composedOverworld = false);
-    void advanceScreen();
-#if SOKOBAN_ENABLE_DEBUG_UI
-    void resumeCampaign();
-    // Puzzle editor draft playback: the Play Draft button, F5 and Shift+F5.
-    void startEditorDraft(Puzzle puzzle, bool fromAuthoredStart);
-    void playEditorDraft(std::optional<GridPosition3> heroStart);
-    void handleDraftPlaybackShortcuts(const InputRouter::Frame& input);
-    // Reloads source puzzles, textures, the manifest and the animation
-    // catalog edited outside the game (DI-10). Called between frames.
-    void serviceSourceWatcher();
-    void observeEditorPuzzleSaves();
-    void observeEditorPuzzlePublications();
-    void invalidatePuzzleCatalog();
-    // False for smoke and evidence runs, which must not write into the
-    // source tree (source reloads, recorded solutions).
-    [[nodiscard]] bool developerFilesWritable() const
-    {
-        return smokeFrames_ == 0 && evidenceOutputDirectory_.empty() && !gameplayRouteMode();
-    }
-    void configureSourceWatcher();
-    void reloadSourcePuzzles(const std::vector<std::filesystem::path>& sources);
-    void reloadSourceTexture(
-        const std::filesystem::path& source,
-        const std::string& textureName,
-        const std::string& relativePath);
-    void reloadSourceManifest(const std::filesystem::path& source);
-    void reloadSourceAnimationCatalog(const std::filesystem::path& source);
-#endif
-    void handlePuzzleCompleted(const CampaignSession::PuzzleCompleted& completed,
-        bool campaignWasComplete);
-    void beginWorldTransition(std::function<void()> midpointAction,
-        std::optional<GameplaySound> sound = std::nullopt);
-    void updateWorldTransition(float dt);
-    [[nodiscard]] const Puzzle::PuzzleSelector* currentOverworldSelector() const;
-    [[nodiscard]] bool tryEnterSelector();
-    [[nodiscard]] bool updatePuzzlePreview(bool requested, float dt);
-    [[nodiscard]] std::optional<RenderFrameData>
-        buildPuzzlePreviewRenderFrame(FrameArena& arena) const;
-    void drawSelectorPrompt(const VulkanRenderer::PreparedFrame* frame);
-    void drawPuzzlePreviewOverlay(Vec2 viewport);
-    void drawAssetLoadingOverlay(Vec2 viewport);
-    void checkpointCurrentWorld(bool immediateSave);
+    void handleBackAction();
+    [[nodiscard]] InputRouter::RoutingContext inputRoutingContext() const;
+    void persistSettings(bool immediate);
     void applySettingsEffects(const SettingsEffects& effects);
     // Makes the shipped languages selectable, and the pseudo-language too
     // in a developer build.
     void installLanguages(std::vector<LanguageCatalog> languages);
     // Selects the saved language, or the system's when none is saved.
     void applyLanguage(std::string_view saved);
+
+    // --- ApplicationCampaign.cpp
+    void loadCurrentWorld(bool previewEmptySlot = false);
+    [[nodiscard]] bool applyPuzzle(
+        Puzzle puzzle,
+        const GameplaySession::Snapshot* snapshot = nullptr,
+        std::optional<PuzzleId> location = std::nullopt,
+        bool composedOverworld = false);
+    void advanceScreen();
+    void handlePuzzleCompleted(const CampaignSession::PuzzleCompleted& completed,
+        bool campaignWasComplete);
+    void beginWorldTransition(std::function<void()> midpointAction,
+        std::optional<GameplaySound> sound = std::nullopt);
+    void updateWorldTransition(float dt);
+    [[nodiscard]] const Puzzle::PuzzleSelector* currentOverworldSelector() const;
+    [[nodiscard]] const Puzzle::PuzzleSelector* enterableSelector() const;
+    [[nodiscard]] bool tryEnterSelector();
+    [[nodiscard]] bool updatePuzzlePreview(float dt);
+    void clearPuzzlePreview();
+    void clearWorldView();
+    void ensureMenuWorld();
+    void openTitleScreen();
+    void refreshCampaignList();
+    void rememberActiveCampaign(std::string_view id) const;
+    void selectCampaign(std::string_view id);
+    void activateCampaign(CampaignInfo incoming, const std::function<void()>& commit);
+    void installActiveCampaign(CampaignInfo incoming, CampaignContent content);
+    void renameCampaign(std::string_view id, std::string_view name) override;
+    void removeCampaign(std::string_view id) override;
+    void refreshSaveSlots();
+    [[nodiscard]] bool switchSaveSlot(int slot);
+    void deleteSaveSlot(int slot);
+#if SOKOBAN_ENABLE_DEBUG_UI
+    void wipeSaves();
+#endif
+    void startNewGame();
+    void checkpointCurrentWorld(bool immediateSave);
     void persistProfile(bool immediate);
-    void update(
-        float dt,
-        const InputRouter::Frame& input,
-        const VulkanRenderer::PreparedFrame* previousRenderFrame);
-    [[nodiscard]] InputRouter::RoutingContext inputRoutingContext() const;
-    [[nodiscard]] std::filesystem::path puzzlePath(PuzzleId id) const;
     [[nodiscard]] std::optional<PuzzleId> currentSoundtrack() const;
+    [[nodiscard]] std::filesystem::path puzzlePath(PuzzleId id) const;
     [[nodiscard]] std::filesystem::path overworldPath() const;
     [[nodiscard]] std::filesystem::path overworldRoot() const;
     [[nodiscard]] const Puzzle& catalogOverworldBoard() const;
@@ -281,24 +313,12 @@ private:
     void restoreProfileLocation();
     // Plans what to load ahead of need: a title screen's world, the screens
     // an overworld crossing brings into view, then the puzzles in reach.
+    void restartAssetPrefetch();
     void serviceUpcomingAssetPrefetch();
+    void prefetchOverworldAssets();
     void prefetchUpcomingPuzzleAssets();
-    // Keeps every body of the ground and cliff variants an edited frame
-    // draws loaded; see the definition.
-    void warmEditedModuleBodies(const RenderFrameData& frame);
-    // Advances to the arena the previous prepared frame does not reference,
-    // clears it, and returns it. The only place a render-frame arena is reset.
-    [[nodiscard]] FrameArena& beginRenderFrameArena();
-    // One UI frame; returns whether the developer workspace is visible, which
-    // the renderer needs too.
-    // UI motion uses wall-clock seconds independently of gameplay speed.
-    [[nodiscard]] bool drawUiFrame(
-        const InputRouter::Frame& routedInput, float dt);
-    void updateMakerPlaytest(float dt, const InputRouter::Frame& input);
-    [[nodiscard]] RenderFrameData buildMakerPlaytestFrame(FrameArena& arena);
-    void drawLecternDialog(LecternDialog& dialog, const Puzzle& puzzle,
-        GridPosition3 cell, Vec2 viewport);
 
+    // --- ApplicationMakerHost.cpp, and the text input of ApplicationUi.cpp:
     // MakerHost.
     [[nodiscard]] std::optional<MakerSceneCamera> sceneCamera() override;
     [[nodiscard]] std::optional<GridPosition3> pickCell(Vec2 position, UiRect scene) override;
@@ -327,7 +347,7 @@ private:
     [[nodiscard]] bool optionsOpen() override;
     void saveMakerUiScale(int percent) override;
     void requestBack() override;
-    [[nodiscard]] bool textInputFocused() override;
+    [[nodiscard]] bool textInputFocused() const override;
     void blurTextInput() override;
     void refreshTextInput() override;
     void configurePlaytest(GameplaySession& session, GameplayPresentation& presentation) override;
@@ -335,56 +355,93 @@ private:
     void setAtmosphere(const Puzzle& puzzle) override;
     void restoreAtmosphere() override;
     void drawLectern(LecternDialog& dialog, const Puzzle& puzzle, GridPosition3 cell, Vec2 viewport) override;
-    void presentGameplayEffects(const Puzzle& puzzle, const GameplaySession& session,
-        GameplayPresentation& presentation, ParticleSystem& particles,
-        TurretFlameSystem& turretFlames, BeamEffectSystem& beams,
-        const GameplayLoop::UpdateResult& result,
-        const GameplayLoop::InputFrame& input, float dt);
-    void updateGameplayAudio(float dt, const Puzzle& puzzle, const GameplaySession& session,
-        const GameplayPresentation& presentation);
-    void playGameplaySounds(std::span<const GameplaySoundEvent> events);
-    void playUiSounds(std::span<const UiSoundQueue::Sounds> queues);
-    [[nodiscard]] bool handleNativeTextInputEvent(const SDL_Event& event);
-    [[nodiscard]] bool titleCampaignRenameOpen() const;
-    [[nodiscard]] bool nativeTextFocused() const;
-    void blurNativeTextInput();
-    void updateNativeTextInput();
+    void updateMakerPlaytest(float dt, const InputRouter::Frame& input);
+
+#if SOKOBAN_ENABLE_DEBUG_UI
+    // --- ApplicationAuthoring.cpp
+    void initializeDeveloperTools();
+    void addDeveloperTabs();
+    void saveDevSession() const;
+    [[nodiscard]] std::filesystem::path devSessionPath() const;
+    void openLaunchDocument();
+    void serviceDeveloperTools(std::uint64_t renderedFrames);
+    void resumeCampaign();
+    // Puzzle editor draft playback: the Play Draft button, F5 and Shift+F5.
+    void startEditorDraft(Puzzle puzzle, bool fromAuthoredStart);
+    void playEditorDraft(std::optional<GridPosition3> heroStart);
+    void handleDraftPlaybackShortcuts(const InputRouter::Frame& input);
+    // Reloads source puzzles, textures, the manifest and the animation
+    // catalog edited outside the game (DI-10). Called between frames.
+    void serviceSourceWatcher();
+    void observeEditorPuzzleSaves();
+    void observeEditorPuzzlePublications();
+    void invalidatePuzzleCatalog();
+    // False for smoke and evidence runs, which must not write into the
+    // source tree (source reloads, recorded solutions).
+    [[nodiscard]] bool developerFilesWritable() const
+    {
+        return options_.smokeFrames == 0 && options_.evidenceOutputDirectory.empty() && !gameplayRouteMode();
+    }
+    void configureSourceWatcher();
+    void reloadSourcePuzzles(const std::vector<std::filesystem::path>& sources);
+    void reloadSourceTexture(
+        const std::filesystem::path& source,
+        const std::string& textureName,
+        const std::string& relativePath);
+    void reloadSourceManifest(const std::filesystem::path& source);
+    void reloadSourceAnimationCatalog(const std::filesystem::path& source);
+#endif
+
+    // --- ApplicationRoute.cpp and ApplicationSolutionRoute.cpp
+    [[nodiscard]] bool gameplayRouteMode() const {
+        return !options_.recordRoute.empty() || routePlaybackMode();
+    }
+    [[nodiscard]] bool routePlaybackMode() const {
+        return static_cast<bool>(options_.routeReplay) || !options_.solutionRoute.empty();
+    }
+    void initializeGameplayRoute();
+    void loadWorldForRoute(uint32_t randomSeed);
+    void prepareGameplayRouteInput(InputRouter::Frame& input, float& wallSeconds);
+    void finishGameplayRouteFrame(const InputRouter::Frame& input, float wallSeconds);
+    void recordRouteResult(const std::string& result);
+    void finishGameplayRoute(bool complete = true) noexcept;
+    void failGameplayRoute(std::string reason, bool aborted = false);
+    [[nodiscard]] std::string gameplayRouteStateFingerprint() const;
+    void initializeSolutionRoute();
+    void startSolutionRouteSegment();
+    void prepareSolutionRouteInput(InputRouter::Frame& input, float& seconds);
+    void finishSolutionRouteFrame();
+    void finishSolutionRoute(bool complete);
+
+    // --- ApplicationPerformance.cpp
+    void servicePerformanceSession(uint64_t nextFrameId);
+    void stopPerformanceSession(bool complete = true) noexcept;
+    void collectPerformanceGpuFrames();
+    void recordPerformanceFrame(SessionFrame frame);
+    // How far into the recorded session a moment is.
+    [[nodiscard]] double performanceSessionSeconds(
+        std::chrono::steady_clock::time_point at = std::chrono::steady_clock::now()) const;
+#if SOKOBAN_ENABLE_DEBUG_UI
+    void drawPerformanceSessionControls();
+#endif
+
+    // --- ApplicationEvidence.cpp
+    [[nodiscard]] RenderFrameData buildEvidenceBoard(FrameArena& arena);
+    void appendEvidenceFixtures(RenderFrameData& frame);
+    void appendEvidenceEffects(RenderFrameData& frame);
+    [[nodiscard]] std::string evidenceSuffix() const;
+    void captureEvidenceScene();
+    void finishEvidenceCapture();
+    void writeEvidenceReport(std::ostream& report) const;
     // The end of a smoke run, if this frame is the one that ends it.
     void finishSmokeRunIfDue(std::uint64_t renderedFrames);
-    // The parts of run(): what happens before the first frame, and the steps
-    // of a frame that do not depend on its timing.
-    void startLaunch();
-#if SOKOBAN_ENABLE_DEBUG_UI
-    void serviceDeveloperTools(std::uint64_t renderedFrames);
-#endif
-    void pumpEvents();
-    void handleBackAction();
-    struct FirstFrameTimes;
-    void reportStartup(const FirstFrameTimes& times);
-#if SOKOBAN_ENABLE_DEBUG_UI
-    // The editor's frame, which shares nothing with the gameplay one but the
-    // manifest and the settings.
-    [[nodiscard]] RenderFrameData buildEditorRenderFrame(
-        const InputRouter::EditorInput& editorInput, float beltScrollOffset,
-        FrameArena& arena);
-#endif
-    // Evidence-only point-light fixtures, appended to a finished frame.
-    void appendEvidencePointLights(RenderFrameData& frame) const;
-    [[nodiscard]] RenderFrameData buildGroundRimEvidenceFrame(FrameArena& arena) const;
-    [[nodiscard]] CameraAngles gameplayCameraAngles() const;
-    // Picks the frame for whatever is on screen: a Maker playtest or edit
-    // frame, an evidence fixture, a developer tool, or gameplay.
-    [[nodiscard]] RenderFrameData buildRenderFrame(const InputRouter::Frame& input);
-    struct RenderedOverworld;
-    [[nodiscard]] RenderedOverworld resolveRenderedOverworld(
-        const GameState& projectedState, FrameArena& arena);
-    [[nodiscard]] RenderFrameData buildGameplayFrame(FrameArena& arena, float beltScrollOffset);
-    void finishGameplayFrame(RenderFrameData& frame, const RenderedOverworld& overworld);
 
     // First member so the first-frame metric includes every other member's
     // construction, including the platform window and renderer.
     std::chrono::steady_clock::time_point startupStarted_ =
         std::chrono::steady_clock::now();
+    // What this process was asked to do. Nothing changes it after launch.
+    const ApplicationOptions options_;
     // Owns slot stores, the shared settings store, the marker, and every
     // other disk decision; Application owns the live profile and the
     // gameplay consequences.
@@ -432,11 +489,9 @@ private:
     InputPromptCatalog inputPrompts_;
     VulkanRenderer renderer_;
     UiContext ui_;
-    LecternDialog lecternDialog_;
     OptionsMenu optionsMenu_;
     TitleScreen titleScreen_;
     std::unique_ptr<AudioSystem> audioSystem_;
-    ParticleSystem particleSystem_;
     ParticleEffectDefinition mirrorSwapParticleEffect_;
     ParticleEffectDefinition witchSwapParticleEffect_;
     ParticleEffectDefinition crystalChangeParticleEffect_;
@@ -448,24 +503,26 @@ private:
     std::vector<uint64_t> footfallHeroes_;
     bool footstepAudioActive_ = false;
     TurretParticleEffects turretParticleEffects_;
-    TurretFlameSystem turretFlames_;
     BeamEffectTextures beamEffectTextures_;
-    BeamEffectSystem beams_;
-    Puzzle activeBoard_;
+    // The world being played, or the editor's draft of one.
+    PlayedBoard played_;
+    // The puzzle shown while the player looks through its selector, and
+    // whether this frame does.
+    PlayedBoard preview_;
+    std::optional<PuzzleId> previewTarget_;
+    bool previewActive_ = false;
     PuzzleCatalog puzzleCatalog_;
     std::optional<OverworldMap> overworldMap_;
     std::optional<Puzzle> legacyOverworld_;
     bool puzzleCatalogStale_ = true;
+    // Whether the campaign's puzzles are the game's own, for which the build
+    // has processed the ground and there are numbered ground maps.
+    bool shippedPuzzles_ = false;
 #if SOKOBAN_ENABLE_DEBUG_UI
     uint64_t editorSourcePuzzleSaveRevision_ = 0;
     uint64_t editorPuzzlePublicationRevision_ = 0;
     uint64_t editorOverworldPublicationRevision_ = 0;
 #endif
-    GameplaySession gameplaySession_;
-    std::optional<PuzzleId> puzzlePreviewTarget_;
-    std::optional<Puzzle> previewPuzzle_;
-    GameplaySession puzzlePreviewSession_;
-    GameplayPresentation puzzlePreviewPresentation_;
     CampaignSession campaign_;
     InputState input_;
     SimulationTiming simulationTiming_;
@@ -474,15 +531,10 @@ private:
     ApplicationTimingEventWatchState timingEventWatchState_ {
         &simulationTiming_, &framePacer_ };
     PresentationSettings presentationSettings_;
-    mutable GroundGeometryCache gameplayGroundGeometryCache_;
-    mutable GroundGeometryCache editorGroundGeometryCache_;
-    mutable GroundGeometryCache previewGroundGeometryCache_;
-    mutable RuntimeGroundGeometryStore gameplayGroundGeometryStore_;
-    mutable RuntimeGroundGeometryStore previewGroundGeometryStore_;
-    std::filesystem::path gameplayGroundGeometrySource_;
-    std::filesystem::path previewGroundGeometrySource_;
+    GroundGeometryCache editorGroundGeometryCache_;
+    BuiltGround playedGround_;
+    BuiltGround previewGround_;
     SettingsCoordinator settingsCoordinator_;
-    GameplayPresentation presentation_;
     WorldTransition worldTransition_;
     std::function<void()> worldTransitionMidpointAction_;
 #if SOKOBAN_ENABLE_DEBUG_UI
@@ -510,19 +562,7 @@ private:
     // read back, so two is enough.
     std::array<FrameArena, 2> renderFrameArenas_;
     std::size_t renderFrameArenaIndex_ = 0;
-    std::uint64_t smokeFrames_ = 0;
-    int launchPuzzle_ = -1;
-    std::filesystem::path launchEditDocument_;
-#if SOKOBAN_ENABLE_DEBUG_UI
-    std::filesystem::path devSessionPath_;
-    void saveDevSession() const;
-#endif
-    std::filesystem::path evidenceOutputDirectory_;
-    std::filesystem::path routeRecordPath_;
-    std::shared_ptr<const GameplayRoute> routeReplay_;
     std::unique_ptr<GameplayRoute> routeRecording_;
-    uint64_t routeFrameLimit_ = 0;
-    std::vector<EvidenceMove> routeMoves_;
     uint64_t routeFramesCompleted_ = 0;
     UserSettings routeUserSettings_;
     Vec2 routeWindowPixels_ {};
@@ -533,9 +573,6 @@ private:
     bool routeFinalized_ = false;
     bool routeStopRequested_ = false;
     bool routeAborted_ = false;
-    std::filesystem::path solutionRoutePath_;
-    std::filesystem::path solutionsDirectory_;
-    bool solutionRouteUsesEditorSettings_ = false;
     std::unique_ptr<SolutionRoutePlan> solutionRoutePlan_;
     std::size_t solutionRouteSegment_ = 0;
     std::size_t solutionRouteFrame_ = 0;
@@ -546,7 +583,6 @@ private:
     PerformanceSessionRecorder performanceSession_;
     std::optional<EffectMetrics> frameEffectMetrics_;
     std::filesystem::path performanceSessionRoot_;
-    std::vector<std::string> sessionLaunchArguments_;
     std::chrono::steady_clock::time_point performanceSessionStarted_ {};
     std::chrono::steady_clock::time_point performanceMemorySampled_ {};
     std::array<uint64_t, 18> performanceContext_ {};
@@ -558,9 +594,6 @@ private:
     bool performanceSessionFailed_ = false;
     std::string performanceSessionMessage_;
     RenderStats evidenceStats_ {};
-    int evidencePuzzle_ = -1;
-    std::string evidenceEffects_;
-    std::vector<EvidenceMove> evidenceMoves_;
     std::optional<RenderFrameData> evidenceEffectSnapshot_;
     std::unique_ptr<RockScratchEvidenceFixture> evidenceRockScratchFixture_;
     FrameTimeTelemetry applicationFrameTelemetry_;
@@ -573,6 +606,7 @@ private:
     float overworldOverviewProgress_ = 0.0f;
     std::optional<OverworldFogReveal> overworldFogReveal_;
     std::int64_t startupConstructionMicroseconds_ = 0;
+    std::int64_t launchMicroseconds_ = 0;
     // Group small routing states and flags; the initialization barrier above
     // stays before renderer_ so its first surface sees the configured window.
     OptionsMenuView optionsMenuView_;
@@ -585,18 +619,7 @@ private:
     // Pure shell routing; Application executes the commands it emits.
     ShellFlow shellFlow_;
     InputRouter inputRouter_;
-    bool launchShowTitle_ = false;
-    bool evidenceAmbientOcclusionEnabled_ = true;
-    bool evidenceWaterEnabled_ = false;
-    bool evidenceGroundRimFixture_ = false;
-    bool evidencePointLightEnabled_ = false;
-    bool evidencePointLightStressEnabled_ = false;
-    bool evidenceDebugUi_ = false;
-    bool evidenceAnimate_ = false;
-    bool evidenceWaterDisabled_ = false;
-    bool evidenceWaterReflectionsDisabled_ = false;
     bool evidenceSceneCaptured_ = false;
-    bool puzzlePreviewActive_ = false;
     bool startupReported_ = false;
     bool upcomingAssetPrefetchPending_ = true;
     // Set with a new plan and cleared once the puzzles are queued, which

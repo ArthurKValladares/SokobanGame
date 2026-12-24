@@ -1,14 +1,15 @@
 #include "engine/WorldTransition.hpp"
 
+#include "engine/Math.hpp"
+
 #include <algorithm>
 
 namespace sokoban {
 namespace {
 
-float smoothStep(float value)
+float eased(float value)
 {
-    const float t = std::clamp(value, 0.0f, 1.0f);
-    return t * t * (3.0f - 2.0f * t);
+    return smoothstep(std::clamp(value, 0.0f, 1.0f));
 }
 
 } // namespace
@@ -51,9 +52,9 @@ float WorldTransition::amount() const
 {
     switch (phase_) {
     case Phase::Closing:
-        return smoothStep(elapsedSeconds_ / closingDurationSeconds);
+        return eased(elapsedSeconds_ / closingDurationSeconds);
     case Phase::Opening:
-        return 1.0f - smoothStep(elapsedSeconds_ / openingDurationSeconds);
+        return 1.0f - eased(elapsedSeconds_ / openingDurationSeconds);
     case Phase::Idle:
         return 0.0f;
     }

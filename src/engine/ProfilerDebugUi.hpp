@@ -1,34 +1,63 @@
 #pragma once
 
+#include "engine/PerformanceAnalysis.hpp"
+#include "engine/Profiler.hpp"
+
+#include <array>
+#include <cstddef>
 #include <cstdint>
+#include <span>
 #include <string>
-#include <vector>
 
 namespace sokoban {
 
-class VulkanRenderer;
-struct CpuProfileFrame;
 struct RenderStats;
 
 class ProfilerDebugUi {
 public:
-    void draw(const VulkanRenderer& renderer);
+    void draw(const RenderStats& stats);
 
 private:
-    void appendHistory(const CpuProfileFrame& cpu, const RenderStats& stats);
+    // The latest values of something, the oldest first.
+    class History {
+    public:
+        void push(float value);
+        void clear() { count_ = 0; }
+        [[nodiscard]] std::span<const float> values() const { return std::span(values_).first(count_); }
 
+    private:
+        std::array<float, 240> values_ {};
+        std::size_t count_ = 0;
+    };
+
+    // GPU memory taken and given back from one memory sample to the next.
+    struct Churn {
+        uint64_t sample = 0;
+        uint64_t allocatedBefore = 0;
+        uint64_t freedBefore = 0;
+        uint64_t allocated = 0;
+        uint64_t freed = 0;
+
+        void update(const RenderStats& stats);
+    };
+
+    void appendHistory(const RenderStats& stats);
+    void drawControls();
+    void drawSummary(const RenderStats& stats) const;
+    void drawTimingHistory() const;
+    void drawMemory(const RenderStats& stats) const;
+
+    // The captured frame that is on screen.
+    CpuProfileFrame frame_;
+    PerformanceAnalysis analysis_;
     uint64_t lastHistoryFrame_ = 0;
-    uint64_t lastMemorySample_ = 0;
-    std::vector<float> totalCpuHistory_;
-    std::vector<float> rendererCpuHistory_;
-    std::vector<float> gpuHistory_;
-    std::vector<float> processMemoryHistory_;
-    std::vector<float> gpuMemoryHistory_;
+    History totalCpu_;
+    History rendererCpu_;
+    History gpu_;
+    History processMemory_;
+    History gpuMemory_;
+    Churn churn_;
     float frameBudgetMilliseconds_ = 16.667f;
-    uint64_t previousTotalAllocatedBytes_ = 0;
-    uint64_t previousTotalFreedBytes_ = 0;
-    uint64_t recentAllocatedBytes_ = 0;
-    uint64_t recentFreedBytes_ = 0;
     std::string exportStatus_;
 };
 

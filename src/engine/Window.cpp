@@ -1,5 +1,6 @@
 #include "engine/Window.hpp"
 #include "engine/Log.hpp"
+#include "engine/Stopwatch.hpp"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
@@ -7,7 +8,6 @@
 #include <chrono>
 #include <stdexcept>
 #include <string>
-#include <utility>
 
 namespace sokoban {
 namespace {
@@ -44,10 +44,9 @@ Window::Window(
     // A constructor that throws gets no destructor, so from here each
     // failure shuts SDL down itself, after reading the error it will clear.
     const auto failure = [](const char* operation) {
-        std::string message =
-            std::string(operation) + " failed: " + SDL_GetError();
+        const std::string message = std::string(operation) + " failed: " + SDL_GetError();
         SDL_Quit();
-        return std::runtime_error(std::move(message));
+        return std::runtime_error(message);
     };
     const Clock::time_point videoInitialized = Clock::now();
 
@@ -87,19 +86,15 @@ Window::Window(
         throw failure("SDL_CreateWindow");
     }
     const Clock::time_point created = Clock::now();
-    const auto microseconds = [](Clock::time_point from, Clock::time_point to) {
-        return std::chrono::duration_cast<std::chrono::microseconds>(
-            to - from).count();
-    };
     log::info(log::Category::Application)
         << "Window startup phases (us): sdl-video="
-        << microseconds(started, videoInitialized)
-        << " video-ready=" << microseconds(videoInitialized, videoReadyReturned)
+        << microsecondsBetween(started, videoInitialized)
+        << " video-ready=" << microsecondsBetween(videoInitialized, videoReadyReturned)
         << " sdl-gamepad="
-        << microseconds(videoReadyReturned, gamepadInitialized)
-        << " vulkan-loader=" << microseconds(gamepadInitialized, loaderLoaded)
-        << " create=" << microseconds(loaderLoaded, created)
-        << " total=" << microseconds(started, created);
+        << microsecondsBetween(videoReadyReturned, gamepadInitialized)
+        << " vulkan-loader=" << microsecondsBetween(gamepadInitialized, loaderLoaded)
+        << " create=" << microsecondsBetween(loaderLoaded, created)
+        << " total=" << microsecondsBetween(started, created);
 }
 
 Window::~Window()

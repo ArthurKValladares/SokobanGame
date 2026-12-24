@@ -4,9 +4,9 @@
 #include "engine/Math.hpp"
 
 #include <array>
-#include <optional>
-#include <vector>
+#include <cstddef>
 #include <cstdint>
+#include <optional>
 
 namespace sokoban {
 
@@ -32,10 +32,18 @@ public:
         float worldLength = 1.0f;
     };
 
+    static constexpr std::array axes { Axis::X, Axis::Y, Axis::Z };
+
+    // The points of a circle as it is seen, with the first again at the end.
+    static constexpr std::size_t ringSegments = 64;
+    using Ring = std::array<Vec2, ringSegments + 1>;
+
     struct Geometry {
         Vec2 origin;
         std::array<AxisHandle, 3> axes;
-        std::array<std::vector<Vec2>, 3> rings;
+        // Only made for turning.
+        std::array<Ring, 3> rings;
+        bool hasRings = false;
     };
 
     void setMode(Mode mode);

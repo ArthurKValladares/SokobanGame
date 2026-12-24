@@ -3,11 +3,13 @@
 #include "engine/DecorationGizmo.hpp"
 #include "engine/SplatCanvas.hpp"
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <functional>
 #include <optional>
-#include <string>
-#include <vector>
+#include <span>
 
 namespace sokoban {
 
@@ -18,29 +20,29 @@ namespace sokoban {
 class EditorInteraction {
 public:
     using ProjectToPixels = std::function<std::optional<Vec2>(Vec3)>;
-    using SelectorText =
-        std::function<std::string(const Puzzle::PuzzleSelector&)>;
 
     struct BrushVertex {
         Vec2 position;
         float opacity = 0.0f;
     };
 
+    // A disc of rings round the brush's center, the last of them its rim.
     struct BrushPreview {
-        std::vector<BrushVertex> vertices;
-        std::vector<std::uint32_t> indices;
-        std::vector<Vec2> rim;
+        static constexpr std::size_t segments = 48;
+        static constexpr std::size_t rings = 13;
+
+        std::array<BrushVertex, rings * segments> vertices;
+
+        [[nodiscard]] std::span<const BrushVertex> rim() const
+        {
+            return std::span(vertices).last(segments);
+        }
+        // The two triangles of every quad between two rings.
+        [[nodiscard]] static std::span<const std::uint16_t> indices();
     };
 
-    struct SelectorLabel {
-        uint32_t id = 0;
-        std::string text;
-        Vec2 anchor;
-
-        bool operator==(const SelectorLabel&) const = default;
-    };
-
-    [[nodiscard]] static BrushPreview brushPreview(
+    // Nothing for a brush without a size.
+    [[nodiscard]] static std::optional<BrushPreview> brushPreview(
         const SplatCanvas::Brush& brush,
         Vec3 brushPoint,
         const ProjectToPixels& project);
@@ -59,16 +61,31 @@ public:
     // Where a selector's label is centred, if it is in view.
     [[nodiscard]] static std::optional<Vec2> selectorLabelAnchor(
         const Puzzle::PuzzleSelector& selector, const ProjectToPixels& project);
-    [[nodiscard]] static std::vector<SelectorLabel> selectorLabels(
-        const std::vector<Puzzle::PuzzleSelector>& selectors,
-        const ProjectToPixels& project,
-        const SelectorText& text = {});
 
-    // The board columns a drag crosses between two sampled pointer cells,
-    // both ends included, so a fast drag paints a connected line instead of
-    // one cell per frame. 8-connected (Bresenham).
-    [[nodiscard]] static std::vector<GridPosition> gridLine(
-        GridPosition from, GridPosition to);
+    // Visits the board columns a drag crosses between two sampled pointer
+    // cells, both ends included, so a fast drag paints a connected line
+    // instead of one cell per frame. 8-connected (Bresenham).
+    static void forEachOnLine(GridPosition from, GridPosition to, const auto& visit)
+    {
+        const int deltaX = std::abs(to.x - from.x);
+        const int deltaY = -std::abs(to.y - from.y);
+        const int stepX = from.x < to.x ? 1 : -1;
+        const int stepY = from.y < to.y ? 1 : -1;
+        int error = deltaX + deltaY;
+        visit(from);
+        while (from != to) {
+            const int doubled = 2 * error;
+            if (doubled >= deltaY) {
+                error += deltaY;
+                from.x += stepX;
+            }
+            if (doubled <= deltaX) {
+                error += deltaX;
+                from.y += stepY;
+            }
+            visit(from);
+        }
+    }
 
     // Shift-drag: keeps `point` on the anchor's row or column, whichever the
     // pointer has moved further along.

@@ -39,7 +39,7 @@ UiLayoutTree::UiLayoutTree(
     UiLayoutInsets rootInsets,
     float rootGap,
     FrameArena* arena)
-    : nodes_(arena ? FrameArray<Node>(*arena, 256) : FrameArray<Node>())
+    : nodes_(arena, 256)
 {
     Node rootNode;
     rootNode.axis = rootAxis;

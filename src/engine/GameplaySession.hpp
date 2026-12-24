@@ -103,7 +103,6 @@ public:
     void setActionSoundCues(std::size_t actionId, std::vector<GameplaySoundCue> cues);
     // Delivered as the sound cues are: once, when the action reaches them,
     // and never by an action running backward.
-    [[nodiscard]] std::vector<GameplayFeedbackCue> takeReadyFeedback();
     void appendReadyFeedback(std::vector<GameplayFeedbackCue>& ready);
     void setActionFeedbackCues(
         std::size_t actionId, std::vector<GameplayFeedbackCue> cues);
@@ -143,7 +142,7 @@ public:
     // taken when it started and blind to the others. Applying every in-flight
     // delta to the live state does, and the deltas are disjoint by construction
     // so the order they are applied in does not matter.
-    [[nodiscard]] GameState projectedState() const;
+    [[nodiscard]] GameState projectedState() const { return projectedStateView(); }
     [[nodiscard]] const GameState& projectedStateView() const
     {
         return scheduler_.projectedStateView();
@@ -162,12 +161,6 @@ public:
     // `Application` and `RenderFrameBuilder` - keep working unchanged. They read
     // as a default-constructed action while idle.
     [[nodiscard]] const Action& activeAction() const;
-    // The states the active action passes through, one per world step. A slide
-    // resolved as a chain has several; everything else has one. The presentation
-    // uses these to animate a chain tile by tile rather than interpolating once
-    // from start to finish. Empty for a restored action, which already carries
-    // its built timeline.
-    [[nodiscard]] const std::vector<GameState>& activeActionLegs() const;
     [[nodiscard]] float activeActionDuration() const;
     [[nodiscard]] float activeActionElapsedSeconds() const;
     [[nodiscard]] float activeActionRemainingSeconds() const;
@@ -270,12 +263,11 @@ public:
         actionAdmissionPolicy_ = {};
         ++planningPolicyRevision_;
     }
-    // Both target the oldest in-flight action. `GameplayLoop` installs a
+    // Targets the oldest in-flight action. `GameplayLoop` installs a
     // timeline on the action it has just started, which is the oldest only
     // because it starts one at a time; the id overloads are what a caller
     // starting several in a frame needs.
     void setActiveActionPresentation(ActionPresentationTimeline presentation);
-    void setActiveActionDuration(float durationSeconds);
     void setActionPresentation(
         std::size_t actionId, ActionPresentationTimeline presentation);
     void setActionPresentationLegEnds(
@@ -392,6 +384,16 @@ private:
     uint64_t planningPolicyRevision_ = 1;
     void noteBlockedStep(const Puzzle& puzzle, EntityId controller, MoveDirection direction);
     void noteBlockedStep(BlockedStep blocked);
+    // Mirror copies share an input, not an outcome: one can teleport while
+    // another is blocked. Reports only the copies whose pink attempt failed,
+    // with the endpoint from the same board that planned that attempt.
+    void noteBlockedTeleports(const Puzzle& puzzle, const Action& step,
+        MoveDirection input, EntityId controller);
+    // Whether the reading hero will still be next to its lectern once
+    // everything in flight has landed.
+    [[nodiscard]] bool canReachLectern(const Puzzle& puzzle) const;
+    // Everything but the board, its history's base and the active hero.
+    void clearTransientState();
     std::vector<BlockedStep> blockedSteps_;
     std::array<FailedPlanningAttempt, 4> failedPlayerAttempts_;
     FailedPlanningAttempt failedAmbientAttempt_;
@@ -407,44 +409,30 @@ private:
     [[nodiscard]] std::size_t continuationCausalGroup(
         const Action& action) const;
     // Hands a plan to the scheduler, which admits it only if nothing already
-    // running would be disturbed. Returns false when it was refused.
+    // running would be disturbed: `Refused` when something is, `Impossible`
+    // when the admission policy forbids where it ends.
     //
     // `causalGroup` is the player action this one belongs to; zero opens a new
     // one. Consequences of an action - the slide a push starts - pass the group
     // of the action that caused them, so that they undo together.
+    [[nodiscard]] StartOutcome beginAction(
+        const Puzzle& puzzle, plans::PlannedAction planned, std::size_t causalGroup = 0);
+    // The same for an action that is not a move and leaves the total as it is.
+    [[nodiscard]] StartOutcome beginUncountedAction(
+        const Puzzle& puzzle, plans::PlannedAction planned, std::size_t causalGroup = 0);
+    // The same for an undo or a restart, known only by its endpoints.
+    [[nodiscard]] StartOutcome beginWorldRewrite(const Puzzle& puzzle, Action action);
+    [[nodiscard]] bool actionAdmissionAllows(
+        std::span<const ActionScheduler::Pending> actions) const;
+    // Everything the scheduler needs to admit one plan, including the claims
+    // derived from the cells its entities pass through.
     //
     // `deferral` holds an action back that was planned now but begins later -
     // the slide a push sets off. It is admitted immediately, so its cells are
     // held from this moment and nothing can invalidate the outcome already
     // promised for it.
-    [[nodiscard]] bool beginAction(
-        const Puzzle& puzzle,
-        const Action& action,
-        bool pressurePlateActivityChanged,
-        std::vector<GameState> legs = {},
-        std::vector<plans::TurretShotCue> turretShots = {},
-        std::size_t causalGroup = 0,
-        ActionDeferral deferral = {},
-        std::vector<plans::PlannedAction::PortalCue> portalTransits = {},
-        std::vector<EntityId> robotPatrolActors = {},
-        std::vector<plans::PlannedAction::PistonCue> pistonChanges = {},
-        std::vector<GridPosition3> pulsedButtons = {});
-    [[nodiscard]] bool actionAdmissionAllows(const Action& action) const;
-    [[nodiscard]] bool actionAdmissionAllows(
-        const std::vector<ActionScheduler::Pending>& actions) const;
-    // Everything the scheduler needs to admit one plan, including the claims
-    // derived from the cells its entities pass through.
-    [[nodiscard]] ActionScheduler::Pending makePending(
-        const Puzzle& puzzle,
-        const Action& action,
-        bool pressurePlateActivityChanged,
-        const std::vector<GameState>& legs,
-        const std::vector<plans::TurretShotCue>& turretShots,
-        ActionDeferral deferral,
-        const std::vector<plans::PlannedAction::PortalCue>& portalTransits = {},
-        const std::vector<plans::PlannedAction::PistonCue>& pistonChanges = {},
-        const std::vector<GridPosition3>& pulsedButtons = {})
-        const;
+    [[nodiscard]] static ActionScheduler::Pending makePending(
+        const Puzzle& puzzle, plans::PlannedAction planned, ActionDeferral deferral = {});
     // Drops entities some action in flight is already moving.
     //
     // Nothing may plan for them: authoritative state does not change until an
@@ -459,10 +447,7 @@ private:
     [[nodiscard]] bool actionUsesMovingPlatformSupport(const Action& action) const;
     // Bookkeeping for one action that has just committed: history, the undo
     // stack, and the running move total.
-    void recordCompletion(const Action& action, std::size_t causalGroup);
-    // Where the undo stack starts from, which is the last entry's `after`, or
-    // the puzzle's opening state when there are none left to pop.
-    [[nodiscard]] const GameState& undoBaseState() const;
+    void recordCompletion(Action action, std::size_t causalGroup);
     // Re-derives entries from `index` onward so each begins where the previous
     // one ended.
     //

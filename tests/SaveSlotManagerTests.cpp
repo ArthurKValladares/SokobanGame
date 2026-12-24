@@ -624,7 +624,7 @@ void testFailedOutgoingSavePreventsSlotSwitch()
         std::istreambuf_iterator<char>(committedStream),
         std::istreambuf_iterator<char>() };
     committedStream.close();
-    CHECK_MESSAGE(sokoban::decodePlayerProfile(committedContents).profile == committed,
+    CHECK_MESSAGE(sokoban::decodePlayerProfile(committedContents) == committed,
         "rejected switch leaves the last committed outgoing profile intact");
 
     std::filesystem::remove_all(blockedTemporary);

@@ -17,7 +17,6 @@
 #include "engine/render/RuntimeTextureCatalog.hpp"
 #include "engine/render/TextureDescriptorSpace.hpp"
 #include "engine/render/TextureSourceLoader.hpp"
-#include "engine/render/TextureMipResidency.hpp"
 #include "engine/render/VulkanRenderConstants.hpp"
 #include "engine/render/VulkanGeometryArena.hpp"
 #include "engine/render/VulkanMemoryAllocator.hpp"
@@ -34,7 +33,6 @@
 #include <limits>
 #include <memory>
 #include <optional>
-#include <unordered_map>
 #include <variant>
 #include <vector>
 

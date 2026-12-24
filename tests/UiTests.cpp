@@ -1,6 +1,7 @@
 #include "TestHarness.hpp"
 
 #include "engine/Localization.hpp"
+#include "engine/LocalizationConfig.hpp"
 #include "engine/ui/FontAtlas.hpp"
 #include "engine/ui/UiTheme.hpp"
 #include "engine/ui/InputPrompts.hpp"
@@ -653,7 +654,7 @@ void testOptionsRemainReachableAtSupportedWindowSizes()
                 .open = true,
                 .page = page,
             };
-            const std::vector<sokoban::OptionsMenuRow> rows =
+            const auto rows =
                 sokoban::optionsMenuRows(state, settings);
             for (std::size_t index = 0; index < rows.size(); ++index) {
                 state.selectedRow = static_cast<int>(index);
@@ -848,7 +849,7 @@ void testControlsSearchFiltersRemappableActions()
     CHECK(std::ranges::count_if(rows, [](const OptionsMenuRow& row) {
         return row.kind == OptionsMenuRowKind::Binding;
     }) == 1);
-    CHECK(rows.at(static_cast<std::size_t>(state.selectedRow)).id ==
+    CHECK(rows[static_cast<std::size_t>(state.selectedRow)].id ==
         OptionsMenuRowId::MoveDown);
     CHECK(rows.back().id == OptionsMenuRowId::Back);
 
@@ -1497,7 +1498,7 @@ void testControlsRemapping()
     menu.back();
 
     // Reset restores the defaults.
-    const std::vector<sokoban::OptionsMenuRow> controlRows =
+    const auto controlRows =
         sokoban::optionsMenuRows(menu.state(), settings);
     const auto resetRow = std::ranges::find(
         controlRows,
@@ -1757,7 +1758,7 @@ void testDebugEditorControlBindings()
         .open = true,
         .page = sokoban::OptionsMenuPage::Controls,
     };
-    const std::vector<sokoban::OptionsMenuRow> controlRows =
+    const auto controlRows =
         sokoban::optionsMenuRows(state, settings);
     CHECK(std::ranges::find(
         controlRows,
@@ -1771,7 +1772,7 @@ void testDebugEditorControlBindings()
             sokoban::OptionsMenuRowId::EditorControls });
     state = reduction.state;
     CHECK(state.page == sokoban::OptionsMenuPage::EditorControls);
-    const std::vector<sokoban::OptionsMenuRow> editorRows =
+    const auto editorRows =
         sokoban::optionsMenuRows(state, settings);
     const auto editingBindingCount = std::ranges::count_if(sokoban::inputActionDefinitions,
         [](const auto& definition) { return definition.group == sokoban::InputActionGroup::EditorEditing; });
@@ -2001,7 +2002,7 @@ void testOptionsReducerAndDeclarativeRows()
         });
     state = reduction.state;
     CHECK(state.open);
-    const std::vector<sokoban::OptionsMenuRow> mainRows =
+    const auto mainRows =
         sokoban::optionsMenuRows(state, settings);
     CHECK(mainRows.size() == (SOKOBAN_ENABLE_DEBUG_UI ? 9u : 8u));
     CHECK(mainRows[3].id == sokoban::OptionsMenuRowId::ExitToTitle);
@@ -2015,7 +2016,7 @@ void testOptionsReducerAndDeclarativeRows()
             sokoban::OptionsMenuRowId::Graphics });
     state = reduction.state;
     CHECK(state.page == sokoban::OptionsMenuPage::Graphics);
-    const std::vector<sokoban::OptionsMenuRow> graphicsRows =
+    const auto graphicsRows =
         sokoban::optionsMenuRows(state, settings);
     CHECK(graphicsRows.size() == 11);
     CHECK(graphicsRows[1].id == sokoban::OptionsMenuRowId::Vsync);
@@ -2269,7 +2270,7 @@ void testOptionsReducerDraftAndBindingSemantics()
         changed->settings.video.ambientOcclusionStrength - 0.5f) < 0.0001f);
 
     settings.video.ambientOcclusion = false;
-    const std::vector<sokoban::OptionsMenuRow> disabledRows =
+    const auto disabledRows =
         sokoban::optionsMenuRows(graphics, settings);
     CHECK(!disabledRows[8].enabled);
     const auto disabledStrength = sokoban::reduceOptionsMenu(
@@ -2286,7 +2287,7 @@ void testOptionsReducerDraftAndBindingSemantics()
         .open = true,
         .page = sokoban::OptionsMenuPage::Controls,
     };
-    const std::vector<sokoban::OptionsMenuRow> keyboardRows =
+    const auto keyboardRows =
         sokoban::optionsMenuRows(controls, settings);
     CHECK(keyboardRows.front().id ==
         sokoban::OptionsMenuRowId::BindingDevice);
@@ -2343,7 +2344,7 @@ void testOptionsReducerDraftAndBindingSemantics()
     CHECK(reduction.state.controlsBindingDevice ==
         sokoban::BindingDeviceClass::Gamepad);
     CHECK(!reduction.action.has_value());
-    const std::vector<sokoban::OptionsMenuRow> controllerRows =
+    const auto controllerRows =
         sokoban::optionsMenuRows(reduction.state, settings);
     CHECK(controllerRows.front().choiceValue == 1);
 

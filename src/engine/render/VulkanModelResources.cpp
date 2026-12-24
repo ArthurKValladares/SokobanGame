@@ -1,16 +1,16 @@
 #include "engine/render/VulkanModelResources.hpp"
 
 #include "engine/Log.hpp"
+#include "engine/Stopwatch.hpp"
 #include "engine/TaskSystem.hpp"
+#include "engine/render/TextureMipResidency.hpp"
 #include "engine/render/TextureSourceLoader.hpp"
 #include "engine/render/TextureUploadPlan.hpp"
-#include "engine/render/VulkanDebugUtils.hpp"
 #include "engine/render/VulkanResourceUtils.hpp"
 
 #include <algorithm>
 #include <atomic>
 #include <chrono>
-#include <cmath>
 #include <cstring>
 #include <limits>
 #include <optional>
@@ -1872,39 +1872,33 @@ VulkanModelResources::LoadingStats VulkanModelResources::loadingStats() const
             static_cast<uint32_t>(textureSpace_.active().size()),
         .totalAnimations = static_cast<uint32_t>(animations_.size()),
     };
-    // An asset the latest visible request named is pending until it can be
-    // drawn, which is from the moment its upload is submitted.
-    auto countVisible = [this, &result](LoadState state, uint64_t lastRequested) {
-        if (state == LoadState::Unrequested ||
-            !requestedByVisibleFrame(lastRequested)) {
-            return;
+    const auto count = [&](const auto& slot, uint32_t& loaded, uint32_t& pending, AssetStageStats& stages) {
+        const LoadState state = slot.publication.state();
+        stages.cpuReadyBytes += slot.publication.preparedBytes();
+        if constexpr (requires { slot.admissionDeferral; }) {
+            if (slot.admissionDeferral.since) {
+                ++stages.residencyDeferredAssets;
+                stages.residencyDeferredMicroseconds += deferredMicroseconds(slot.admissionDeferral);
+            }
         }
-        ++result.visibleRequestedAssets;
-        result.visiblePendingAssets += state == LoadState::Queued ||
-            state == LoadState::Loading || state == LoadState::CpuReady;
-    };
-    auto countState = [&result](
-                          LoadState state,
-                          uint32_t& loaded,
-                          uint32_t& pending,
-                          AssetStageStats& stages) {
-        if (state == LoadState::Ready) {
-            ++loaded;
-            ++result.readyRequestedAssets;
-        } else if (state == LoadState::Loading ||
-            state == LoadState::Queued ||
-            state == LoadState::CpuReady ||
-            state == LoadState::Uploading) {
-            ++pending;
-        } else if (state == LoadState::Failed) {
-            ++result.failedAssets;
+        if (state == LoadState::Unrequested) return;
+        ++result.requestedAssets;
+        if (requestedByVisibleFrame(slot.lastRequested)) {
+            ++result.visibleRequestedAssets;
+            // It can be drawn from the moment its upload is submitted.
+            result.visiblePendingAssets += state == LoadState::Queued ||
+                state == LoadState::Loading || state == LoadState::CpuReady;
         }
+        pending += state == LoadState::Queued || state == LoadState::Loading ||
+            state == LoadState::CpuReady || state == LoadState::Uploading;
         switch (state) {
         case LoadState::Queued:
             ++stages.queued;
+            stages.queuedSourceBytes += slot.sourceBytes;
             break;
         case LoadState::Loading:
             ++stages.decoding;
+            stages.decodingSourceBytes += slot.sourceBytes;
             break;
         case LoadState::CpuReady:
             ++stages.cpuReady;
@@ -1914,103 +1908,40 @@ VulkanModelResources::LoadingStats VulkanModelResources::loadingStats() const
             break;
         case LoadState::Ready:
             ++stages.resident;
+            ++loaded;
+            ++result.readyRequestedAssets;
             break;
         case LoadState::Failed:
             ++stages.failed;
+            ++result.failedAssets;
             break;
         case LoadState::Unrequested:
             break;
         }
+        if constexpr (requires { slot.upload; }) {
+            if (state == LoadState::Uploading) stages.uploadInFlightBytes += slot.upload.staging.size;
+            if (state == LoadState::Uploading || state == LoadState::Ready) stages.residentBytes += slot.gpuBytes;
+        }
     };
     for (const ModelSlot& model : models_) {
-        countState(
-            model.publication.state(),
-            result.loadedModels,
-            result.pendingModels,
-            result.modelStages);
-        result.requestedAssets +=
-            model.publication.state() != LoadState::Unrequested;
-        countVisible(model.publication.state(), model.lastRequested);
-        if (model.publication.state() == LoadState::Queued) {
-            result.modelStages.queuedSourceBytes += model.sourceBytes;
-        } else if (model.publication.state() == LoadState::Loading) {
-            result.modelStages.decodingSourceBytes += model.sourceBytes;
-        }
-        result.modelStages.cpuReadyBytes += model.publication.preparedBytes();
-        if (model.publication.state() == LoadState::Uploading) {
-            result.modelStages.uploadInFlightBytes += model.upload.staging.size;
-        }
-        if (model.publication.state() == LoadState::Uploading ||
-            model.publication.state() == LoadState::Ready) {
-            result.modelStages.residentBytes += model.gpuBytes;
-        }
-        if (model.admissionDeferral.since) {
-            ++result.modelStages.residencyDeferredAssets;
-            result.modelStages.residencyDeferredMicroseconds +=
-                deferredMicroseconds(model.admissionDeferral);
-        }
-    }
-    for (uint32_t textureIndex : textureSpace_.active()) {
-        const TextureSlot& texture = textures_[textureIndex];
-        countState(
-            texture.publication.state(),
-            result.loadedTextures,
-            result.pendingTextures,
-            result.textureStages);
-        result.requestedAssets +=
-            texture.publication.state() != LoadState::Unrequested;
-        countVisible(texture.publication.state(), texture.lastRequested);
-        if (texture.publication.state() == LoadState::Queued) {
-            result.textureStages.queuedSourceBytes += texture.sourceBytes;
-        } else if (texture.publication.state() == LoadState::Loading) {
-            result.textureStages.decodingSourceBytes += texture.sourceBytes;
-        }
-        result.textureStages.cpuReadyBytes +=
-            texture.publication.preparedBytes();
-        if (texture.publication.state() == LoadState::Uploading) {
-            ++result.uploadingTextures;
-            result.textureStages.uploadInFlightBytes +=
-                texture.upload.staging.size;
-        }
-        if (texture.publication.state() == LoadState::Uploading ||
-            texture.publication.state() == LoadState::Ready) {
-            result.textureStages.residentBytes += texture.gpuBytes;
-        }
-        if (texture.admissionDeferral.since) {
-            ++result.textureStages.residencyDeferredAssets;
-            result.textureStages.residencyDeferredMicroseconds +=
-                deferredMicroseconds(texture.admissionDeferral);
-        }
-        if ((texture.publication.state() == LoadState::Ready ||
-                texture.publication.state() == LoadState::Uploading) &&
-            texture.sourceMipLevels != 0) {
-            result.availableTextureMipLevels += texture.sourceMipLevels;
-            result.residentTextureMipLevels +=
-                texture.sourceMipLevels - texture.residentBaseMip;
-            if (texture.residentBaseMip != 0) {
-                ++result.mipDegradedTextures;
-                result.mipOmittedBytes +=
-                    texture.fullQualityBytes - texture.gpuBytes;
-            }
-        }
+        count(model, result.loadedModels, result.pendingModels, result.modelStages);
     }
     for (const AnimationSlot& animation : animations_) {
-        countState(
-            animation.publication.state(),
-            result.loadedAnimations,
-            result.pendingAnimations,
-            result.animationStages);
-        result.requestedAssets +=
-            animation.publication.state() != LoadState::Unrequested;
-        countVisible(animation.publication.state(), animation.lastRequested);
-        if (animation.publication.state() == LoadState::Queued) {
-            result.animationStages.queuedSourceBytes += animation.sourceBytes;
-        } else if (animation.publication.state() == LoadState::Loading) {
-            result.animationStages.decodingSourceBytes += animation.sourceBytes;
-        }
-        result.animationStages.cpuReadyBytes +=
-            animation.publication.preparedBytes();
+        count(animation, result.loadedAnimations, result.pendingAnimations, result.animationStages);
     }
+    for (const uint32_t textureIndex : textureSpace_.active()) {
+        const TextureSlot& texture = textures_[textureIndex];
+        count(texture, result.loadedTextures, result.pendingTextures, result.textureStages);
+        const LoadState state = texture.publication.state();
+        if ((state != LoadState::Ready && state != LoadState::Uploading) || texture.sourceMipLevels == 0) continue;
+        result.availableTextureMipLevels += texture.sourceMipLevels;
+        result.residentTextureMipLevels += texture.sourceMipLevels - texture.residentBaseMip;
+        if (texture.residentBaseMip != 0) {
+            ++result.mipDegradedTextures;
+            result.mipOmittedBytes += texture.fullQualityBytes - texture.gpuBytes;
+        }
+    }
+    result.uploadingTextures = result.textureStages.uploading;
     result.modelStages.residencyDeferrals =
         modelAdmissionDeferrals_.attempts;
     result.modelStages.residencyDeferredMicroseconds +=
@@ -2131,9 +2062,7 @@ uint64_t VulkanModelResources::deferredMicroseconds(
     if (!deferral.since) {
         return 0;
     }
-    const auto elapsed = std::chrono::steady_clock::now() - *deferral.since;
-    return static_cast<uint64_t>(
-        std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count());
+    return static_cast<uint64_t>(microsecondsSince(*deferral.since));
 }
 
 VulkanModelResources::GpuMesh VulkanModelResources::uploadMesh(

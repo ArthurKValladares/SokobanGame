@@ -248,33 +248,12 @@ VulkanGeometryArena::Upload VulkanGeometryArena::beginUpload(
 
 bool VulkanGeometryArena::uploadComplete(const Upload& upload) const
 {
-    if (!upload.submitted || !upload.fence) {
-        return false;
-    }
-    const VkResult status = vkGetFenceStatus(device_, upload.fence);
-    if (status == VK_NOT_READY) {
-        return false;
-    }
-    vkCheck(status, "vkGetFenceStatus geometry upload failed");
-    return true;
+    return uploadRing_ && uploadRing_->finished(upload);
 }
 
 void VulkanGeometryArena::destroyUpload(Upload& upload) const
 {
-    if (upload.staging.valid() && uploadRing_) {
-        if (upload.submitted) {
-            uploadRing_->complete(upload.staging);
-        } else {
-            uploadRing_->abandon(upload.staging);
-        }
-    }
-    if (upload.fence) {
-        vkDestroyFence(device_, upload.fence, nullptr);
-    }
-    if (upload.commandBuffer) {
-        vkFreeCommandBuffers(device_, commandPool_, 1, &upload.commandBuffer);
-    }
-    upload = {};
+    if (uploadRing_) uploadRing_->release(upload, commandPool_);
 }
 
 VkBuffer VulkanGeometryArena::vertexBuffer(const Allocation& allocation) const

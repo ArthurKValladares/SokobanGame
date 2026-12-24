@@ -102,20 +102,11 @@ struct PlayerProfile {
     [[nodiscard]] bool puzzleCompleted(PuzzleId puzzle) const;
     [[nodiscard]] PuzzleSelectorStatus selectorStatus(
         PuzzleId puzzle) const;
+    // Throws for what decodePlayerProfile() would refuse to read.
     [[nodiscard]] std::string serialize(
         ProfileSections sections = ProfileSections::All) const;
-    // Applies the current-format reader's semantic checks before producing
-    // the bytes that SaveStore can install.
-    [[nodiscard]] std::string serializeForSave(ProfileSections sections) const;
 
     bool operator==(const PlayerProfile&) const = default;
-
-private:
-    [[nodiscard]] std::string serialize(ProfileSections sections, bool validate) const;
-};
-
-struct DecodedPlayerProfile {
-    PlayerProfile profile;
 };
 
 class InvalidPlayerProfileData final : public std::runtime_error {
@@ -148,6 +139,6 @@ private:
 // UnsupportedPlayerProfileFormat for a newer (or nonsensical)
 // one, and InvalidPlayerProfileData for malformed or semantically invalid
 // data.
-[[nodiscard]] DecodedPlayerProfile decodePlayerProfile(std::string_view text);
+[[nodiscard]] PlayerProfile decodePlayerProfile(std::string_view text);
 
 } // namespace sokoban

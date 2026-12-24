@@ -1103,7 +1103,7 @@ void testPaletteVariantCatalog()
             CHECK(std::ranges::count(beams, beamEmitterTile(color, turns)) == 1);
     }
     for (const auto swatch : beamSwatches(TileType::BeamEmitterPinkEast))
-        CHECK(beamEmitterOrientationQuarterTurns(swatch) == 1);
+        CHECK(tileTypeQuarterTurns(swatch) == 1);
 }
 
 void testPaletteGroupCollapse(const FontAtlas& font)

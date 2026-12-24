@@ -13,6 +13,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -68,6 +69,36 @@ sokoban::VulkanPipelineCacheIdentity pipelineCacheIdentity()
     }
     return identity;
 }
+
+// A driver whose list has `length` items, and which first answers with each of
+// `answers` in turn.
+struct ChangingList {
+    std::vector<VkResult> answers;
+    uint32_t length = 3;
+    int calls = 0;
+
+    VkResult operator()(uint32_t* count, int* items)
+    {
+        const std::size_t call = static_cast<std::size_t>(calls++);
+        const VkResult answer = call < answers.size() ? answers[call] : VK_SUCCESS;
+        if (items == nullptr) {
+            *count = length;
+        } else {
+            // A list that grew fills what there is room for.
+            *count = answer == VK_INCOMPLETE ? *count : length;
+            for (uint32_t i = 0; i < *count; ++i) {
+                items[i] = static_cast<int>(i) + 1;
+            }
+        }
+        return answer;
+    }
+
+    std::vector<int> read()
+    {
+        return sokoban::vulkanList<int>("the list failed",
+            [this](uint32_t* count, int* items) { return (*this)(count, items); });
+    }
+};
 
 } // namespace
 
@@ -546,6 +577,29 @@ int main()
     oldFormatCacheFile[8] = std::byte { 0x00 };
     CHECK_MESSAGE(!sokoban::decodeVulkanPipelineCacheFile(oldFormatCacheFile, cacheIdentity),
         "pipeline cache data from an unsupported envelope version is ignored");
+
+    const std::vector<int> wholeList { 1, 2, 3 };
+    CHECK_MESSAGE(ChangingList {}.read() == wholeList, "a list is read whole");
+    CHECK_MESSAGE((ChangingList { .length = 0 }.read().empty()),
+        "an empty list is no error");
+    CHECK_MESSAGE((ChangingList { .answers = { VK_INCOMPLETE } }.read() == wholeList),
+        "a list that changes while its length is asked for is read again");
+    CHECK_MESSAGE(
+        (ChangingList { .answers = { VK_SUCCESS, VK_INCOMPLETE } }.read() == wholeList),
+        "a list that grows before its items are read is read again");
+    const auto failsWith = [](std::vector<VkResult> answers) {
+        try {
+            (void)ChangingList { .answers = std::move(answers) }.read();
+        } catch (const sokoban::VulkanError& error) {
+            return error.result();
+        }
+        return VK_SUCCESS;
+    };
+    CHECK_MESSAGE(failsWith({ VK_ERROR_OUT_OF_HOST_MEMORY }) == VK_ERROR_OUT_OF_HOST_MEMORY,
+        "an error ends the reading of a list");
+    CHECK_MESSAGE(
+        failsWith(std::vector<VkResult>(100, VK_INCOMPLETE)) == VK_INCOMPLETE,
+        "a list that never holds still is given up on");
 
     if (failures != 0) {
         std::cerr << failures << " Vulkan device selection checks failed\n";

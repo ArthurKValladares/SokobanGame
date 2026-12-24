@@ -190,12 +190,10 @@ std::optional<AnimationController::SkinningRequest> AnimationController::updateT
             playback.fadeElapsed >= fadeDurationSeconds_) {
             playback.fadeFromAnimation = noAnimation;
         } else {
-            float blend = playback.fadeElapsed / fadeDurationSeconds_;
-            blend = blend * blend * (3.0f - 2.0f * blend);
             request.fromClip = &clip(playback.fadeFromAnimation);
             request.fromTimeSeconds = playback.fadeFromTime;
             request.fromPlaybackMode = playback.fadeFromPlaybackMode;
-            request.blend = blend;
+            request.blend = smoothstep(playback.fadeElapsed / fadeDurationSeconds_);
         }
     }
 

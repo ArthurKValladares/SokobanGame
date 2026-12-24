@@ -1,5 +1,7 @@
 #include "engine/render/FrameTimeTelemetry.hpp"
 
+#include "engine/render/RenderTypes.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <span>
@@ -64,6 +66,31 @@ FrameTimeSummary FrameTimeTelemetry::summary() const
     result.standardDeviationMilliseconds = std::sqrt(
         squaredDifferenceTotal / static_cast<double>(sampleCount_));
     return result;
+}
+
+RenderPhaseTiming renderPhaseTiming(const FrameTimeSummary& summary)
+{
+    return {
+        .available = summary.available(),
+        .samples = summary.sampleCount,
+        .latestMilliseconds = summary.latestMilliseconds,
+        .averageMilliseconds = summary.averageMilliseconds,
+        .minimumMilliseconds = summary.minimumMilliseconds,
+        .medianMilliseconds = summary.medianMilliseconds,
+        .p95Milliseconds = summary.p95Milliseconds,
+        .p99Milliseconds = summary.p99Milliseconds,
+        .maximumMilliseconds = summary.maximumMilliseconds,
+        .standardDeviationMilliseconds = summary.standardDeviationMilliseconds,
+    };
+}
+
+RenderPhaseTiming latestPhaseTiming(const FrameTimeTelemetry& telemetry)
+{
+    return {
+        .available = telemetry.hasSamples(),
+        .samples = telemetry.hasSamples() ? 1U : 0U,
+        .latestMilliseconds = telemetry.latestMilliseconds(),
+    };
 }
 
 } // namespace sokoban

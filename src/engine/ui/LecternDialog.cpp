@@ -9,8 +9,10 @@
 #include "engine/ui/UiTheme.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <utility>
+#include <variant>
 
 namespace sokoban {
 
@@ -48,6 +50,184 @@ std::vector<std::string> LecternDialog::wrapText(
     return wrapTextLines(text, width, measure);
 }
 
+// Fills the lines of a text, word by word.
+class LecternDialog::LineBuilder {
+public:
+    LineBuilder(UiContext& ui, float width, float fontSize,
+        const PromptContext& context, std::vector<std::vector<Run>>& lines)
+        : ui_(ui)
+        , width_(width)
+        , fontSize_(fontSize)
+        , context_(context)
+        , lines_(lines)
+    {
+    }
+
+    // A line of the author's: words, and tags such as `<!undo!>` that stand
+    // for what the player presses.
+    void addParagraph(std::string_view text)
+    {
+        while (!text.empty()) {
+            const std::size_t begin = text.find("<!");
+            addText(text.substr(0, begin), false);
+            if (begin == std::string_view::npos) break;
+            const std::size_t end = text.find("!>", begin + 2);
+            if (end == std::string_view::npos) {
+                addText(tr(ShellText::LecternInvalidTag), true);
+                break;
+            }
+            addTag(text.substr(begin + 2, end - begin - 2));
+            text.remove_prefix(end + 2);
+        }
+        finishLine();
+    }
+
+private:
+    [[nodiscard]] float measure(std::string_view text) const
+    {
+        return ui_.measureText(text, fontSize_).x;
+    }
+
+    void finishLine()
+    {
+        lines_.push_back(std::exchange(line_, {}));
+        used_ = 0.0f;
+        whitespace_.clear();
+    }
+
+    // Goes on to the next line when something of this width does not fit after
+    // the space before it, and adds that space otherwise.
+    void makeRoom(float extent)
+    {
+        if (line_.empty()) {
+            whitespace_.clear();
+            return;
+        }
+        const float space = measure(whitespace_);
+        if (used_ + space + extent > width_) finishLine();
+        else if (!whitespace_.empty()) addRun({ .text = std::exchange(whitespace_, {}), .width = space });
+    }
+
+    // Text goes on in the last run when that looks the same.
+    void addRun(Run run)
+    {
+        Run* const last = line_.empty() ? nullptr : &line_.back();
+        if (last && !run.glyph && !last->glyph && last->error == run.error && last->scale == run.scale) {
+            used_ -= last->width;
+            last->text += run.text;
+            last->width = ui_.measureText(last->text, fontSize_ * run.scale).x;
+            used_ += last->width;
+        } else {
+            used_ += run.width;
+            line_.push_back(std::move(run));
+        }
+    }
+
+    void addText(std::string_view text, bool error)
+    {
+        while (!text.empty()) {
+            const std::size_t spaces = std::min(text.find_first_not_of(" \t"), text.size());
+            whitespace_ += text.substr(0, spaces);
+            text.remove_prefix(spaces);
+            const std::size_t letters = std::min(text.find_first_of(" \t"), text.size());
+            if (letters > 0) addWord(text.substr(0, letters), error);
+            text.remove_prefix(letters);
+        }
+    }
+
+    void addWord(std::string_view word, bool error)
+    {
+        const float extent = measure(word);
+        makeRoom(std::min(extent, width_));
+        if (extent <= width_) {
+            addRun({ .text = std::string(word), .width = extent, .error = error });
+            return;
+        }
+        // A word or an error message that is longer than a line is split where
+        // it has to be. Key combinations are not.
+        std::size_t offset = 0;
+        const auto boundaries = textBoundaries(word);
+        while (offset < word.size()) {
+            Run part { .error = error };
+            for (const TextBoundary boundary : boundaries) {
+                if (boundary.end <= offset) continue;
+                const auto more = word.substr(offset, boundary.end - offset);
+                const float moreExtent = measure(more);
+                // An empty line takes at least one character.
+                if (used_ + moreExtent > width_ && (!part.text.empty() || !line_.empty())) break;
+                part.text = more;
+                part.width = moreExtent;
+            }
+            offset += part.text.size();
+            if (!part.text.empty()) addRun(std::move(part));
+            if (offset < word.size()) finishLine();
+        }
+    }
+
+    void addTag(std::string_view name)
+    {
+        const auto action = findInputAction(name);
+        const InputBinding* const binding = action && context_.bindings
+            ? SelectorPrompt::bindingView(*context_.bindings, *action, context_.deviceClass) : nullptr;
+        if (binding) addBinding(*binding);
+        else addText(trf(action ? ShellText::LecternUnboundAction : ShellText::LecternUnknownAction,
+            { { "name", name } }), true);
+    }
+
+    [[nodiscard]] Run keyRun(const InputBinding& key) const
+    {
+        const SvgIcon* const glyph = context_.prompts
+            ? context_.prompts->glyphForBinding(key, context_.gamepad) : nullptr;
+        if (glyph) return { .glyph = glyph, .width = fontSize_ * glyph->aspectRatio };
+        std::string label = "[" + bindingDisplayName(key) + "]";
+        const float extent = measure(label);
+        return { .text = std::move(label), .width = extent };
+    }
+
+    // The picture or the name of each key, on one line. A combination that is
+    // wider than the line is made smaller.
+    void addBinding(const InputBinding& binding)
+    {
+        std::vector<Run> parts;
+        const auto* const key = std::get_if<KeyboardBinding>(&binding);
+        if (key) {
+            constexpr std::array modifiers {
+                std::pair { keyModifierCtrl, "Left Ctrl" },
+                std::pair { keyModifierShift, "Left Shift" },
+                std::pair { keyModifierAlt, "Left Alt" },
+            };
+            for (const auto& [modifier, scancode] : modifiers) {
+                if ((key->modifiers & modifier) == 0U) continue;
+                parts.push_back(keyRun(KeyboardBinding { scancode }));
+                parts.push_back({ .text = "+", .width = measure("+") });
+            }
+        }
+        parts.push_back(keyRun(key ? InputBinding { KeyboardBinding { key->scancode } } : binding));
+        float extent = 0.0f;
+        for (const Run& part : parts) extent += part.width;
+        if (extent > width_) {
+            const float fit = width_ / extent;
+            for (Run& part : parts) {
+                part.width *= fit;
+                part.scale = fit;
+            }
+            extent = width_;
+        }
+        makeRoom(extent);
+        for (Run& part : parts) addRun(std::move(part));
+    }
+
+    UiContext& ui_;
+    float width_;
+    float fontSize_;
+    const PromptContext& context_;
+    std::vector<std::vector<Run>>& lines_;
+    std::vector<Run> line_;
+    float used_ = 0.0f;
+    // The spaces before the next word, which a line does not begin with.
+    std::string whitespace_;
+};
+
 void LecternDialog::rebuildLines(
     UiContext& ui,
     std::string_view text,
@@ -56,189 +236,13 @@ void LecternDialog::rebuildLines(
     const PromptContext& context)
 {
     lines_.clear();
-    std::vector<Run> line;
-    float used = 0.0f;
-    std::string whitespace;
-    const auto finishLine = [&] {
-        lines_.push_back(std::move(line));
-        line.clear();
-        used = 0.0f;
-        whitespace.clear();
-    };
-    const auto appendRun = [&](Run run) {
-        if (!run.glyph && !line.empty() && !line.back().glyph &&
-            line.back().error == run.error && line.back().scale == run.scale) {
-            used -= line.back().width;
-            line.back().text += run.text;
-            line.back().width =
-                ui.measureText(line.back().text, fontSize * run.scale).x;
-            used += line.back().width;
-        } else {
-            used += run.width;
-            line.push_back(std::move(run));
-        }
-    };
-    const auto appendWhitespace = [&] {
-        if (!line.empty() && !whitespace.empty()) {
-            const float spaceWidth = ui.measureText(whitespace, fontSize).x;
-            appendRun({ .text = whitespace, .width = spaceWidth });
-        }
-        whitespace.clear();
-    };
-    const auto appendWord = [&](std::string_view word, bool error) {
-        const float wordWidth = ui.measureText(word, fontSize).x;
-        const float spaceWidth =
-            line.empty() ? 0.0f : ui.measureText(whitespace, fontSize).x;
-        if (!line.empty() &&
-            used + spaceWidth + std::min(wordWidth, width) > width)
-            finishLine();
-        appendWhitespace();
-        if (wordWidth <= width) {
-            appendRun({ .text = std::string(word),
-                        .width = wordWidth,
-                        .error = error });
-            return;
-        }
-        // Oversized text and error messages can split; key combinations stay
-        // atomic.
-        std::size_t offset = 0;
-        const auto boundaries = textBoundaries(word);
-        while (offset < word.size()) {
-            std::size_t count = 0;
-            float extent = 0.0f;
-            for (const TextBoundary boundary : boundaries) {
-                if (boundary.end <= offset) continue;
-                const float measured =
-                    ui.measureText(
-                          word.substr(offset, boundary.end - offset), fontSize)
-                        .x;
-                if (used + measured > width) break;
-                extent = measured;
-                count = boundary.end - offset;
-            }
-            if (count == 0 && !line.empty()) {
-                finishLine();
-                continue;
-            }
-            if (count == 0) {
-                const auto next = std::ranges::find_if(
-                    boundaries, [&](TextBoundary b) { return b.end > offset; });
-                count = next->end - offset;
-                extent = ui.measureText(word.substr(offset, count), fontSize).x;
-            }
-            appendRun({ .text = std::string(word.substr(offset, count)),
-                        .width = extent,
-                        .error = error });
-            offset += count;
-            if (offset < word.size()) finishLine();
-        }
-    };
-    const auto appendText = [&](std::string_view value, bool error) {
-        std::size_t position = 0;
-        while (position < value.size()) {
-            if (value[position] == ' ' || value[position] == '\t') {
-                whitespace += value[position++];
-            } else {
-                const std::size_t end = value.find_first_of(" \t", position);
-                const std::size_t count = end == std::string_view::npos
-                    ? value.size() - position
-                    : end - position;
-                appendWord(value.substr(position, count), error);
-                position += count;
-            }
-        }
-    };
-    const auto appendBinding = [&](const InputBinding& binding) {
-        std::vector<Run> parts;
-        const auto appendPart = [&](const InputBinding& part) {
-            const SvgIcon* glyph = context.prompts
-                ? context.prompts->glyphForBinding(part, context.gamepad)
-                : nullptr;
-            if (glyph) {
-                parts.push_back(
-                    { .glyph = glyph, .width = fontSize * glyph->aspectRatio });
-            } else {
-                const std::string label = "[" + bindingDisplayName(part) + "]";
-                parts.push_back({ .text = label,
-                                  .width = ui.measureText(label, fontSize).x });
-            }
-        };
-        if (const auto* key = std::get_if<KeyboardBinding>(&binding)) {
-            for (const KeyModifier modifier :
-                 { keyModifierCtrl, keyModifierShift, keyModifierAlt }) {
-                if ((key->modifiers & modifier) == 0U) continue;
-                const std::string scancode = modifier == keyModifierCtrl
-                    ? "Left Ctrl"
-                    : modifier == keyModifierShift ? "Left Shift"
-                                                   : "Left Alt";
-                appendPart(KeyboardBinding { scancode });
-                parts.push_back(
-                    { .text = "+", .width = ui.measureText("+", fontSize).x });
-            }
-            appendPart(KeyboardBinding { key->scancode });
-        } else {
-            appendPart(binding);
-        }
-        float extent = 0.0f;
-        for (const Run& part : parts)
-            extent += part.width;
-        if (extent > width) {
-            const float fit = width / extent;
-            for (Run& part : parts) {
-                part.width *= fit;
-                part.scale = fit;
-            }
-            extent = width;
-        }
-        const float spaceWidth =
-            line.empty() ? 0.0f : ui.measureText(whitespace, fontSize).x;
-        if (!line.empty() && used + spaceWidth + extent > width) finishLine();
-        appendWhitespace();
-        for (Run& part : parts)
-            appendRun(std::move(part));
-    };
-
-    std::size_t paragraph = 0;
-    do {
-        const auto separator = findTextLineBreak(text.substr(paragraph));
-        const auto part = text.substr(
-            paragraph, separator ? separator->offset : std::string_view::npos);
-        std::size_t position = 0;
-        while (position < part.size()) {
-            const std::size_t begin = part.find("<!", position);
-            if (begin == std::string_view::npos) {
-                appendText(part.substr(position), false);
-                break;
-            }
-            appendText(part.substr(position, begin - position), false);
-            const std::size_t end = part.find("!>", begin + 2);
-            if (end == std::string_view::npos) {
-                appendText(tr(ShellText::LecternInvalidTag), true);
-                break;
-            }
-            const std::string_view name =
-                part.substr(begin + 2, end - begin - 2);
-            const auto action = findInputAction(name);
-            const InputBinding* binding = action && context.bindings
-                ? SelectorPrompt::bindingView(
-                      *context.bindings, *action, context.deviceClass)
-                : nullptr;
-            if (!action)
-                appendText(
-                    trf(ShellText::LecternUnknownAction, { { "name", name } }),
-                    true);
-            else if (!binding)
-                appendText(
-                    trf(ShellText::LecternUnboundAction, { { "name", name } }),
-                    true);
-            else
-                appendBinding(*binding);
-            position = end + 2;
-        }
-        finishLine();
-        if (!separator) break;
-        paragraph += separator->offset + separator->length;
-    } while (paragraph <= text.size());
+    LineBuilder builder(ui, width, fontSize, context, lines_);
+    for (;;) {
+        const auto lineBreak = findTextLineBreak(text);
+        builder.addParagraph(text.substr(0, lineBreak ? lineBreak->offset : std::string_view::npos));
+        if (!lineBreak) break;
+        text.remove_prefix(lineBreak->offset + lineBreak->length);
+    }
 }
 
 void LecternDialog::draw(UiContext& ui, Vec2 viewport, std::string_view text)

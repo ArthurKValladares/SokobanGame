@@ -2,6 +2,7 @@
 
 #include "engine/AssetManifest.hpp"
 #include "engine/AtomicFile.hpp"
+#include "engine/Lookup.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -9,7 +10,6 @@
 #include <cctype>
 #include <cmath>
 #include <fstream>
-#include <functional>
 #include <iterator>
 #include <stdexcept>
 
@@ -601,7 +601,7 @@ void AnimationCatalog::validateRelations() const
         for (const TimelineEvent& event : binding.events) {
             validateEventId(event.id, definition.id);
             (void)validatedNormalizedTime(event.normalizedTime, definition.id);
-            if (std::ranges::find(eventIds, event.id) != eventIds.end()) {
+            if (contains(eventIds, event.id)) {
                 throw std::runtime_error(
                     "animation catalog: duplicate event '" + event.id +
                     "' on use '" + std::string(definition.id) + "'");
@@ -612,10 +612,8 @@ void AnimationCatalog::validateRelations() const
             validateEventId(binding.startAfter->eventId, definition.id);
             const UseBinding& source =
                 uses_[indexOf(binding.startAfter->sourceUse)];
-            if (std::ranges::find(
-                    source.events,
-                    binding.startAfter->eventId,
-                    &TimelineEvent::id) == source.events.end()) {
+            if (!contains(source.events, binding.startAfter->eventId,
+                    &TimelineEvent::id)) {
                 throw std::runtime_error(
                     "animation catalog: use '" + std::string(definition.id) +
                     "' waits for missing event '" +
@@ -626,25 +624,14 @@ void AnimationCatalog::validateRelations() const
         }
     }
 
-    enum class Visit : uint8_t { Unvisited, Visiting, Complete };
-    std::array<Visit, useCount> visits {};
-    std::function<void(AnimationUse)> visit = [&](AnimationUse use) {
-        const std::size_t useIndex = indexOf(use);
-        if (visits[useIndex] == Visit::Complete) {
-            return;
-        }
-        if (visits[useIndex] == Visit::Visiting) {
-            throw std::runtime_error(
-                "animation catalog: startAfter dependencies contain a cycle");
-        }
-        visits[useIndex] = Visit::Visiting;
-        if (uses_[useIndex].startAfter) {
-            visit(uses_[useIndex].startAfter->sourceUse);
-        }
-        visits[useIndex] = Visit::Complete;
-    };
     for (const AnimationUseDefinition& definition : useDefinitions) {
-        visit(definition.use);
+        // A chain that is longer than all of the uses comes back to one.
+        std::size_t length = 0;
+        for (const auto* gate = &startGate(definition.use); *gate; gate = &startGate((*gate)->sourceUse)) {
+            if (++length > useCount) {
+                throw std::runtime_error("animation catalog: startAfter dependencies contain a cycle");
+            }
+        }
     }
 }
 

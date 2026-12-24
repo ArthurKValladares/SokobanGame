@@ -17,8 +17,7 @@
 #include "engine/ui/Ui.hpp"
 #include "engine/ui/UiScroll.hpp"
 #include "engine/ui/UiSearchPicker.hpp"
-#include "engine/ui/UiTextEdit.hpp"
-#include "engine/ui/UiTextField.hpp"
+#include "engine/ui/UiTextInput.hpp"
 
 #include <array>
 #include <cstddef>
@@ -32,6 +31,11 @@
 namespace sokoban {
 
 struct InputBindings;
+
+namespace makerView {
+class Toolbar;
+struct PaletteSplit;
+}
 
 struct MakerLayout {
     UiRect toolbar;
@@ -90,6 +94,7 @@ struct MakerAreaViewState {
 enum class MakerPanel : uint8_t {
     Palette, Layers, TileProperties, LevelProperties, Problems, GroundPaint, MeshDecorations, TileDecorations
 };
+inline constexpr std::size_t makerPanelCount = static_cast<std::size_t>(MakerPanel::TileDecorations) + 1;
 
 [[nodiscard]] constexpr bool isMakerPropertyPanel(MakerPanel panel)
 {
@@ -537,6 +542,14 @@ struct MakerOverworldMapAction {
     OverworldSlot slot;
 };
 
+// One axis of the board in the dialogs that ask for its size.
+struct MakerBoardLength {
+    uint32_t value = 0;
+    // What a resize starts from, and the side that gains or loses tiles.
+    uint32_t original = 0;
+    BoardResizeSide side = BoardResizeSide::End;
+};
+
 // Draws the Maker controls and leaves the board viewport open for the scene.
 // The same layout rectangle is shared by rendering and board hit testing.
 class MakerView {
@@ -551,19 +564,19 @@ public:
     [[nodiscard]] bool handleTileSearchPress(
         UiContext& ui,
         Vec2 position,
-        bool extendSelection);
-    void blurTileSearch();
+        bool extendSelection)
+    {
+        return search_.handlePress(ui, position, extendSelection);
+    }
+    void blurTileSearch() { search_.blur(); }
     void hideTileGuide()
     {
         tileGuideOpen_ = false;
         tileGuideProgress_ = 0.0f;
     }
-    [[nodiscard]] bool tileSearchFocused() const { return searchFocused_; }
-    [[nodiscard]] UiTextEdit* activeTextEdit()
-    {
-        return searchFocused_ ? &searchEdit_ : nullptr;
-    }
-    [[nodiscard]] UiRect textCaret() const { return textCaret_; }
+    [[nodiscard]] bool tileSearchFocused() const { return search_.focused(); }
+    [[nodiscard]] UiTextEdit* activeTextEdit() { return search_.activeEdit(); }
+    [[nodiscard]] UiRect textCaret() const { return search_.caret(); }
 
     [[nodiscard]] MakerViewAction draw(
         UiContext& ui,
@@ -577,7 +590,7 @@ public:
     bool closeToolbarOverflow();
     [[nodiscard]] bool variationMenuOpen() const
     {
-        return variationTile_.has_value() || variationDecoration_.has_value();
+        return variations_.tile || variations_.decoration;
     }
     bool closeVariationMenu();
     [[nodiscard]] MakerCommand drawPlaytest(
@@ -616,6 +629,8 @@ public:
         const MakerOverworldMapState& state,
         const MakerViewInput& input = {});
 
+    // The dialogs that list things to choose from under a search field.
+    [[nodiscard]] static bool isPicker(MakerDraftDialogMode mode);
     void beginDraftDialog(
         MakerDraftDialogMode mode,
         std::string_view initialName = {});
@@ -637,46 +652,69 @@ public:
         UiContext& ui,
         Vec2 position,
         bool extendSelection);
-    [[nodiscard]] bool draftNameFocused() const
-    {
-        return draftUsesPicker_ ? draftPicker_.searchFocused()
-                                : draftNameFocused_;
-    }
-    [[nodiscard]] UiTextEdit* activeDraftNameEdit()
-    {
-        return draftUsesPicker_ ? draftPicker_.activeTextEdit()
-            : draftNameFocused_ ? &draftNameEdit_
-                                : nullptr;
-    }
-    [[nodiscard]] UiRect draftNameCaret() const
-    {
-        return draftUsesPicker_ ? draftPicker_.caret() : draftNameCaret_;
-    }
+    [[nodiscard]] bool draftNameFocused() const;
+    [[nodiscard]] UiTextEdit* activeDraftNameEdit();
+    [[nodiscard]] UiRect draftNameCaret() const;
     void blurDraftName();
 
 private:
-    void drawPuzzleTileFilter(
-        UiContext& ui,
-        const UiDialogLayout& layout,
-        std::span<const MakerPuzzleRow> puzzles,
-        const MakerViewInput& input,
-        const UiSearchPickerInput& pickerInput);
-    static void drawChrome(UiContext& ui, const MakerLayout& layout);
+    using Toolbar = makerView::Toolbar;
+    using PaletteSplit = makerView::PaletteSplit;
+
     struct MapMove {
         OverworldScreenId screen;
         OverworldSlot origin;
     };
+    // At most one of the three is under way.
+    struct OverworldMapDialog {
+        std::optional<MapMove> moving;
+        std::optional<OverworldScreenId> deleting;
+        std::optional<OverworldScreenId> restoring;
+        UiControlId focus = 0;
+    };
+    // Open while it has a tile or a decoration, of which it lists the variants.
+    struct VariationMenu {
+        std::optional<TileType> tile;
+        std::optional<TileDecorations::Style> decoration;
+        UiRect anchor;
+        UiControlId focus = 0;
+        UiScroll scroll;
+    };
 
+    [[nodiscard]] MakerViewAction drawEditorControls(
+        UiContext& ui,
+        const MakerLayout& workspace,
+        const MakerViewState& state,
+        const MakerViewInput& input);
+    void followInspection(const MakerViewState& state);
+    [[nodiscard]] MakerViewAction drawSidePanel(
+        UiContext& ui,
+        const MakerLayout& layout,
+        const MakerViewState& state,
+        const MakerViewInput& input,
+        const Toolbar& toolbar);
+    [[nodiscard]] UiScroll& panelScroll(MakerPanel panel)
+    {
+        return panelScrolls_[static_cast<std::size_t>(panel)];
+    }
+
+    [[nodiscard]] PaletteSplit advancePaletteSplit(
+        const MakerLayout& layout,
+        const MakerAreaViewState& area,
+        float dt);
     void drawPaletteHeader(
         UiContext& ui,
         const MakerLayout& layout,
         const MakerViewInput& input,
         bool guideOnly);
-    [[nodiscard]] MakerViewAction drawEditorControls(
+    [[nodiscard]] MakerViewAction drawPalette(
         UiContext& ui,
         const MakerLayout& layout,
         const MakerViewState& state,
-        const MakerViewInput& input);
+        const MakerViewInput& input,
+        Toolbar& toolbar,
+        const PaletteSplit& split);
+
     [[nodiscard]] MakerViewAction drawToolbarOverflow(
         UiContext& ui,
         const MakerLayout& layout,
@@ -688,74 +726,77 @@ private:
         const MakerViewState& state,
         const MakerViewInput& input);
 
-    UiScroll paletteScroll_;
-    bool tileGuideOpen_ = false;
-    float tileGuideProgress_ = 0.0f;
+    [[nodiscard]] MakerDraftDialogAction drawCampaignsDialog(
+        UiContext& ui,
+        Vec2 viewport,
+        float scale,
+        const MakerDraftDialogState& state,
+        const MakerViewInput& input);
+    [[nodiscard]] MakerDraftDialogAction drawPickerDialog(
+        UiContext& ui,
+        Vec2 viewport,
+        float scale,
+        const MakerDraftDialogState& state,
+        const MakerViewInput& input);
+    void drawPuzzleTileFilter(
+        UiContext& ui,
+        const UiDialogLayout& layout,
+        std::span<const MakerPuzzleRow> puzzles,
+        const MakerViewInput& input,
+        const UiSearchPickerInput& pickerInput);
+    // The dialogs that ask for a name, a size or an answer.
+    [[nodiscard]] MakerDraftDialogAction drawFormDialog(
+        UiContext& ui,
+        Vec2 viewport,
+        float scale,
+        const MakerDraftDialogState& state,
+        const MakerViewInput& input);
+    [[nodiscard]] bool usesDraftPicker() const;
+    // The control that has the focus while the name is typed.
+    [[nodiscard]] UiControlId draftNameId() const;
+
+    UiControlId focus_ = 0;
+    // The palette has its own, and lends its place here to the link inspector.
+    std::array<UiScroll, makerPanelCount> panelScrolls_;
+    std::optional<GridPosition3> inspectedCell_;
+    std::size_t inspectionFocus_ = 0;
+    std::optional<std::size_t> inspectedTileDecoration_;
+
     using PaletteSections = std::array<bool, 10>;
+    UiTextInput search_ { 128 };
+    // What the list was last built for.
+    std::string renderedQuery_;
+    bool renderedOverworld_ = false;
+    UiScroll paletteScroll_;
     PaletteSections collapsedPaletteSections_ {};
     PaletteSections collapsedSearchSections_ {};
     std::array<float, std::tuple_size_v<PaletteSections>> paletteCollapseProgress_ {};
-    UiScroll linkScroll_;
-    UiScroll helpScroll_;
-    UiScroll layerScroll_;
-    UiScroll tilePropertyScroll_;
-    UiScroll levelPropertyScroll_;
-    std::optional<GridPosition3> inspectedCell_;
-    std::size_t inspectionFocus_ = 0;
-    UiScroll groundPaintScroll_;
-    UiScroll meshDecorationScroll_;
-    UiScroll tileDecorationScroll_;
-    std::optional<std::size_t> inspectedTileDecoration_;
-    UiScroll problemsScroll_;
-    UiScroll toolbarOverflowScroll_;
-    UiControlId toolbarOverflowFocus_ = 0;
+    Vec2 palettePointer_;
+    bool paletteKeyboardFocus_ = false;
+    bool tileGuideOpen_ = false;
+    float tileGuideProgress_ = 0.0f;
+    VariationMenu variations_;
+
     bool toolbarOverflowOpen_ = false;
-    std::optional<TileType> variationTile_;
-    std::optional<TileDecorations::Style> variationDecoration_;
-    UiRect variationAnchor_;
-    UiControlId variationFocus_ = 0;
-    UiScroll variationScroll_;
-    UiControlId focus_ = 0;
+    UiControlId toolbarOverflowFocus_ = 0;
+    UiScroll toolbarOverflowScroll_;
+
+    UiScroll helpScroll_;
     UiControlId cameraDialogFocus_ = 0;
     UiControlId elevatorFocus_ = 0;
     int elevatorPage_ = -1;
-    UiControlId overworldMapFocus_ = 0;
-    std::optional<MapMove> overworldMapMove_;
-    std::optional<OverworldScreenId> overworldMapDelete_;
-    std::optional<OverworldScreenId> overworldMapRestore_;
-    Vec2 palettePointer_;
-    bool paletteKeyboardFocus_ = false;
-    UiTextField searchField_;
-    UiTextEdit searchEdit_ { 128 };
-    std::string renderedQuery_;
-    bool renderedOverworld_ = false;
-    UiRect searchBounds_;
-    UiRect searchHitBounds_;
-    UiRect textCaret_;
-    float searchTextSize_ = 0.0f;
-    bool searchFocused_ = false;
-    bool searchPressHandled_ = false;
-    UiTextField draftNameField_;
-    UiTextEdit draftNameEdit_ { 256 };
-    UiRect draftNameBounds_;
-    UiRect draftNameCaret_;
-    float draftNameTextSize_ = 0.0f;
-    bool draftNameFocused_ = false;
-    bool draftNamePressHandled_ = false;
+    OverworldMapDialog overworldMap_;
+
     MakerDraftDialogMode draftMode_ = MakerDraftDialogMode::Save;
-    bool draftUsesPicker_ = false;
     UiControlId draftDialogFocus_ = 0;
+    UiTextInput draftName_ { 256 };
+    MakerBoardLength draftWidth_;
+    MakerBoardLength draftHeight_;
     UiSearchPicker draftPicker_;
     // Save the puzzle list's query, tab and scroll position while editing its filter.
     std::optional<UiSearchPicker> savedPuzzlePicker_;
     MakerPuzzleTiles puzzleTileFilter_;
     MakerPuzzleTiles pendingTileFilter_;
-    uint32_t draftWidth_ = 0;
-    uint32_t draftHeight_ = 0;
-    uint32_t resizeOriginalWidth_ = 0;
-    uint32_t resizeOriginalHeight_ = 0;
-    BoardResizeSide resizeColumns_ = BoardResizeSide::End;
-    BoardResizeSide resizeRows_ = BoardResizeSide::End;
 };
 
 } // namespace sokoban

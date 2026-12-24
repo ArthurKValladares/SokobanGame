@@ -12,138 +12,97 @@
 
 namespace sokoban {
 
+// Tile types one after another that differ in a single way: their direction,
+// their color or their stones.
+struct TileRun {
+    TileType first;
+    TileType last;
+
+    [[nodiscard]] constexpr bool contains(TileType tile) const { return tile >= first && tile <= last; }
+    // How far into the run a tile is.
+    [[nodiscard]] constexpr uint32_t indexOf(TileType tile) const
+    {
+        return static_cast<uint32_t>(tile) - static_cast<uint32_t>(first);
+    }
+    [[nodiscard]] constexpr TileType operator[](std::size_t index) const
+    {
+        return static_cast<TileType>(static_cast<std::size_t>(first) + index);
+    }
+};
+
 [[nodiscard]] constexpr bool tileTypeIsPiston(TileType tile)
 {
-    return tile >= TileType::PistonNorth && tile <= TileType::PistonWest;
+    return TileRun { TileType::PistonNorth, TileType::PistonWest }.contains(tile);
 }
 
-[[nodiscard]] constexpr std::optional<uint32_t> pistonOrientationQuarterTurns(TileType tile)
+// The emitters of each color, in the order of BeamColor. Each run turns
+// clockwise from north, the direction that its beam is cast in.
+inline constexpr std::array beamEmitterTiles {
+    TileRun { TileType::BeamEmitterGreenNorth, TileType::BeamEmitterGreenWest },
+    TileRun { TileType::BeamEmitterOrangeNorth, TileType::BeamEmitterOrangeWest },
+    TileRun { TileType::BeamEmitterPinkNorth, TileType::BeamEmitterPinkWest },
+    TileRun { TileType::BeamEmitterBlueNorth, TileType::BeamEmitterBlueWest },
+    TileRun { TileType::BeamEmitterYellowNorth, TileType::BeamEmitterYellowWest },
+    TileRun { TileType::BeamEmitterRedNorth, TileType::BeamEmitterRedWest },
+};
+inline constexpr std::array<std::string_view, beamEmitterTiles.size()> beamColorNames {
+    "green", "orange", "pink", "blue", "yellow", "red",
+};
+
+[[nodiscard]] constexpr std::optional<BeamColor> beamColorForTile(TileType tile)
 {
-    return tileTypeIsPiston(tile)
-        ? std::optional<uint32_t>(static_cast<uint32_t>(tile) -
-              static_cast<uint32_t>(TileType::PistonNorth))
-        : std::nullopt;
+    for (std::size_t color = 0; color < beamEmitterTiles.size(); ++color) {
+        if (beamEmitterTiles[color].contains(tile)) return static_cast<BeamColor>(color);
+    }
+    return std::nullopt;
 }
 
 [[nodiscard]] constexpr bool tileTypeIsBeamEmitter(TileType tile)
 {
-    return (tile >= TileType::BeamEmitterGreenNorth &&
-               tile <= TileType::BeamEmitterGreenWest) ||
-        (tile >= TileType::BeamEmitterOrangeNorth &&
-            tile <= TileType::BeamEmitterOrangeWest) ||
-        (tile >= TileType::BeamEmitterPinkNorth &&
-            tile <= TileType::BeamEmitterPinkWest) ||
-        (tile >= TileType::BeamEmitterBlueNorth &&
-            tile <= TileType::BeamEmitterBlueWest) ||
-        (tile >= TileType::BeamEmitterYellowNorth &&
-            tile <= TileType::BeamEmitterYellowWest) ||
-        (tile >= TileType::BeamEmitterRedNorth &&
-            tile <= TileType::BeamEmitterRedWest);
-}
-
-[[nodiscard]] constexpr std::optional<BeamColor> beamColorForTile(TileType tile)
-{
-    if (tile >= TileType::BeamEmitterGreenNorth && tile <= TileType::BeamEmitterGreenWest)
-        return BeamColor::Green;
-    if (tile >= TileType::BeamEmitterOrangeNorth && tile <= TileType::BeamEmitterOrangeWest)
-        return BeamColor::Orange;
-    if (tile >= TileType::BeamEmitterPinkNorth && tile <= TileType::BeamEmitterPinkWest)
-        return BeamColor::Pink;
-    if (tile >= TileType::BeamEmitterBlueNorth && tile <= TileType::BeamEmitterBlueWest)
-        return BeamColor::Blue;
-    if (tile >= TileType::BeamEmitterYellowNorth && tile <= TileType::BeamEmitterYellowWest)
-        return BeamColor::Yellow;
-    if (tile >= TileType::BeamEmitterRedNorth && tile <= TileType::BeamEmitterRedWest)
-        return BeamColor::Red;
-    return std::nullopt;
-}
-
-// Clockwise turns from north: the direction an authored emitter casts in.
-[[nodiscard]] constexpr std::optional<uint32_t> beamEmitterOrientationQuarterTurns(
-    TileType tile)
-{
-    const auto color = beamColorForTile(tile);
-    if (!color) return std::nullopt;
-    const TileType north = *color == BeamColor::Red ? TileType::BeamEmitterRedNorth
-        : *color == BeamColor::Yellow ? TileType::BeamEmitterYellowNorth
-        : *color == BeamColor::Blue ? TileType::BeamEmitterBlueNorth
-        : *color == BeamColor::Pink ? TileType::BeamEmitterPinkNorth
-        : *color == BeamColor::Orange ? TileType::BeamEmitterOrangeNorth
-                                     : TileType::BeamEmitterGreenNorth;
-    return static_cast<uint32_t>(tile) - static_cast<uint32_t>(north);
+    return beamColorForTile(tile).has_value();
 }
 
 // The emitter of `color` casting `quarterTurns` clockwise turns from north.
 [[nodiscard]] constexpr TileType beamEmitterTile(BeamColor color, uint32_t quarterTurns)
 {
-    const TileType north = color == BeamColor::Red ? TileType::BeamEmitterRedNorth
-        : color == BeamColor::Yellow ? TileType::BeamEmitterYellowNorth
-        : color == BeamColor::Blue ? TileType::BeamEmitterBlueNorth
-        : color == BeamColor::Pink ? TileType::BeamEmitterPinkNorth
-        : color == BeamColor::Orange ? TileType::BeamEmitterOrangeNorth
-                                    : TileType::BeamEmitterGreenNorth;
-    return static_cast<TileType>(
-        static_cast<uint32_t>(north) + quarterTurns % 4U);
+    return beamEmitterTiles[static_cast<std::size_t>(color)][quarterTurns % 4];
 }
 
 [[nodiscard]] constexpr std::string_view beamColorName(BeamColor color)
 {
-    switch (color) {
-    case BeamColor::Green: return "green";
-    case BeamColor::Orange: return "orange";
-    case BeamColor::Pink: return "pink";
-    case BeamColor::Blue: return "blue";
-    case BeamColor::Yellow: return "yellow";
-    case BeamColor::Red: return "red";
-    }
-    return "green";
+    return beamColorNames[static_cast<std::size_t>(color)];
 }
 
 [[nodiscard]] constexpr std::optional<BeamColor> beamColorFromName(std::string_view name)
 {
-    if (name == "green") return BeamColor::Green;
-    if (name == "orange") return BeamColor::Orange;
-    if (name == "pink") return BeamColor::Pink;
-    if (name == "blue") return BeamColor::Blue;
-    if (name == "yellow") return BeamColor::Yellow;
-    if (name == "red") return BeamColor::Red;
+    for (std::size_t color = 0; color < beamColorNames.size(); ++color) {
+        if (beamColorNames[color] == name) return static_cast<BeamColor>(color);
+    }
     return std::nullopt;
 }
 
 // The two kinds of mirror share everything but what Activate does: only a
 // magic mirror reflects organic units. tileTypeIsMirror is true of both.
-[[nodiscard]] constexpr bool tileTypeIsMagicMirror(TileType tile)
-{
-    return tile >= TileType::MagicMirrorNorthWest &&
-        tile <= TileType::MagicMirrorSouthEast;
-}
+inline constexpr TileRun magicMirrorTiles { TileType::MagicMirrorNorthWest, TileType::MagicMirrorSouthEast };
+inline constexpr TileRun plainMirrorTiles { TileType::PlainMirrorNorthWest, TileType::PlainMirrorSouthEast };
 
-[[nodiscard]] constexpr bool tileTypeIsPlainMirror(TileType tile)
+[[nodiscard]] constexpr bool tileTypeIsMagicMirror(TileType tile) { return magicMirrorTiles.contains(tile); }
+[[nodiscard]] constexpr bool tileTypeIsPlainMirror(TileType tile) { return plainMirrorTiles.contains(tile); }
+[[nodiscard]] constexpr bool tileTypeIsMirror(TileType tile)
 {
-    return tile >= TileType::PlainMirrorNorthWest &&
-        tile <= TileType::PlainMirrorSouthEast;
+    return tileTypeIsMagicMirror(tile) || tileTypeIsPlainMirror(tile);
 }
 
 // The mirror of the other kind facing the same corner. Any other tile is
 // returned as it is, as is a mirror already of the kind asked for.
 [[nodiscard]] constexpr TileType magicMirrorTileFor(TileType tile)
 {
-    return tileTypeIsPlainMirror(tile)
-        ? static_cast<TileType>(
-              static_cast<uint32_t>(TileType::MagicMirrorNorthWest) +
-              static_cast<uint32_t>(tile) -
-              static_cast<uint32_t>(TileType::PlainMirrorNorthWest))
-        : tile;
+    return tileTypeIsPlainMirror(tile) ? magicMirrorTiles[plainMirrorTiles.indexOf(tile)] : tile;
 }
 
 [[nodiscard]] constexpr TileType plainMirrorTileFor(TileType tile)
 {
-    return tileTypeIsMagicMirror(tile)
-        ? static_cast<TileType>(
-              static_cast<uint32_t>(TileType::PlainMirrorNorthWest) +
-              static_cast<uint32_t>(tile) -
-              static_cast<uint32_t>(TileType::MagicMirrorNorthWest))
-        : tile;
+    return tileTypeIsMagicMirror(tile) ? plainMirrorTiles[magicMirrorTiles.indexOf(tile)] : tile;
 }
 
 [[nodiscard]] constexpr bool tileTypeIsGate(TileType tile)
@@ -157,22 +116,9 @@ inline constexpr Vec3 enemyGateColor { 1.0f, 0.025f, 0.68f };
 [[nodiscard]] constexpr bool tileTypeIsSkippingStone(TileType t) { return t == TileType::RoundRock || t == TileType::SkippingCrystal; }
 [[nodiscard]] constexpr bool tileTypeIsStone(TileType t) { return t == TileType::Rock || tileTypeIsSkippingStone(t) || t == TileType::Crystal; }
 
-inline constexpr std::size_t groundRockVariantCount = 10;
-inline constexpr std::size_t wallStoneVariantCount = 8;
-inline constexpr std::size_t cliffWallVariantCount = 2;
-inline constexpr std::size_t hedgeWallVariantCount = 4;
-inline constexpr std::size_t sandstoneWallVariantCount = 4;
-inline constexpr std::size_t basaltWallVariantCount = 4;
-inline constexpr std::size_t mossyRuinWallVariantCount = 4;
-inline constexpr std::size_t logPalisadeWallVariantCount = 4;
-inline constexpr std::size_t adobeWallVariantCount = 4;
-inline constexpr std::size_t stackedSlateWallVariantCount = 4;
-inline constexpr std::size_t iceBlockWallVariantCount = 4;
-inline constexpr std::size_t packedSnowWallVariantCount = 4;
-
 [[nodiscard]] constexpr bool tileTypeIsWaterStream(TileType tile)
 {
-    return tile >= TileType::StreamUp && tile <= TileType::StreamLeft;
+    return TileRun { TileType::StreamUp, TileType::StreamLeft }.contains(tile);
 }
 
 [[nodiscard]] constexpr bool tileTypeIsWater(TileType tile)
@@ -180,161 +126,67 @@ inline constexpr std::size_t packedSnowWallVariantCount = 4;
     return tile == TileType::Water || tileTypeIsWaterStream(tile);
 }
 
-// Clockwise turns from a northward-flowing stream.
-[[nodiscard]] constexpr std::optional<uint32_t> waterStreamOrientationQuarterTurns(TileType tile)
-{
-    return tileTypeIsWaterStream(tile)
-        ? std::optional<uint32_t>(static_cast<uint32_t>(tile) -
-              static_cast<uint32_t>(TileType::StreamUp))
-        : std::nullopt;
-}
-
-[[nodiscard]] constexpr bool tileTypeIsCliffWall(TileType tile)
-{
-    return tile == TileType::CliffWall || tile == TileType::CliffWall02;
-}
-
-[[nodiscard]] constexpr uint32_t cliffWallVariantFor(TileType tile)
-{
-    return tile == TileType::CliffWall02 ? 1U : 0U;
-}
-
-[[nodiscard]] constexpr bool tileTypeIsHedgeWall(TileType tile)
-{
-    return tile >= TileType::HedgeWall && tile <= TileType::HedgeWall04;
-}
-
-[[nodiscard]] constexpr uint32_t hedgeWallVariantFor(TileType tile)
-{
-    return tileTypeIsHedgeWall(tile)
-        ? static_cast<uint32_t>(tile) - static_cast<uint32_t>(TileType::HedgeWall)
-        : 0U;
-}
-
-[[nodiscard]] constexpr bool tileTypeIsSandstoneWall(TileType tile)
-{
-    return tile >= TileType::SandstoneWall && tile <= TileType::SandstoneWall04;
-}
-
-[[nodiscard]] constexpr uint32_t sandstoneWallVariantFor(TileType tile)
-{
-    return tileTypeIsSandstoneWall(tile)
-        ? static_cast<uint32_t>(tile) - static_cast<uint32_t>(TileType::SandstoneWall)
-        : 0U;
-}
-
-[[nodiscard]] constexpr bool tileTypeIsBasaltWall(TileType tile)
-{
-    return tile >= TileType::BasaltWall && tile <= TileType::BasaltWall04;
-}
-
-[[nodiscard]] constexpr uint32_t basaltWallVariantFor(TileType tile)
-{
-    return tileTypeIsBasaltWall(tile)
-        ? static_cast<uint32_t>(tile) - static_cast<uint32_t>(TileType::BasaltWall)
-        : 0U;
-}
-
-[[nodiscard]] constexpr bool tileTypeIsMossyRuinWall(TileType tile)
-{
-    return tile >= TileType::MossyRuinWall && tile <= TileType::MossyRuinWall04;
-}
-
-[[nodiscard]] constexpr uint32_t mossyRuinWallVariantFor(TileType tile)
-{
-    return tileTypeIsMossyRuinWall(tile)
-        ? static_cast<uint32_t>(tile) - static_cast<uint32_t>(TileType::MossyRuinWall)
-        : 0U;
-}
-
-[[nodiscard]] constexpr bool tileTypeIsLogPalisadeWall(TileType tile)
-{
-    return tile >= TileType::LogPalisadeWall && tile <= TileType::LogPalisadeWall04;
-}
-
-[[nodiscard]] constexpr uint32_t logPalisadeWallVariantFor(TileType tile)
-{
-    return tileTypeIsLogPalisadeWall(tile)
-        ? static_cast<uint32_t>(tile) - static_cast<uint32_t>(TileType::LogPalisadeWall)
-        : 0U;
-}
-
-[[nodiscard]] constexpr bool tileTypeIsAdobeWall(TileType tile)
-{
-    return tile >= TileType::AdobeWall && tile <= TileType::AdobeWall04;
-}
-
-[[nodiscard]] constexpr uint32_t adobeWallVariantFor(TileType tile)
-{
-    return tileTypeIsAdobeWall(tile)
-        ? static_cast<uint32_t>(tile) - static_cast<uint32_t>(TileType::AdobeWall)
-        : 0U;
-}
-
-[[nodiscard]] constexpr bool tileTypeIsStackedSlateWall(TileType tile)
-{
-    return tile >= TileType::StackedSlateWall && tile <= TileType::StackedSlateWall04;
-}
-
-[[nodiscard]] constexpr uint32_t stackedSlateWallVariantFor(TileType tile)
-{
-    return tileTypeIsStackedSlateWall(tile)
-        ? static_cast<uint32_t>(tile) - static_cast<uint32_t>(TileType::StackedSlateWall)
-        : 0U;
-}
-
-[[nodiscard]] constexpr bool tileTypeIsIceBlockWall(TileType tile)
-{
-    return tile >= TileType::IceBlockWall && tile <= TileType::IceBlockWall04;
-}
-
-[[nodiscard]] constexpr uint32_t iceBlockWallVariantFor(TileType tile)
-{
-    return tileTypeIsIceBlockWall(tile)
-        ? static_cast<uint32_t>(tile) - static_cast<uint32_t>(TileType::IceBlockWall)
-        : 0U;
-}
-
-[[nodiscard]] constexpr bool tileTypeIsPackedSnowWall(TileType tile)
-{
-    return tile >= TileType::PackedSnowWall && tile <= TileType::PackedSnowWall04;
-}
-
-[[nodiscard]] constexpr uint32_t packedSnowWallVariantFor(TileType tile)
-{
-    return tileTypeIsPackedSnowWall(tile)
-        ? static_cast<uint32_t>(tile) - static_cast<uint32_t>(TileType::PackedSnowWall)
-        : 0U;
-}
-
-[[nodiscard]] constexpr bool tileTypeIsWall(TileType tile)
-{
-    return tileTypeIsCliffWall(tile) || tileTypeIsHedgeWall(tile) ||
-        tileTypeIsSandstoneWall(tile) || tileTypeIsBasaltWall(tile) ||
-        tileTypeIsMossyRuinWall(tile) || tileTypeIsLogPalisadeWall(tile) ||
-        tileTypeIsAdobeWall(tile) || tileTypeIsStackedSlateWall(tile) ||
-        tileTypeIsIceBlockWall(tile) || tileTypeIsPackedSnowWall(tile) || tile == TileType::Wall ||
-        (tile >= TileType::WallStone02 && tile <= TileType::WallStone08);
-}
-
-[[nodiscard]] constexpr uint32_t wallStoneVariantFor(TileType tile)
-{
-    return tile >= TileType::WallStone02 && tile <= TileType::WallStone08
-        ? static_cast<uint32_t>(tile) - static_cast<uint32_t>(TileType::WallStone02) + 1U
-        : 0U;
-}
+// Ground and walls come in variants that differ only in their rock. The first
+// ground and the first stone wall are older than the others, and so not next
+// to them.
+inline constexpr TileRun groundRockTiles { TileType::GroundRock02, TileType::GroundRock10 };
+inline constexpr TileRun wallStoneTiles { TileType::WallStone02, TileType::WallStone08 };
+inline constexpr TileRun cliffWallTiles { TileType::CliffWall, TileType::CliffWall02 };
+inline constexpr std::size_t groundRockVariantCount = 10;
+inline constexpr std::size_t wallStoneVariantCount = 8;
+inline constexpr std::size_t cliffWallVariantCount = 2;
 
 [[nodiscard]] constexpr bool tileTypeIsGround(TileType tile)
 {
-    return tile == TileType::Ground ||
-        (tile >= TileType::GroundRock02 && tile <= TileType::GroundRock10);
+    return tile == TileType::Ground || groundRockTiles.contains(tile);
 }
 
 [[nodiscard]] constexpr uint32_t groundRockVariantFor(TileType tile)
 {
-    return tile >= TileType::GroundRock02 && tile <= TileType::GroundRock10
-        ? static_cast<uint32_t>(tile) - static_cast<uint32_t>(TileType::GroundRock02) + 1U
-        : 0U;
+    return groundRockTiles.contains(tile) ? groundRockTiles.indexOf(tile) + 1 : 0;
+}
+
+[[nodiscard]] constexpr uint32_t wallStoneVariantFor(TileType tile)
+{
+    return wallStoneTiles.contains(tile) ? wallStoneTiles.indexOf(tile) + 1 : 0;
+}
+
+[[nodiscard]] constexpr bool tileTypeIsCliffWall(TileType tile) { return cliffWallTiles.contains(tile); }
+
+[[nodiscard]] constexpr uint32_t cliffWallVariantFor(TileType tile)
+{
+    return tileTypeIsCliffWall(tile) ? cliffWallTiles.indexOf(tile) : 0;
+}
+
+// The families of joined walls follow one another in the order of JoinedWall,
+// with the same number of variants each.
+inline constexpr std::size_t joinedWallVariantCount = 4;
+inline constexpr TileRun joinedWallTiles { TileType::HedgeWall, TileType::PackedSnowWall04 };
+static_assert(joinedWallTiles.indexOf(joinedWallTiles.last) + 1 == joinedWallFamilyCount * joinedWallVariantCount);
+
+[[nodiscard]] constexpr JoinedWall joinedWallFor(TileType tile)
+{
+    return joinedWallTiles.contains(tile)
+        ? static_cast<JoinedWall>(joinedWallTiles.indexOf(tile) / joinedWallVariantCount + 1)
+        : JoinedWall::None;
+}
+
+[[nodiscard]] constexpr uint32_t joinedWallVariantFor(TileType tile)
+{
+    return joinedWallTiles.contains(tile)
+        ? static_cast<uint32_t>(joinedWallTiles.indexOf(tile) % joinedWallVariantCount) : 0;
+}
+
+// The first variant of a family.
+[[nodiscard]] constexpr TileType joinedWallTile(JoinedWall family)
+{
+    return joinedWallTiles[(static_cast<std::size_t>(family) - 1) * joinedWallVariantCount];
+}
+
+[[nodiscard]] constexpr bool tileTypeIsWall(TileType tile)
+{
+    return tile == TileType::Wall || wallStoneTiles.contains(tile) || tileTypeIsCliffWall(tile) ||
+        joinedWallTiles.contains(tile);
 }
 
 [[nodiscard]] constexpr bool tileTypeHasSplatTop(TileType tile)
@@ -395,6 +247,7 @@ struct TileTypeDefinition {
     return { hero.wardrobeTile, symbol, hero.wardrobeName, { 1.0f, 1.0f, 1.0f, 1.0f } };
 }
 
+// In the order of TileType.
 inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitionTable {
     TileTypeDefinition { TileType::Air, ' ', "Air", { 0.0f, 0.0f, 0.0f, 0.0f } },
     TileTypeDefinition { TileType::Ground, '.', "Ground", { 0.82f, 0.82f, 0.84f, 1.0f } },
@@ -494,9 +347,9 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
     heroStartDefinition(CharacterType::Cleric, '\x03', { 1.0f, 0.82f, 0.24f, 1.0f }),
     wardrobeDefinition(CharacterType::Cleric, '\x04'),
     heroStartDefinition(CharacterType::Ranger, '\x05', { 0.32f, 0.60f, 0.28f, 1.0f }),
+    wardrobeDefinition(CharacterType::Ranger, '\x06'),
     heroStartDefinition(CharacterType::Druid, '\x07', { 0.35f, 0.72f, 0.28f, 1.0f }),
     wardrobeDefinition(CharacterType::Druid, '\x08'),
-    wardrobeDefinition(CharacterType::Ranger, '\x06'),
     TileTypeDefinition { TileType::EnemyGate, '\x0e', "Enemy Gate", { 1.0f, 0.025f, 0.68f, 0.92f }, { 1.0f, 0.025f, 0.68f, 0.0f } },
     TileTypeDefinition { TileType::BeamEmitterGreenNorth, '\x0f', "Green Beam Emitter North", { 0.20f, 1.0f, 0.42f, 1.0f } },
     TileTypeDefinition { TileType::BeamEmitterGreenEast, '\x10', "Green Beam Emitter East", { 0.20f, 1.0f, 0.42f, 1.0f } },
@@ -579,7 +432,7 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
     TileTypeDefinition { TileType::PackedSnowWall04, '\xbc', "Packed Snow Wall 04", { 1.0f, 1.0f, 1.0f, 1.0f } },
 };
 
-[[nodiscard]] const std::array<TileTypeDefinition, tileTypeCount>& tileTypeDefinitions();
+[[nodiscard]] constexpr const auto& tileTypeDefinitions() { return tileTypeDefinitionTable; }
 [[nodiscard]] char tileTypeToChar(TileType type);
 [[nodiscard]] std::optional<TileType> charToTileType(char character);
 [[nodiscard]] std::string_view tileTypeName(TileType type);
@@ -592,16 +445,107 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
 // reads. The two above stay English: files, developer tools and tests name
 // tiles by them. Defined in Localization.cpp, beside the registry it reads.
 [[nodiscard]] std::string_view tileTypeLocalizedName(TileType type);
-// Clockwise visual turns. Directional tiles encode their orientation in the
-// tile type; other tiles retain their type and can use authored rotation data.
-[[nodiscard]] TileType rotateTileType(TileType type, int quarterTurns);
 // Inverse of tileTypeName; empty for unknown names.
 [[nodiscard]] std::optional<TileType> tileTypeFromName(std::string_view name);
-[[nodiscard]] TileProperty tileTypeProperties(TileType type);
-[[nodiscard]] bool tileTypeHasProperty(TileType type, TileProperty property);
-[[nodiscard]] bool tileTypeIsOrganic(TileType type);
+
+inline constexpr auto tilePropertiesByType = [] {
+    std::array<TileProperty, tileTypeCount> properties {};
+    for (const auto& definition : tileTypeDefinitionTable)
+        properties[static_cast<std::size_t>(definition.type)] = definition.properties;
+    return properties;
+}();
+
+[[nodiscard]] constexpr bool tileTypeHasProperty(TileType type, TileProperty property)
+{
+    const auto index = static_cast<std::size_t>(type);
+    return index < tileTypeCount && hasProperty(tilePropertiesByType[index], property);
+}
+[[nodiscard]] constexpr bool tileTypeIsOrganic(TileType type)
+{
+    return tileTypeHasProperty(type, TileProperty::Organic);
+}
 // Pressure plates, rotators and Ends: see TileProperty::Plate.
-[[nodiscard]] bool tileTypeIsPlate(TileType type);
+[[nodiscard]] constexpr bool tileTypeIsPlate(TileType type)
+{
+    return tileTypeHasProperty(type, TileProperty::Plate);
+}
+
+// Tiles that differ only in their direction, clockwise from the one that
+// their model is built in.
+struct TileRing {
+    std::array<TileType, 4> tiles {};
+    std::size_t count = 4;
+};
+
+inline constexpr std::array tileRings {
+    TileRing { { TileType::ConveyorUp, TileType::ConveyorRight, TileType::ConveyorDown, TileType::ConveyorLeft } },
+    TileRing { { TileType::StreamUp, TileType::StreamRight, TileType::StreamDown, TileType::StreamLeft } },
+    TileRing { { TileType::MagicMirrorNorthWest, TileType::MagicMirrorNorthEast,
+        TileType::MagicMirrorSouthEast, TileType::MagicMirrorSouthWest } },
+    TileRing { { TileType::PlainMirrorNorthWest, TileType::PlainMirrorNorthEast,
+        TileType::PlainMirrorSouthEast, TileType::PlainMirrorSouthWest } },
+    TileRing { { TileType::TurretNorth, TileType::TurretEast, TileType::TurretSouth, TileType::TurretWest } },
+    TileRing { { TileType::RobotNorth, TileType::RobotEast, TileType::RobotSouth, TileType::RobotWest } },
+    TileRing { { TileType::BeamEmitterGreenNorth, TileType::BeamEmitterGreenEast,
+        TileType::BeamEmitterGreenSouth, TileType::BeamEmitterGreenWest } },
+    TileRing { { TileType::BeamEmitterOrangeNorth, TileType::BeamEmitterOrangeEast,
+        TileType::BeamEmitterOrangeSouth, TileType::BeamEmitterOrangeWest } },
+    TileRing { { TileType::BeamEmitterPinkNorth, TileType::BeamEmitterPinkEast,
+        TileType::BeamEmitterPinkSouth, TileType::BeamEmitterPinkWest } },
+    TileRing { { TileType::BeamEmitterBlueNorth, TileType::BeamEmitterBlueEast,
+        TileType::BeamEmitterBlueSouth, TileType::BeamEmitterBlueWest } },
+    TileRing { { TileType::BeamEmitterYellowNorth, TileType::BeamEmitterYellowEast,
+        TileType::BeamEmitterYellowSouth, TileType::BeamEmitterYellowWest } },
+    TileRing { { TileType::BeamEmitterRedNorth, TileType::BeamEmitterRedEast,
+        TileType::BeamEmitterRedSouth, TileType::BeamEmitterRedWest } },
+    TileRing { { TileType::ButtonNorth, TileType::ButtonEast, TileType::ButtonSouth, TileType::ButtonWest } },
+    TileRing { { TileType::LeverNorth, TileType::LeverEast, TileType::LeverSouth, TileType::LeverWest } },
+    TileRing { { TileType::LecternSouth, TileType::LecternWest, TileType::LecternNorth, TileType::LecternEast } },
+    TileRing { { TileType::PortalNorth, TileType::PortalEast, TileType::PortalSouth, TileType::PortalWest } },
+    TileRing { { TileType::FenceNorth, TileType::FenceEast, TileType::FenceSouth, TileType::FenceWest } },
+    TileRing { { TileType::PistonNorth, TileType::PistonEast, TileType::PistonSouth, TileType::PistonWest } },
+    TileRing { { TileType::RailCornerNorthWest, TileType::RailCornerNorthEast,
+        TileType::RailCornerSouthEast, TileType::RailCornerSouthWest } },
+    TileRing { { TileType::RailStraightNorthSouth, TileType::RailStraightEastWest }, 2 },
+    TileRing { { TileType::RailStopNorthSouth, TileType::RailStopEastWest }, 2 },
+};
+
+// Which ring each tile is in, and its place there.
+struct TileRingPlace {
+    uint8_t ring = static_cast<uint8_t>(tileRings.size()); // None.
+    uint8_t place = 0;
+};
+
+inline constexpr auto tileRingPlaces = [] {
+    std::array<TileRingPlace, tileTypeCount> places {};
+    for (std::size_t ring = 0; ring < tileRings.size(); ++ring) {
+        for (std::size_t place = 0; place < tileRings[ring].count; ++place) {
+            places[static_cast<std::size_t>(tileRings[ring].tiles[place])] = {
+                static_cast<uint8_t>(ring), static_cast<uint8_t>(place) };
+        }
+    }
+    return places;
+}();
+
+// Clockwise turns of a directional tile from the direction that its model is
+// built in: from north for most, from the north-west corner for mirrors and
+// rail corners, and from south for lecterns. Empty for any other tile.
+[[nodiscard]] constexpr std::optional<uint32_t> tileTypeQuarterTurns(TileType type)
+{
+    const auto index = static_cast<std::size_t>(type);
+    if (index >= tileTypeCount || tileRingPlaces[index].ring == tileRings.size()) return std::nullopt;
+    return tileRingPlaces[index].place;
+}
+
+// Clockwise visual turns. Directional tiles encode their orientation in the
+// tile type; other tiles retain their type and can use authored rotation data.
+[[nodiscard]] constexpr TileType rotateTileType(TileType type, int quarterTurns)
+{
+    const auto place = tileTypeQuarterTurns(type);
+    if (!place) return type;
+    const TileRing& ring = tileRings[tileRingPlaces[static_cast<std::size_t>(type)].ring];
+    return ring.tiles[(*place + static_cast<uint32_t>(quarterTurns % 4 + 4)) % ring.count];
+}
 
 // Collectible floor items share surface authoring with plates, without
 // becoming signal sources or physical occupants.
@@ -634,42 +578,16 @@ inline constexpr std::array powerupDefinitions {
     return type == TileType::ButtonNorth || type == TileType::ButtonEast ||
         type == TileType::ButtonSouth || type == TileType::ButtonWest;
 }
-// Clockwise turns from the north-edge button model, which faces south inward.
-[[nodiscard]] std::optional<uint32_t> buttonOrientationQuarterTurns(TileType type);
 [[nodiscard]] constexpr bool tileTypeIsLever(TileType type)
 {
-    return type >= TileType::LeverNorth && type <= TileType::LeverWest;
+    return TileRun { TileType::LeverNorth, TileType::LeverWest }.contains(type);
 }
-// Clockwise turns from the north-edge lever model, which faces south inward.
-[[nodiscard]] std::optional<uint32_t> leverOrientationQuarterTurns(TileType type);
 // Sources that drive linked devices: occupancy for pressure, Activate for
 // button pulses and persistent lever toggles.
 [[nodiscard]] constexpr bool tileTypeIsSignalSource(TileType type)
 {
     return type == TileType::PressurePlate || tileTypeIsButton(type) || tileTypeIsLever(type);
 }
-// What may stand on a plate, including when a board is authored that way:
-// every unit that occupies a board cell (heroes, rocks, ice, turrets,
-// enemies) and mirrors.
-[[nodiscard]] bool tileTypeCanStandOnPlate(TileType type);
-// Valid authored overlays, including a gate over any rail piece.
-[[nodiscard]] bool tileTypeCanCoverSurface(TileType occupant, TileType surface);
-[[nodiscard]] bool tileTypeOccupiesBoardCell(TileType type);
-[[nodiscard]] bool tileTypeIsSolidBlock(TileType type);
-[[nodiscard]] bool tileTypeSupportsEntity(TileType type);
-[[nodiscard]] bool tileTypeAllowsEntity(TileType type);
-// Thin floor-level tiles drawn as flat slabs; currently exactly the plates.
-[[nodiscard]] bool tileTypeIsSurfaceEntity(TileType type);
-[[nodiscard]] bool tileTypeIsConveyor(TileType type);
-// Either kind of mirror: see tileTypeIsMagicMirror.
-[[nodiscard]] bool tileTypeIsMirror(TileType type);
-[[nodiscard]] bool tileTypeIsTurret(TileType type);
-[[nodiscard]] constexpr bool tileTypeIsRobot(TileType type)
-{
-    return type >= TileType::RobotNorth && type <= TileType::RobotWest;
-}
-// Clockwise turns from north, matching the robot's initial travel heading.
-[[nodiscard]] std::optional<uint32_t> robotOrientationQuarterTurns(TileType type);
 inline constexpr auto startCharactersByTile = [] {
     std::array<std::optional<CharacterType>, tileTypeCount> characters {};
     for (const auto& hero : characterRoster) {
@@ -726,22 +644,79 @@ inline constexpr auto wardrobeCharactersByTile = [] {
     return type == TileType::LecternSouth || type == TileType::LecternNorth ||
         type == TileType::LecternEast || type == TileType::LecternWest;
 }
-// Clockwise turns from the south-facing lectern model.
-[[nodiscard]] std::optional<uint32_t> lecternOrientationQuarterTurns(TileType type);
-// Movable non-character units represented by GameState::Movable.
-[[nodiscard]] bool tileTypeIsMovableObject(TileType type);
-[[nodiscard]] bool tileTypeIsRotator(TileType type);
-[[nodiscard]] inline bool tileTypeIsLockPlate(TileType type)
+[[nodiscard]] constexpr bool tileTypeIsRotator(TileType type)
 {
-    return type == TileType::LockPlate;
+    return type == TileType::RotatorClockwise || type == TileType::RotatorCounterClockwise;
 }
-[[nodiscard]] bool tileTypeIsElevator(TileType type);
-[[nodiscard]] bool tileTypeIsRail(TileType type);
-[[nodiscard]] bool tileTypeIsRailStop(TileType type);
-[[nodiscard]] bool tileTypeIsMinecart(TileType type);
+[[nodiscard]] constexpr bool tileTypeIsLockPlate(TileType type) { return type == TileType::LockPlate; }
+[[nodiscard]] constexpr bool tileTypeIsElevator(TileType type) { return type == TileType::Elevator; }
+[[nodiscard]] constexpr bool tileTypeIsMinecart(TileType type) { return type == TileType::Minecart; }
+[[nodiscard]] constexpr bool tileTypeIsRail(TileType type)
+{
+    return TileRun { TileType::RailStraightNorthSouth, TileType::RailStopEastWest }.contains(type);
+}
+[[nodiscard]] constexpr bool tileTypeIsRailStop(TileType type)
+{
+    return type == TileType::RailStopNorthSouth || type == TileType::RailStopEastWest;
+}
+[[nodiscard]] constexpr bool tileTypeIsConveyor(TileType type)
+{
+    return TileRun { TileType::ConveyorUp, TileType::ConveyorLeft }.contains(type);
+}
+[[nodiscard]] constexpr bool tileTypeIsTurret(TileType type)
+{
+    return TileRun { TileType::TurretNorth, TileType::TurretWest }.contains(type);
+}
+[[nodiscard]] constexpr bool tileTypeIsRobot(TileType type)
+{
+    return TileRun { TileType::RobotNorth, TileType::RobotWest }.contains(type);
+}
+// Movable non-character units represented by GameState::Movable.
+[[nodiscard]] constexpr bool tileTypeIsMovableObject(TileType type)
+{
+    return tileTypeIsStone(type) || type == TileType::Gem || type == TileType::Ice || type == TileType::LilyPad ||
+        tileTypeIsTurret(type) || tileTypeIsMirror(type) || tileTypeIsRobot(type) || tileTypeIsBeamEmitter(type);
+}
+[[nodiscard]] constexpr bool tileTypeOccupiesBoardCell(TileType type)
+{
+    return tileTypeIsPlayerStart(type) || type == TileType::Enemy || tileTypeIsMovableObject(type);
+}
+// What may stand on a plate, including when a board is authored that way:
+// every unit that occupies a board cell (heroes, rocks, ice, turrets,
+// enemies) and mirrors.
+[[nodiscard]] constexpr bool tileTypeCanStandOnPlate(TileType type)
+{
+    return tileTypeOccupiesBoardCell(type) || tileTypeIsMinecart(type);
+}
+// Valid authored overlays, including a gate over any rail piece.
+[[nodiscard]] constexpr bool tileTypeCanCoverSurface(TileType occupant, TileType surface)
+{
+    if (occupant == TileType::MinecartGate) return tileTypeIsRail(surface);
+    if (tileTypeIsMinecart(occupant)) return tileTypeIsRailStop(surface);
+    return tileTypeOccupiesBoardCell(occupant) && tileTypeIsPlate(surface);
+}
+[[nodiscard]] constexpr bool tileTypeIsSolidBlock(TileType type)
+{
+    return tileTypeIsGround(type) || tileTypeIsWall(type) || type == TileType::CrumblingFloor ||
+        tileTypeIsMinecart(type) || tileTypeIsLectern(type) || tileTypeIsPiston(type);
+}
+[[nodiscard]] constexpr bool tileTypeSupportsEntity(TileType type)
+{
+    return tileTypeIsSolidBlock(type) || tileTypeIsWater(type);
+}
+[[nodiscard]] constexpr bool tileTypeAllowsEntity(TileType type)
+{
+    return type == TileType::Air || type == TileType::Ladder || tileTypeIsWardrobe(type) ||
+        tileTypeIsConveyor(type) || tileTypeIsPlate(type) || tileTypeIsRail(type);
+}
+// Thin floor-level tiles drawn as flat slabs.
+[[nodiscard]] constexpr bool tileTypeIsSurfaceEntity(TileType type)
+{
+    return tileTypeIsPlate(type) || tileTypeHasProperty(type, TileProperty::Surface);
+}
 // Gameplay pieces that benefit from a readable silhouette. Terrain, water
 // and passive rail pieces stay unoutlined.
-[[nodiscard]] inline bool tileTypeHasInteractionOutline(TileType type)
+[[nodiscard]] constexpr bool tileTypeHasInteractionOutline(TileType type)
 {
     if (tileTypeIsRail(type)) {
         return false;
@@ -753,91 +728,64 @@ inline constexpr auto wardrobeCharactersByTile = [] {
         tileTypeIsLectern(type) || tileTypeIsWardrobe(type) ||
         type == TileType::Ladder || tileTypeIsConveyor(type);
 }
-[[nodiscard]] constexpr bool tileTypeIsFence(TileType type)
-{
-    return type >= TileType::FenceNorth && type <= TileType::FenceWest;
-}
+
+// Fences and portals stand on the edge of a tile that they are named after:
+// how to get from the tile to the cell across that edge. The front of a
+// portal faces in.
+inline constexpr TileRun fenceTiles { TileType::FenceNorth, TileType::FenceWest };
+inline constexpr TileRun portalTiles { TileType::PortalNorth, TileType::PortalWest };
+
+[[nodiscard]] constexpr bool tileTypeIsFence(TileType type) { return fenceTiles.contains(type); }
+[[nodiscard]] constexpr bool tileTypeIsPortal(TileType type) { return portalTiles.contains(type); }
 
 [[nodiscard]] constexpr GridPosition fenceEdgeOffset(TileType type)
 {
-    switch (type) {
-    case TileType::FenceNorth: return { 0, -1 };
-    case TileType::FenceEast: return { 1, 0 };
-    case TileType::FenceSouth: return { 0, 1 };
-    case TileType::FenceWest: return { -1, 0 };
-    default: return {};
-    }
+    return tileTypeIsFence(type) ? sideOffsets[fenceTiles.indexOf(type)] : GridPosition {};
 }
-
-[[nodiscard]] constexpr bool tileTypeIsPortal(TileType type)
-{
-    return type >= TileType::PortalNorth && type <= TileType::PortalWest;
-}
-// The edge normal points out of the owning tile; the active front faces in.
 [[nodiscard]] constexpr GridPosition portalEdgeOffset(TileType type)
 {
-    switch (type) {
-    case TileType::PortalNorth: return { 0, -1 };
-    case TileType::PortalEast: return { 1, 0 };
-    case TileType::PortalSouth: return { 0, 1 };
-    case TileType::PortalWest: return { -1, 0 };
-    default: return {};
-    }
+    return tileTypeIsPortal(type) ? sideOffsets[portalTiles.indexOf(type)] : GridPosition {};
 }
+
 // N/E/S/W connector bits used to validate and traverse a rail system.
 inline constexpr uint8_t railNorth = 1U << 0U;
 inline constexpr uint8_t railEast = 1U << 1U;
 inline constexpr uint8_t railSouth = 1U << 2U;
 inline constexpr uint8_t railWest = 1U << 3U;
 [[nodiscard]] uint8_t railConnectionMask(TileType type);
-// Clockwise turns from the north-south straight or north-east corner model.
-[[nodiscard]] std::optional<uint32_t> railOrientationQuarterTurns(TileType type);
+// The side a cart on `rail` leaves by when it faces `direction`: that one if
+// the rail goes there, else the first side that it does go to.
+[[nodiscard]] uint8_t railDirection(TileType rail, uint8_t direction = 0);
 // Signed quarter turns one activation applies: +1 clockwise, -1
 // counter-clockwise (seen from above). Empty for every other tile.
-[[nodiscard]] std::optional<int> rotatorQuarterTurns(TileType type);
-[[nodiscard]] bool tileTypeAffectsCameraFit(TileType type);
-// Clockwise quarter-turns from the north-west-facing model orientation.
-[[nodiscard]] std::optional<uint32_t> mirrorOrientationQuarterTurns(TileType type);
+[[nodiscard]] constexpr std::optional<int> rotatorQuarterTurns(TileType type)
+{
+    if (!tileTypeIsRotator(type)) return std::nullopt;
+    return type == TileType::RotatorClockwise ? 1 : -1;
+}
+[[nodiscard]] constexpr bool tileTypeAffectsCameraFit(TileType type)
+{
+    return type != TileType::Air && !tileTypeIsWater(type);
+}
 [[nodiscard]] Vec4 tileColor(TileType type, bool isActive = true);
 
 [[nodiscard]] constexpr bool tileTypeDefinitionsContainCharacter(char character)
 {
-    for (const TileTypeDefinition& definition : tileTypeDefinitionTable) {
-        if (definition.character == character) {
-            return true;
-        }
+    for (const auto& definition : tileTypeDefinitionTable) {
+        if (definition.character == character) return true;
     }
-
     return false;
 }
 
-[[nodiscard]] constexpr bool tileTypeDefinitionsAreOneToOne()
-{
-    std::array<bool, tileTypeCount> seenTypes {};
-
-    for (std::size_t i = 0; i < tileTypeDefinitionTable.size(); ++i) {
-        const auto typeIndex = static_cast<std::size_t>(tileTypeDefinitionTable[i].type);
-        if (typeIndex >= tileTypeCount || seenTypes[typeIndex]) {
-            return false;
-        }
-        seenTypes[typeIndex] = true;
-
-        for (std::size_t j = i + 1; j < tileTypeDefinitionTable.size(); ++j) {
-            if (tileTypeDefinitionTable[i].character == tileTypeDefinitionTable[j].character) {
-                return false;
-            }
-        }
+static_assert([] {
+    std::array<bool, 256> characters {};
+    for (std::size_t i = 0; i < tileTypeCount; ++i) {
+        const auto& definition = tileTypeDefinitionTable[i];
+        bool& taken = characters[static_cast<unsigned char>(definition.character)];
+        if (definition.type != static_cast<TileType>(i) || taken) return false;
+        taken = true;
     }
-
-    for (bool seenType : seenTypes) {
-        if (!seenType) {
-            return false;
-        }
-    }
-
     return true;
-}
-
-static_assert(tileTypeDefinitionsAreOneToOne(), "TileType definitions must map one-to-one with unique characters.");
+}(), "Tile definitions must be in the order of TileType, each with a character of its own.");
 
 } // namespace sokoban

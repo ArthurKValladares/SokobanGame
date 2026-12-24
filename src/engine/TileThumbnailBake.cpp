@@ -10,7 +10,6 @@
 #include "engine/RenderFrameBuilder.hpp"
 #include "engine/RenderFrameParts.hpp"
 #include "engine/render/IsoScenePreparer.hpp"
-#include "engine/render/MirrorConfig.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -69,12 +68,10 @@ RenderFrameData buildBakeFrame(
         frame.cameraYawDegrees = 45.0f;
         frame.cameraPitchDegrees = 55.0f;
     }
-    if (animations != nullptr &&
-        (tileTypeIsPlayerStart(tile) || tile == TileType::Enemy)) {
-        const AnimationUse use = tile == TileType::Enemy
-            ? AnimationUse::ThumbnailEnemyIdle
-            : AnimationUse::ThumbnailPlayerIdle;
-        subject.animation = animations->animation(use);
+    if (tileTypeIsPlayerStart(tile) || tile == TileType::Enemy) {
+        subject.animation = renderFrameParts::animationFor(animations, manifest,
+            tile == TileType::Enemy
+                ? AnimationUse::ThumbnailEnemyIdle : AnimationUse::ThumbnailPlayerIdle);
         subject.animationTimeSeconds = 0.0f;
     }
     if (tileTypeIsWater(tile)) {
@@ -119,9 +116,8 @@ RenderFrameData buildBakeFrame(
                 subject.cell,
                 *character,
                 manifest,
-                animations != nullptr
-                    ? animations->animation(AnimationUse::ThumbnailPlayerIdle)
-                    : manifest.playerIdleAnimation(),
+                animations,
+                AnimationUse::ThumbnailPlayerIdle,
                 0.0f);
             frame.tiles.back().baseElevation = 1.15f;
         }
@@ -130,9 +126,7 @@ RenderFrameData buildBakeFrame(
 
     if (tileTypeHasSplatTop(tile)) {
         frame.groundRockSideTexture = manifest.findTextureIdByName(groundRockSideTextureName);
-        frame.groundSplat = groundSplatTexturesForPuzzle(
-            [&manifest](std::string_view name) { return manifest.findTextureIdByName(name); },
-            std::nullopt);
+        frame.groundSplat = renderFrameParts::groundSplatTextures(manifest, std::nullopt);
     }
     if (ground) processGroundTileGeometry({ frame.tiles.data(), frame.tiles.size() }, manifest);
     return frame;

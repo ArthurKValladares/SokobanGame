@@ -61,31 +61,26 @@ struct StateDelta {
     [[nodiscard]] bool empty() const;
     // Entities only. Platforms have no entity IDs.
     [[nodiscard]] std::size_t changedEntityCount() const;
-    // Entity ids use players, movables, enemies order, matching the delta's
-    // application order. Appending preserves that order and intentionally
-    // does not deduplicate ids.
-    void appendChangedEntityIds(std::vector<EntityId>& destination) const;
-    [[nodiscard]] std::vector<EntityId> changedEntityIds() const;
-    [[nodiscard]] bool changesAny(std::span<const EntityId> ids) const;
+
+    // The entities the delta between these states would hold, for a caller
+    // that needs no more than their ids: players, then movables, then enemies.
+    [[nodiscard]] static std::vector<EntityId> changedEntityIds(
+        const GameState& before, const GameState& after);
+    // Whether any of `ids` is among them.
+    [[nodiscard]] static bool changesAny(const GameState& before,
+        const GameState& after, std::span<const EntityId> ids);
 
     bool operator==(const StateDelta&) const = default;
 
-    // Every elevator is present in Puzzle::elevators() order, so its index
-    // identifies a platform across states.
-    struct ElevatorChange {
+    // Every state lists its devices in the puzzle's order, so an index
+    // identifies one across states.
+    template <typename Device>
+    struct DeviceChange {
         std::size_t index = 0;
-        GameState::Elevator before;
-        GameState::Elevator after;
+        Device before;
+        Device after;
 
-        bool operator==(const ElevatorChange&) const = default;
-    };
-
-    struct MinecartChange {
-        std::size_t index = 0;
-        GameState::Minecart before;
-        GameState::Minecart after;
-
-        bool operator==(const MinecartChange&) const = default;
+        bool operator==(const DeviceChange&) const = default;
     };
 
     struct WardrobeChange {
@@ -96,33 +91,22 @@ struct StateDelta {
         bool operator==(const WardrobeChange&) const = default;
     };
 
-    struct PistonChange {
-        std::size_t index = 0;
-        GameState::Piston before;
-        GameState::Piston after;
-
-        bool operator==(const PistonChange&) const = default;
-    };
-
     std::vector<Change<GameState::Player>> players;
     std::vector<Change<GameState::Movable>> movables;
     std::vector<Change<GameState::Enemy>> enemies;
-    std::vector<ElevatorChange> elevators;
-    std::vector<MinecartChange> minecarts;
-    std::vector<PistonChange> pistons;
+    std::vector<DeviceChange<GameState::Elevator>> elevators;
+    std::vector<DeviceChange<GameState::Minecart>> minecarts;
+    std::vector<DeviceChange<GameState::Piston>> pistons;
     std::vector<WardrobeChange> wardrobes;
-    struct ButtonChange {
+    // The cells of every button, or lever, that is on. Only one action at a
+    // time may change them, so the lists are replaced as a whole.
+    struct SignalChange {
         std::vector<GridPosition3> before;
         std::vector<GridPosition3> after;
-        bool operator==(const ButtonChange&) const = default;
+        bool operator==(const SignalChange&) const = default;
     };
-    std::optional<ButtonChange> buttons;
-    struct LeverChange {
-        std::vector<GridPosition3> before;
-        std::vector<GridPosition3> after;
-        bool operator==(const LeverChange&) const = default;
-    };
-    std::optional<LeverChange> levers;
+    std::optional<SignalChange> buttons;
+    std::optional<SignalChange> levers;
     // Persistent changes are keyed by cell so independent actions compose.
     struct CellChange {
         GridPosition3 cell {};
@@ -130,10 +114,8 @@ struct StateDelta {
         bool after = false;
         bool operator==(const CellChange&) const = default;
     };
-    using GateUnlockChange = CellChange;
-    using PowerupCollectionChange = CellChange;
-    std::vector<GateUnlockChange> gateUnlocks;
-    std::vector<PowerupCollectionChange> powerupCollections;
+    std::vector<CellChange> gateUnlocks;
+    std::vector<CellChange> powerupCollections;
     std::vector<CellChange> crumbledFloors;
 };
 

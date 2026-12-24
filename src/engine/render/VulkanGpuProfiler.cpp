@@ -5,7 +5,6 @@
 
 #include <array>
 #include <limits>
-#include <stdexcept>
 #include <vector>
 
 namespace sokoban {

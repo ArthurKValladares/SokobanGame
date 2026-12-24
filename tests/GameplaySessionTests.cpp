@@ -1398,10 +1398,10 @@ void testReflectedPinkEndpointPersistsAndUndoes()
             .activeScreen = 1, .session = session.snapshot(),
         };
         const auto decoded = decodePlayerProfile(profile.serialize(ProfileSections::ProgressOnly));
-        CHECK(decoded.profile.overworldCheckpoint.has_value());
-        if (!decoded.profile.overworldCheckpoint) continue;
+        CHECK(decoded.overworldCheckpoint.has_value());
+        if (!decoded.overworldCheckpoint) continue;
         GameplaySession restored;
-        CHECK(restored.restore(puzzle, decoded.profile.overworldCheckpoint->session));
+        CHECK(restored.restore(puzzle, decoded.overworldCheckpoint->session));
         CHECK(restored.state() == session.state());
         restored.queueUndo();
         const bool undoStarted = restored.tryStartNextAction(puzzle, {});
@@ -1470,10 +1470,10 @@ void testPinkOpenEndpointDeathPersistsAndUndoesOutsideTheScreen()
             .session = session.snapshot(),
         };
         const auto decoded = decodePlayerProfile(profile.serialize(ProfileSections::ProgressOnly));
-        CHECK(decoded.profile.overworldCheckpoint.has_value());
-        if (!decoded.profile.overworldCheckpoint) continue;
+        CHECK(decoded.overworldCheckpoint.has_value());
+        if (!decoded.overworldCheckpoint) continue;
         GameplaySession restored;
-        CHECK(restored.restore(puzzle, decoded.profile.overworldCheckpoint->session));
+        CHECK(restored.restore(puzzle, decoded.overworldCheckpoint->session));
         CHECK(restored.state() == session.state());
         restored.queueUndo();
         const bool undoStarted = restored.tryStartNextAction(puzzle, {});
@@ -1706,11 +1706,11 @@ void testCheckpointPreservesHeroAndCrystalFacing()
     const auto encoded = profile.serialize(ProfileSections::ProgressOnly);
     CHECK(encoded.find("\"facing\"") != std::string::npos);
     const auto decoded = decodePlayerProfile(encoded);
-    CHECK(decoded.profile.overworldCheckpoint.has_value());
-    if (!decoded.profile.overworldCheckpoint) return;
+    CHECK(decoded.overworldCheckpoint.has_value());
+    if (!decoded.overworldCheckpoint) return;
 
     GameplaySession restored;
-    CHECK(restored.restore(puzzle, decoded.profile.overworldCheckpoint->session));
+    CHECK(restored.restore(puzzle, decoded.overworldCheckpoint->session));
     CHECK(restored.snapshot() == saved);
 
     auto corrupted = saved;

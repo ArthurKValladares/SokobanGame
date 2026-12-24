@@ -139,11 +139,11 @@ void testGoalsSpeakOnOccupancyEdgesAndCoalesceMultipleHeroes()
     action.after = action.before;
     for (auto& player : action.after.players) ++player.cell.x;
     std::vector<GameplaySoundCue> cues;
-    appendMechanismSoundCues(cues, puzzle, action, {}, 0.1f);
+    appendMechanismSoundCues(cues, puzzle, action, actionLegs(&puzzle, action, {}, 0.1f));
     CHECK(count(cues, GameplaySound::GoalEnter) == 1);
     action.before = action.after;
     cues.clear();
-    appendMechanismSoundCues(cues, puzzle, action, {}, 0.1f);
+    appendMechanismSoundCues(cues, puzzle, action, actionLegs(&puzzle, action, {}, 0.1f));
     CHECK(cues.empty());
 }
 
@@ -160,21 +160,21 @@ void testGoalsRideTheirRockWithoutSpuriousOccupancySounds()
     ++action.after.movables.front().cell.x;
     ++action.after.players.front().cell.x;
     std::vector<GameplaySoundCue> cues;
-    appendMechanismSoundCues(cues, puzzle, action, {}, 0.1f);
+    appendMechanismSoundCues(cues, puzzle, action, actionLegs(&puzzle, action, {}, 0.1f));
     CHECK(count(cues, GameplaySound::GoalEnter) == 0);
     CHECK(count(cues, GameplaySound::GoalLeave) == 0);
 
     action.before = action.after;
     ++action.after.players.front().cell.x;
     cues.clear();
-    appendMechanismSoundCues(cues, puzzle, action, {}, 0.1f);
+    appendMechanismSoundCues(cues, puzzle, action, actionLegs(&puzzle, action, {}, 0.1f));
     CHECK(count(cues, GameplaySound::GoalLeave) == 1);
     const auto leave = std::ranges::find(cues, GameplaySound::GoalLeave, &GameplaySoundCue::sound);
     if (leave != cues.end()) CHECK(leave->source.position == Vec3({ 2, 0, 2 }));
 
     std::swap(action.before, action.after);
     cues.clear();
-    appendMechanismSoundCues(cues, puzzle, action, {}, 0.1f);
+    appendMechanismSoundCues(cues, puzzle, action, actionLegs(&puzzle, action, {}, 0.1f));
     CHECK(count(cues, GameplaySound::GoalEnter) == 1);
     const auto enter = std::ranges::find(cues, GameplaySound::GoalEnter, &GameplaySoundCue::sound);
     if (enter != cues.end()) CHECK(enter->source.position == Vec3({ 2, 0, 2 }));
@@ -296,7 +296,8 @@ void testRobotReversalAndBardPulseRequireActualRuleOutcomes()
     CHECK(preview.has_value());
     if (preview) {
         std::vector<GameplaySoundCue> cues;
-        appendMechanismSoundCues(cues, board, plans::fromMirrorPreview(before, *preview), {}, 0.1f);
+        const ActionPlan action = plans::fromMirrorPreview(before, *preview);
+        appendMechanismSoundCues(cues, board, action, actionLegs(&board, action, {}, 0.1f));
         CHECK(count(cues, GameplaySound::RotatorTurn) == 1);
         CHECK(count(cues, GameplaySound::RobotReverse) == 0);
     }
@@ -326,7 +327,8 @@ std::vector<GameplaySoundCue> mechanismCuesForPlan(const Puzzle& puzzle, plans::
     plan.action.presentation = presentation.buildActionPresentation(
         plan.action, plan.legs, &puzzle, &plan.portalTransits, 0.1f);
     std::vector<GameplaySoundCue> cues;
-    appendMechanismSoundCues(cues, puzzle, plan.action, plan.legs, plan.action.durationSeconds, 0.1f);
+    appendMechanismSoundCues(cues, puzzle, plan.action,
+        actionLegs(&puzzle, plan.action, plan.legs, plan.action.durationSeconds, 0.1f));
     return cues;
 }
 
@@ -403,7 +405,8 @@ void testRobotReverseSurvivesASimultaneousLinkedQuarterTurn()
             presentation.resetEntities(before);
             ActionPlan action { .before = before, .after = after, .durationSeconds = 0.1f };
             action.presentation = presentation.buildActionPresentation(action, &puzzle);
-            const auto cues = presentation.buildActionSoundCues(puzzle, action, { after }, {}, 0.1f);
+            const auto cues = presentation.buildActionSoundCues(
+                puzzle, action, actionLegs(&puzzle, action, {}, 0.1f), {});
             CHECK(count(cues, GameplaySound::RobotReverse) == static_cast<std::size_t>(patrolRate));
             CHECK(count(cues, GameplaySound::RotatorTurn) == 1);
         }

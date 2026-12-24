@@ -75,7 +75,6 @@ public:
     // Capture is selected at submission, so enabling it cannot include older
     // in-flight frames. Disabling it preserves samples already in flight.
     void setFrameCaptureEnabled(bool enabled);
-    [[nodiscard]] bool frameCaptureEnabled() const { return frameCaptureEnabled_; }
     [[nodiscard]] bool hasCapturedFrame(uint32_t frameIndex) const;
     [[nodiscard]] std::span<const GpuFrameSample> completedFrames() const
     {

@@ -15,6 +15,33 @@ struct Entry {
     std::string_view aliases;
 };
 
+// In the order of JoinedWall.
+struct JoinedWallEntry {
+    MakerGuideText description;
+    MakerGuideText placement;
+    std::string_view aliases;
+};
+inline constexpr std::array<JoinedWallEntry, joinedWallFamilyCount> joinedWalls {{
+    { MakerGuideText::HedgeWallDescription, MakerGuideText::HedgeWallPlacement,
+      "obstacle barrier topiary garden bush shrub" },
+    { MakerGuideText::SandstoneWallDescription, MakerGuideText::SandstoneWallPlacement,
+      "obstacle barrier desert rock mesa canyon" },
+    { MakerGuideText::BasaltWallDescription, MakerGuideText::BasaltWallPlacement,
+      "obstacle barrier volcanic lava hexagon columns" },
+    { MakerGuideText::MossyRuinWallDescription, MakerGuideText::MossyRuinWallPlacement,
+      "obstacle barrier ruins ancient temple moss limestone stone blocks" },
+    { MakerGuideText::LogPalisadeWallDescription, MakerGuideText::LogPalisadeWallPlacement,
+      "obstacle barrier stockade fort timber logs wood stakes rope" },
+    { MakerGuideText::AdobeWallDescription, MakerGuideText::AdobeWallPlacement,
+      "obstacle barrier desert pueblo mud brick clay plaster vigas" },
+    { MakerGuideText::StackedSlateWallDescription, MakerGuideText::StackedSlateWallPlacement,
+      "obstacle barrier slate stone slabs layered dry stone blue grey mountain" },
+    { MakerGuideText::IceBlockWallDescription, MakerGuideText::IceBlockWallPlacement,
+      "obstacle barrier ice frozen winter cold glacier blocks frost" },
+    { MakerGuideText::PackedSnowWallDescription, MakerGuideText::PackedSnowWallPlacement,
+      "obstacle barrier snow winter igloo blocks cold fort" },
+}};
+
 [[nodiscard]] inline std::string_view puzzleSelectorName()
 {
     return tr(MakerGuideText::PuzzleSelector);
@@ -70,50 +97,9 @@ struct Entry {
                  tr(MakerGuideText::CliffWallPlacement),
                  "terrain ledge cliffside elevation" };
     }
-    if (tileTypeIsHedgeWall(tile)) {
-        return { tr(MakerGuideText::HedgeWallDescription),
-                 tr(MakerGuideText::HedgeWallPlacement),
-                 "obstacle barrier topiary garden bush shrub" };
-    }
-    if (tileTypeIsSandstoneWall(tile)) {
-        return { tr(MakerGuideText::SandstoneWallDescription),
-                 tr(MakerGuideText::SandstoneWallPlacement),
-                 "obstacle barrier desert rock mesa canyon" };
-    }
-    if (tileTypeIsBasaltWall(tile)) {
-        return { tr(MakerGuideText::BasaltWallDescription),
-                 tr(MakerGuideText::BasaltWallPlacement),
-                 "obstacle barrier volcanic lava hexagon columns" };
-    }
-    if (tileTypeIsMossyRuinWall(tile)) {
-        return { tr(MakerGuideText::MossyRuinWallDescription),
-                 tr(MakerGuideText::MossyRuinWallPlacement),
-                 "obstacle barrier ruins ancient temple moss limestone stone blocks" };
-    }
-    if (tileTypeIsLogPalisadeWall(tile)) {
-        return { tr(MakerGuideText::LogPalisadeWallDescription),
-                 tr(MakerGuideText::LogPalisadeWallPlacement),
-                 "obstacle barrier stockade fort timber logs wood stakes rope" };
-    }
-    if (tileTypeIsAdobeWall(tile)) {
-        return { tr(MakerGuideText::AdobeWallDescription),
-                 tr(MakerGuideText::AdobeWallPlacement),
-                 "obstacle barrier desert pueblo mud brick clay plaster vigas" };
-    }
-    if (tileTypeIsStackedSlateWall(tile)) {
-        return { tr(MakerGuideText::StackedSlateWallDescription),
-                 tr(MakerGuideText::StackedSlateWallPlacement),
-                 "obstacle barrier slate stone slabs layered dry stone blue grey mountain" };
-    }
-    if (tileTypeIsIceBlockWall(tile)) {
-        return { tr(MakerGuideText::IceBlockWallDescription),
-                 tr(MakerGuideText::IceBlockWallPlacement),
-                 "obstacle barrier ice frozen winter cold glacier blocks frost" };
-    }
-    if (tileTypeIsPackedSnowWall(tile)) {
-        return { tr(MakerGuideText::PackedSnowWallDescription),
-                 tr(MakerGuideText::PackedSnowWallPlacement),
-                 "obstacle barrier snow winter igloo blocks cold fort" };
+    if (const auto family = joinedWallFor(tile); family != JoinedWall::None) {
+        const auto& wall = joinedWalls[static_cast<std::size_t>(family) - 1];
+        return { tr(wall.description), tr(wall.placement), wall.aliases };
     }
     if (tileTypeIsWall(tile)) {
         return { tr(MakerGuideText::WallDescription),

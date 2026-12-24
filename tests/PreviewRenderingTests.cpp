@@ -15,6 +15,7 @@
 #include "engine/RockScratchConfig.hpp"
 #include "engine/Rules.hpp"
 #include "engine/TileThumbnailBake.hpp"
+#include "engine/TileThumbnailPaths.hpp"
 #include "engine/render/IslandShadow.hpp"
 #include "engine/render/IsoScenePreparer.hpp"
 #include "engine/render/PngWriter.hpp"
@@ -1248,7 +1249,7 @@ void verifyMakerOverworldProjection(VulkanRenderer& renderer,
     }
     const auto playtest = maker.buildOverworldPlaytestMap();
     verify(playtest && playtest->screens().size() == 2 &&
-            playtest->board().tileAt(newCell.x, newCell.y, newCell.z) == TileType::Wall,
+            playtest->board().tileAt(newCell) == TileType::Wall,
         "Test Play did not compose the two authored overworld screens");
 }
 

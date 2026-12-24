@@ -2,7 +2,9 @@
 
 #include "engine/AtomicFile.hpp"
 #include "engine/GameplayRoute.hpp"
+#include "engine/JsonValues.hpp"
 #include "engine/PuzzleCatalog.hpp"
+#include "engine/Solution.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -22,8 +24,8 @@ namespace sokoban {
 namespace {
 
 using Json = nlohmann::json;
-constexpr std::size_t maximumDefinitionBytes = 1024 * 1024;
-constexpr std::size_t maximumSourceBytes = 64 * 1024 * 1024;
+constexpr std::size_t maximumDefinitionBytes = 1U << 20;
+constexpr std::size_t maximumSourceBytes = 64U << 20;
 
 [[noreturn]] void fail(std::string message)
 {
@@ -32,12 +34,13 @@ constexpr std::size_t maximumSourceBytes = 64 * 1024 * 1024;
 
 std::filesystem::path solutionInputPath(const std::filesystem::path& directory, PuzzleId puzzle)
 {
-    const auto canonical = directory / solution::fileNameFor(puzzle);
+    auto canonical = directory / solution::fileNameFor(puzzle);
     if (std::filesystem::exists(canonical)) return canonical;
     const auto [group, index] = legacyPuzzleAddress(puzzle);
-    const auto legacy = directory / ("level" + std::to_string(group) +
+    auto legacy = directory / ("level" + std::to_string(group) +
         "-screen" + std::to_string(index) + ".solution");
-    return std::filesystem::exists(legacy) ? legacy : canonical;
+    if (std::filesystem::exists(legacy)) return legacy;
+    return canonical;
 }
 
 std::string locationText(PuzzleId location)
@@ -93,12 +96,9 @@ void requireFields(const Json& value, std::initializer_list<std::string_view> fi
 
 uint64_t unsignedNumber(const Json& value, uint64_t maximum)
 {
-    if (!value.is_number_integer() || (!value.is_number_unsigned() && value.get<int64_t>() < 0)) {
-        fail("expected a nonnegative integer");
-    }
-    const auto number = value.get<uint64_t>();
-    if (number > maximum) fail("integer exceeds its limit");
-    return number;
+    const auto number = wholeNumber<uint64_t>(value, 0, maximum);
+    if (!number) fail("expected a whole number up to " + std::to_string(maximum));
+    return *number;
 }
 
 std::filesystem::path managedPath(const std::filesystem::path& directory, std::string_view slug)
@@ -287,16 +287,10 @@ std::vector<SolutionRouteSource> scanSolutionRouteSources(const std::filesystem:
     return result;
 }
 
-std::string solutionRouteStateFingerprint(const GameplaySession& session)
+void writeActionsInFlight(std::ostream& state, const GameplaySession& session)
 {
     const auto controller = session.activeHeroController();
     const bool paused = session.automaticMotionPaused();
-    std::ostringstream state;
-    state.imbue(std::locale::classic());
-    state << std::setprecision(std::numeric_limits<double>::max_digits10)
-        << solution::stateDigest(session.state(), controller, paused) << '|'
-        << solution::stateDigest(session.projectedStateView(), controller, paused) << '|'
-        << session.playerMoveCount() << '|' << session.undoCount() << '|' << session.completedActionCount() << '|';
     if (const auto reading = session.readingLectern()) state << reading->x << ',' << reading->y << ',' << reading->z;
     state << '|';
     for (const auto& action : session.inFlight()) {
@@ -310,6 +304,19 @@ std::string solutionRouteStateFingerprint(const GameplaySession& session)
         for (const float end : action.presentationLegEnds) state << end << ',';
         state << '|';
     }
+}
+
+std::string solutionRouteStateFingerprint(const GameplaySession& session)
+{
+    const auto controller = session.activeHeroController();
+    const bool paused = session.automaticMotionPaused();
+    std::ostringstream state;
+    state.imbue(std::locale::classic());
+    state << std::setprecision(std::numeric_limits<double>::max_digits10)
+        << solution::stateDigest(session.state(), controller, paused) << '|'
+        << solution::stateDigest(session.projectedStateView(), controller, paused) << '|'
+        << session.playerMoveCount() << '|' << session.undoCount() << '|' << session.completedActionCount() << '|';
+    writeActionsInFlight(state, session);
     return gameplayRouteTextFingerprint(state.str());
 }
 

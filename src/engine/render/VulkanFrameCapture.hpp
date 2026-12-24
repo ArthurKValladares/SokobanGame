@@ -4,8 +4,6 @@
 
 #include <vulkan/vulkan.h>
 
-#include <cstdint>
-
 namespace sokoban {
 
 class VulkanMemoryAllocator;

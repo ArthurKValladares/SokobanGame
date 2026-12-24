@@ -120,6 +120,8 @@ void setHistoryEnabled(bool enabled);
 // including an empty vector after clearHistory().
 [[nodiscard]] HistorySnapshot historySnapshot(
     std::optional<uint64_t> knownRevision = std::nullopt);
+// Brings a snapshot that is kept up to date. Returns whether it changed.
+bool updateHistory(HistorySnapshot& snapshot);
 void clearHistory();
 
 // Accumulates one message on the calling thread and enqueues it on destruction.

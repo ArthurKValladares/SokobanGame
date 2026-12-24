@@ -2,6 +2,7 @@
 
 #include "engine/AtomicFile.hpp"
 #include "engine/ContentPipeline.hpp"
+#include "engine/Lookup.hpp"
 #include "engine/TileTypes.hpp"
 
 #include <nlohmann/json.hpp>
@@ -9,7 +10,6 @@
 #include <algorithm>
 #include <cwctype>
 #include <stdexcept>
-#include <system_error>
 #include <utility>
 
 namespace sokoban {
@@ -43,63 +43,132 @@ bool samePath(
 }
 
 template <typename Item>
-std::string uniqueName(
-    std::string base,
-    const std::vector<Item>& items)
+std::string uniqueName(const std::string& base, const std::vector<Item>& items)
 {
-    auto isAvailable = [&](const std::string& candidate) {
-        return std::ranges::none_of(items, [&](const Item& item) {
-            return item.name == candidate;
-        });
+    std::string name = base;
+    for (std::size_t suffix = 2; contains(items, name, &Item::name); ++suffix) {
+        name = base + std::to_string(suffix);
+    }
+    return name;
+}
+
+// Only what differs from the default is written, so an entry that was not
+// edited goes back byte for byte.
+Json toJson(const AssetManifest::Texture& texture)
+{
+    Json entry {
+        { "name", texture.name },
+        { "path", texture.path },
     };
-    if (isAvailable(base)) {
-        return base;
-    }
-    for (std::size_t suffix = 2;; ++suffix) {
-        std::string candidate = base + std::to_string(suffix);
-        if (isAvailable(candidate)) {
-            return candidate;
+    if (texture.tiling) entry["tiling"] = true;
+    if (texture.filter == TextureFilter::Linear) entry["filter"] = "linear";
+    if (texture.colorSpace == TextureColorSpace::Linear) entry["colorSpace"] = "linear";
+    if (texture.splatWeights) entry["splatWeights"] = true;
+    return entry;
+}
+
+// Null for the materials authored in the glTF.
+Json materialJson(const AssetManifest::Model& model)
+{
+    switch (model.materialMode) {
+    case ModelMaterialMode::Untextured:
+        return { { "mode", "none" } };
+    case ModelMaterialMode::SingleTexture:
+        return { { "mode", "texture" }, { "texture", model.materialTextureName } };
+    case ModelMaterialMode::PrimitiveMaterials: {
+        Json slots = Json::array();
+        for (const auto& material : model.primitiveMaterials) {
+            Json slot { { "texture", material.textureName } };
+            if (material.scrollV) slot["scrollV"] = true;
+            slots.push_back(std::move(slot));
         }
+        return { { "mode", "primitive-materials" }, { "slots", std::move(slots) } };
     }
+    case ModelMaterialMode::Auto:
+        break;
+    }
+    return nullptr;
 }
 
-template <typename Item>
-bool removeItem(std::vector<Item>& items, std::size_t index)
+Json toJson(const AssetManifest::Model& model)
 {
-    if (index >= items.size()) {
-        return false;
+    Json entry {
+        { "name", model.name },
+        { "path", model.path },
+    };
+    if (model.geometry == ModelGeometry::Skinned) entry["geometry"] = "skinned";
+    if (Json material = materialJson(model); !material.is_null()) entry["material"] = std::move(material);
+    if (model.preserveAspectRatio) entry["preserveAspectRatio"] = true;
+    if (model.preserveSourceScale) entry["preserveSourceScale"] = true;
+    if (model.rotateHalfTurn) entry["rotateHalfTurn"] = true;
+    for (const auto& attachment : model.attachments) {
+        Json item {
+            { "path", attachment.path },
+            { "node", attachment.node },
+        };
+        if (attachment.rotateHalfTurn) item["rotateHalfTurn"] = true;
+        entry["attachments"].push_back(std::move(item));
     }
-    items.erase(items.begin() + static_cast<std::ptrdiff_t>(index));
-    return true;
+    if (model.playerRole || model.enemyRole) entry["role"] = model.playerRole ? "player" : "enemy";
+    return entry;
 }
 
-template <typename Item>
-bool moveItem(std::vector<Item>& items, std::size_t index, int direction)
+Json toJson(const AssetManifest::Animation& animation)
 {
-    if (index >= items.size() || direction == 0) {
-        return false;
-    }
-    if (direction < 0) {
-        if (index == 0) {
-            return false;
-        }
-        std::swap(items[index], items[index - 1]);
-        return true;
-    }
-    if (index + 1 >= items.size()) {
-        return false;
-    }
-    std::swap(items[index], items[index + 1]);
-    return true;
+    Json entry {
+        { "name", animation.name },
+        { "path", animation.path },
+    };
+    if (animation.clip != 0) entry["clip"] = animation.clip;
+    if (!animation.role.empty()) entry["role"] = animation.role;
+    return entry;
 }
 
-template <typename Item>
-void updateItem(std::vector<Item>& items, std::size_t index, Item item)
+Json toJson(const AssetManifest::TileEntry& tile)
 {
-    if (index >= items.size()) {
-        throw std::out_of_range("asset manifest editor item index out of range");
+    Json entry { { "tile", tileTypeName(tile.tile) } };
+    if (!tile.modelName.empty()) entry["model"] = tile.modelName;
+    if (tile.scale != 1.0f) entry["scale"] = tile.scale;
+    return entry;
+}
+
+Json toJson(const AssetManifest::SoundSet& sound)
+{
+    Json entry {
+        { "name", sound.name },
+        { "files", sound.files },
+    };
+    if (sound.volume != 1.0f) entry["volume"] = sound.volume;
+    if (sound.atmosphere) {
+        entry["atmosphere"] = {
+            { "source", sound.atmosphere->source == AssetManifest::AtmosphericSource::Portal
+                ? "portal" : "conveyor" },
+            { "audibleDistanceTiles", sound.atmosphere->audibleDistanceTiles },
+            { "fullVolumeDistanceTiles", sound.atmosphere->fullVolumeDistanceTiles },
+            { "falloffExponent", sound.atmosphere->falloffExponent },
+        };
     }
-    items[index] = std::move(item);
+    return entry;
+}
+
+Json toJson(const AssetManifest::MusicTrack& track)
+{
+    Json entry { { "file", track.file } };
+    if (track.character) {
+        entry["character"] = characterTypeName(*track.character);
+    } else {
+        entry["puzzle"] = track.puzzle;
+    }
+    if (track.volume != 1.0f) entry["volume"] = track.volume;
+    return entry;
+}
+
+template <class Item>
+Json listJson(const std::vector<Item>& items)
+{
+    Json entries = Json::array();
+    for (const Item& item : items) entries.push_back(toJson(item));
+    return entries;
 }
 
 } // namespace
@@ -128,7 +197,8 @@ bool AssetManifestEditor::chooseSoundFile(
     const std::filesystem::path& selected)
 {
     try {
-        if (soundIndex >= sounds_.size() || fileIndex > sounds_[soundIndex].files.size()) {
+        auto& sounds = list<AssetManifest::SoundSet>();
+        if (soundIndex >= sounds.size() || fileIndex > sounds[soundIndex].files.size()) {
             throw std::out_of_range("sound file selection no longer matches the document");
         }
         const auto source = std::filesystem::canonical(selected);
@@ -154,11 +224,9 @@ bool AssetManifestEditor::chooseSoundFile(
             relative = destination.lexically_relative(root);
         }
         const std::string file = relative.generic_string();
-        if (fileIndex == sounds_[soundIndex].files.size()) {
-            sounds_[soundIndex].files.push_back(file);
-        } else {
-            sounds_[soundIndex].files[fileIndex] = file;
-        }
+        auto& files = sounds[soundIndex].files;
+        if (fileIndex == files.size()) files.emplace_back();
+        files[fileIndex] = file;
         markChanged();
         status_ = "Selected " + file;
         return true;
@@ -181,12 +249,14 @@ bool AssetManifestEditor::load(std::filesystem::path filePath)
     try {
         const AssetManifest manifest = AssetManifest::loadFromFile(filePath);
         filePath_ = std::move(filePath);
-        textures_ = manifest.textures();
-        models_ = manifest.models();
-        animations_ = manifest.animations();
-        tiles_ = manifest.tileEntries();
-        sounds_ = manifest.soundSets();
-        music_ = manifest.musicTracks();
+        items_ = {
+            manifest.textures(),
+            manifest.models(),
+            manifest.animations(),
+            manifest.tileEntries(),
+            manifest.soundSets(),
+            manifest.musicTracks(),
+        };
         dirty_ = false;
         status_ = "Loaded " + filePath_.string();
         return true;
@@ -245,163 +315,12 @@ std::string AssetManifestEditor::serialize() const
 {
     Json root = Json::object();
     root["format"] = 2;
-
-    root["textures"] = Json::array();
-    for (const AssetManifest::Texture& texture : textures_) {
-        Json entry {
-            { "name", texture.name },
-            { "path", texture.path },
-        };
-        // Only written when set, so manifests that never tile stay unchanged;
-        // dropping it here would silently un-tile ground splatting on save.
-        // Only write non-defaults, so unrelated manifests round-trip byte for
-        // byte. Dropping any of these silently changes how the texture is
-        // sampled, which is why they survive an editor save at all.
-        if (texture.tiling) {
-            entry["tiling"] = true;
-        }
-        if (texture.filter == TextureFilter::Linear) {
-            entry["filter"] = "linear";
-        }
-        if (texture.colorSpace == TextureColorSpace::Linear) {
-            entry["colorSpace"] = "linear";
-        }
-        if (texture.splatWeights) entry["splatWeights"] = true;
-        root["textures"].push_back(std::move(entry));
-    }
-
-    root["models"] = Json::array();
-    for (const AssetManifest::Model& model : models_) {
-        Json item = {
-            { "name", model.name },
-            { "path", model.path },
-        };
-        if (model.geometry == ModelGeometry::Skinned) {
-            item["geometry"] = "skinned";
-        }
-        if (model.materialMode == ModelMaterialMode::Untextured) {
-            item["material"] = {
-                { "mode", "none" },
-            };
-        } else if (model.materialMode == ModelMaterialMode::SingleTexture) {
-            item["material"] = {
-                { "mode", "texture" },
-                { "texture", model.materialTextureName },
-            };
-        } else if (model.materialMode == ModelMaterialMode::PrimitiveMaterials) {
-            Json slots = Json::array();
-            for (const AssetManifest::Model::PrimitiveMaterial& material :
-                 model.primitiveMaterials) {
-                Json slot = {
-                    { "texture", material.textureName },
-                };
-                if (material.scrollV) {
-                    slot["scrollV"] = true;
-                }
-                slots.push_back(std::move(slot));
-            }
-            item["material"] = {
-                { "mode", "primitive-materials" },
-                { "slots", std::move(slots) },
-            };
-        }
-        if (model.preserveAspectRatio) {
-            item["preserveAspectRatio"] = true;
-        }
-        if (model.preserveSourceScale) {
-            item["preserveSourceScale"] = true;
-        }
-        if (model.rotateHalfTurn) {
-            item["rotateHalfTurn"] = true;
-        }
-        if (!model.attachments.empty()) {
-            Json attachments = Json::array();
-            for (const AssetManifest::Model::Attachment& attachment :
-                 model.attachments) {
-                Json attachmentItem = {
-                    { "path", attachment.path },
-                    { "node", attachment.node },
-                };
-                if (attachment.rotateHalfTurn) {
-                    attachmentItem["rotateHalfTurn"] = true;
-                }
-                attachments.push_back(std::move(attachmentItem));
-            }
-            item["attachments"] = std::move(attachments);
-        }
-        if (model.playerRole) {
-            item["role"] = "player";
-        } else if (model.enemyRole) {
-            item["role"] = "enemy";
-        }
-        root["models"].push_back(std::move(item));
-    }
-
-    root["animations"] = Json::array();
-    for (const AssetManifest::Animation& animation : animations_) {
-        Json item = {
-            { "name", animation.name },
-            { "path", animation.path },
-        };
-        if (animation.clip != 0) {
-            item["clip"] = animation.clip;
-        }
-        if (!animation.role.empty()) {
-            item["role"] = animation.role;
-        }
-        root["animations"].push_back(std::move(item));
-    }
-
-    root["tiles"] = Json::array();
-    for (const AssetManifest::TileEntry& tile : tiles_) {
-        Json item = { { "tile", tileTypeName(tile.tile) } };
-        if (!tile.modelName.empty()) {
-            item["model"] = tile.modelName;
-        }
-        if (tile.scale != 1.0f) {
-            item["scale"] = tile.scale;
-        }
-        root["tiles"].push_back(std::move(item));
-    }
-
-    root["sounds"] = Json::array();
-    for (const AssetManifest::SoundSet& sound : sounds_) {
-        Json item = {
-            { "name", sound.name },
-            { "files", sound.files },
-        };
-        if (sound.volume != 1.0f) {
-            item["volume"] = sound.volume;
-        }
-        if (sound.atmosphere) {
-            const auto& atmosphere = *sound.atmosphere;
-            item["atmosphere"] = {
-                { "source", atmosphere.source == AssetManifest::AtmosphericSource::Portal
-                    ? "portal" : "conveyor" },
-                { "audibleDistanceTiles", atmosphere.audibleDistanceTiles },
-                { "fullVolumeDistanceTiles", atmosphere.fullVolumeDistanceTiles },
-                { "falloffExponent", atmosphere.falloffExponent },
-            };
-        }
-        root["sounds"].push_back(std::move(item));
-    }
-
-    root["music"] = Json::array();
-    for (const AssetManifest::MusicTrack& track : music_) {
-        Json item = {
-            { "file", track.file },
-        };
-        if (track.character) {
-            item["character"] = characterTypeName(*track.character);
-        } else {
-            item["puzzle"] = track.puzzle;
-        }
-        if (track.volume != 1.0f) {
-            item["volume"] = track.volume;
-        }
-        root["music"].push_back(std::move(item));
-    }
-
+    root["textures"] = listJson(textures());
+    root["models"] = listJson(models());
+    root["animations"] = listJson(animations());
+    root["tiles"] = listJson(tileEntries());
+    root["sounds"] = listJson(soundSets());
+    root["music"] = listJson(musicTracks());
     return root.dump(2) + '\n';
 }
 
@@ -411,208 +330,46 @@ void AssetManifestEditor::markChanged()
     status_.clear();
 }
 
-void AssetManifestEditor::updateTexture(std::size_t index, AssetManifest::Texture texture)
-{
-    updateItem(textures_, index, std::move(texture));
-    markChanged();
-}
-
-void AssetManifestEditor::updateModel(std::size_t index, AssetManifest::Model model)
-{
-    updateItem(models_, index, std::move(model));
-    markChanged();
-}
-
-void AssetManifestEditor::updateAnimation(std::size_t index, AssetManifest::Animation animation)
-{
-    updateItem(animations_, index, std::move(animation));
-    markChanged();
-}
-
-void AssetManifestEditor::updateTile(std::size_t index, AssetManifest::TileEntry tile)
-{
-    updateItem(tiles_, index, std::move(tile));
-    markChanged();
-}
-
-void AssetManifestEditor::updateSoundSet(std::size_t index, AssetManifest::SoundSet sound)
-{
-    updateItem(sounds_, index, std::move(sound));
-    markChanged();
-}
-
-void AssetManifestEditor::updateMusicTrack(std::size_t index, AssetManifest::MusicTrack track)
-{
-    updateItem(music_, index, std::move(track));
-    markChanged();
-}
-
 void AssetManifestEditor::addTexture()
 {
-    textures_.push_back({ uniqueName("Texture", textures_), "textures/texture.png" });
-    markChanged();
+    add(AssetManifest::Texture { .name = uniqueName("Texture", textures()), .path = "textures/texture.png" });
 }
 
 void AssetManifestEditor::addModel()
 {
-    AssetManifest::Model model;
-    model.name = uniqueName("Model", models_);
-    model.path = "models/model.gltf";
-    models_.push_back(std::move(model));
-    markChanged();
+    add(AssetManifest::Model { .name = uniqueName("Model", models()), .path = "models/model.gltf" });
 }
 
 void AssetManifestEditor::addAnimation()
 {
-    AssetManifest::Animation animation;
-    animation.name = uniqueName("Animation", animations_);
-    animation.path = "animations/animation.glb";
-    animations_.push_back(std::move(animation));
-    markChanged();
+    add(AssetManifest::Animation {
+        .name = uniqueName("Animation", animations()), .path = "animations/animation.glb" });
 }
 
 void AssetManifestEditor::addTile()
 {
-    TileType type = TileType::Ground;
-    for (const TileTypeDefinition& definition : tileTypeDefinitions()) {
-        const bool used = std::ranges::any_of(tiles_, [&](const AssetManifest::TileEntry& tile) {
-            return tile.tile == definition.type;
-        });
-        if (!used) {
-            type = definition.type;
-            break;
-        }
-    }
-    tiles_.push_back({ .tile = type });
-    markChanged();
+    // The first tile without a visual, or a second one for the ground.
+    const auto unused = std::ranges::find_if(tileTypeDefinitions(), [&](const TileTypeDefinition& definition) {
+        return !contains(tileEntries(), definition.type, &AssetManifest::TileEntry::tile);
+    });
+    add(AssetManifest::TileEntry {
+        .tile = unused == tileTypeDefinitions().end() ? TileType::Ground : unused->type });
 }
 
 void AssetManifestEditor::addSoundSet()
 {
-    sounds_.push_back({
-        .name = uniqueName("sound", sounds_),
-    });
-    markChanged();
+    add(AssetManifest::SoundSet { .name = uniqueName("sound", soundSets()) });
 }
 
 void AssetManifestEditor::addMusicTrack()
 {
     int puzzle = 0;
-    while (std::ranges::any_of(music_, [&](const AssetManifest::MusicTrack& track) {
+    while (std::ranges::any_of(musicTracks(), [&](const AssetManifest::MusicTrack& track) {
         return !track.character && track.puzzle == puzzle;
     })) {
         ++puzzle;
     }
-    music_.push_back({ .puzzle = puzzle, .file = "audio/music.ogg" });
-    markChanged();
-}
-
-bool AssetManifestEditor::removeTexture(std::size_t index)
-{
-    if (!removeItem(textures_, index)) {
-        return false;
-    }
-    markChanged();
-    return true;
-}
-
-bool AssetManifestEditor::removeModel(std::size_t index)
-{
-    if (!removeItem(models_, index)) {
-        return false;
-    }
-    markChanged();
-    return true;
-}
-
-bool AssetManifestEditor::removeAnimation(std::size_t index)
-{
-    if (!removeItem(animations_, index)) {
-        return false;
-    }
-    markChanged();
-    return true;
-}
-
-bool AssetManifestEditor::removeTile(std::size_t index)
-{
-    if (!removeItem(tiles_, index)) {
-        return false;
-    }
-    markChanged();
-    return true;
-}
-
-bool AssetManifestEditor::removeSoundSet(std::size_t index)
-{
-    if (!removeItem(sounds_, index)) {
-        return false;
-    }
-    markChanged();
-    return true;
-}
-
-bool AssetManifestEditor::removeMusicTrack(std::size_t index)
-{
-    if (!removeItem(music_, index)) {
-        return false;
-    }
-    markChanged();
-    return true;
-}
-
-bool AssetManifestEditor::moveTexture(std::size_t index, int direction)
-{
-    if (!moveItem(textures_, index, direction)) {
-        return false;
-    }
-    markChanged();
-    return true;
-}
-
-bool AssetManifestEditor::moveModel(std::size_t index, int direction)
-{
-    if (!moveItem(models_, index, direction)) {
-        return false;
-    }
-    markChanged();
-    return true;
-}
-
-bool AssetManifestEditor::moveAnimation(std::size_t index, int direction)
-{
-    if (!moveItem(animations_, index, direction)) {
-        return false;
-    }
-    markChanged();
-    return true;
-}
-
-bool AssetManifestEditor::moveTile(std::size_t index, int direction)
-{
-    if (!moveItem(tiles_, index, direction)) {
-        return false;
-    }
-    markChanged();
-    return true;
-}
-
-bool AssetManifestEditor::moveSoundSet(std::size_t index, int direction)
-{
-    if (!moveItem(sounds_, index, direction)) {
-        return false;
-    }
-    markChanged();
-    return true;
-}
-
-bool AssetManifestEditor::moveMusicTrack(std::size_t index, int direction)
-{
-    if (!moveItem(music_, index, direction)) {
-        return false;
-    }
-    markChanged();
-    return true;
+    add(AssetManifest::MusicTrack { .puzzle = puzzle, .file = "audio/music.ogg" });
 }
 
 } // namespace sokoban

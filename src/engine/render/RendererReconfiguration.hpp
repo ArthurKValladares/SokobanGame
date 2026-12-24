@@ -12,6 +12,16 @@ enum class AntiAliasingMode : uint8_t {
     Msaa8x,
 };
 
+[[nodiscard]] constexpr AntiAliasingMode antiAliasingModeForSamples(int samples)
+{
+    switch (samples) {
+    case 1: return AntiAliasingMode::None;
+    case 2: return AntiAliasingMode::Msaa2x;
+    case 4: return AntiAliasingMode::Msaa4x;
+    default: return AntiAliasingMode::Msaa8x;
+    }
+}
+
 struct RendererSettingsSnapshot {
     // Matches config::antiAliasingSamples. See UserSettingsConfig.hpp for why
     // the shipping default is 4x rather than 8x.

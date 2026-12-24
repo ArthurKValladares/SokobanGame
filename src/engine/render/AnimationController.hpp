@@ -4,7 +4,6 @@
 #include "engine/render/GltfMesh.hpp"
 #include "engine/render/RenderTypes.hpp"
 
-#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <unordered_map>

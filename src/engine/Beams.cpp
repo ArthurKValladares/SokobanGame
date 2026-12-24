@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <limits>
 #include <span>
-#include <utility>
 
 namespace sokoban::rules {
 namespace {
@@ -18,16 +17,6 @@ std::optional<MoveDirection> directionForOffset(GridPosition offset)
         }
     }
     return std::nullopt;
-}
-
-// The board as a beam travels it: every column of the puzzle, on any layer up
-// to the plane units stand in on top of the highest one.
-bool cellOnBoard(const Puzzle& puzzle, GridPosition3 cell)
-{
-    return cell.x >= 0 && cell.y >= 0 && cell.z >= 0 &&
-        cell.x < static_cast<int>(puzzle.width()) &&
-        cell.y < static_cast<int>(puzzle.height()) &&
-        cell.z <= static_cast<int>(puzzle.depth());
 }
 
 enum class Meeting : uint8_t { Lit, LitTerrain, Turned, Stopped };
@@ -135,7 +124,7 @@ void traceEmitter(
             }
         } else {
             const GridPosition3 next = movementTarget(cell, direction);
-            if (!cellOnBoard(puzzle, next)) {
+            if (!puzzle.inStandingBounds(next)) {
                 finish(cell, travel, BeamEnd::Open);
                 return;
             }
@@ -174,10 +163,7 @@ void traceEmitter(
 
 std::optional<MoveDirection> beamEmitterDirectionForTile(TileType tile)
 {
-    const std::optional<uint32_t> turns = beamEmitterOrientationQuarterTurns(tile);
-    return turns ? std::optional(rotateDirection(
-                       MoveDirection::Up, static_cast<int>(*turns)))
-                 : std::nullopt;
+    return tileTypeIsBeamEmitter(tile) ? tileDirection(tile) : std::nullopt;
 }
 
 std::optional<MoveDirection> beamEmitterDirection(const GameState::Movable& movable)

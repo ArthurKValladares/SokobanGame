@@ -7,6 +7,7 @@
 #include "engine/RenderFrameBuilder.hpp"
 #include "engine/Rules.hpp"
 #include "engine/render/IsoScenePreparer.hpp"
+#include "engine/render/KeyedRandom.hpp"
 
 #include <algorithm>
 #include <array>
@@ -20,35 +21,6 @@
 namespace sokoban {
 namespace {
 
-constexpr float twoPi = 6.28318530718f;
-
-uint32_t mix(uint32_t value)
-{
-    value ^= value >> 16;
-    value *= 0x7feb352dU;
-    value ^= value >> 15;
-    value *= 0x846ca68bU;
-    value ^= value >> 16;
-    return value;
-}
-
-// A stream of numbers in [0, 1) that depends on nothing but its key.
-class Random {
-public:
-    explicit Random(uint32_t key) : state_(mix(key ^ 0x2545f491U)) {}
-
-    float next()
-    {
-        state_ = mix(state_ + 0x9e3779b9U);
-        return static_cast<float>(state_ >> 8) * (1.0f / 16777216.0f);
-    }
-
-    float between(float low, float high) { return low + (high - low) * next(); }
-
-private:
-    uint32_t state_;
-};
-
 // The two layers' own numbers in a seed, so their places differ.
 constexpr std::array<uint32_t, backgroundIslandLayers.size()> layerSalts {
     0x6a09e667U, 0xbb67ae85U,
@@ -60,24 +32,10 @@ float stepped(float value, float stepsPerUnit)
     return std::round(value * stepsPerUnit) / stepsPerUnit;
 }
 
-Vec4 clipFrom(const Mat4& clipFromWorld, Vec3 point)
-{
-    Vec4 clip {};
-    const std::array<float, 4> world { point.x, point.y, point.z, 1.0f };
-    std::array<float, 4> result {};
-    for (std::size_t row = 0; row < 4; ++row) {
-        for (std::size_t column = 0; column < 4; ++column) {
-            result[row] += clipFromWorld.values[column * 4 + row] * world[column];
-        }
-    }
-    clip = { result[0], result[1], result[2], result[3] };
-    return clip;
-}
-
 // A point's place in the picture, or nothing for a point behind the camera.
 std::optional<Vec2> pictureFrom(const Mat4& clipFromWorld, Vec3 point)
 {
-    const Vec4 clip = clipFrom(clipFromWorld, point);
+    const Vec4 clip = transform(clipFromWorld, toVec4(point, 1.0f));
     if (clip.w <= 1.0e-4f) {
         return std::nullopt;
     }
@@ -476,7 +434,7 @@ std::vector<BackgroundIsland> bakeBackgroundIslands(
             // The best place first, and then only places whose island
             // would overlap none already kept: not one beside it in its
             // own layer, and not one in front of it or behind.
-            const bool crowded = std::any_of(kept.begin(), kept.begin() + keptCount,
+            const bool crowded = std::ranges::any_of(std::span(kept).first(keptCount),
                 [&](const BackgroundIslandPictureBox& other) {
                     return candidate.box.within(other, settings.gap);
                 });
@@ -600,11 +558,7 @@ BackgroundIslandBakeReport bakeCampaignBackgroundIslands(
             if (definition.backgroundIslands.islands) {
                 report.islands += static_cast<uint32_t>(definition.backgroundIslands.islands->size());
             }
-            std::string text;
-            for (const std::string& line : Puzzle::serializeDefinition(definition)) {
-                text += line;
-                text += '\n';
-            }
+            const std::string text = Puzzle::fileText(Puzzle::serializeDefinition(definition));
             if (text != current.str()) {
                 atomicFile::write(file, text);
                 ++report.written;

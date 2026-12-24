@@ -12,7 +12,6 @@ void drawMenuRow(UiContext& ui, UiRect rect, std::string_view label, bool focuse
                  bool hovered, bool danger, bool opensPage, float contentScale, bool enabled)
 {
     const float scale = std::min(contentScale, rect.size.y / 41.0f);
-    const float mid = rect.position.y + rect.size.y * 0.5f;
     const float padding = 20.0f * scale;
     const bool pressed = enabled && hovered && ui.mouseDown();
     const auto face = uiControls::drawButtonSurface(ui, rect, {
@@ -21,13 +20,10 @@ void drawMenuRow(UiContext& ui, UiRect rect, std::string_view label, bool focuse
     }, scale);
     const auto ink = danger && enabled && !focused ? uiTheme::danger : face.ink;
 
-    const float nominal = 24.0f * scale;
-    const float available = std::max(0.0f, rect.size.x - 2.0f * padding - (opensPage ? 12.0f * scale : 0.0f));
-    const float width = ui.measureText(label, nominal).x;
-    const float size = width > available ? nominal * available / width : nominal;
-    const auto measured = ui.measureText(label, size);
-    ui.text({rect.position.x + padding, mid - measured.y * 0.5f}, label, ink, size);
+    leadingText(ui, rect, label, ink, 24.0f * scale, padding,
+        rect.size.x - 2.0f * padding - (opensPage ? 12.0f * scale : 0.0f));
     if (opensPage) {
+        const float mid = rect.position.y + rect.size.y * 0.5f;
         const float end = rect.position.x + rect.size.x - padding;
         ui.svgIcon({ { end - 4 * scale, mid - 4 * scale }, Vec2 { 5, 8 } * scale },
             "menu-chevron", ink);
@@ -102,6 +98,30 @@ UiRect centeredPanel(
         { (viewport.x - width) * 0.5f, (viewport.y - height) * 0.5f },
         { width, height },
     };
+}
+
+float fittedTextSize(
+    const UiContext& ui,
+    std::string_view text,
+    float preferredSize,
+    float availableWidth)
+{
+    const float width = ui.measureText(text, preferredSize).x;
+    return width > availableWidth && width > 0.0f ? preferredSize * availableWidth / width : preferredSize;
+}
+
+void leadingText(
+    UiContext& ui,
+    UiRect row,
+    std::string_view text,
+    Vec4 color,
+    float preferredSize,
+    float leftPadding,
+    float availableWidth)
+{
+    const float size = fittedTextSize(ui, text, preferredSize, std::max(0.0f, availableWidth));
+    const float height = ui.measureText(text, size).y;
+    ui.text({ row.position.x + leftPadding, row.position.y + (row.size.y - height) * 0.5f }, text, color, size);
 }
 
 void trailingText(

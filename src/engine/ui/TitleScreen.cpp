@@ -35,14 +35,14 @@ enum MainControl : uint8_t {
 constexpr std::size_t campaignsPerPage = 5;
 constexpr float mainPageHeight = 456.0f;
 constexpr float mainPageHeightWithSlots = 508.0f;
-enum CampaignControl : UiControlId {
+enum CampaignControl : std::uint8_t {
     PreviousPage = 1,
     NextPage,
     BackToTitle,
     FirstCampaign,
 };
 
-enum RenameControl : UiControlId { NameField = 1, SaveName, CancelRename };
+enum RenameControl : std::uint8_t { NameField = 1, SaveName, CancelRename };
 constexpr UiControlId removeOffset = 1;
 constexpr UiControlId renameOffset = 2;
 constexpr UiControlId controlsPerCampaign = 3;
@@ -112,7 +112,7 @@ void TitleScreen::setSaveSlots(std::vector<SaveSlotInfo> slots, int activeSlot)
 
 void TitleScreen::setCampaigns(
     std::vector<TitleCampaignInfo> campaigns,
-    std::string activeId)
+    std::string_view activeId)
 {
     campaigns_ = std::move(campaigns);
     const auto active =
@@ -519,9 +519,9 @@ std::optional<TitleAction> TitleScreen::drawCampaigns(
         const auto index = static_cast<std::size_t>((focus_ - FirstCampaign) / controlsPerCampaign);
         if (index >= first && index < first + count) {
             const auto row = campaignRowId(index);
-            if (input.up || input.down) focus_ = row;
+            const bool backFromRename = input.right && focus_ == row + renameOffset;
+            if (input.up || input.down || backFromRename) focus_ = row;
             else if (input.left) focus_ = focus_ == row + removeOffset ? row : row + renameOffset;
-            else if (input.right && focus_ == row + renameOffset) focus_ = row;
             else if (input.right && campaigns_[index].canRemove) focus_ = row + removeOffset;
         }
     }
@@ -704,7 +704,7 @@ std::optional<TitleAction> TitleScreen::drawCampaignRemovalConfirmation(
                            : tr(ShellText::CampaignDelete),
                    ButtonTone::Danger,
                    scale)) {
-        const title::RemoveCampaign action { campaign->id };
+        title::RemoveCampaign action { campaign->id };
         setPage(Page::Campaigns);
         return action;
     }

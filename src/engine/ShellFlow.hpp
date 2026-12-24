@@ -4,7 +4,6 @@
 #include "engine/ui/OptionsMenu.hpp"
 #include "engine/ui/TitleScreen.hpp"
 
-#include <string>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -56,25 +55,13 @@ struct TitleBack {};
 struct OpenMaker {};
 struct CloseMaker {};
 struct StartNewGame {};
-struct StartNewGameOnSlot {
-    int slot = 0;
-};
-struct SwitchSlot {
-    int slot = 0;
-};
-struct DeleteSlot {
-    int slot = 0;
-};
-struct SelectCampaign {
-    std::string id;
-};
-struct RemoveCampaign {
-    std::string id;
-};
-struct RenameCampaign {
-    std::string id;
-    std::string name;
-};
+// What the title screen asks for that needs no decision here.
+using StartNewGameOnSlot = title::NewGameOnSlot;
+using title::DeleteSlot;
+using title::RemoveCampaign;
+using title::RenameCampaign;
+using title::SelectCampaign;
+using title::SwitchSlot;
 struct OpenOptions {
     bool pauseContext = false;
 };

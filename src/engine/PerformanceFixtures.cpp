@@ -1,6 +1,7 @@
 #include "engine/PerformanceFixtures.hpp"
 
 #include "engine/AssetManifest.hpp"
+#include "engine/EvidenceScenarios.hpp"
 #include "engine/GateEffect.hpp"
 #include "engine/GameplayLoop.hpp"
 #include "engine/ParticleConfig.hpp"

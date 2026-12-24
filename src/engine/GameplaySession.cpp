@@ -1,4 +1,5 @@
 #include "engine/GameplaySession.hpp"
+#include "engine/Lookup.hpp"
 #include "engine/PuzzleCatalog.hpp"
 #include "engine/TileTypes.hpp"
 
@@ -6,6 +7,7 @@
 #include "engine/PresentationTransactionBuilder.hpp"
 #include "engine/Reservation.hpp"
 #include "engine/StateDelta.hpp"
+#include "engine/StateUnits.hpp"
 
 #include <variant>
 
@@ -28,6 +30,7 @@ bool worldSignalsChanged(
         rules::beamsChanged(puzzle, before, after);
 }
 
+// Every piston moving on the action's one leg.
 std::vector<plans::PlannedAction::PistonCue> firstLegPistonCues(
     const std::vector<rules::PistonChange>& changes)
 {
@@ -53,24 +56,16 @@ EntityId checkpointController(const GameState& state, EntityId selected)
     return fallback;
 }
 
-bool validUnlockedGates(const Puzzle& puzzle, const GameState& state)
+// Whether `cells` are all among the puzzle's records, in the puzzle's order.
+template <typename Record, typename Allowed>
+bool inAuthoredOrder(const std::vector<GridPosition3>& cells,
+    const std::vector<Record>& records, Allowed allowed)
 {
-    std::size_t next = 0;
-    for (const GridPosition3 cell : state.unlockedGates) {
-        while (next < puzzle.gates().size() && puzzle.gates()[next].cell != cell) ++next;
-        if (next == puzzle.gates().size() ||
-            !rules::redBeamCanUnlockGate(puzzle.gates()[next])) return false;
-        ++next;
-    }
-    return true;
-}
-
-bool validCollectedPowerups(const Puzzle& puzzle, const GameState& state)
-{
-    std::size_t next = 0;
-    for (const GridPosition3 cell : state.collectedPowerups) {
-        while (next < puzzle.powerups().size() && puzzle.powerups()[next].cell != cell) ++next;
-        if (next == puzzle.powerups().size()) return false;
+    auto next = records.begin();
+    for (const GridPosition3 cell : cells) {
+        next = std::find_if(next, records.end(),
+            [&](const Record& record) { return record.cell == cell; });
+        if (next == records.end() || !allowed(*next)) return false;
         ++next;
     }
     return true;
@@ -82,13 +77,14 @@ bool validPersistentCells(const Puzzle& puzzle, const GameState& state)
     GridPosition3 previous { 0, 0, -1 };
     for (const GridPosition3 cell : state.crumbledFloors) {
         if (!puzzle.inBounds(cell) || gridOrder(cell) <= gridOrder(previous) ||
-            puzzle.authoredTileAt(static_cast<uint32_t>(cell.x), static_cast<uint32_t>(cell.y),
-                static_cast<uint32_t>(cell.z)) != TileType::CrumblingFloor) {
+            puzzle.authoredTileAt(cell) != TileType::CrumblingFloor) {
             return false;
         }
         previous = cell;
     }
-    return validUnlockedGates(puzzle, state) && validCollectedPowerups(puzzle, state);
+    return inAuthoredOrder(state.unlockedGates, puzzle.gates(), rules::redBeamCanUnlockGate) &&
+        inAuthoredOrder(state.collectedPowerups, puzzle.powerups(),
+            [](const Puzzle::Powerup&) { return true; });
 }
 
 bool countsAsPlayerMove(const GameState& before, const GameState& after)
@@ -99,71 +95,61 @@ bool countsAsPlayerMove(const GameState& before, const GameState& after)
 
 bool anyEntityChangedCell(const GameState& before, const GameState& after)
 {
-    if (before.players.size() != after.players.size() ||
-        before.movables.size() != after.movables.size() ||
-        before.enemies.size() != after.enemies.size()) {
-        return true;
-    }
-    const std::size_t playerCount = std::min(
-        before.players.size(), after.players.size());
-    for (std::size_t i = 0; i < playerCount; ++i) {
-        if (!(before.players[i].cell == after.players[i].cell)) {
-            return true;
-        }
-    }
-
-    const std::size_t movableCount = std::min(
-        before.movables.size(), after.movables.size());
-    for (std::size_t i = 0; i < movableCount; ++i) {
-        if (!(before.movables[i].cell == after.movables[i].cell)) {
-            return true;
-        }
-    }
-
-    const std::size_t enemyCount = std::min(
-        before.enemies.size(), after.enemies.size());
-    for (std::size_t i = 0; i < enemyCount; ++i) {
-        if (!(before.enemies[i].cell == after.enemies[i].cell)) {
-            return true;
-        }
-    }
-    return false;
+    const auto sameCells = [](const auto& was, const auto& is) {
+        return std::ranges::equal(was, is, {},
+            [](const auto& unit) { return unit.cell; },
+            [](const auto& unit) { return unit.cell; });
+    };
+    return !sameCells(before.players, after.players) ||
+        !sameCells(before.movables, after.movables) ||
+        !sameCells(before.enemies, after.enemies);
 }
 
-std::vector<EntityId> platformRidersForScheduling(const GameState& source, EntityId robot)
+const GameState::Movable* liveMovable(const GameState& state, EntityId id)
 {
-    const auto platform = std::ranges::find_if(source.movables, [&](const auto& movable) {
-        const auto index = static_cast<std::size_t>(&movable - source.movables.data());
-        return resolvedEntityId(EntityKind::Movable, movable.id, index) == robot;
-    });
-    if (platform == source.movables.end()) return {};
+    const auto* movable = rules::findUnit(state.movables, id);
+    return movable && rules::isLive(*movable) ? movable : nullptr;
+}
+
+// Whether an action changes a unit stacked on this robot in `source`, one of
+// the action's own endpoints.
+bool actionMovesUnitOn(
+    const GameplaySession::Action& action, const GameState& source, EntityId robot)
+{
+    const auto* platform = rules::findUnit(source.movables, robot);
+    if (!platform) return false;
     std::vector<EntityId> riders;
     GridPosition3 cell = platform->cell;
-    for (++cell.z; ; ++cell.z) {
-        const auto player = std::ranges::find_if(source.players, [&](const auto& unit) {
-            return !unit.dead && unit.cell == cell;
-        });
-        if (player != source.players.end()) {
-            riders.push_back(resolvedEntityId(EntityKind::Player, player->id,
-                static_cast<std::size_t>(player - source.players.begin())));
-        } else if (const auto* movable = rules::movableAt(source, cell)) {
-            riders.push_back(resolvedEntityId(EntityKind::Movable, movable->id,
-                static_cast<std::size_t>(movable - source.movables.data())));
-        } else if (const auto* enemy = rules::enemyAt(source, cell)) {
-            riders.push_back(resolvedEntityId(EntityKind::Enemy, enemy->id,
-                static_cast<std::size_t>(enemy - source.enemies.data())));
-        } else {
-            break;
-        }
+    for (++cell.z; const auto rider = rules::liveUnitAt(source, cell); ++cell.z) {
+        riders.push_back(rules::unitId(source, *rider));
     }
-    return riders;
+    return !riders.empty() && StateDelta::changesAny(action.before, action.after, riders);
 }
 
 bool actionMovesPlatformRider(const GameplaySession::Action& action, EntityId robot)
 {
-    const auto changed = StateDelta::between(action.before, action.after);
-    return changed.changesAny(platformRidersForScheduling(action.before, robot)) ||
-        changed.changesAny(platformRidersForScheduling(action.after, robot));
+    return actionMovesUnitOn(action, action.before, robot) ||
+        actionMovesUnitOn(action, action.after, robot);
+}
+
+// Re-derives history entries from `index` onward so each begins where the
+// previous one ended, the first at `base`. See `rebaseUndoFrom`.
+void rebaseHistoryFrom(std::vector<GameplaySession::Action>& history,
+    std::size_t index, const GameState& base)
+{
+    for (std::size_t i = index; i < history.size(); ++i) {
+        GameplaySession::Action& entry = history[i];
+        const GameState& start = i == 0 ? base : history[i - 1].after;
+        if (entry.before != start) {
+            const StateDelta delta = StateDelta::between(entry.before, entry.after);
+            entry.before = start;
+            entry.after = start;
+            delta.applyTo(entry.after);
+        }
+        const int moved = entry.playerMoveCountAfter - entry.playerMoveCountBefore;
+        entry.playerMoveCountBefore = i == 0 ? 0 : history[i - 1].playerMoveCountAfter;
+        entry.playerMoveCountAfter = entry.playerMoveCountBefore + moved;
+    }
 }
 
 float turretPresentationBoundarySeconds(
@@ -197,9 +183,6 @@ float turretShotTriggerSeconds(
     // not reveal that reaction while the entity is still travelling there.
     return turretPresentationBoundarySeconds(action, cue.legIndex + 1);
 }
-
-// movementDirection, anyPlayerMoved and firstPlayerMovementDirection now live
-// in plans:: alongside the planners that need them.
 
 // Replays the entry forward under `scope` and reports whether it lands exactly
 // where it claims to, for some input the player could have given.
@@ -296,8 +279,7 @@ bool matchesForwardTransition(
             continue;
         }
         const EntityId controller = rules::playerControllerId(action.before, i);
-        if (std::ranges::find(triedControllers, controller) !=
-            triedControllers.end()) {
+        if (contains(triedControllers, controller)) {
             continue;
         }
         triedControllers.push_back(controller);
@@ -310,8 +292,7 @@ bool matchesForwardTransition(
             const auto& player = action.before.players[j];
             if (!player.dead &&
                 rules::playerControllerId(action.before, j) == controller) {
-                scope.actors.push_back(
-                    resolvedEntityId(EntityKind::Player, player.id, j));
+                scope.actors.push_back(rules::idAt(action.before.players, j));
             }
         }
         if (replayMatches(puzzle, action, rates, scope)) {
@@ -322,7 +303,7 @@ bool matchesForwardTransition(
     // A concurrent action commits just the entities it changed. Replay that
     // set so independent actors do not advance a second time.
     std::vector<EntityId> changed =
-        StateDelta::between(action.before, action.after).changedEntityIds();
+        StateDelta::changedEntityIds(action.before, action.after);
     if (changed.empty()) {
         return false;
     }
@@ -342,53 +323,34 @@ bool matchesForwardTransition(
     return replayMatches(puzzle, action, rates, scope);
 }
 
+// Both cells of every swap a hero made during the action.
 std::vector<GridPosition3> witchSwapDestinations(
     const Puzzle& puzzle, const ActionPlan& action)
 {
     std::vector<GridPosition3> destinations;
-    const std::size_t playerCount = std::min(
-        action.before.players.size(), action.after.players.size());
-    const std::size_t movableCount = std::min(
-        action.before.movables.size(), action.after.movables.size());
-    const std::size_t enemyCount = std::min(
-        action.before.enemies.size(), action.after.enemies.size());
-    for (std::size_t playerIndex = 0;
-         playerIndex < playerCount;
-         ++playerIndex) {
-        const GameState::Player& beforePlayer =
-            action.before.players[playerIndex];
-        const GameState::Player& afterPlayer =
-            action.after.players[playerIndex];
-        if (!beforePlayer.abilities(puzzle.character()).has(CharacterAbility::Swap) ||
-            beforePlayer.cell == afterPlayer.cell) {
+    const GameState& before = action.before;
+    const GameState& after = action.after;
+    for (std::size_t index = 0;
+         index < std::min(before.players.size(), after.players.size());
+         ++index) {
+        const GridPosition3 from = before.players[index].cell;
+        const GridPosition3 to = after.players[index].cell;
+        if (from == to || !before.players[index].abilities(puzzle.character())
+                               .has(CharacterAbility::Swap)) {
             continue;
         }
-        bool swapped = false;
-        for (std::size_t movableIndex = 0;
-             movableIndex < movableCount;
-             ++movableIndex) {
-            if (action.before.movables[movableIndex].cell != afterPlayer.cell ||
-                action.after.movables[movableIndex].cell != beforePlayer.cell) {
-                continue;
+        const auto anyTookPlace = [&](const auto& was, const auto& is) {
+            for (std::size_t i = 0; i < std::min(was.size(), is.size()); ++i) {
+                if (was[i].cell == to && is[i].cell == from) return true;
             }
-            swapped = true;
-            break;
-        }
-        for (std::size_t enemyIndex = 0;
-             !swapped && enemyIndex < enemyCount;
-             ++enemyIndex) {
-            if (action.before.enemies[enemyIndex].cell == afterPlayer.cell &&
-                action.after.enemies[enemyIndex].cell == beforePlayer.cell) {
-                swapped = true;
-            }
-        }
-        if (!swapped) {
+            return false;
+        };
+        if (!anyTookPlace(before.movables, after.movables) &&
+            !anyTookPlace(before.enemies, after.enemies)) {
             continue;
         }
-        for (GridPosition3 endpoint : {
-                 beforePlayer.cell, afterPlayer.cell }) {
-            if (std::ranges::find(destinations, endpoint) ==
-                destinations.end()) {
+        for (const GridPosition3 endpoint : { from, to }) {
+            if (!contains(destinations, endpoint)) {
                 destinations.push_back(endpoint);
             }
         }
@@ -398,13 +360,11 @@ std::vector<GridPosition3> witchSwapDestinations(
 
 } // namespace
 
-void GameplaySession::reset(const Puzzle& puzzle)
+void GameplaySession::clearTransientState()
 {
     robotPatrolPauses_.clear();
     robotPatrolActions_.clear();
     failedAmbientAttempt_.valid = false;
-    undoBaseState_ = rules::initialState(puzzle);
-    scheduler_.reset(undoBaseState_, stepDurationSeconds_);
     pendingCommands_.clear();
     blockedSteps_.clear();
     readingLectern_.reset();
@@ -412,12 +372,8 @@ void GameplaySession::reset(const Puzzle& puzzle)
     waitingForMoveRelease_ = false;
     undoHistory_.clear();
     undoGroups_.clear();
-    nextCausalGroup_ = 1;
     completedActionCount_ = 0;
     playerMoveCount_ = 0;
-    activeHeroController_ = undoBaseState_.players.empty()
-        ? invalidEntityId
-        : rules::playerControllerId(undoBaseState_, 0);
     mirrorActivationSequence_ = 0;
     lastMirrorSwapDestinations_.clear();
     witchSwapSequence_ = 0;
@@ -426,31 +382,21 @@ void GameplaySession::reset(const Puzzle& puzzle)
     inputLog_.clear();
 }
 
+void GameplaySession::reset(const Puzzle& puzzle)
+{
+    const GameState initial = rules::initialState(puzzle);
+    resetToState(initial, initial.players.empty()
+        ? invalidEntityId : rules::playerControllerId(initial, 0));
+}
+
 void GameplaySession::resetToState(
     const GameState& state, EntityId activeHeroController)
 {
-    robotPatrolPauses_.clear();
-    robotPatrolActions_.clear();
-    failedAmbientAttempt_.valid = false;
+    clearTransientState();
     undoBaseState_ = state;
     scheduler_.reset(undoBaseState_, stepDurationSeconds_);
-    pendingCommands_.clear();
-    blockedSteps_.clear();
-    readingLectern_.reset();
-    readingHero_ = invalidEntityId;
-    waitingForMoveRelease_ = false;
-    undoHistory_.clear();
-    undoGroups_.clear();
     nextCausalGroup_ = 1;
-    completedActionCount_ = 0;
-    playerMoveCount_ = 0;
     activeHeroController_ = activeHeroController;
-    mirrorActivationSequence_ = 0;
-    lastMirrorSwapDestinations_.clear();
-    witchSwapSequence_ = 0;
-    lastWitchSwapDestinations_.clear();
-    autoMotionPaused_ = false;
-    inputLog_.clear();
 }
 
 void GameplaySession::setStepDurationSeconds(float durationSeconds)
@@ -467,13 +413,6 @@ const GameplaySession::Action& GameplaySession::activeAction() const
     static const Action idle {};
     const ActionScheduler::InFlight* action = scheduler_.oldest();
     return action == nullptr ? idle : action->plan;
-}
-
-const std::vector<GameState>& GameplaySession::activeActionLegs() const
-{
-    static const std::vector<GameState> none {};
-    const ActionScheduler::InFlight* action = scheduler_.oldest();
-    return action == nullptr ? none : action->legs;
 }
 
 float GameplaySession::activeActionDuration() const
@@ -494,11 +433,6 @@ float GameplaySession::activeActionElapsedSeconds() const
         action->elapsedSeconds,
         0.0f,
         std::max(action->plan.durationSeconds, 0.0f));
-}
-
-GameState GameplaySession::projectedState() const
-{
-    return projectedStateView();
 }
 
 const GameState& GameplaySession::planningState() const
@@ -543,12 +477,10 @@ std::size_t GameplaySession::continuationCausalGroup(
     const Action& action) const
 {
     const std::vector<EntityId> continued =
-        StateDelta::between(action.before, action.after).changedEntityIds();
+        StateDelta::changedEntityIds(action.before, action.after);
     for (std::size_t i = undoHistory_.size(); i-- > 0;) {
-        if (StateDelta::between(
-                undoHistory_[i].before,
-                undoHistory_[i].after)
-                .changesAny(continued)) {
+        if (StateDelta::changesAny(
+                undoHistory_[i].before, undoHistory_[i].after, continued)) {
             return undoGroups_[i];
         }
     }
@@ -582,12 +514,7 @@ std::optional<float> GameplaySession::timeToNextRobotPatrol() const
         rules::anyPlayerDead(state())) return std::nullopt;
     std::optional<float> soonest;
     for (const auto& pause : robotPatrolPauses_) {
-        const auto robot = std::ranges::find_if(state().movables, [&](const auto& movable) {
-            const auto index = static_cast<std::size_t>(&movable - state().movables.data());
-            return resolvedEntityId(EntityKind::Movable, movable.id, index) == pause.robot &&
-                !movable.dead && !movable.fallen;
-        });
-        if (robot == state().movables.end() || pause.remainingSeconds <= 0.0f) continue;
+        if (pause.remainingSeconds <= 0.0f || !liveMovable(state(), pause.robot)) continue;
         soonest = soonest ? std::min(*soonest, pause.remainingSeconds) : pause.remainingSeconds;
     }
     return soonest;
@@ -595,13 +522,7 @@ std::optional<float> GameplaySession::timeToNextRobotPatrol() const
 
 bool GameplaySession::anyActionComplete() const
 {
-    return std::ranges::any_of(
-        scheduler_.inFlight(),
-        [](const ActionScheduler::InFlight& action) {
-            // Deferred actions have not started; see `commitFinished`.
-            return action.elapsedSeconds >= 0.0f &&
-                action.elapsedSeconds >= action.plan.durationSeconds;
-        });
+    return std::ranges::any_of(scheduler_.inFlight(), &ActionScheduler::InFlight::finished);
 }
 
 bool GameplaySession::readyForPuzzleSelection(const Puzzle& puzzle) const
@@ -612,8 +533,8 @@ bool GameplaySession::readyForPuzzleSelection(const Puzzle& puzzle) const
     const bool blockingAction = std::ranges::any_of(
         scheduler_.inFlight(), [&](const ActionScheduler::InFlight& action) {
             return action.plan.before.players != action.plan.after.players ||
-                std::ranges::find(robotPatrolActions_, action.id,
-                    &RobotPatrolAction::actionId) == robotPatrolActions_.end();
+                !contains(robotPatrolActions_, action.id,
+                    &RobotPatrolAction::actionId);
         });
     return !blockingAction &&
         !rules::hasPendingMotion(puzzle, state(), /*includeRobots=*/false);
@@ -635,26 +556,6 @@ GameplaySession::Snapshot GameplaySession::snapshot() const
     // enough completed slide progress in the checkpoint copy to keep its
     // history linear and replayable. Live state and history remain untouched;
     // an in-flight action with no later completed entry is still dropped.
-    const auto rebaseResultFrom = [&](std::size_t index) {
-        for (std::size_t i = index; i < result.undoStack.size(); ++i) {
-            Action& entry = result.undoStack[i];
-            const StateDelta delta =
-                StateDelta::between(entry.before, entry.after);
-            const int moved =
-                entry.playerMoveCountAfter - entry.playerMoveCountBefore;
-            entry.before = i == 0
-                ? undoBaseState_
-                : result.undoStack[i - 1].after;
-            entry.after = entry.before;
-            delta.applyTo(entry.after);
-            entry.playerMoveCountBefore = i == 0
-                ? 0
-                : result.undoStack[i - 1].playerMoveCountAfter;
-            entry.playerMoveCountAfter =
-                entry.playerMoveCountBefore + moved;
-        }
-    };
-
     bool incorporatedProgress = false;
     for (const ActionScheduler::InFlight& action : scheduler_.inFlight()) {
         if (action.causalGroup == 0) {
@@ -677,7 +578,7 @@ GameplaySession::Snapshot GameplaySession::snapshot() const
             continue;
         }
         progress.applyTo(result.undoStack[index].after);
-        rebaseResultFrom(index + 1);
+        rebaseHistoryFrom(result.undoStack, index + 1, undoBaseState_);
         incorporatedProgress = true;
     }
     if (incorporatedProgress) {
@@ -702,8 +603,7 @@ bool moveBetweenOverworldSelectors(
     const Puzzle::PuzzleSelector& to)
 {
     if (!from.target || !to.target || from.cell.z != to.cell.z ||
-        std::abs(from.cell.x - to.cell.x) +
-            std::abs(from.cell.y - to.cell.y) != 1 ||
+        gridDistance(from.cell, to.cell) != 1 ||
         state.players.empty() ||
         std::ranges::any_of(state.players, [&](const GameState::Player& player) {
             return player.dead || player.cell != from.cell;
@@ -783,33 +683,19 @@ bool GameplaySession::restore(
         return false;
     }
 
+    clearTransientState();
     scheduler_.reset(snapshot.state, stepDurationSeconds_);
-    robotPatrolPauses_.clear();
-    robotPatrolActions_.clear();
-    failedAmbientAttempt_.valid = false;
-    pendingCommands_.clear();
-    blockedSteps_.clear();
-    readingLectern_.reset();
-    readingHero_ = invalidEntityId;
-    waitingForMoveRelease_ = false;
     undoBaseState_ = std::move(initial);
     undoHistory_ = snapshot.undoStack;
     // Nothing is in flight after a restore, so every group is closed and no
     // later action can fold into one of these. Distinct ids say exactly that.
-    undoGroups_.clear();
     undoGroups_.reserve(undoHistory_.size());
     for (std::size_t i = 0; i < undoHistory_.size(); ++i) {
         undoGroups_.push_back(nextCausalGroup_++);
     }
-    completedActionCount_ = 0;
     playerMoveCount_ = snapshot.playerMoveCount;
     activeHeroController_ = snapshot.activeHeroController;
-    mirrorActivationSequence_ = 0;
-    lastMirrorSwapDestinations_.clear();
-    witchSwapSequence_ = 0;
-    lastWitchSwapDestinations_.clear();
     autoMotionPaused_ = snapshot.automaticMotionPaused;
-    inputLog_.clear();
     return true;
 }
 
@@ -868,11 +754,11 @@ std::optional<CharacterType> GameplaySession::activeHeroCharacter() const
 void GameplaySession::cycleActiveHero()
 {
     if (readingLectern_) return;
-    const GameState progress = planningState();
+    const GameState& progress = planningState();
     std::vector<EntityId> controllers;
     for (std::size_t i = 0; i < progress.players.size(); ++i) {
         const EntityId controller = rules::playerControllerId(progress, i);
-        if (std::ranges::find(controllers, controller) == controllers.end()) {
+        if (!contains(controllers, controller)) {
             controllers.push_back(controller);
         }
     }
@@ -1013,32 +899,27 @@ void GameplaySession::completeActiveAction(std::vector<GridPosition3>* crystalPu
     // swapped, so its delta is the inverse delta.
     //
     // What stays here is the bookkeeping only the session knows about.
-    for (const ActionScheduler::InFlight& finished : scheduler_.commitFinished()) {
+    for (ActionScheduler::InFlight& finished : scheduler_.commitFinished()) {
         if (crystalPuffs) {
             for (const auto& change : finished.crystalChanges) {
                 crystalPuffs->push_back(change.cell);
             }
         }
-        recordCompletion(finished.plan, finished.causalGroup);
+        const bool lostHero =
+            finished.plan.before.players.size() > finished.plan.after.players.size();
+        recordCompletion(std::move(finished.plan), finished.causalGroup);
         const auto patrol = std::ranges::find(robotPatrolActions_, finished.id,
             &RobotPatrolAction::actionId);
         if (patrol != robotPatrolActions_.end()) {
             for (const EntityId id : patrol->robots) {
-                const auto robot = std::ranges::find_if(state().movables, [&](const auto& movable) {
-                    const auto index = static_cast<std::size_t>(&movable - state().movables.data());
-                    return resolvedEntityId(EntityKind::Movable, movable.id, index) == id &&
-                        !movable.dead && !movable.fallen;
-                });
-                if (robot != state().movables.end()) {
-                    std::erase_if(robotPatrolPauses_, [id](const auto& pause) { return pause.robot == id; });
-                    robotPatrolPauses_.push_back({ id, config::robotPatrolPauseSeconds });
-                }
+                if (!liveMovable(state(), id)) continue;
+                std::erase_if(robotPatrolPauses_, [id](const auto& pause) { return pause.robot == id; });
+                robotPatrolPauses_.push_back({ id, config::robotPatrolPauseSeconds });
             }
             robotPatrolActions_.erase(patrol);
             failedAmbientAttempt_.valid = false;
         }
-        if (finished.plan.before.players.size() > finished.plan.after.players.size() &&
-            !activeHeroCharacter()) {
+        if (lostHero && !activeHeroCharacter()) {
             cycleActiveHero();
         }
     }
@@ -1048,40 +929,30 @@ std::vector<GameplaySession::TurretShotEvent>
 GameplaySession::takeReadyTurretShots()
 {
     std::vector<TurretShotEvent> ready;
-    // Only cue flags change here; the in-flight vector is never resized.
-    for (const auto& current : scheduler_.inFlight()) {
-        ActionScheduler::InFlight* action = scheduler_.find(current.id);
-        if (action == nullptr || action->plan.reversed || action->silentReset ||
-            action->elapsedSeconds < 0.0f) {
+    for (ActionScheduler::InFlight& action : scheduler_.mutableInFlight()) {
+        if (action.plan.reversed || action.silentReset || action.elapsedSeconds < 0.0f) {
             continue;
         }
-        for (plans::TurretShotCue& cue : action->turretShots) {
+        for (plans::TurretShotCue& cue : action.turretShots) {
             if (cue.emitted) {
                 continue;
             }
-            const float triggerSeconds = turretShotTriggerSeconds(*action, cue);
-            if (action->elapsedSeconds < triggerSeconds) {
+            if (action.elapsedSeconds < turretShotTriggerSeconds(action, cue)) {
                 continue;
             }
             cue.emitted = true;
             // Stationary volleys retain the old wind-up to the end of their
             // leg. A reaction released at a movement boundary begins now.
-            const float legEndSeconds = turretPresentationBoundarySeconds(
-                *action, cue.legIndex + 1);
+            const float legEndSeconds =
+                turretPresentationBoundarySeconds(action, cue.legIndex + 1);
             ready.push_back({
                 .shot = cue.shot,
-                .impactDelaySeconds = std::max(
-                    legEndSeconds - action->elapsedSeconds,
-                    0.0f),
+                .impactDelaySeconds =
+                    std::max(legEndSeconds - action.elapsedSeconds, 0.0f),
             });
         }
     }
     return ready;
-}
-
-const GameState& GameplaySession::undoBaseState() const
-{
-    return undoHistory_.empty() ? undoBaseState_ : undoHistory_.back().after;
 }
 
 void GameplaySession::setActionSoundCues(
@@ -1092,19 +963,32 @@ void GameplaySession::setActionSoundCues(
     }
 }
 
+namespace {
+
+// Marks a sound or feedback cue emitted once its action has reached it.
+//
+// Contact times, landings and action ends sum the same legs in different
+// orders. A cue half a millisecond early is seen or heard; one a rounding
+// late would be lost with the action.
+template <typename Cue>
+bool emitWhenDue(Cue& cue, float elapsedSeconds)
+{
+    if (cue.emitted || elapsedSeconds + 0.0005f < cue.triggerSeconds) return false;
+    cue.emitted = true;
+    return true;
+}
+
+} // namespace
+
 std::vector<GameplaySoundEvent> GameplaySession::takeReadySounds()
 {
     std::vector<GameplaySoundEvent> ready;
-    for (const auto& current : scheduler_.inFlight()) {
-        auto* action = scheduler_.find(current.id);
-        if (action->plan.reversed || action->silentReset || action->elapsedSeconds < 0.0f) {
+    for (ActionScheduler::InFlight& action : scheduler_.mutableInFlight()) {
+        if (action.plan.reversed || action.silentReset || action.elapsedSeconds < 0.0f) {
             continue;
         }
-        for (auto& cue : action->soundCues) {
-            // Contact times and action ends sum the same legs in different
-            // orders. Keep a sub-millisecond rounding error from losing a cue.
-            if (!cue.emitted && action->elapsedSeconds + 0.0005f >= cue.triggerSeconds) {
-                cue.emitted = true;
+        for (GameplaySoundCue& cue : action.soundCues) {
+            if (emitWhenDue(cue, action.elapsedSeconds)) {
                 ready.push_back({ cue.sound, cue.source });
             }
         }
@@ -1120,26 +1004,14 @@ void GameplaySession::setActionFeedbackCues(
     }
 }
 
-std::vector<GameplayFeedbackCue> GameplaySession::takeReadyFeedback()
-{
-    std::vector<GameplayFeedbackCue> ready;
-    appendReadyFeedback(ready);
-    return ready;
-}
-
 void GameplaySession::appendReadyFeedback(std::vector<GameplayFeedbackCue>& ready)
 {
-    for (const auto& current : scheduler_.inFlight()) {
-        auto* action = scheduler_.find(current.id);
-        if (action->plan.reversed || action->elapsedSeconds < 0.0f) {
+    for (ActionScheduler::InFlight& action : scheduler_.mutableInFlight()) {
+        if (action.plan.reversed || action.elapsedSeconds < 0.0f) {
             continue;
         }
-        for (auto& cue : action->feedbackCues) {
-            // A landing is due as its action ends, and the two times are sums
-            // of different floats: a cue half a millisecond early is seen, one
-            // a rounding late would be lost with the action.
-            if (!cue.emitted && action->elapsedSeconds + 0.0005f >= cue.triggerSeconds) {
-                cue.emitted = true;
+        for (GameplayFeedbackCue& cue : action.feedbackCues) {
+            if (emitWhenDue(cue, action.elapsedSeconds)) {
                 ready.push_back(cue);
             }
         }
@@ -1159,7 +1031,7 @@ void GameplaySession::noteBlockedStep(
             if (attempted.teleportBeam == BeamColor::Pink) destination = attempted.cell;
         }
         noteBlockedStep({ controller, direction, false,
-            resolvedEntityId(EntityKind::Player, hero.id, index), destination });
+            rules::idAt(current.players, index), destination });
     }
 }
 
@@ -1182,33 +1054,18 @@ std::vector<GameplaySession::BlockedStep> GameplaySession::takeBlockedSteps()
 
 void GameplaySession::rebaseUndoFrom(std::size_t index)
 {
-    for (std::size_t i = index; i < undoHistory_.size(); ++i) {
-        Action& entry = undoHistory_[i];
-        // Read the change out before overwriting the endpoints it is derived
-        // from.
-        const StateDelta delta = StateDelta::between(entry.before, entry.after);
-        const int moved =
-            entry.playerMoveCountAfter - entry.playerMoveCountBefore;
-
-        entry.before = i == 0 ? undoBaseState_ : undoHistory_[i - 1].after;
-        entry.after = entry.before;
-        delta.applyTo(entry.after);
-        entry.playerMoveCountBefore =
-            i == 0 ? 0 : undoHistory_[i - 1].playerMoveCountAfter;
-        entry.playerMoveCountAfter = entry.playerMoveCountBefore + moved;
-    }
+    rebaseHistoryFrom(undoHistory_, index, undoBaseState_);
 }
 
-void GameplaySession::recordCompletion(
-    const Action& action, std::size_t causalGroup)
+void GameplaySession::recordCompletion(Action action, std::size_t causalGroup)
 {
     ++completedActionCount_;
     // The running total moves by what this action did, not to what it predicted
     // the total would be. A plan captures the total when it is made, and under
     // concurrency an ambient action planned alongside a player's step would
     // carry the count from before that step and drag it back down on commit.
-    playerMoveCount_ +=
-        action.playerMoveCountAfter - action.playerMoveCountBefore;
+    const int moved = action.playerMoveCountAfter - action.playerMoveCountBefore;
+    playerMoveCount_ += moved;
 
     if (action.reversed) {
         if (!undoHistory_.empty()) {
@@ -1218,8 +1075,6 @@ void GameplaySession::recordCompletion(
         return;
     }
 
-    const StateDelta delta = StateDelta::between(action.before, action.after);
-
     // A consequence folds into the entry its cause opened. Undo is a player's
     // idea, not the scheduler's: one input happened, so one undo puts back
     // everything that followed from it.
@@ -1227,19 +1082,11 @@ void GameplaySession::recordCompletion(
         ? undoGroups_.end()
         : std::ranges::find(undoGroups_, causalGroup);
     if (existing == undoGroups_.end()) {
-        Action entry = action;
-        entry.before = undoBaseState();
-        entry.after = entry.before;
-        delta.applyTo(entry.after);
-        entry.playerMoveCountBefore = undoHistory_.empty()
-            ? 0
-            : undoHistory_.back().playerMoveCountAfter;
-        entry.playerMoveCountAfter = entry.playerMoveCountBefore +
-            (action.playerMoveCountAfter - action.playerMoveCountBefore);
-
-        undoHistory_.push_back(std::move(entry));
+        undoHistory_.push_back(std::move(action));
         undoGroups_.push_back(
             causalGroup == 0 ? nextCausalGroup_++ : causalGroup);
+        // Another action may have committed since this one was planned.
+        rebaseUndoFrom(undoHistory_.size() - 1);
         return;
     }
 
@@ -1254,9 +1101,8 @@ void GameplaySession::recordCompletion(
         action.presentation,
         folded.durationSeconds);
     folded.durationSeconds += action.durationSeconds;
-    delta.applyTo(folded.after);
-    folded.playerMoveCountAfter +=
-        action.playerMoveCountAfter - action.playerMoveCountBefore;
+    StateDelta::between(action.before, action.after).applyTo(folded.after);
+    folded.playerMoveCountAfter += moved;
     folded.playerPushing = folded.playerPushing || action.playerPushing;
     folded.playerPulling = folded.playerPulling || action.playerPulling;
     // Anything that committed between the cause and this consequence sits after
@@ -1273,8 +1119,7 @@ float GameplaySession::activeActionRemainingSeconds() const
 bool GameplaySession::activeActionComplete() const
 {
     const ActionScheduler::InFlight* action = scheduler_.oldest();
-    return action != nullptr && action->elapsedSeconds >= 0.0f &&
-        action->elapsedSeconds >= action->plan.durationSeconds;
+    return action != nullptr && action->finished();
 }
 
 GameplaySession::StartOutcome GameplaySession::tryStartHeldMove(
@@ -1390,61 +1235,32 @@ GameplaySession::StartOutcome GameplaySession::planPlayerStep(
     // The plan settles the outcome; the session only knows the running move
     // total, so it fills that in. One step, so one move - the slide it starts
     // is a separate action and adds nothing to the count.
-    const bool countsAsMove =
-        countsAsPlayerMove(step->action.before, step->action.after);
     step->action.playerMoveCountBefore = playerMoveCount_;
-    step->action.playerMoveCountAfter =
-        playerMoveCount_ + (countsAsMove ? 1 : 0);
-
-    const float stepDuration = step->action.durationSeconds;
-    const int stepLegs = static_cast<int>(step->legs.size());
-    const GameState afterStep = step->action.after;
-    const std::vector<GridPosition3> witchSwapEndpoints =
-        witchSwapDestinations(puzzle, step->action);
-
-    std::vector<ActionScheduler::Pending> batch;
-    batch.push_back(makePending(
-        puzzle,
-        step->action,
-        step->pressurePlateActivityChanged,
-        step->legs,
-        step->turretShots,
-        ActionDeferral {},
-        step->portalTransits,
-        step->pistonChanges));
-    batch.back().crystalChanges = std::move(step->crystalChanges);
-    for (const auto& change : batch.back().crystalChanges) {
-        const auto& players = step->action.before.players;
-        for (std::size_t i = 0; i < players.size(); ++i) {
-            if (resolvedEntityId(EntityKind::Player, players[i].id, i) == change.actor) {
-                batch.back().reservations.cells.push_back({ players[i].cell, 0, 1 });
-                break;
-            }
-        }
-    }
+    step->action.playerMoveCountAfter = playerMoveCount_ +
+        (countsAsPlayerMove(step->action.before, step->action.after) ? 1 : 0);
 
     // Whatever the step leaves travelling, planned from the state the step
     // produces and starting one step behind it. Every slider goes into one
     // action: two planned separately would each treat the other as scenery
     // standing still, and could be routed through the same cell at the same
     // instant.
-    if (std::optional<plans::PlannedAction> slide = plans::planSlides(
-            puzzle,
-            afterStep,
-            withoutEntitiesInFlight(plans::slidingEntities(afterStep)),
-            stepRates_,
-            stepDurationSeconds_)) {
-        slide->action.playerMoveCountBefore = step->action.playerMoveCountAfter;
-        slide->action.playerMoveCountAfter = step->action.playerMoveCountAfter;
-        batch.push_back(makePending(
-            puzzle,
-            slide->action,
-            slide->pressurePlateActivityChanged,
-            slide->legs,
-            slide->turretShots,
-            ActionDeferral { .steps = stepLegs, .seconds = stepDuration },
-            slide->portalTransits,
-            slide->pistonChanges));
+    std::optional<plans::PlannedAction> slide = plans::planSlides(
+        puzzle,
+        step->action.after,
+        withoutEntitiesInFlight(plans::slidingEntities(step->action.after)),
+        stepRates_,
+        stepDurationSeconds_);
+    const ActionDeferral afterStep {
+        .steps = static_cast<int>(step->legs.size()),
+        .seconds = step->action.durationSeconds,
+    };
+
+    std::vector<ActionScheduler::Pending> batch;
+    batch.push_back(makePending(puzzle, std::move(*step)));
+    if (slide) {
+        slide->action.playerMoveCountBefore = batch.front().plan.playerMoveCountAfter;
+        slide->action.playerMoveCountAfter = batch.front().plan.playerMoveCountAfter;
+        batch.push_back(makePending(puzzle, std::move(*slide), afterStep));
     }
 
     if (!actionAdmissionAllows(batch)) {
@@ -1458,57 +1274,21 @@ GameplaySession::StartOutcome GameplaySession::planPlayerStep(
 
     // Allocated up front so the consequence carries the same group as its
     // cause and folds into its undo entry rather than opening one of its own.
-    const std::size_t group = nextCausalGroup_++;
-    const bool wasPaused = autoMotionPaused_;
-    autoMotionPaused_ = false;
-    if (scheduler_.tryStartAll(std::move(batch), group)) {
-        autoMotionPaused_ = wasPaused;
+    const std::size_t stepIndex = scheduler_.inFlight().size();
+    if (scheduler_.tryStartAll(std::move(batch), nextCausalGroup_++)) {
         return StartOutcome::Refused;
     }
-    // Mirror copies share an input, not an outcome: one can teleport while
-    // another is blocked. Report only the copies whose pink attempt failed,
-    // and retain the endpoint from the same board that planned that attempt.
-    const auto& before = step->action.before;
-    for (std::size_t index = 0; index < before.players.size(); ++index) {
-        const auto& hero = before.players[index];
-        if (hero.dead || hero.sliding ||
-            rules::playerControllerId(before, index) != controller) continue;
-        const auto attempted = rules::heroMovementTarget(puzzle, before, index, input);
-        if (attempted.teleportBeam != BeamColor::Pink) continue;
-        const EntityId id = resolvedEntityId(EntityKind::Player, hero.id, index);
-        const auto after = std::ranges::find_if(afterStep.players, [&](const auto& candidate) {
-            const auto other = static_cast<std::size_t>(&candidate - afterStep.players.data());
-            return resolvedEntityId(EntityKind::Player, candidate.id, other) == id;
-        });
-        if (after != afterStep.players.end() && after->cell == hero.cell) {
-            noteBlockedStep({ controller, input, true, id, attempted.cell });
-        }
+    autoMotionPaused_ = false;
+    const Action& started = scheduler_.inFlight()[stepIndex].plan;
+    noteBlockedTeleports(puzzle, started, input, controller);
+    if (readingLectern_ && !canReachLectern(puzzle)) {
+        // Close as the admitted move starts, without suppressing held
+        // movement. A blocked move or a distant mirror copy cannot close it.
+        readingLectern_.reset();
+        readingHero_ = invalidEntityId;
     }
-    if (readingLectern_) {
-        const auto& destination = scheduler_.projectedStateView();
-        const auto hero = std::ranges::find(destination.players, readingHero_, &GameState::Player::id);
-        const auto canReachLectern = [&] {
-            if (hero == destination.players.end() || hero->dead) return false;
-            const auto index = static_cast<std::size_t>(hero - destination.players.begin());
-            return std::ranges::any_of(
-                std::array { MoveDirection::Up, MoveDirection::Right,
-                    MoveDirection::Down, MoveDirection::Left },
-                [&](MoveDirection direction) {
-                    const auto target =
-                        rules::heroMovementTarget(puzzle, destination, index, direction).cell;
-                    return target == *readingLectern_ &&
-                        !puzzle.hasFenceBetween(hero->cell, target);
-                });
-        };
-        if (!canReachLectern()) {
-            // Close as the admitted move starts, without suppressing held
-            // movement. A blocked move or a distant mirror copy cannot close it.
-            readingLectern_.reset();
-            readingHero_ = invalidEntityId;
-        }
-    }
-    if (!witchSwapEndpoints.empty()) {
-        lastWitchSwapDestinations_ = witchSwapEndpoints;
+    if (auto swapped = witchSwapDestinations(puzzle, started); !swapped.empty()) {
+        lastWitchSwapDestinations_ = std::move(swapped);
         ++witchSwapSequence_;
     }
     inputLog_.push_back(
@@ -1519,17 +1299,52 @@ GameplaySession::StartOutcome GameplaySession::planPlayerStep(
     return StartOutcome::Started;
 }
 
+void GameplaySession::noteBlockedTeleports(const Puzzle& puzzle,
+    const Action& step, MoveDirection input, EntityId controller)
+{
+    const auto& heroes = step.before.players;
+    for (std::size_t index = 0; index < heroes.size(); ++index) {
+        const auto& hero = heroes[index];
+        if (hero.dead || hero.sliding ||
+            rules::playerControllerId(step.before, index) != controller) continue;
+        const auto attempted = rules::heroMovementTarget(puzzle, step.before, index, input);
+        if (attempted.teleportBeam != BeamColor::Pink) continue;
+        const EntityId id = rules::idAt(heroes, index);
+        const auto* after = rules::findUnit(step.after.players, id, index);
+        if (after && after->cell == hero.cell) {
+            noteBlockedStep({ controller, input, true, id, attempted.cell });
+        }
+    }
+}
+
+bool GameplaySession::canReachLectern(const Puzzle& puzzle) const
+{
+    const auto& destination = scheduler_.projectedStateView();
+    const auto hero =
+        std::ranges::find(destination.players, readingHero_, &GameState::Player::id);
+    if (hero == destination.players.end() || hero->dead) return false;
+    const auto index = static_cast<std::size_t>(hero - destination.players.begin());
+    return std::ranges::any_of(
+        std::array { MoveDirection::Up, MoveDirection::Right,
+            MoveDirection::Down, MoveDirection::Left },
+        [&](MoveDirection direction) {
+            const auto target =
+                rules::heroMovementTarget(puzzle, destination, index, direction).cell;
+            return target == *readingLectern_ && !puzzle.hasFenceBetween(hero->cell, target);
+        });
+}
+
 std::vector<EntityId> GameplaySession::withoutEntitiesInFlight(
     std::vector<EntityId> candidates) const
 {
-    std::vector<EntityId> ids;
     for (const ActionScheduler::InFlight& action : scheduler_.inFlight()) {
-        StateDelta::between(action.plan.before, action.plan.after)
-            .appendChangedEntityIds(ids);
+        if (candidates.empty()) break;
+        const auto moving =
+            StateDelta::changedEntityIds(action.plan.before, action.plan.after);
+        std::erase_if(candidates, [&](EntityId id) {
+            return contains(moving, id);
+        });
     }
-    std::erase_if(candidates, [&ids](EntityId id) {
-        return std::ranges::find(ids, id) != ids.end();
-    });
     return candidates;
 }
 
@@ -1565,8 +1380,8 @@ bool GameplaySession::actionUsesMovingPlatformSupport(const Action& action) cons
             const auto& before = moving.plan.before.movables[index];
             const auto& after = moving.plan.after.movables[index];
             if (!tileTypeIsMovableObject(before.type) ||
-                (before.cell.x == after.cell.x && before.cell.y == after.cell.y)) continue;
-            const EntityId robot = resolvedEntityId(EntityKind::Movable, before.id, index);
+                xy(before.cell) == xy(after.cell)) continue;
+            const EntityId robot = rules::idAt(moving.plan.before.movables, index);
             // A new plan must not board the old top of a platform already on
             // its way elsewhere. Its base and the hero's top-level path use
             // different cells, so ordinary path reservations cannot catch it.
@@ -1586,22 +1401,7 @@ GameplaySession::StartOutcome GameplaySession::planAmbientMotion(const Puzzle& p
                 rules::mutuallyFacingTurrets(puzzle, current)),
             stepRates_,
             stepDurationSeconds_)) {
-        volley->action.playerMoveCountBefore = playerMoveCount_;
-        volley->action.playerMoveCountAfter = playerMoveCount_;
-        if (!actionAdmissionAllows(volley->action)) {
-            return StartOutcome::Impossible;
-        }
-        return beginAction(
-                   puzzle,
-                   volley->action,
-                   volley->pressurePlateActivityChanged,
-                   std::move(volley->legs),
-                   std::move(volley->turretShots),
-                   0,
-                   {},
-                   std::move(volley->portalTransits), {}, std::move(volley->pistonChanges))
-            ? StartOutcome::Started
-            : StartOutcome::Refused;
+        return beginUncountedAction(puzzle, std::move(*volley));
     }
 
     // Momentum before belts, matching the order the rules resolve intents in:
@@ -1613,63 +1413,34 @@ GameplaySession::StartOutcome GameplaySession::planAmbientMotion(const Puzzle& p
             withoutEntitiesInFlight(plans::slidingEntities(current)),
             stepRates_,
             stepDurationSeconds_)) {
-        slide->action.playerMoveCountBefore = playerMoveCount_;
-        slide->action.playerMoveCountAfter = playerMoveCount_;
-        if (!actionAdmissionAllows(slide->action)) {
-            return StartOutcome::Impossible;
-        }
         const std::size_t group = continuationCausalGroup(slide->action);
-        return beginAction(
-                   puzzle,
-                   slide->action,
-                   slide->pressurePlateActivityChanged,
-                   std::move(slide->legs),
-                   std::move(slide->turretShots),
-                   group,
-                   {},
-                   std::move(slide->portalTransits), {}, std::move(slide->pistonChanges))
-            ? StartOutcome::Started
-            : StartOutcome::Refused;
+        return beginUncountedAction(puzzle, std::move(*slide), group);
     }
 
     auto conveyorActors = withoutEntitiesInFlight(plans::conveyorRiders(puzzle, current));
-    std::erase_if(conveyorActors, [&](EntityId id) {
-        return std::ranges::any_of(scheduler_.inFlight(), [&](const auto& action) {
-            return actionMovesPlatformRider(action.plan, id);
-        });
-    });
-    const auto streamActors = plans::waterStreamRiders(puzzle, current);
+    std::erase_if(conveyorActors, [&](EntityId id) { return robotHasRiderInFlight(id); });
     // Belts and currents run on separate clocks. Keep each surface's riders
     // together so a following platform can enter the cell its leader vacates.
-    for (const bool stream : { false, true }) {
-        auto actors = conveyorActors;
-        std::erase_if(actors, [&](EntityId id) {
-            return (std::ranges::find(streamActors, id) != streamActors.end()) != stream;
+    const auto streamActors = plans::waterStreamRiders(puzzle, current);
+    const auto firstStreamActor = std::stable_partition(
+        conveyorActors.begin(), conveyorActors.end(), [&](EntityId id) {
+            return !contains(streamActors, id);
         });
-        if (std::optional<plans::PlannedAction> ride = plans::planConveyorRides(
-                puzzle,
-                current,
-                std::move(actors),
-                stepRates_,
-                stepDurationSeconds_ *
-                    (stream ? config::waterStreamMovementDurationMultiplier : 1.0f))) {
-            ride->action.playerMoveCountBefore = playerMoveCount_;
-            ride->action.playerMoveCountAfter = playerMoveCount_;
-            if (!actionAdmissionAllows(ride->action)) {
-                return StartOutcome::Impossible;
-            }
-            return beginAction(
-                       puzzle,
-                       ride->action,
-                       ride->pressurePlateActivityChanged,
-                       std::move(ride->legs),
-                       std::move(ride->turretShots),
-                       0,
-                       {},
-                       std::move(ride->portalTransits), {}, std::move(ride->pistonChanges))
-                ? StartOutcome::Started
-                : StartOutcome::Refused;
-        }
+    if (std::optional<plans::PlannedAction> ride = plans::planConveyorRides(
+            puzzle,
+            current,
+            { conveyorActors.begin(), firstStreamActor },
+            stepRates_,
+            stepDurationSeconds_)) {
+        return beginUncountedAction(puzzle, std::move(*ride));
+    }
+    if (std::optional<plans::PlannedAction> ride = plans::planConveyorRides(
+            puzzle,
+            current,
+            { firstStreamActor, conveyorActors.end() },
+            stepRates_,
+            stepDurationSeconds_ * config::waterStreamMovementDurationMultiplier)) {
+        return beginUncountedAction(puzzle, std::move(*ride));
     }
 
     const auto waits = [&](EntityId id) {
@@ -1689,23 +1460,17 @@ GameplaySession::StartOutcome GameplaySession::planAmbientMotion(const Puzzle& p
             robotActors,
             stepRates_,
             config::robotPatrolSecondsPerTile)) {
-        patrol->action.playerMoveCountBefore = playerMoveCount_;
-        patrol->action.playerMoveCountAfter = playerMoveCount_;
-        if (!actionAdmissionAllows(patrol->action)) {
-            return StartOutcome::Impossible;
+        const auto changed = StateDelta::changedEntityIds(
+            patrol->action.before, patrol->action.after);
+        std::erase_if(robotActors, [&](EntityId id) {
+            return !contains(changed, id);
+        });
+        const StartOutcome outcome = beginUncountedAction(puzzle, std::move(*patrol));
+        if (outcome == StartOutcome::Started) {
+            robotPatrolActions_.push_back(
+                { scheduler_.inFlight().back().id, std::move(robotActors) });
         }
-        return beginAction(
-                   puzzle,
-                   patrol->action,
-                   patrol->pressurePlateActivityChanged,
-                   std::move(patrol->legs),
-                   std::move(patrol->turretShots),
-                   0,
-                   {},
-                   std::move(patrol->portalTransits),
-                   std::move(robotActors), std::move(patrol->pistonChanges))
-            ? StartOutcome::Started
-            : StartOutcome::Refused;
+        return outcome;
     }
 
     return StartOutcome::Impossible;
@@ -1733,25 +1498,20 @@ GameplaySession::StartOutcome GameplaySession::planActivationAction(const Puzzle
         return StartOutcome::Impossible;
     }
 
+    const StartOutcome outcome = beginUncountedAction(puzzle, {
+        .action = plans::fromMirrorPreview(current, *activation, stepDurationSeconds_),
+        .pistonChanges = firstLegPistonCues(activation->pistonChanges),
+        .pulsedButtons = std::move(activation->pulsedButtons),
+        .pressurePlateActivityChanged = activation->pressurePlateActivityChanged,
+    });
+    if (outcome != StartOutcome::Started) {
+        return outcome;
+    }
+    autoMotionPaused_ = false;
     lastMirrorSwapDestinations_.clear();
-    lastMirrorSwapDestinations_.reserve(activation->entities.size());
     for (const rules::MirrorEntityPreview& entity : activation->entities) {
         lastMirrorSwapDestinations_.push_back(entity.destination);
     }
-    Action action = plans::fromMirrorPreview(current, *activation, stepDurationSeconds_);
-    action.playerMoveCountBefore = playerMoveCount_;
-    action.playerMoveCountAfter = playerMoveCount_;
-    if (!actionAdmissionAllows(action)) {
-        lastMirrorSwapDestinations_.clear();
-        return StartOutcome::Impossible;
-    }
-    if (!beginAction(puzzle, action, activation->pressurePlateActivityChanged,
-            {}, {}, 0, {}, {}, {}, firstLegPistonCues(activation->pistonChanges),
-            activation->pulsedButtons)) {
-        lastMirrorSwapDestinations_.clear();
-        return StartOutcome::Refused;
-    }
-    autoMotionPaused_ = false;
     if (!activation->entities.empty()) {
         ++mirrorActivationSequence_;
     }
@@ -1766,22 +1526,22 @@ GameplaySession::StartOutcome GameplaySession::tryStartGemAction(
     std::vector<rules::PistonChange> pistonChanges;
     auto handled = rules::handleGem(puzzle, current, controller, &pistonChanges);
     if (!handled) return StartOutcome::Impossible;
-    Action action {
-        .before = current,
-        .after = std::move(*handled),
-        .durationSeconds = stepDurationSeconds_,
-        .playerMoveCountBefore = playerMoveCount_,
-        .playerMoveCountAfter = playerMoveCount_,
-    };
-    if (!actionAdmissionAllows(action)) return StartOutcome::Impossible;
-    if (!beginAction(puzzle, action,
-            !pistonChanges.empty() || worldSignalsChanged(puzzle, action.before, action.after),
-            {}, {}, 0, {}, {}, {}, firstLegPistonCues(pistonChanges))) {
-        return StartOutcome::Refused;
+    const bool signalsChanged =
+        !pistonChanges.empty() || worldSignalsChanged(puzzle, current, *handled);
+    const StartOutcome outcome = beginUncountedAction(puzzle, {
+        .action = {
+            .before = current,
+            .after = std::move(*handled),
+            .durationSeconds = stepDurationSeconds_,
+        },
+        .pistonChanges = firstLegPistonCues(pistonChanges),
+        .pressurePlateActivityChanged = signalsChanged,
+    });
+    if (outcome == StartOutcome::Started) {
+        autoMotionPaused_ = false;
+        inputLog_.push_back(PlayerInput::HandleGem);
     }
-    autoMotionPaused_ = false;
-    inputLog_.push_back(PlayerInput::HandleGem);
-    return StartOutcome::Started;
+    return outcome;
 }
 
 GameplaySession::StartOutcome GameplaySession::tryStartUndoMove(const Puzzle& puzzle)
@@ -1806,12 +1566,9 @@ GameplaySession::StartOutcome GameplaySession::tryStartUndoMove(const Puzzle& pu
         : action.presentation.durationSeconds;
     action.facingDirection = plans::firstPlayerMovementDirection(
         action.after, action.before);
-    if (!actionAdmissionAllows(action)) {
-        return StartOutcome::Impossible;
-    }
-    if (!beginAction(puzzle, action, worldSignalsChanged(
-            puzzle, action.before, action.after))) {
-        return StartOutcome::Refused;
+    const StartOutcome outcome = beginWorldRewrite(puzzle, std::move(action));
+    if (outcome != StartOutcome::Started) {
+        return outcome;
     }
     autoMotionPaused_ = true;
     robotPatrolPauses_.clear();
@@ -1837,16 +1594,13 @@ GameplaySession::StartOutcome GameplaySession::tryStartRestart(
 
     action->playerMoveCountBefore = playerMoveCount_;
     action->playerMoveCountAfter = 0;
-    if (!actionAdmissionAllows(*action)) {
-        return StartOutcome::Impossible;
-    }
-    if (!beginAction(puzzle, *action, worldSignalsChanged(
-            puzzle, action->before, action->after))) {
-        return StartOutcome::Refused;
+    const StartOutcome outcome = beginWorldRewrite(puzzle, std::move(*action));
+    if (outcome != StartOutcome::Started) {
+        return outcome;
     }
     autoMotionPaused_ = false;
     // A restart begins a fresh attempt; the log describes that attempt only.
-    scheduler_.find(scheduler_.inFlight().front().id)->silentReset = true;
+    scheduler_.mutableInFlight().back().silentReset = true;
     robotPatrolPauses_.clear();
     robotPatrolActions_.clear();
     inputLog_.clear();
@@ -1898,13 +1652,6 @@ void GameplaySession::setActiveActionPresentation(
 {
     if (const ActionScheduler::InFlight* action = scheduler_.oldest()) {
         setActionPresentation(action->id, std::move(presentation));
-    }
-}
-
-void GameplaySession::setActiveActionDuration(float durationSeconds)
-{
-    if (const ActionScheduler::InFlight* action = scheduler_.oldest()) {
-        setActionDuration(action->id, durationSeconds);
     }
 }
 
@@ -1965,62 +1712,46 @@ void GameplaySession::setActionDuration(
         std::min(action->elapsedSeconds, action->plan.durationSeconds);
 }
 
-bool GameplaySession::beginAction(
-    const Puzzle& puzzle,
-    const Action& action,
-    bool pressurePlateActivityChanged,
-    std::vector<GameState> legs,
-    std::vector<plans::TurretShotCue> turretShots,
-    std::size_t causalGroup,
-    ActionDeferral deferral,
-    std::vector<plans::PlannedAction::PortalCue> portalTransits,
-    std::vector<EntityId> robotPatrolActors,
-    std::vector<plans::PlannedAction::PistonCue> pistonChanges,
-    std::vector<GridPosition3> pulsedButtons)
+GameplaySession::StartOutcome GameplaySession::beginAction(
+    const Puzzle& puzzle, plans::PlannedAction planned, std::size_t causalGroup)
 {
-    if (actionUsesMovingPlatformSupport(action)) return false;
-    ActionScheduler::Pending pending = makePending(puzzle, action,
-        pressurePlateActivityChanged, legs, turretShots, deferral, portalTransits, pistonChanges, pulsedButtons);
-    const auto admission = scheduler_.tryStart(
-        action,
-        pending.reservations,
-        std::move(legs),
-        causalGroup,
-        deferral,
-        std::move(turretShots),
-        std::move(portalTransits),
-        std::move(pending.legDurationsSeconds), {}, std::move(pistonChanges), std::move(pulsedButtons));
-    const auto* started = std::get_if<ActionScheduler::Started>(&admission);
-    if (!started) return false;
-    if (!robotPatrolActors.empty()) {
-        const auto changed = StateDelta::between(action.before, action.after).changedEntityIds();
-        std::erase_if(robotPatrolActors, [&](EntityId id) {
-            return std::ranges::find(changed, id) == changed.end();
-        });
-        robotPatrolActions_.push_back({ started->id, std::move(robotPatrolActors) });
+    const bool usesMovingPlatform = actionUsesMovingPlatformSupport(planned.action);
+    ActionScheduler::Pending pending = makePending(puzzle, std::move(planned));
+    if (!actionAdmissionAllows({ &pending, 1 })) {
+        return StartOutcome::Impossible;
     }
-    return true;
+    return !usesMovingPlatform &&
+            std::holds_alternative<ActionScheduler::Started>(
+                scheduler_.tryStart(std::move(pending), causalGroup))
+        ? StartOutcome::Started : StartOutcome::Refused;
 }
 
-bool GameplaySession::actionAdmissionAllows(const Action& action) const
+GameplaySession::StartOutcome GameplaySession::beginUncountedAction(
+    const Puzzle& puzzle, plans::PlannedAction planned, std::size_t causalGroup)
 {
-    if (!actionAdmissionPolicy_) {
-        return true;
-    }
+    planned.action.playerMoveCountBefore = playerMoveCount_;
+    planned.action.playerMoveCountAfter = playerMoveCount_;
+    return beginAction(puzzle, std::move(planned), causalGroup);
+}
 
-    GameState projected = projectedState();
-    StateDelta::between(action.before, action.after).applyTo(projected);
-    return actionAdmissionPolicy_(projected);
+GameplaySession::StartOutcome GameplaySession::beginWorldRewrite(
+    const Puzzle& puzzle, Action action)
+{
+    const bool signalsChanged = worldSignalsChanged(puzzle, action.before, action.after);
+    return beginAction(puzzle, {
+        .action = std::move(action),
+        .pressurePlateActivityChanged = signalsChanged,
+    });
 }
 
 bool GameplaySession::actionAdmissionAllows(
-    const std::vector<ActionScheduler::Pending>& actions) const
+    std::span<const ActionScheduler::Pending> actions) const
 {
     if (!actionAdmissionPolicy_) {
         return true;
     }
 
-    GameState projected = projectedState();
+    GameState projected = projectedStateView();
     for (const ActionScheduler::Pending& pending : actions) {
         StateDelta::between(pending.plan.before, pending.plan.after)
             .applyTo(projected);
@@ -2029,68 +1760,22 @@ bool GameplaySession::actionAdmissionAllows(
 }
 
 ActionScheduler::Pending GameplaySession::makePending(
-    const Puzzle& puzzle,
-    const Action& action,
-    bool pressurePlateActivityChanged,
-    const std::vector<GameState>& legs,
-    const std::vector<plans::TurretShotCue>& turretShots,
-    ActionDeferral deferral,
-    const std::vector<plans::PlannedAction::PortalCue>& portalTransits,
-    const std::vector<plans::PlannedAction::PistonCue>& pistonChanges,
-    const std::vector<GridPosition3>& pulsedButtons) const
+    const Puzzle& puzzle, plans::PlannedAction planned, ActionDeferral deferral)
 {
-    // Two different needs, deliberately not conflated.
-    //
-    // Movement claims are derived from the cells an action's entities pass
-    // through, so they need at least one leg or the action claims no cells.
-    //
-    // The presentation reads legs to animate a chain tile by tile, and a
-    // single-step action must carry none - handing it a synthetic leg sends it
-    // down the chain-aware path, which pairs entities positionally between the
-    // legs and cannot cope with an action that adds a player. Mirror activation
-    // does exactly that.
-    //
-    // So the claim is computed from a local copy and the stored legs are left
-    // as the caller meant them.
-    const plans::PlannedAction claimed {
-        .action = action,
-        .legs = legs.empty() ? std::vector<GameState> { action.after } : legs,
-        .portalTransits = portalTransits,
-        .pistonChanges = pistonChanges,
-        .pressurePlateActivityChanged = pressurePlateActivityChanged || !pulsedButtons.empty(),
-    };
-    ActionReservations reservations = plans::reservationsFor(claimed);
-    // An already-facing hero can break a stone without changing any of its
-    // own state. Hold its cell until that effort finishes, just as a walk
-    // holds its actor, so another input cannot move it during the break.
-    for (std::size_t index = 0; index < action.before.players.size(); ++index) {
-        if (plans::stoneBrokenByPlayer(puzzle, action, index) ||
-            plans::redGateUnlockedByPlayer(puzzle, action, index)) {
-            reservations.cells.push_back({ .cell = action.before.players[index].cell });
+    const GameState& before = planned.action.before;
+    planned.pressurePlateActivityChanged |= !planned.pulsedButtons.empty();
+    ActionReservations reservations = plans::reservationsFor(planned);
+    // An already-facing hero can break a stone or unlock a gate without
+    // changing any of its own state. Hold its cell until that effort finishes,
+    // just as a walk holds its actor, so another input cannot move it.
+    for (std::size_t index = 0; index < before.players.size(); ++index) {
+        if (plans::stoneBrokenByPlayer(puzzle, planned.action, index) ||
+            plans::redGateUnlockedByPlayer(puzzle, planned.action, index)) {
+            reservations.cells.push_back({ .cell = before.players[index].cell });
         }
     }
-    const GameState* previous = &action.before;
-    bool waterMomentum = false;
-    for (const GameState& leg : claimed.legs) {
-        // A slower companion may determine this leg's shared clock while a
-        // free stone still animates ahead at skipping speed. Inspect stones
-        // directly rather than relying on the shared duration weight.
-        const std::size_t count = std::min(previous->movables.size(), leg.movables.size());
-        for (std::size_t index = 0; index < count; ++index) {
-            const auto& from = previous->movables[index];
-            const auto& to = leg.movables[index];
-            if (rules::lilyPadDrivenByRock(puzzle, *previous, leg, index)) {
-                waterMomentum = true;
-            }
-            if (!tileTypeIsSkippingStone(from.type) || from.fallen || from.dead ||
-                (!from.sliding && !to.sliding)) continue;
-            waterMomentum = waterMomentum ||
-                tileTypeIsWater(puzzle.supportingTileAt(from.cell).value_or(TileType::Air)) ||
-                tileTypeIsWater(puzzle.supportingTileAt(to.cell).value_or(TileType::Air));
-        }
-        previous = &leg;
-    }
-    if (waterMomentum) {
+    std::vector<float> legDurationsSeconds;
+    if (plans::movesOnWater(puzzle, planned)) {
         // Reservation steps use the normal world clock. Skipping stones can
         // arrive before a claim begins; coasting leaves can leave after it
         // expires. Keep their paths reserved until the whole action commits.
@@ -2098,18 +1783,27 @@ ActionScheduler::Pending GameplaySession::makePending(
             reservation.firstStep = 0;
             reservation.lastStep.reset();
         }
+        legDurationsSeconds = plans::legDurations(
+            &puzzle, before, planned.legs, planned.action.durationSeconds);
     }
-    return ActionScheduler::Pending {
-        .plan = action,
+    for (const auto& change : planned.crystalChanges) {
+        if (const auto* actor = rules::findUnit(before.players, change.actor)) {
+            reservations.cells.push_back({ .cell = actor->cell, .firstStep = 0, .lastStep = 1 });
+        }
+    }
+    return {
+        .plan = std::move(planned.action),
         .reservations = std::move(reservations),
-        .legs = legs,
-        .legDurationsSeconds = waterMomentum
-            ? plans::legDurations(&puzzle, action.before, legs, action.durationSeconds)
-            : std::vector<float> {},
-        .turretShots = turretShots,
-        .portalTransits = portalTransits,
-        .pistonChanges = pistonChanges,
-        .pulsedButtons = pulsedButtons,
+        // As the planner left them, so an activation still has none. The
+        // presentation animates legs tile by tile, pairing entities by position
+        // between them, and cannot cope with an action that adds a player.
+        .legs = std::move(planned.legs),
+        .legDurationsSeconds = std::move(legDurationsSeconds),
+        .turretShots = std::move(planned.turretShots),
+        .portalTransits = std::move(planned.portalTransits),
+        .crystalChanges = std::move(planned.crystalChanges),
+        .pistonChanges = std::move(planned.pistonChanges),
+        .pulsedButtons = std::move(planned.pulsedButtons),
         .deferral = deferral,
     };
 }

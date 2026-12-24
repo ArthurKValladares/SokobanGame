@@ -1,6 +1,5 @@
 #pragma once
 
-#include "engine/PuzzleProjectStore.hpp"
 #include "engine/OverworldMap.hpp"
 
 #include <cstdint>
@@ -31,7 +30,7 @@ public:
     void setMoodLibrary(const MoodLibrary* library) { moodLibrary_ = library; }
 
     [[nodiscard]] bool loaded() const { return loaded_; }
-    [[nodiscard]] bool dirty() const;
+    [[nodiscard]] bool dirty() const { return dirty_; }
     [[nodiscard]] bool canUndo() const { return !undo_.empty(); }
     [[nodiscard]] bool canRedo() const { return !redo_.empty(); }
     [[nodiscard]] const OverworldLayout& layout() const { return state_.layout; }
@@ -45,8 +44,10 @@ public:
         return projectCampaignRoot_;
     }
 
-    [[nodiscard]] std::vector<ScreenSummary> screens() const;
-    [[nodiscard]] std::vector<OverworldScreenId> deletedScreens() const;
+    // Both by number, and kept for the window that lists them every frame.
+    [[nodiscard]] const std::vector<ScreenSummary>& screens() const { return screens_; }
+    // As of the last reload() or save().
+    [[nodiscard]] const std::vector<OverworldScreenId>& deletedScreens() const { return deletedScreens_; }
     [[nodiscard]] const OverworldScreenSpec* screen(
         OverworldScreenId id) const;
     [[nodiscard]] const Puzzle::Definition* definition(
@@ -84,6 +85,7 @@ private:
         OverworldScreenSpec spec;
         Puzzle::Definition definition;
 
+        [[nodiscard]] OverworldScreenId id() const { return spec.id; }
         bool operator==(const DraftScreen&) const = default;
     };
 
@@ -102,18 +104,28 @@ private:
     [[nodiscard]] bool slotAvailable(
         OverworldSlot slot,
         std::optional<OverworldScreenId> ignore = std::nullopt) const;
+    [[nodiscard]] std::vector<OverworldScreenId> readDeletedScreens() const;
     [[nodiscard]] OverworldScreenId nextScreenId() const;
     [[nodiscard]] Puzzle::Definition defaultDefinition() const;
+    // Adds a screen to the draft and selects it.
+    void placeScreen(OverworldScreenId id, OverworldSlot slot, Puzzle::Definition definition);
     void record(State before, std::string status);
+    // Works out what is answered every frame, after a change to `state_`.
+    void stateChanged();
+    // One step from one history to the other.
+    bool step(std::vector<State>& from, std::vector<State>& to);
 
     std::filesystem::path projectCampaignRoot_;
     std::optional<std::filesystem::path> runtimeCampaignRoot_;
     State state_;
     State savedState_;
+    std::vector<ScreenSummary> screens_;
+    std::vector<OverworldScreenId> deletedScreens_;
     std::vector<State> undo_;
     std::vector<State> redo_;
     std::string status_;
     bool loaded_ = false;
+    bool dirty_ = false;
     const MoodLibrary* moodLibrary_ = nullptr;
     uint64_t runtimePublicationRevision_ = 0;
 };

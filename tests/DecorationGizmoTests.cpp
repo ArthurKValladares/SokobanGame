@@ -22,11 +22,12 @@ sokoban::DecorationGizmo::Geometry geometry()
             .start = result.origin, .end = { 30.0f, 30.0f },
             .worldLength = 1.0f },
     };
-    result.rings[2] = {
-        { 150.0f, 100.0f },
-        { 145.0f, 120.0f },
-        { 130.0f, 140.0f },
-    };
+    // Only a part of a ring; the other two are nowhere near the pointer.
+    for (auto& ring : result.rings) ring.fill({ -1000.0f, -1000.0f });
+    result.rings[2].fill({ 130.0f, 140.0f });
+    result.rings[2][0] = { 150.0f, 100.0f };
+    result.rings[2][1] = { 145.0f, 120.0f };
+    result.hasRings = true;
     return result;
 }
 
@@ -70,12 +71,22 @@ void testRotationUsesRingTangentAndMissesEmptySpace()
     CHECK(rotated->rotationDegrees.y == 0.0f);
 }
 
+void testNothingTurnsWithoutRings()
+{
+    sokoban::DecorationGizmo gizmo;
+    gizmo.setMode(sokoban::DecorationGizmo::Mode::Rotate);
+    auto projected = geometry();
+    projected.hasRings = false;
+    CHECK(!gizmo.hoveredAxis(projected, { 147.0f, 111.0f }));
+}
+
 } // namespace
 
 int main()
 {
     testTranslateAndScaleUseProjectedAxis();
     testRotationUsesRingTangentAndMissesEmptySpace();
+    testNothingTurnsWithoutRings();
 
     if (failures == 0) {
         std::cout << "DecorationGizmoTests: " << checks

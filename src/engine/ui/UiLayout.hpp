@@ -4,7 +4,6 @@
 #include "engine/ui/Ui.hpp"
 
 #include <cstdint>
-#include <vector>
 
 namespace sokoban {
 

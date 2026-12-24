@@ -29,6 +29,13 @@ void drawButton(
     }
 }
 
+// The place of the selected choice, or the first when none is.
+std::size_t choiceIndex(std::span<const ChoiceOption> choices, int selectedValue)
+{
+    const auto selected = std::ranges::find(choices, selectedValue, &ChoiceOption::value);
+    return selected == choices.end() ? 0 : static_cast<std::size_t>(selected - choices.begin());
+}
+
 } // namespace
 
 void latticeMark(UiContext& ui, Vec2 center, float size, Vec4 color)
@@ -285,24 +292,15 @@ bool segmentedControl(
         return false;
     }
     const int oldValue = selectedValue;
-    const auto selected =
-        std::ranges::find(choices, selectedValue, &ChoiceOption::value);
-    int selectedIndex = selected == choices.end()
-        ? 0
-        : static_cast<int>(selected - choices.begin());
-    if (options.selectPrevious) {
-        selectedIndex = (selectedIndex + static_cast<int>(choices.size()) - 1) %
-            static_cast<int>(choices.size());
-    }
-    if (options.selectNext) {
-        selectedIndex = (selectedIndex + 1) % static_cast<int>(choices.size());
-    }
+    std::size_t selectedIndex = choiceIndex(choices, selectedValue);
+    if (options.selectPrevious) selectedIndex = (selectedIndex + choices.size() - 1) % choices.size();
+    if (options.selectNext) selectedIndex = (selectedIndex + 1) % choices.size();
     const float segmentWidth = rect.size.x / static_cast<float>(choices.size());
     if (segmentWidth > 0.0f && ui.clicked(rect)) {
         const float localX = ui.mousePressPosition()->x - rect.position.x;
-        selectedIndex = std::clamp(static_cast<int>(localX / segmentWidth), 0, static_cast<int>(choices.size()) - 1);
+        selectedIndex = std::min(static_cast<std::size_t>(std::max(localX / segmentWidth, 0.0f)), choices.size() - 1);
     }
-    selectedValue = choices[static_cast<size_t>(selectedIndex)].value;
+    selectedValue = choices[selectedIndex].value;
     const float scale = options.contentScale;
     for (size_t index = 0; index < choices.size(); ++index) {
         const UiRect segment {
@@ -310,7 +308,7 @@ bool segmentedControl(
               rect.position.y },
             { std::max(0.0f, segmentWidth - scale), rect.size.y },
         };
-        const bool active = static_cast<int>(index) == selectedIndex;
+        const bool active = index == selectedIndex;
         const bool focused = active && options.focused;
         const bool hovered = ui.hovered(segment);
         const auto face = drawButtonSurface(ui, segment, { .selected = active, .focused = focused,
@@ -337,11 +335,7 @@ bool choiceStepper(
         return false;
     }
     const int oldValue = selectedValue;
-    const auto selected =
-        std::ranges::find(choices, selectedValue, &ChoiceOption::value);
-    int selectedIndex = selected == choices.end()
-        ? 0
-        : static_cast<int>(selected - choices.begin());
+    std::size_t selectedIndex = choiceIndex(choices, selectedValue);
     const float scale = contentScale;
     const float arrowWidth = std::min(52.0f * scale, rect.size.x * 0.25f);
     if (button(
@@ -352,8 +346,7 @@ bool choiceStepper(
                 .focused = focused,
                 .contentScale = scale,
             })) {
-        selectedIndex = (selectedIndex + static_cast<int>(choices.size()) - 1) %
-            static_cast<int>(choices.size());
+        selectedIndex = (selectedIndex + choices.size() - 1) % choices.size();
     }
     ui.paperRect(
         {
@@ -366,7 +359,7 @@ bool choiceStepper(
             { rect.position.x + arrowWidth, rect.position.y },
             { rect.size.x - arrowWidth * 2.0f, rect.size.y },
         },
-        choices[static_cast<size_t>(selectedIndex)].label,
+        choices[selectedIndex].label,
         uiTheme::ink,
         22.0f * scale);
     if (button(
@@ -378,9 +371,9 @@ bool choiceStepper(
                 .focused = focused,
                 .contentScale = scale,
             })) {
-        selectedIndex = (selectedIndex + 1) % static_cast<int>(choices.size());
+        selectedIndex = (selectedIndex + 1) % choices.size();
     }
-    selectedValue = choices[static_cast<size_t>(selectedIndex)].value;
+    selectedValue = choices[selectedIndex].value;
     return selectedValue != oldValue;
 }
 

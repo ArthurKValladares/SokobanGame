@@ -2,6 +2,7 @@
 
 #include "engine/AssetManifest.hpp"
 #include "engine/render/BackgroundIslandCatalog.hpp"
+#include "engine/render/KeyedRandom.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -23,8 +24,6 @@ constexpr std::size_t rimTreeModel = greenTreeModel + catalog::greenTrees.size()
 constexpr std::size_t goldTreeModel = rimTreeModel + 1;
 constexpr std::size_t pondModel = goldTreeModel + catalog::goldTrees.size();
 static_assert(pondModel + 1 == backgroundIslandModelCount);
-
-constexpr float twoPi = 6.28318530718f;
 
 // The widest island of the kit, at scale one.
 constexpr float widestRadius = [] {
@@ -62,33 +61,6 @@ constexpr std::size_t mostIslandsPerLayer = 10;
 constexpr float smallPlantShare = 0.24f;
 // How far from the eye a ray that barely looks down is followed.
 constexpr float farthestReach = 600.0f;
-
-uint32_t mix(uint32_t value)
-{
-    value ^= value >> 16;
-    value *= 0x7feb352dU;
-    value ^= value >> 15;
-    value *= 0x846ca68bU;
-    value ^= value >> 16;
-    return value;
-}
-
-// A stream of numbers in [0, 1) that depends on nothing but its key.
-class Random {
-public:
-    explicit Random(uint32_t key) : state_(mix(key ^ 0x2545f491U)) {}
-
-    float next()
-    {
-        state_ = mix(state_ + 0x9e3779b9U);
-        return static_cast<float>(state_ >> 8) * (1.0f / 16777216.0f);
-    }
-
-    float between(float low, float high) { return low + (high - low) * next(); }
-
-private:
-    uint32_t state_;
-};
 
 uint32_t cellKey(uint32_t seed, uint32_t salt, int32_t x, int32_t y)
 {

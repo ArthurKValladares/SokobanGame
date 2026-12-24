@@ -1,5 +1,6 @@
 #include "engine/SettingsTypes.hpp"
 
+#include "engine/Lookup.hpp"
 #include "engine/AudioConfig.hpp"
 #include "engine/UserSettingsConfig.hpp"
 #include "engine/render/RenderResolution.hpp"
@@ -28,17 +29,10 @@ void UserSettings::normalize()
         audio.musicVolume, config::minimumVolume, config::maximumVolume);
     audio.soundVolume = std::clamp(
         audio.soundVolume, config::minimumVolume, config::maximumVolume);
-    if (std::find(
-            config::antiAliasingSampleOptions.begin(),
-            config::antiAliasingSampleOptions.end(),
-            video.antiAliasingSamples) ==
-        config::antiAliasingSampleOptions.end()) {
+    if (!contains(config::antiAliasingSampleOptions, video.antiAliasingSamples)) {
         video.antiAliasingSamples = config::antiAliasingSamples;
     }
-    if (std::find(
-            config::frameRateLimitOptions.begin(),
-            config::frameRateLimitOptions.end(),
-            video.frameRateLimit) == config::frameRateLimitOptions.end()) {
+    if (!contains(config::frameRateLimitOptions, video.frameRateLimit)) {
         video.frameRateLimit = config::frameRateLimit;
     }
     // Tearing is an explicit opt-in only; while VSync is enabled it has no

@@ -4,8 +4,11 @@
 
 #include <cstddef>
 #include <filesystem>
+#include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 namespace sokoban {
@@ -29,19 +32,76 @@ public:
     [[nodiscard]] const std::string& status() const { return status_; }
     [[nodiscard]] std::string serialize() const;
 
-    [[nodiscard]] const std::vector<AssetManifest::Texture>& textures() const { return textures_; }
-    [[nodiscard]] const std::vector<AssetManifest::Model>& models() const { return models_; }
-    [[nodiscard]] const std::vector<AssetManifest::Animation>& animations() const { return animations_; }
-    [[nodiscard]] const std::vector<AssetManifest::TileEntry>& tileEntries() const { return tiles_; }
-    [[nodiscard]] const std::vector<AssetManifest::SoundSet>& soundSets() const { return sounds_; }
-    [[nodiscard]] const std::vector<AssetManifest::MusicTrack>& musicTracks() const { return music_; }
+    // The entries of one kind, which is one of AssetManifest's Texture, Model,
+    // Animation, TileEntry, SoundSet and MusicTrack, in the order of the file.
+    template <class Item>
+    [[nodiscard]] const std::vector<Item>& items() const
+    {
+        return std::get<std::vector<Item>>(items_);
+    }
+    [[nodiscard]] const auto& textures() const { return items<AssetManifest::Texture>(); }
+    [[nodiscard]] const auto& models() const { return items<AssetManifest::Model>(); }
+    [[nodiscard]] const auto& animations() const { return items<AssetManifest::Animation>(); }
+    [[nodiscard]] const auto& tileEntries() const { return items<AssetManifest::TileEntry>(); }
+    [[nodiscard]] const auto& soundSets() const { return items<AssetManifest::SoundSet>(); }
+    [[nodiscard]] const auto& musicTracks() const { return items<AssetManifest::MusicTrack>(); }
 
-    void updateTexture(std::size_t index, AssetManifest::Texture texture);
-    void updateModel(std::size_t index, AssetManifest::Model model);
-    void updateAnimation(std::size_t index, AssetManifest::Animation animation);
-    void updateTile(std::size_t index, AssetManifest::TileEntry tile);
-    void updateSoundSet(std::size_t index, AssetManifest::SoundSet sound);
-    void updateMusicTrack(std::size_t index, AssetManifest::MusicTrack track);
+    template <class Item>
+    void add(Item item)
+    {
+        list<Item>().push_back(std::move(item));
+        markChanged();
+    }
+
+    // Lets `change` work on an entry in place; it returns whether it did.
+    template <class Item, class Change>
+    void edit(std::size_t index, Change&& change)
+    {
+        auto& entries = list<Item>();
+        if (index >= entries.size()) {
+            throw std::out_of_range("asset manifest editor item index out of range");
+        }
+        if (change(entries[index])) markChanged();
+    }
+
+    template <class Item>
+    void update(std::size_t index, Item item)
+    {
+        edit<Item>(index, [&](Item& entry) {
+            entry = std::move(item);
+            return true;
+        });
+    }
+
+    // Both return whether there was anything to do.
+    template <class Item>
+    [[nodiscard]] bool remove(std::size_t index)
+    {
+        auto& entries = list<Item>();
+        if (index >= entries.size()) return false;
+        entries.erase(entries.begin() + static_cast<std::ptrdiff_t>(index));
+        markChanged();
+        return true;
+    }
+    template <class Item>
+    [[nodiscard]] bool move(std::size_t index, int direction)
+    {
+        auto& entries = list<Item>();
+        // Before the first wraps around to past the last.
+        const std::size_t other = direction < 0 ? index - 1 : index + 1;
+        if (direction == 0 || index >= entries.size() || other >= entries.size()) return false;
+        std::swap(entries[index], entries[other]);
+        markChanged();
+        return true;
+    }
+
+    // Each adds an entry to fill in, with a name of its own.
+    void addTexture();
+    void addModel();
+    void addAnimation();
+    void addTile();
+    void addSoundSet();
+    void addMusicTrack();
 
     // fileIndex == files.size() appends a file. Files outside the source
     // asset root are imported into custom/audio without overwriting assets.
@@ -51,38 +111,23 @@ public:
         const std::filesystem::path& selected);
     [[nodiscard]] std::filesystem::path soundFilePath(std::string_view file) const;
 
-    void addTexture();
-    void addModel();
-    void addAnimation();
-    void addTile();
-    void addSoundSet();
-    void addMusicTrack();
-
-    [[nodiscard]] bool removeTexture(std::size_t index);
-    [[nodiscard]] bool removeModel(std::size_t index);
-    [[nodiscard]] bool removeAnimation(std::size_t index);
-    [[nodiscard]] bool removeTile(std::size_t index);
-    [[nodiscard]] bool removeSoundSet(std::size_t index);
-    [[nodiscard]] bool removeMusicTrack(std::size_t index);
-
-    [[nodiscard]] bool moveTexture(std::size_t index, int direction);
-    [[nodiscard]] bool moveModel(std::size_t index, int direction);
-    [[nodiscard]] bool moveAnimation(std::size_t index, int direction);
-    [[nodiscard]] bool moveTile(std::size_t index, int direction);
-    [[nodiscard]] bool moveSoundSet(std::size_t index, int direction);
-    [[nodiscard]] bool moveMusicTrack(std::size_t index, int direction);
-
 private:
+    template <class Item>
+    [[nodiscard]] std::vector<Item>& list()
+    {
+        return std::get<std::vector<Item>>(items_);
+    }
     void markChanged();
 
     std::filesystem::path filePath_;
     std::filesystem::path runtimePath_;
-    std::vector<AssetManifest::Texture> textures_;
-    std::vector<AssetManifest::Model> models_;
-    std::vector<AssetManifest::Animation> animations_;
-    std::vector<AssetManifest::TileEntry> tiles_;
-    std::vector<AssetManifest::SoundSet> sounds_;
-    std::vector<AssetManifest::MusicTrack> music_;
+    std::tuple<
+        std::vector<AssetManifest::Texture>,
+        std::vector<AssetManifest::Model>,
+        std::vector<AssetManifest::Animation>,
+        std::vector<AssetManifest::TileEntry>,
+        std::vector<AssetManifest::SoundSet>,
+        std::vector<AssetManifest::MusicTrack>> items_;
     std::string status_;
     bool dirty_ = false;
 };

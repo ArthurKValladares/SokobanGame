@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/Lookup.hpp"
 #include "engine/OverworldMap.hpp"
 
 #include <algorithm>
@@ -47,8 +48,7 @@ public:
 
     [[nodiscard]] bool solved(std::string_view name) const
     {
-        return std::ranges::find(completedPuzzles_, name) !=
-            completedPuzzles_.end();
+        return contains(completedPuzzles_, name);
     }
 
     void recordCompletion(std::string_view name)

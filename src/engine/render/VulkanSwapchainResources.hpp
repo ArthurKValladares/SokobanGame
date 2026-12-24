@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <algorithm>
 #include <optional>
+#include <string_view>
 #include <vector>
 
 struct SDL_Window;
@@ -49,7 +50,7 @@ public:
         VkSemaphore finished,
         uint32_t imageIndex) const;
 
-    void beginFrame(VkCommandBuffer commandBuffer, uint32_t imageIndex, RenderStats& stats);
+    void beginFrame(VkCommandBuffer commandBuffer, RenderStats& stats);
     void endFrame(VkCommandBuffer commandBuffer, uint32_t imageIndex, RenderStats& stats) const;
     void prepareSwapchainForUi(
         VkCommandBuffer commandBuffer,
@@ -115,8 +116,8 @@ public:
     [[nodiscard]] bool msaaEnabled() const { return sampleCount_ != VK_SAMPLE_COUNT_1_BIT; }
     [[nodiscard]] VkImage image(uint32_t index) const;
     [[nodiscard]] VkImageView imageView(uint32_t index) const;
-    [[nodiscard]] VkImageView sceneColorView() const { return sceneColorImage_.view; }
-    [[nodiscard]] VkImageView previewSceneColorView() const { return previewSceneColorImage_.view; }
+    [[nodiscard]] VkImageView sceneColorView() const { return sceneColorCopy_.image.view; }
+    [[nodiscard]] VkImageView previewSceneColorView() const { return previewSceneColorCopy_.image.view; }
     [[nodiscard]] VkSampler sceneColorSampler() const { return sceneColorSampler_; }
     [[nodiscard]] VkImageView depthView() const { return depthImage_.view; }
     [[nodiscard]] VkImageView copyDepthForOutline(
@@ -125,9 +126,9 @@ public:
     [[nodiscard]] VkImage depthSourceImage() const;
     [[nodiscard]] VkImageView resolveDepthView() const { return resolveDepthImage_.view; }
     [[nodiscard]] VkImageView resolvedColorView() const { return resolvedColorImage_.view; }
-    [[nodiscard]] VkImage displayColorImage() const { return displayColorImage_.image; }
-    [[nodiscard]] VkImageLayout displayColorLayout() const { return displayColorLayout_; }
-    [[nodiscard]] VkImageView displayColorView() const { return displayColorImage_.view; }
+    [[nodiscard]] VkImage displayColorImage() const { return displayColor_.image.image; }
+    [[nodiscard]] VkImageLayout displayColorLayout() const { return displayColor_.state.layout; }
+    [[nodiscard]] VkImageView displayColorView() const { return displayColor_.image.view; }
     [[nodiscard]] VkImageView renderColorView() const;
     [[nodiscard]] VkImageView resolveColorView() const;
 
@@ -136,17 +137,26 @@ private:
         VkImage image = VK_NULL_HANDLE;
         VkImageView view = VK_NULL_HANDLE;
     };
+    // An image that outlives a frame, with what it was last used for.
+    struct SampledImage {
+        vulkanResources::OwnedImage image {};
+        vulkanResources::ImageState state {};
+    };
 
     void createSwapchain(VkSwapchainKHR oldSwapchain);
     void createAttachments();
-    void createResolvedColor();
-    void createMsaaColor();
-    void createDepth();
-    void createSceneColor();
-    void createDisplayColor();
+    [[nodiscard]] vulkanResources::OwnedImage createTarget(
+        std::string_view name,
+        VkFormat format,
+        VkExtent2D extent,
+        VkImageUsageFlags usage,
+        VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT) const;
     void destroyAttachments();
     [[nodiscard]] VkFormat chooseSceneColorFormat() const;
-    [[nodiscard]] vulkanResources::ImageState displayColorSourceState() const;
+    [[nodiscard]] SampledImage& sceneColorCopy(bool preview)
+    {
+        return preview ? previewSceneColorCopy_ : sceneColorCopy_;
+    }
     [[nodiscard]] VkSurfaceFormatKHR chooseSurfaceFormat(
         const std::vector<VkSurfaceFormatKHR>& formats) const;
     [[nodiscard]] VkPresentModeKHR choosePresentMode(
@@ -176,20 +186,16 @@ private:
     vulkanResources::OwnedImage depthImage_ {};
     vulkanResources::OwnedImage outlineDepthImage_ {};
     vulkanResources::OwnedImage resolveDepthImage_ {};
-    vulkanResources::OwnedImage sceneColorImage_ {};
-    // Preview refraction needs its own opaque scene, while sceneColorImage_
+    SampledImage sceneColorCopy_ {};
+    // Preview refraction needs its own opaque scene, while sceneColorCopy_
     // retains the completed main view for the inset's UI feather.
-    vulkanResources::OwnedImage previewSceneColorImage_ {};
-    vulkanResources::OwnedImage displayColorImage_ {};
-    VkSampler sceneColorSampler_ = VK_NULL_HANDLE;
-    VkImageLayout sceneColorLayout_ = VK_IMAGE_LAYOUT_UNDEFINED;
-    VkImageLayout previewSceneColorLayout_ = VK_IMAGE_LAYOUT_UNDEFINED;
+    SampledImage previewSceneColorCopy_ {};
     // There is one display image and more than one frame in flight, and in
     // the developer workspace ImGui samples it at the end of every frame.
     // The next frame's tonemap has to name that read as the thing it is
     // waiting on, or its write races a sample still in progress.
-    VkImageLayout displayColorLayout_ = VK_IMAGE_LAYOUT_UNDEFINED;
-    bool depthLayoutInitialized_ = false;
+    SampledImage displayColor_ {};
+    VkSampler sceneColorSampler_ = VK_NULL_HANDLE;
 };
 
 } // namespace sokoban

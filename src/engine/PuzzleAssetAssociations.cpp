@@ -1,7 +1,7 @@
 #include "engine/PuzzleAssetAssociations.hpp"
 
 #include "engine/AssetManifestEditor.hpp"
-#include "engine/render/RenderTypes.hpp"
+#include "engine/render/GroundSplatNames.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -71,11 +71,11 @@ void removePuzzleAssetAssociations(const std::filesystem::path& manifestPath, Pu
     auto editor = loadEditor(manifestPath);
     const auto name = groundSplatMapTextureNameForPuzzle(puzzle);
     for (std::size_t i = editor.textures().size(); i > 0; --i) {
-        if (editor.textures()[i - 1].name == name) (void)editor.removeTexture(i - 1);
+        if (editor.textures()[i - 1].name == name) (void)editor.remove<AssetManifest::Texture>(i - 1);
     }
     for (std::size_t i = editor.musicTracks().size(); i > 0; --i) {
         const auto& track = editor.musicTracks()[i - 1];
-        if (!track.character && track.puzzle == puzzle.value) (void)editor.removeMusicTrack(i - 1);
+        if (!track.character && track.puzzle == puzzle.value) (void)editor.remove<AssetManifest::MusicTrack>(i - 1);
     }
     saveEditor(editor);
 }
@@ -177,15 +177,8 @@ void restorePuzzleAssetAssociations(
     const DeletedPuzzleAssetAssociations& associations)
 {
     AssetManifestEditor editor = loadEditor(manifestPath);
-    for (AssetManifest::Texture texture : associations.splatMaps) {
-        editor.addTexture();
-        editor.updateTexture(editor.textures().size() - 1, std::move(texture));
-    }
-    if (associations.music) {
-        AssetManifest::MusicTrack track = *associations.music;
-        editor.addMusicTrack();
-        editor.updateMusicTrack(editor.musicTracks().size() - 1, std::move(track));
-    }
+    for (const AssetManifest::Texture& texture : associations.splatMaps) editor.add(texture);
+    if (associations.music) editor.add(*associations.music);
     saveEditor(editor);
 }
 

@@ -1,4 +1,5 @@
 #include "engine/MakerDraftCodec.hpp"
+#include "engine/JsonValues.hpp"
 #include "engine/TileTypes.hpp"
 #include "engine/text/MakerText.hpp"
 
@@ -12,22 +13,39 @@ namespace {
 
 template <typename Integer> Integer draftInteger(const nlohmann::json& value)
 {
-    if (value.is_number_unsigned()) {
-        const auto number = value.get<uint64_t>();
-        if (std::in_range<Integer>(number)) return static_cast<Integer>(number);
-    } else if (value.is_number_integer()) {
-        const auto number = value.get<int64_t>();
-        if (std::in_range<Integer>(number)) return static_cast<Integer>(number);
+    if (const auto number = wholeNumber<Integer>(value)) return *number;
+    throw std::runtime_error(std::string(tr(MakerText::TheOverworldDraftContainsAnInvalid)));
+}
+
+// The reverse of utf8FromLatin1. Anything else is left as it is, for the
+// puzzle parser to refuse.
+std::string latin1FromUtf8(std::string_view text)
+{
+    std::string bytes;
+    bytes.reserve(text.size());
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const auto lead = static_cast<unsigned char>(text[i]);
+        if ((lead == 0xc2 || lead == 0xc3) && i + 1 < text.size()) {
+            const auto next = static_cast<unsigned char>(text[++i]);
+            bytes.push_back(static_cast<char>((lead << 6) | (next & 0x3f)));
+        } else {
+            bytes.push_back(text[i]);
+        }
     }
-    throw std::runtime_error(
-        std::string(tr(MakerText::TheOverworldDraftContainsAnInvalid)));
+    return bytes;
+}
+
+// Every line that is not part of the grid is a record, whose text is UTF-8.
+bool isRecord(std::string_view line)
+{
+    return line.starts_with('@');
 }
 
 nlohmann::json encodeScreen(const OverworldDefinitionOverride& component)
 {
     nlohmann::json screen = {
         { "id", component.screen },
-        { "screen", Puzzle::serializeDefinition(component.definition) },
+        { "screen", encodeDefinition(component.definition) },
     };
     if (component.sourceFingerprint)
         screen["sourceFingerprint"] = *component.sourceFingerprint;
@@ -40,8 +58,7 @@ OverworldDefinitionOverride decodeScreen(
 {
     OverworldDefinitionOverride component {
         .screen = draftInteger<OverworldScreenId>(screen.at("id")),
-        .definition = Puzzle::parseDefinition(
-            screen.at("screen").get<std::vector<std::string>>(), name),
+        .definition = decodeDefinition(screen.at("screen"), name),
     };
     if (const auto fingerprint = screen.find("sourceFingerprint");
         fingerprint != screen.end())
@@ -50,6 +67,42 @@ OverworldDefinitionOverride decodeScreen(
 }
 
 } // namespace
+
+std::string utf8FromLatin1(std::string_view text)
+{
+    std::string encoded;
+    encoded.reserve(text.size() * 2);
+    for (const char c : text) {
+        const auto byte = static_cast<unsigned char>(c);
+        if (byte < 0x80) {
+            encoded.push_back(c);
+        } else {
+            encoded.push_back(static_cast<char>(0xc0 | (byte >> 6)));
+            encoded.push_back(static_cast<char>(0x80 | (byte & 0x3f)));
+        }
+    }
+    return encoded;
+}
+
+nlohmann::json encodeDefinition(const Puzzle::Definition& definition)
+{
+    auto lines = Puzzle::serializeDefinition(definition);
+    for (std::string& line : lines) {
+        if (!isRecord(line)) line = utf8FromLatin1(line);
+    }
+    return lines;
+}
+
+Puzzle::Definition decodeDefinition(
+    const nlohmann::json& encoded,
+    std::string_view name)
+{
+    auto lines = encoded.get<std::vector<std::string>>();
+    for (std::string& line : lines) {
+        if (!isRecord(line)) line = latin1FromUtf8(line);
+    }
+    return Puzzle::parseDefinition(lines, name);
+}
 
 void validateDraftGrid(const Puzzle::Definition& definition)
 {
@@ -126,7 +179,7 @@ OverworldDraftOverride decodeOverworld(
         }
         layout.screens.push_back({
             .id = component.screen,
-            .file = "screen" + std::to_string(component.screen) + ".scr",
+            .file = overworldScreenFilename(component.screen),
             .slot = { draftInteger<int>(slot[0]), draftInteger<int>(slot[1]) },
         });
         draft.definitions.push_back(std::move(component));

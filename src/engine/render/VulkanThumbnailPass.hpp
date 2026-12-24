@@ -1,13 +1,11 @@
 #pragma once
 
 #include "engine/TileType.hpp"
-#include "engine/render/RenderTypes.hpp"
 #include "engine/render/VulkanResourceUtils.hpp"
 
 #include <vulkan/vulkan.h>
 
 #include <chrono>
-#include <cstdint>
 #include <deque>
 #include <filesystem>
 #include <unordered_map>

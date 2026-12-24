@@ -2,19 +2,22 @@
 
 #include "engine/render/GltfMesh.hpp"
 #include "engine/render/GroundChunkGeometry.hpp"
-#include "engine/render/GpuSkinning.hpp"
 #include "engine/render/VulkanDebugUtils.hpp"
 #include "engine/render/ShaderCatalog.hpp"
-#include "engine/render/VulkanCloudLightPass.hpp"
+#include "engine/render/VulkanPostTargets.hpp"
 #include "engine/render/VulkanRenderConstants.hpp"
 #include "engine/render/VulkanResourceUtils.hpp"
 #include "engine/render/VulkanSceneDescriptors.hpp"
 #include "engine/render/WaterCellCachePlan.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <fstream>
+#include <span>
 #include <stdexcept>
+#include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -34,17 +37,10 @@ std::vector<char> readFile(const std::filesystem::path& path)
     return data;
 }
 
-// Every vertex layout the factory binds, in one table.
-//
-// The scene and the shadow pipelines each hand-rolled their own bindings and
-// attribute lists, and the two agreed on the location numbering only by
-// inspection: position 0, joints 5, weights 6 and attachment node 7 appear in
-// both, spelled out twice. That is exactly the trap the comment below warns
-// about, one function further along. A location exists once now.
-//
-// File scope rather than locals of the helper because a
-// VkPipelineVertexInputStateCreateInfo holds pointers into these, and it
-// outlives the call that builds it.
+// Every vertex layout the pipelines bind. A location exists once: the full
+// layouts, the outlines and the shadows number what they share alike. At file
+// scope because a VkPipelineVertexInputStateCreateInfo holds pointers into
+// these, and it outlives the call that builds it.
 constexpr VkVertexInputBindingDescription meshBinding {
     .binding = 0,
     .stride = sizeof(MeshVertex),
@@ -157,591 +153,359 @@ constexpr std::array skinnedOutlineAttributes {
     VkVertexInputAttributeDescription { 12, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(GpuSkinnedVertex, outlineNormal) },
 };
 
-} // namespace
+enum class VertexLayout : uint8_t {
+    None,
+    Mesh,
+    MeshPosition,
+    GroundChunk,
+    GroundChunkPosition,
+    SkinnedMesh,
+    SkinnedMeshPosition,
+    MeshOutline,
+    SkinnedMeshOutline,
+};
 
-VulkanPipelineFactory::~VulkanPipelineFactory()
+[[nodiscard]] VkPipelineVertexInputStateCreateInfo vertexInputFor(VertexLayout layout)
 {
-    destroy();
-}
-
-void VulkanPipelineFactory::create(CreateInfo createInfo)
-{
-    destroy();
-    device_ = createInfo.device;
-    pipelineCache_ = createInfo.pipelineCache;
-    shadowFormat_ = createInfo.shadowFormat;
-
-    VkPushConstantRange pushConstantRange {
-        .stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
-        .offset = 0,
-        // Sized for the shadow pipelines, which still take a whole
-        // GpuDrawInstance this way. Scene pipelines push only a
-        // DrawInstanceIndexPushConstants into the front of the same range.
-        .size = sizeof(GpuDrawInstance),
-    };
-    if (!createInfo.descriptorLayouts) {
-        throw std::runtime_error(
-            "Scene pipelines require scene and texture descriptor layouts");
-    }
-    const std::array<VkDescriptorSetLayout, 2> descriptorSetLayouts {
-        createInfo.descriptorLayouts->scene(),
-        createInfo.descriptorLayouts->textures(),
-    };
-    VkPipelineLayoutCreateInfo layoutInfo {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
-        .setLayoutCount = static_cast<uint32_t>(descriptorSetLayouts.size()),
-        .pSetLayouts = descriptorSetLayouts.data(),
-        .pushConstantRangeCount = 1,
-        .pPushConstantRanges = &pushConstantRange,
-    };
-    vkCheck(vkCreatePipelineLayout(device_, &layoutInfo, nullptr, &layout_),
-        "vkCreatePipelineLayout failed");
-    vulkanDebug::setObjectName(
-        device_, VK_OBJECT_TYPE_PIPELINE_LAYOUT, layout_, "Scene pipeline layout");
-    const VkPushConstantRange cachePushConstants {
-        .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT,
-        .offset = 0,
-        .size = sizeof(WaterCellCachePlan),
-    };
-    layoutInfo.setLayoutCount = 1;
-    layoutInfo.pPushConstantRanges = &cachePushConstants;
-    vkCheck(vkCreatePipelineLayout(device_, &layoutInfo, nullptr, &waterCellsLayout_),
-        "Water cell cache pipeline layout creation failed");
-
-    // Which attachment each pipeline draws into. Scene geometry and the
-    // post-process passes that run before the tonemap write the scene target;
-    // the tonemap and the UI write a display image.
-    const VkFormat sceneFormat = createInfo.sceneColorFormat;
-    const VkFormat displayFormat = createInfo.colorFormat;
-
-    // The modules live until every pipeline that was built from them exists.
-    // Each local is named after its catalog entry, so a pipeline below says
-    // which shaders it is made of.
-    //
-    // Named through the catalog rather than spelled again here. A path typed
-    // out at this call site is a file-not-found on the first launch after the
-    // change, with nothing between the typo and the user; a wrong catalog
-    // name does not compile.
-    struct LoadedShaderModules {
-        VkDevice device;
-        std::vector<VkShaderModule> modules;
-        ~LoadedShaderModules()
-        {
-            for (VkShaderModule module : modules) {
-                vkDestroyShaderModule(device, module, nullptr);
-            }
-        }
-    } loaded { .device = device_, .modules = {} };
-    loaded.modules.reserve(shaderCatalog::sources.size());
-    const auto shaderModule = [&](std::string_view name) {
-        // Reserved above, so recording a module cannot fail after creating it.
-        return loaded.modules.emplace_back(createShaderModule(
-            createInfo.assetRoot / "shaders" /
-            shaderCatalog::compiledName(name)));
-    };
-    try {
-        const VkShaderModule triangleVert = shaderModule(shaderCatalog::triangleVert);
-        const VkShaderModule triangleFrag = shaderModule(shaderCatalog::triangleFrag);
-        const VkShaderModule shadowVert = shaderModule(shaderCatalog::shadowVert);
-        const VkShaderModule modelVert = shaderModule(shaderCatalog::modelVert);
-        const VkShaderModule modelShadowVert =
-            shaderModule(shaderCatalog::modelShadowVert);
-        const VkShaderModule fullscreenVert =
-            shaderModule(shaderCatalog::fullscreenVert);
-        const VkShaderModule ssaoFrag = shaderModule(shaderCatalog::ssaoFrag);
-        const VkShaderModule ssaoCompositeFrag =
-            shaderModule(shaderCatalog::ssaoCompositeFrag);
-        const VkShaderModule waterFrag = shaderModule(shaderCatalog::waterFrag);
-        const VkShaderModule mirrorEnergyFrag =
-            shaderModule(shaderCatalog::mirrorEnergyFrag);
-        const VkShaderModule groundSplatFrag =
-            shaderModule(shaderCatalog::groundSplatFrag);
-        const VkShaderModule groundBodyVert = shaderModule(shaderCatalog::groundBodyVert);
-        const VkShaderModule groundBodyFrag = shaderModule(shaderCatalog::groundBodyFrag);
-        const VkShaderModule worldTransitionFrag =
-            shaderModule(shaderCatalog::worldTransitionFrag);
-        const VkShaderModule skinnedModelVert =
-            shaderModule(shaderCatalog::skinnedModelVert);
-        const VkShaderModule skinnedModelShadowVert =
-            shaderModule(shaderCatalog::skinnedModelShadowVert);
-        const VkShaderModule tonemapFrag = shaderModule(shaderCatalog::tonemapFrag);
-        const VkShaderModule uiFrag = shaderModule(shaderCatalog::uiFrag);
-        const VkShaderModule atmosphereFrag =
-            shaderModule(shaderCatalog::atmosphereFrag);
-        const VkShaderModule atmosphereCompositeFrag =
-            shaderModule(shaderCatalog::atmosphereCompositeFrag);
-        const VkShaderModule bloomExtractFrag =
-            shaderModule(shaderCatalog::bloomExtractFrag);
-        const VkShaderModule bloomBlurFrag = shaderModule(shaderCatalog::bloomBlurFrag);
-        const VkShaderModule bloomWideHorizontalFrag =
-            shaderModule(shaderCatalog::bloomWideHorizontalFrag);
-        const VkShaderModule bloomWideVerticalFrag =
-            shaderModule(shaderCatalog::bloomWideVerticalFrag);
-        const VkShaderModule portalEnergyFrag =
-            shaderModule(shaderCatalog::portalEnergyFrag);
-        const VkShaderModule skyCloudsFrag = shaderModule(shaderCatalog::skyCloudsFrag);
-        const VkShaderModule backgroundIslandVert = shaderModule(shaderCatalog::backgroundIslandVert);
-        const VkShaderModule backgroundIslandFrag = shaderModule(shaderCatalog::backgroundIslandFrag);
-        const VkShaderModule backgroundIslandWaterfallVert =
-            shaderModule(shaderCatalog::backgroundIslandWaterfallVert);
-        const VkShaderModule backgroundIslandWaterfallFrag =
-            shaderModule(shaderCatalog::backgroundIslandWaterfallFrag);
-        const VkShaderModule cloudLightMapFrag =
-            shaderModule(shaderCatalog::cloudLightMapFrag);
-        const VkShaderModule groundChunkVert =
-            shaderModule(shaderCatalog::groundChunkVert);
-        const VkShaderModule groundChunkShadowVert =
-            shaderModule(shaderCatalog::groundChunkShadowVert);
-        const VkShaderModule groundChunkFrag =
-            shaderModule(shaderCatalog::groundChunkFrag);
-        const VkShaderModule waterCellsComp =
-            shaderModule(shaderCatalog::waterCellsComp);
-        const VkComputePipelineCreateInfo cachePipelineInfo {
-            .sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
-            .stage = {
-                .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-                .stage = VK_SHADER_STAGE_COMPUTE_BIT,
-                .module = waterCellsComp,
-                .pName = "main",
-            },
-            .layout = waterCellsLayout_,
+    const auto describe = [](const VkVertexInputBindingDescription& binding,
+                              std::span<const VkVertexInputAttributeDescription> attributes) {
+        return VkPipelineVertexInputStateCreateInfo {
+            .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
+            .vertexBindingDescriptionCount = 1,
+            .pVertexBindingDescriptions = &binding,
+            .vertexAttributeDescriptionCount = static_cast<uint32_t>(attributes.size()),
+            .pVertexAttributeDescriptions = attributes.data(),
         };
-        vkCheck(vkCreateComputePipelines(device_, pipelineCache_, 1,
-            &cachePipelineInfo, nullptr, &waterCells_), "Water cell cache pipeline creation failed");
-        const VkShaderModule outlineVert = shaderModule(shaderCatalog::outlineVert);
-        const VkShaderModule outlineSkinnedVert =
-            shaderModule(shaderCatalog::outlineSkinnedVert);
-        const VkShaderModule outlineBoxVert =
-            shaderModule(shaderCatalog::outlineBoxVert);
-        const VkShaderModule outlineFrag = shaderModule(shaderCatalog::outlineFrag);
-        outline_ = createScenePipeline(
-            outlineVert, outlineFrag, VertexLayout::MeshOutline,
-            createInfo.sampleCount, createInfo.depthFormat, sceneFormat, false);
-        outlineSkinned_ = createScenePipeline(
-            outlineSkinnedVert, outlineFrag, VertexLayout::SkinnedMeshOutline,
-            createInfo.sampleCount, createInfo.depthFormat, sceneFormat, false);
-        outlineBox_ = createScenePipeline(
-            outlineBoxVert, outlineFrag, VertexLayout::None,
-            createInfo.sampleCount, createInfo.depthFormat, sceneFormat, false);
-        const VkShaderModule debugLinkFrag = shaderModule(shaderCatalog::debugLinkFrag);
-        const VkShaderModule debugLinkVert = shaderModule(shaderCatalog::debugLinkVert);
-        debugLink_ = createScenePipeline(
-            debugLinkVert, debugLinkFrag, VertexLayout::None,
-            createInfo.sampleCount, createInfo.depthFormat, sceneFormat, false);
-
-        scene_ = createScenePipeline(
-            triangleVert, triangleFrag, VertexLayout::None,
-            createInfo.sampleCount, createInfo.depthFormat, sceneFormat,
-            createInfo.wireframe);
-        sceneOpaque_ = createScenePipeline(
-            triangleVert, triangleFrag, VertexLayout::None,
-            createInfo.sampleCount, createInfo.depthFormat, sceneFormat,
-            createInfo.wireframe, Target::SceneOpaque);
-        // The sky draws before scene geometry into the same HDR/MSAA target.
-        // Its fragment alpha is zero, so SSAO has no ambient surface to shade.
-        skyClouds_ = createScenePipeline(
-            fullscreenVert, skyCloudsFrag, VertexLayout::None,
-            createInfo.sampleCount, createInfo.depthFormat, sceneFormat,
-            false, Target::SceneOpaque);
-        // The islands below the board draw straight after the sky, into the
-        // same target and with the same zero alpha.
-        backgroundIslands_ = createScenePipeline(
-            backgroundIslandVert, backgroundIslandFrag, VertexLayout::Mesh,
-            createInfo.sampleCount, createInfo.depthFormat, sceneFormat,
-            false, Target::SceneOpaque);
-        // Their waterfalls are soft particles laid over them: blended, and
-        // like every blended scene draw they leave the target's alpha, the
-        // ambient mask, as the islands wrote it.
-        backgroundIslandWaterfalls_ = createScenePipeline(
-            backgroundIslandWaterfallVert, backgroundIslandWaterfallFrag, VertexLayout::None,
-            createInfo.sampleCount, createInfo.depthFormat, sceneFormat,
-            false, Target::SceneBlended);
-        water_ = createScenePipeline(
-            triangleVert, waterFrag, VertexLayout::None,
-            createInfo.sampleCount, createInfo.depthFormat, sceneFormat,
-            createInfo.wireframe, Target::SceneBlended, createInfo.waterCellCacheEnabled);
-        mirrorEnergy_ = createScenePipeline(
-            triangleVert, mirrorEnergyFrag, VertexLayout::None,
-            createInfo.sampleCount, createInfo.depthFormat, sceneFormat,
-            createInfo.wireframe);
-        portalEnergy_ = createScenePipeline(
-            triangleVert, portalEnergyFrag, VertexLayout::None,
-            createInfo.sampleCount, createInfo.depthFormat, sceneFormat,
-            createInfo.wireframe);
-        groundSplat_ = createScenePipeline(
-            triangleVert, groundSplatFrag, VertexLayout::None,
-            createInfo.sampleCount, createInfo.depthFormat, sceneFormat,
-            createInfo.wireframe);
-        groundBody_ = createScenePipeline(
-            groundBodyVert, groundBodyFrag, VertexLayout::None,
-            createInfo.sampleCount, createInfo.depthFormat, sceneFormat,
-            createInfo.wireframe);
-        groundBodyOpaque_ = createScenePipeline(
-            groundBodyVert, groundBodyFrag, VertexLayout::None,
-            createInfo.sampleCount, createInfo.depthFormat, sceneFormat,
-            createInfo.wireframe, Target::SceneOpaque);
-        groundSplatOpaque_ = createScenePipeline(
-            triangleVert, groundSplatFrag, VertexLayout::None,
-            createInfo.sampleCount, createInfo.depthFormat, sceneFormat,
-            createInfo.wireframe, Target::SceneOpaque);
-        groundChunkOpaque_ = createScenePipeline(
-            groundChunkVert, groundChunkFrag,
-            VertexLayout::GroundChunk,
-            createInfo.sampleCount, createInfo.depthFormat, sceneFormat,
-            createInfo.wireframe, Target::SceneOpaque);
-        // The game's UI has its own fragment path and composites after the
-        // tonemap, onto the swapchain or onto the display image the developer
-        // workspace publishes. It retains the shared instanced-quad vertex
-        // transport without pulling scene lighting into the fragment stage.
-        ui_ = createScenePipeline(
-            triangleVert, uiFrag, VertexLayout::None,
-            VK_SAMPLE_COUNT_1_BIT, VK_FORMAT_UNDEFINED, displayFormat,
-            createInfo.wireframe, Target::Display);
-        model_ = createScenePipeline(
-            modelVert, triangleFrag, VertexLayout::Mesh,
-            createInfo.sampleCount, createInfo.depthFormat, sceneFormat,
-            createInfo.wireframe);
-        modelOpaque_ = createScenePipeline(
-            modelVert, triangleFrag, VertexLayout::Mesh,
-            createInfo.sampleCount, createInfo.depthFormat, sceneFormat,
-            createInfo.wireframe, Target::SceneOpaque);
-        mirrorEnergyModel_ = createScenePipeline(
-            modelVert, mirrorEnergyFrag, VertexLayout::Mesh,
-            createInfo.sampleCount, createInfo.depthFormat, sceneFormat,
-            createInfo.wireframe);
-        skinnedModel_ = createScenePipeline(
-            skinnedModelVert, triangleFrag, VertexLayout::SkinnedMesh,
-            createInfo.sampleCount, createInfo.depthFormat, sceneFormat,
-            createInfo.wireframe);
-        skinnedModelOpaque_ = createScenePipeline(
-            skinnedModelVert, triangleFrag, VertexLayout::SkinnedMesh,
-            createInfo.sampleCount, createInfo.depthFormat, sceneFormat,
-            createInfo.wireframe, Target::SceneOpaque);
-        skinnedMirrorEnergyModel_ = createScenePipeline(
-            skinnedModelVert, mirrorEnergyFrag, VertexLayout::SkinnedMesh,
-            createInfo.sampleCount, createInfo.depthFormat, sceneFormat,
-            createInfo.wireframe);
-        shadow_ = createShadowPipeline(shadowVert, VertexLayout::None);
-        modelShadow_ = createShadowPipeline(modelShadowVert, VertexLayout::MeshPosition);
-        groundChunkShadow_ = createShadowPipeline(
-            groundChunkShadowVert, VertexLayout::GroundChunkPosition);
-        skinnedModelShadow_ = createShadowPipeline(
-            skinnedModelShadowVert, VertexLayout::SkinnedMeshPosition);
-        // The clouds' openings for the cloud light, drawn before anything
-        // that takes the sun.
-        cloudLightMap_ = createPostProcessPipeline(
-            fullscreenVert, cloudLightMapFrag, VulkanCloudLightPass::format);
-        ssao_ = createPostProcessPipeline(
-            fullscreenVert, ssaoFrag, VK_FORMAT_R8_UNORM);
-        ssaoComposite_ = createPostProcessPipeline(
-            fullscreenVert, ssaoCompositeFrag, sceneFormat);
-        // Expensive volumetric integration is always single-sample and writes
-        // a reduced-resolution scattering/transmittance target. The composite
-        // blends that result over the scene in place; its MSAA twin exists
-        // only for the overworld mirror continuation.
-        atmosphere_ = createPostProcessPipeline(
-            fullscreenVert, atmosphereFrag, sceneFormat);
-        atmosphereComposite_ = createPostProcessPipeline(
-            fullscreenVert, atmosphereCompositeFrag, sceneFormat,
-            VK_SAMPLE_COUNT_1_BIT, PostProcessBlend::Atmosphere);
-        atmosphereCompositeMultisample_ = createPostProcessPipeline(
-            fullscreenVert, atmosphereCompositeFrag, sceneFormat, createInfo.sampleCount);
-        bloomExtract_ = createPostProcessPipeline(
-            fullscreenVert, bloomExtractFrag, sceneFormat);
-        bloomBlur_ = createPostProcessPipeline(
-            fullscreenVert, bloomBlurFrag, sceneFormat);
-        bloomWideHorizontal_ = createPostProcessPipeline(
-            fullscreenVert, bloomWideHorizontalFrag, sceneFormat);
-        // The skirt is laid over the core with the atmosphere's blend:
-        // source + target * source alpha.
-        bloomWideVertical_ = createPostProcessPipeline(
-            fullscreenVert, bloomWideVerticalFrag, sceneFormat,
-            VK_SAMPLE_COUNT_1_BIT, PostProcessBlend::Atmosphere);
-        worldTransition_ = createPostProcessPipeline(
-            fullscreenVert, worldTransitionFrag, sceneFormat);
-        tonemap_ = createPostProcessPipeline(
-            fullscreenVert, tonemapFrag, displayFormat);
-        const std::array namedPipelines {
-            std::pair { outline_, "Item outline pipeline" },
-            std::pair { outlineSkinned_, "Item skinned outline pipeline" },
-            std::pair { outlineBox_, "Item box outline pipeline" },
-            std::pair { debugLink_, "Dotted item link pipeline" },
-            std::pair { scene_, "Scene pipeline" },
-            std::pair { sceneOpaque_, "Scene pipeline (opaque)" },
-            std::pair { skyClouds_, "Layered sky clouds pipeline" },
-            std::pair { backgroundIslands_, "Background islands pipeline" },
-            std::pair {
-                backgroundIslandWaterfalls_, "Background island waterfalls pipeline" },
-            std::pair { groundSplatOpaque_, "Ground splat pipeline (opaque)" },
-            std::pair { groundChunkOpaque_, "Ground chunk pipeline (opaque)" },
-            std::pair { modelOpaque_, "Model pipeline (opaque)" },
-            std::pair {
-                skinnedModelOpaque_, "Skinned model pipeline (opaque)" },
-            std::pair { water_, "Water pipeline" },
-            std::pair { mirrorEnergy_, "Mirror energy pipeline" },
-            std::pair { portalEnergy_, "Portal rings and energy beam pipeline" },
-            std::pair { groundSplat_, "Ground splat pipeline" },
-            std::pair { groundBody_, "Ground body pipeline" },
-            std::pair { groundBodyOpaque_, "Ground body pipeline (opaque)" },
-            std::pair { ui_, "UI pipeline" },
-            std::pair { model_, "Model pipeline" },
-            std::pair { mirrorEnergyModel_, "Mirror energy model pipeline" },
-            std::pair { skinnedModel_, "Skinned model pipeline" },
-            std::pair { skinnedMirrorEnergyModel_, "Skinned mirror energy model pipeline" },
-            std::pair { shadow_, "Directional shadow pipeline" },
-            std::pair { modelShadow_, "Model shadow pipeline" },
-            std::pair { groundChunkShadow_, "Ground chunk sun shadow pipeline" },
-            std::pair { skinnedModelShadow_, "Skinned model shadow pipeline" },
-            std::pair { cloudLightMap_, "Cloud light map pipeline" },
-            std::pair { ssao_, "SSAO pipeline" },
-            std::pair { ssaoComposite_, "SSAO composite pipeline" },
-            std::pair { atmosphere_, "Volumetric atmosphere pipeline" },
-            std::pair {
-                atmosphereComposite_,
-                "Volumetric atmosphere composite pipeline" },
-            std::pair {
-                atmosphereCompositeMultisample_,
-                "Volumetric atmosphere composite pipeline (multisample)" },
-            std::pair { bloomExtract_, "Bloom extract pipeline" },
-            std::pair { bloomBlur_, "Bloom blur pipeline" },
-            std::pair { bloomWideHorizontal_, "Bloom wide horizontal pipeline" },
-            std::pair { bloomWideVertical_, "Bloom wide vertical pipeline" },
-            std::pair { worldTransition_, "World transition pipeline" },
-            std::pair { tonemap_, "Tonemap pipeline" },
-        };
-        for (const auto& [pipeline, name] : namedPipelines) {
-            vulkanDebug::setObjectName(
-                device_, VK_OBJECT_TYPE_PIPELINE, pipeline, name);
-        }
-    } catch (...) {
-        destroy();
-        throw;
-    }
-    createdFrom_ = std::move(createInfo);
-}
-
-bool VulkanPipelineFactory::builtFrom(const CreateInfo& other) const
-{
-    return device_ != VK_NULL_HANDLE &&
-        createdFrom_.device == other.device &&
-        createdFrom_.pipelineCache == other.pipelineCache &&
-        createdFrom_.assetRoot == other.assetRoot &&
-        createdFrom_.descriptorLayouts != nullptr &&
-        createdFrom_.descriptorLayouts == other.descriptorLayouts &&
-        createdFrom_.colorFormat == other.colorFormat &&
-        createdFrom_.sceneColorFormat == other.sceneColorFormat &&
-        createdFrom_.depthFormat == other.depthFormat &&
-        createdFrom_.shadowFormat == other.shadowFormat &&
-        createdFrom_.sampleCount == other.sampleCount &&
-        createdFrom_.wireframe == other.wireframe &&
-        createdFrom_.waterCellCacheEnabled == other.waterCellCacheEnabled;
-}
-
-void VulkanPipelineFactory::destroy()
-{
-    if (device_) {
-        const std::array pipelines {
-            scene_, sceneOpaque_, skyClouds_, backgroundIslands_, backgroundIslandWaterfalls_,
-            water_, waterCells_, mirrorEnergy_, portalEnergy_, groundSplat_,
-            groundSplatOpaque_, groundBody_, groundBodyOpaque_, ui_, model_, modelOpaque_,
-            groundChunkOpaque_, groundChunkShadow_,
-            mirrorEnergyModel_, skinnedModel_, skinnedModelOpaque_,
-            skinnedMirrorEnergyModel_,
-            shadow_, modelShadow_, skinnedModelShadow_,
-            cloudLightMap_,
-            ssao_, ssaoComposite_, atmosphere_, atmosphereComposite_,
-            atmosphereCompositeMultisample_,
-            bloomExtract_, bloomBlur_, bloomWideHorizontal_, bloomWideVertical_,
-            worldTransition_, tonemap_,
-            outline_, outlineSkinned_, outlineBox_,
-            debugLink_,
-        };
-        for (VkPipeline pipeline : pipelines) {
-            if (pipeline) {
-                vkDestroyPipeline(device_, pipeline, nullptr);
-            }
-        }
-        if (layout_) {
-            vkDestroyPipelineLayout(device_, layout_, nullptr);
-        }
-        if (waterCellsLayout_) {
-            vkDestroyPipelineLayout(device_, waterCellsLayout_, nullptr);
-        }
-    }
-    scene_ = VK_NULL_HANDLE;
-    sceneOpaque_ = VK_NULL_HANDLE;
-    skyClouds_ = VK_NULL_HANDLE;
-    backgroundIslands_ = VK_NULL_HANDLE;
-    backgroundIslandWaterfalls_ = VK_NULL_HANDLE;
-    groundSplatOpaque_ = VK_NULL_HANDLE;
-    groundChunkOpaque_ = VK_NULL_HANDLE;
-    groundChunkShadow_ = VK_NULL_HANDLE;
-    modelOpaque_ = VK_NULL_HANDLE;
-    skinnedModelOpaque_ = VK_NULL_HANDLE;
-    water_ = VK_NULL_HANDLE;
-    waterCells_ = VK_NULL_HANDLE;
-    waterCellsLayout_ = VK_NULL_HANDLE;
-    mirrorEnergy_ = VK_NULL_HANDLE;
-    portalEnergy_ = VK_NULL_HANDLE;
-    groundSplat_ = VK_NULL_HANDLE;
-    groundBody_ = VK_NULL_HANDLE;
-    groundBodyOpaque_ = VK_NULL_HANDLE;
-    ui_ = VK_NULL_HANDLE;
-    model_ = VK_NULL_HANDLE;
-    mirrorEnergyModel_ = VK_NULL_HANDLE;
-    skinnedModel_ = VK_NULL_HANDLE;
-    skinnedMirrorEnergyModel_ = VK_NULL_HANDLE;
-    shadow_ = VK_NULL_HANDLE;
-    modelShadow_ = VK_NULL_HANDLE;
-    skinnedModelShadow_ = VK_NULL_HANDLE;
-    cloudLightMap_ = VK_NULL_HANDLE;
-    ssao_ = VK_NULL_HANDLE;
-    ssaoComposite_ = VK_NULL_HANDLE;
-    atmosphere_ = VK_NULL_HANDLE;
-    atmosphereComposite_ = VK_NULL_HANDLE;
-    atmosphereCompositeMultisample_ = VK_NULL_HANDLE;
-    bloomExtract_ = VK_NULL_HANDLE;
-    bloomBlur_ = VK_NULL_HANDLE;
-    bloomWideHorizontal_ = VK_NULL_HANDLE;
-    bloomWideVertical_ = VK_NULL_HANDLE;
-    worldTransition_ = VK_NULL_HANDLE;
-    tonemap_ = VK_NULL_HANDLE;
-    outline_ = VK_NULL_HANDLE;
-    outlineSkinned_ = VK_NULL_HANDLE;
-    outlineBox_ = VK_NULL_HANDLE;
-    debugLink_ = VK_NULL_HANDLE;
-    layout_ = VK_NULL_HANDLE;
-    shadowFormat_ = VK_FORMAT_UNDEFINED;
-    pipelineCache_ = VK_NULL_HANDLE;
-    device_ = VK_NULL_HANDLE;
-    // Last: the pipeline layouts built against these are gone by now.
-    createdFrom_ = {};
-}
-
-VkShaderModule VulkanPipelineFactory::createShaderModule(
-    const std::filesystem::path& path) const
-{
-    const std::vector<char> code = readFile(path);
-    VkShaderModuleCreateInfo createInfo {
-        .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
-        .codeSize = code.size(),
-        .pCode = reinterpret_cast<const uint32_t*>(code.data()),
-    };
-    VkShaderModule result = VK_NULL_HANDLE;
-    vkCheck(vkCreateShaderModule(device_, &createInfo, nullptr, &result),
-        "vkCreateShaderModule failed");
-    vulkanDebug::setObjectName(
-        device_,
-        VK_OBJECT_TYPE_SHADER_MODULE,
-        result,
-        path.filename().string());
-    return result;
-}
-
-// The vertex-input state for one layout.
-//
-// A private static member rather than a file-local function because
-// VertexLayout is private, and static because it reads nothing but the tables
-// above. Both pipeline creators call it, which is the point: the scene one
-// used to answer "nothing" for the two position layouts and the shadow one
-// "nothing" for the two full ones, so between them every layout was described
-// twice and half-described once.
-VkPipelineVertexInputStateCreateInfo VulkanPipelineFactory::vertexInputFor(
-    VertexLayout layout)
-{
-    VkPipelineVertexInputStateCreateInfo info {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
     };
     switch (layout) {
-    case VertexLayout::None:
-        return info;
     case VertexLayout::Mesh:
-        info.pVertexBindingDescriptions = &meshBinding;
-        info.pVertexAttributeDescriptions = meshAttributes.data();
-        info.vertexAttributeDescriptionCount =
-            static_cast<uint32_t>(meshAttributes.size());
-        break;
+        return describe(meshBinding, meshAttributes);
     case VertexLayout::MeshPosition:
-        info.pVertexBindingDescriptions = &meshBinding;
-        info.pVertexAttributeDescriptions = meshPositionAttributes.data();
-        info.vertexAttributeDescriptionCount = static_cast<uint32_t>(meshPositionAttributes.size());
-        break;
+        return describe(meshBinding, meshPositionAttributes);
     case VertexLayout::GroundChunk:
-        info.pVertexBindingDescriptions = &groundChunkBinding;
-        info.pVertexAttributeDescriptions = groundChunkAttributes.data();
-        info.vertexAttributeDescriptionCount =
-            static_cast<uint32_t>(groundChunkAttributes.size());
-        break;
+        return describe(groundChunkBinding, groundChunkAttributes);
     case VertexLayout::GroundChunkPosition:
-        info.pVertexBindingDescriptions = &groundChunkBinding;
-        info.pVertexAttributeDescriptions = groundChunkAttributes.data();
-        info.vertexAttributeDescriptionCount = 1;
-        break;
+        return describe(groundChunkBinding, std::span(groundChunkAttributes).first(1));
     case VertexLayout::SkinnedMesh:
-        info.pVertexBindingDescriptions = &skinnedBinding;
-        info.pVertexAttributeDescriptions = skinnedAttributes.data();
-        info.vertexAttributeDescriptionCount =
-            static_cast<uint32_t>(skinnedAttributes.size());
-        break;
+        return describe(skinnedBinding, skinnedAttributes);
     case VertexLayout::SkinnedMeshPosition:
-        info.pVertexBindingDescriptions = &skinnedBinding;
-        info.pVertexAttributeDescriptions = skinnedPositionAttributes.data();
-        info.vertexAttributeDescriptionCount =
-            static_cast<uint32_t>(skinnedPositionAttributes.size());
-        break;
+        return describe(skinnedBinding, skinnedPositionAttributes);
     case VertexLayout::MeshOutline:
-        info.pVertexBindingDescriptions = &meshBinding;
-        info.pVertexAttributeDescriptions = meshOutlineAttributes.data();
-        info.vertexAttributeDescriptionCount =
-            static_cast<uint32_t>(meshOutlineAttributes.size());
-        break;
+        return describe(meshBinding, meshOutlineAttributes);
     case VertexLayout::SkinnedMeshOutline:
-        info.pVertexBindingDescriptions = &skinnedBinding;
-        info.pVertexAttributeDescriptions = skinnedOutlineAttributes.data();
-        info.vertexAttributeDescriptionCount =
-            static_cast<uint32_t>(skinnedOutlineAttributes.size());
+        return describe(skinnedBinding, skinnedOutlineAttributes);
+    case VertexLayout::None:
         break;
     }
-    info.vertexBindingDescriptionCount = 1;
-    return info;
+    return { .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO };
 }
 
-VkPipeline VulkanPipelineFactory::createScenePipeline(
-    VkShaderModule vertexShader,
-    VkShaderModule fragmentShader,
-    VertexLayout vertexLayout,
-    VkSampleCountFlagBits sampleCount,
-    VkFormat depthFormat,
-    VkFormat colorFormat,
-    bool wireframe,
-    Target target,
-    bool waterCellCacheEnabled) const
+// What a pipeline draws into, which decides several things together because
+// they are not independent: the format and sample count, whether it blends,
+// what its alpha channel means, and whether the fragment shader is
+// specialized to produce that alpha.
+//
+// The scene target's alpha is not an opacity. It carries the share of each
+// pixel's light that came from the ambient term, which is what the SSAO
+// composite scales its effect by, so that occlusion stops darkening direct
+// sunlight. Opaque scene draws write it; blended scene draws must leave it
+// untouched, so a translucent surface inherits the mask of the geometry
+// behind it rather than blending garbage over it. Only a draw targeting a
+// display image still writes a real alpha.
+enum class Target : uint8_t {
+    // Draws of the scene, with the depth test.
+    SceneBlended,
+    SceneOpaque,
+    // The game's UI, over a display image.
+    Overlay,
+    // Depth alone, with no fragment shader.
+    ShadowMap,
+    // Full-screen passes. Each replaces what it draws over.
+    CloudLight,
+    AmbientOcclusion,
+    PostScene,
+    PostSceneMultisampled,
+    PostDisplay,
+    // The one that does not: fixed-function blending applies scattering and
+    // transmittance, source + target * source alpha, directly to the target
+    // without first copying it.
+    PostSceneOver,
+};
+
+struct PipelineDescription {
+    RenderPipeline pipeline;
+    const char* name;
+    std::string_view vertexShader;
+    std::string_view fragmentShader;
+    Target target = Target::SceneBlended;
+    VertexLayout vertices = VertexLayout::None;
+    // Drawn as lines while the wireframe view is on.
+    bool wireframe = true;
+};
+
+namespace shaders = shaderCatalog;
+
+// Shaders are named through the catalog: a wrong catalog name does not
+// compile, while a path typed out here is a file-not-found on the first
+// launch after the change.
+constexpr PipelineDescription descriptions[] {
+    { RenderPipeline::Scene, "Scene pipeline",
+        shaders::triangleVert, shaders::triangleFrag },
+    { RenderPipeline::SceneOpaque, "Scene pipeline (opaque)",
+        shaders::triangleVert, shaders::triangleFrag, Target::SceneOpaque },
+    { RenderPipeline::GroundSplat, "Ground splat pipeline",
+        shaders::triangleVert, shaders::groundSplatFrag },
+    { RenderPipeline::GroundSplatOpaque, "Ground splat pipeline (opaque)",
+        shaders::triangleVert, shaders::groundSplatFrag, Target::SceneOpaque },
+    { RenderPipeline::GroundBody, "Ground body pipeline",
+        shaders::groundBodyVert, shaders::groundBodyFrag },
+    { RenderPipeline::GroundBodyOpaque, "Ground body pipeline (opaque)",
+        shaders::groundBodyVert, shaders::groundBodyFrag, Target::SceneOpaque },
+    { RenderPipeline::GroundChunkOpaque, "Ground chunk pipeline (opaque)",
+        shaders::groundChunkVert, shaders::groundChunkFrag, Target::SceneOpaque,
+        VertexLayout::GroundChunk },
+    { RenderPipeline::Water, "Water pipeline",
+        shaders::triangleVert, shaders::waterFrag },
+    { RenderPipeline::MirrorEnergy, "Mirror energy pipeline",
+        shaders::triangleVert, shaders::mirrorEnergyFrag },
+    { RenderPipeline::PortalEnergy, "Portal rings and energy beam pipeline",
+        shaders::triangleVert, shaders::portalEnergyFrag },
+    { RenderPipeline::ModelOpaque, "Model pipeline (opaque)",
+        shaders::modelVert, shaders::triangleFrag, Target::SceneOpaque, VertexLayout::Mesh },
+    { RenderPipeline::SkinnedModelOpaque, "Skinned model pipeline (opaque)",
+        shaders::skinnedModelVert, shaders::triangleFrag, Target::SceneOpaque,
+        VertexLayout::SkinnedMesh },
+    { RenderPipeline::Model, "Model pipeline",
+        shaders::modelVert, shaders::triangleFrag, Target::SceneBlended, VertexLayout::Mesh },
+    { RenderPipeline::SkinnedModel, "Skinned model pipeline",
+        shaders::skinnedModelVert, shaders::triangleFrag, Target::SceneBlended,
+        VertexLayout::SkinnedMesh },
+    { RenderPipeline::MirrorEnergyModel, "Mirror energy model pipeline",
+        shaders::modelVert, shaders::mirrorEnergyFrag, Target::SceneBlended,
+        VertexLayout::Mesh },
+    { RenderPipeline::SkinnedMirrorEnergyModel, "Skinned mirror energy model pipeline",
+        shaders::skinnedModelVert, shaders::mirrorEnergyFrag, Target::SceneBlended,
+        VertexLayout::SkinnedMesh },
+    // The sky draws before scene geometry into the same HDR/MSAA target. Its
+    // fragment alpha is zero, so SSAO has no ambient surface to shade. The
+    // islands draw straight after it, with the same zero alpha. Their
+    // waterfalls are blended, and like every blended scene draw they leave the
+    // target's alpha as the islands wrote it.
+    { RenderPipeline::SkyClouds, "Layered sky clouds pipeline",
+        shaders::fullscreenVert, shaders::skyCloudsFrag, Target::SceneOpaque,
+        VertexLayout::None, false },
+    { RenderPipeline::BackgroundIslands, "Background islands pipeline",
+        shaders::backgroundIslandVert, shaders::backgroundIslandFrag, Target::SceneOpaque,
+        VertexLayout::Mesh, false },
+    { RenderPipeline::BackgroundIslandWaterfalls, "Background island waterfalls pipeline",
+        shaders::backgroundIslandWaterfallVert, shaders::backgroundIslandWaterfallFrag,
+        Target::SceneBlended, VertexLayout::None, false },
+    { RenderPipeline::Outline, "Item outline pipeline",
+        shaders::outlineVert, shaders::outlineFrag, Target::SceneBlended,
+        VertexLayout::MeshOutline, false },
+    { RenderPipeline::OutlineSkinned, "Item skinned outline pipeline",
+        shaders::outlineSkinnedVert, shaders::outlineFrag, Target::SceneBlended,
+        VertexLayout::SkinnedMeshOutline, false },
+    { RenderPipeline::OutlineBox, "Item box outline pipeline",
+        shaders::outlineBoxVert, shaders::outlineFrag, Target::SceneBlended,
+        VertexLayout::None, false },
+    { RenderPipeline::DebugLink, "Dotted item link pipeline",
+        shaders::debugLinkVert, shaders::debugLinkFrag, Target::SceneBlended,
+        VertexLayout::None, false },
+    { RenderPipeline::Shadow, "Directional shadow pipeline",
+        shaders::shadowVert, {}, Target::ShadowMap },
+    { RenderPipeline::ModelShadow, "Model shadow pipeline",
+        shaders::modelShadowVert, {}, Target::ShadowMap, VertexLayout::MeshPosition },
+    { RenderPipeline::SkinnedModelShadow, "Skinned model shadow pipeline",
+        shaders::skinnedModelShadowVert, {}, Target::ShadowMap,
+        VertexLayout::SkinnedMeshPosition },
+    { RenderPipeline::GroundChunkShadow, "Ground chunk sun shadow pipeline",
+        shaders::groundChunkShadowVert, {}, Target::ShadowMap,
+        VertexLayout::GroundChunkPosition },
+    // The clouds' openings for the cloud light, drawn before anything that
+    // takes the sun.
+    { RenderPipeline::CloudLightMap, "Cloud light map pipeline",
+        shaders::fullscreenVert, shaders::cloudLightMapFrag, Target::CloudLight },
+    { RenderPipeline::Ssao, "SSAO pipeline",
+        shaders::fullscreenVert, shaders::ssaoFrag, Target::AmbientOcclusion },
+    { RenderPipeline::SsaoComposite, "SSAO composite pipeline",
+        shaders::fullscreenVert, shaders::ssaoCompositeFrag, Target::PostScene },
+    // Expensive volumetric integration is always single-sample and writes a
+    // reduced-resolution scattering/transmittance target. The composite blends
+    // that result over the scene in place; its MSAA twin exists only for the
+    // overworld mirror continuation.
+    { RenderPipeline::Atmosphere, "Volumetric atmosphere pipeline",
+        shaders::fullscreenVert, shaders::atmosphereFrag, Target::PostScene },
+    { RenderPipeline::AtmosphereComposite, "Volumetric atmosphere composite pipeline",
+        shaders::fullscreenVert, shaders::atmosphereCompositeFrag, Target::PostSceneOver },
+    { RenderPipeline::AtmosphereCompositeMultisample,
+        "Volumetric atmosphere composite pipeline (multisample)",
+        shaders::fullscreenVert, shaders::atmosphereCompositeFrag,
+        Target::PostSceneMultisampled },
+    { RenderPipeline::BloomExtract, "Bloom extract pipeline",
+        shaders::fullscreenVert, shaders::bloomExtractFrag, Target::PostScene },
+    { RenderPipeline::BloomBlur, "Bloom blur pipeline",
+        shaders::fullscreenVert, shaders::bloomBlurFrag, Target::PostScene },
+    { RenderPipeline::BloomWideHorizontal, "Bloom wide horizontal pipeline",
+        shaders::fullscreenVert, shaders::bloomWideHorizontalFrag, Target::PostScene },
+    // The skirt is laid over the core.
+    { RenderPipeline::BloomWideVertical, "Bloom wide vertical pipeline",
+        shaders::fullscreenVert, shaders::bloomWideVerticalFrag, Target::PostSceneOver },
+    { RenderPipeline::WorldTransition, "World transition pipeline",
+        shaders::fullscreenVert, shaders::worldTransitionFrag, Target::PostScene },
+    { RenderPipeline::Tonemap, "Tonemap pipeline",
+        shaders::fullscreenVert, shaders::tonemapFrag, Target::PostDisplay },
+    // The game's UI has its own fragment path and composites after the
+    // tonemap, onto the swapchain or onto the display image the developer
+    // workspace publishes. It retains the shared instanced-quad vertex
+    // transport without pulling scene lighting into the fragment stage.
+    { RenderPipeline::Ui, "UI pipeline",
+        shaders::triangleVert, shaders::uiFrag, Target::Overlay },
+};
+
+[[nodiscard]] consteval bool describesEveryPipelineInOrder()
 {
-    std::array<VkPipelineShaderStageCreateInfo, 2> stages {
-        VkPipelineShaderStageCreateInfo {
+    if (std::size(descriptions) != static_cast<std::size_t>(RenderPipeline::Count)) {
+        return false;
+    }
+    for (std::size_t index = 0; index < std::size(descriptions); ++index) {
+        if (descriptions[index].pipeline != static_cast<RenderPipeline>(index)) {
+            return false;
+        }
+    }
+    return true;
+}
+static_assert(describesEveryPipelineInOrder());
+
+// The shaders of the pipelines being built, each loaded when a pipeline first
+// asks for it. They are needed no longer than that.
+class ShaderModules {
+public:
+    ShaderModules(VkDevice device, const std::filesystem::path& assetRoot)
+        : device_(device)
+        , directory_(assetRoot / "shaders")
+    {
+    }
+    ~ShaderModules()
+    {
+        for (VkShaderModule module : modules_) {
+            vkDestroyShaderModule(device_, module, nullptr);
+        }
+    }
+    ShaderModules(const ShaderModules&) = delete;
+    ShaderModules& operator=(const ShaderModules&) = delete;
+
+    [[nodiscard]] VkPipelineShaderStageCreateInfo stage(
+        std::string_view name, VkShaderStageFlagBits stage)
+    {
+        return {
             .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-            .stage = VK_SHADER_STAGE_VERTEX_BIT,
-            .module = vertexShader,
+            .stage = stage,
+            .module = module(name),
             .pName = "main",
-        },
-        VkPipelineShaderStageCreateInfo {
-            .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-            .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
-            .module = fragmentShader,
-            .pName = "main",
-        },
+        };
+    }
+
+private:
+    [[nodiscard]] VkShaderModule module(std::string_view name)
+    {
+        const auto found = std::ranges::find(shaders::sources, name);
+        if (found == shaders::sources.end()) {
+            throw std::logic_error("Shader is missing from the catalog: " + std::string(name));
+        }
+        VkShaderModule& module =
+            modules_[static_cast<std::size_t>(found - shaders::sources.begin())];
+        if (!module) {
+            const std::string file = shaders::compiledName(name);
+            const std::vector<char> code = readFile(directory_ / file);
+            const VkShaderModuleCreateInfo createInfo {
+                .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
+                .codeSize = code.size(),
+                .pCode = reinterpret_cast<const uint32_t*>(code.data()),
+            };
+            vkCheck(vkCreateShaderModule(device_, &createInfo, nullptr, &module),
+                "vkCreateShaderModule failed");
+            vulkanDebug::setObjectName(device_, VK_OBJECT_TYPE_SHADER_MODULE, module, file);
+        }
+        return module;
+    }
+
+    VkDevice device_;
+    std::filesystem::path directory_;
+    std::array<VkShaderModule, shaders::sources.size()> modules_ {};
+};
+
+[[nodiscard]] VkPipelineColorBlendAttachmentState blendFor(Target target)
+{
+    constexpr VkColorComponentFlags color = VK_COLOR_COMPONENT_R_BIT |
+        VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT;
+    VkPipelineColorBlendAttachmentState blend {
+        .blendEnable = VK_FALSE,
+        .srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA,
+        .dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
+        .colorBlendOp = VK_BLEND_OP_ADD,
+        .srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE,
+        .dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
+        .alphaBlendOp = VK_BLEND_OP_ADD,
+        .colorWriteMask = color | VK_COLOR_COMPONENT_A_BIT,
     };
-    // Tells triangle.frag / ground_splat.frag to put the ambient mask in
-    // alpha. Attached to every scene pipeline rather than only the opaque
-    // ones so that each states its answer instead of leaning on the default;
-    // a shader that does not declare the constant is unaffected by it.
+    if (target == Target::SceneBlended) {
+        // A blended scene draw uses its alpha and writes none: the destination
+        // alpha is the ambient mask of whatever opaque surface it sits in
+        // front of, and blending over it would destroy the one channel the
+        // SSAO composite reads.
+        blend.blendEnable = VK_TRUE;
+        blend.colorWriteMask = color;
+    } else if (target == Target::Overlay) {
+        blend.blendEnable = VK_TRUE;
+    } else if (target == Target::PostSceneOver) {
+        blend.blendEnable = VK_TRUE;
+        blend.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
+        blend.dstColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+        // Scene alpha carries the ambient-light share used by SSAO. Fogging
+        // the scene must not replace or attenuate that semantic channel.
+        blend.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+        blend.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+    }
+    return blend;
+}
+
+[[nodiscard]] VkPipeline createPipeline(
+    const PipelineDescription& description,
+    const VulkanPipelineFactory::CreateInfo& createInfo,
+    VkPipelineLayout layout,
+    ShaderModules& modules)
+{
+    const Target target = description.target;
+    const bool scene = target == Target::SceneBlended || target == Target::SceneOpaque;
+    const bool shadow = target == Target::ShadowMap;
+    // Of geometry, whose state the recorder sets as it draws. A full-screen
+    // pass has nothing of the kind to vary.
+    const bool geometry = scene || shadow || target == Target::Overlay;
+    const VkFormat colorFormat = [&] {
+        switch (target) {
+        case Target::ShadowMap: return VK_FORMAT_UNDEFINED;
+        case Target::CloudLight: return cloudLightMapFormat;
+        case Target::AmbientOcclusion: return VulkanPostTargets::ambientOcclusionFormat;
+        case Target::Overlay:
+        case Target::PostDisplay: return createInfo.colorFormat;
+        default: return createInfo.sceneColorFormat;
+        }
+    }();
+    const VkFormat depthFormat = scene ? createInfo.depthFormat
+        : shadow ? createInfo.shadowFormat : VK_FORMAT_UNDEFINED;
+    const VkSampleCountFlagBits samples = scene || target == Target::PostSceneMultisampled
+        ? createInfo.sampleCount : VK_SAMPLE_COUNT_1_BIT;
+
+    // Constant 0 tells the scene shaders to put the ambient mask in alpha.
     // Constant 1 selects the water cache; specializing it off eliminates the
-    // lookup branch and buffer reads from the procedural control pipeline.
+    // lookup branch and buffer reads from the procedural control pipeline. A
+    // shader that does not declare a constant is unaffected by it.
     const std::array<VkBool32, 2> specializationValues {
         target == Target::SceneOpaque ? VK_TRUE : VK_FALSE,
-        waterCellCacheEnabled ? VK_TRUE : VK_FALSE,
+        createInfo.waterCellCacheEnabled ? VK_TRUE : VK_FALSE,
     };
-    const std::array<VkSpecializationMapEntry, 2> specializationEntries {
+    constexpr std::array specializationEntries {
         VkSpecializationMapEntry { 0, 0, sizeof(VkBool32) },
         VkSpecializationMapEntry { 1, sizeof(VkBool32), sizeof(VkBool32) },
     };
@@ -751,62 +515,53 @@ VkPipeline VulkanPipelineFactory::createScenePipeline(
         .dataSize = sizeof(specializationValues),
         .pData = specializationValues.data(),
     };
-    stages[1].pSpecializationInfo = &specialization;
+    std::array<VkPipelineShaderStageCreateInfo, 2> stages {
+        modules.stage(description.vertexShader, VK_SHADER_STAGE_VERTEX_BIT),
+    };
+    if (!shadow) {
+        stages[1] = modules.stage(description.fragmentShader, VK_SHADER_STAGE_FRAGMENT_BIT);
+        stages[1].pSpecializationInfo = &specialization;
+    }
 
-    const VkPipelineVertexInputStateCreateInfo vertexInput =
-        vertexInputFor(vertexLayout);
-    VkPipelineInputAssemblyStateCreateInfo inputAssembly {
+    const VkPipelineVertexInputStateCreateInfo vertexInput = vertexInputFor(description.vertices);
+    const VkPipelineInputAssemblyStateCreateInfo inputAssembly {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
         .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
     };
-    VkPipelineViewportStateCreateInfo viewportState {
+    const VkPipelineViewportStateCreateInfo viewportState {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO,
         .viewportCount = 1,
         .scissorCount = 1,
     };
-    VkPipelineRasterizationStateCreateInfo rasterizer {
+    const bool lines = createInfo.wireframe && description.wireframe &&
+        (scene || target == Target::Overlay);
+    const VkPipelineRasterizationStateCreateInfo rasterizer {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
-        .polygonMode = wireframe ? VK_POLYGON_MODE_LINE : VK_POLYGON_MODE_FILL,
+        .polygonMode = lines ? VK_POLYGON_MODE_LINE : VK_POLYGON_MODE_FILL,
         .cullMode = VK_CULL_MODE_NONE,
         .frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE,
         .lineWidth = 1.0f,
     };
-    VkPipelineMultisampleStateCreateInfo multisampling {
+    const VkPipelineMultisampleStateCreateInfo multisampling {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
-        .rasterizationSamples = sampleCount,
+        .rasterizationSamples = samples,
     };
-    VkPipelineDepthStencilStateCreateInfo depthStencil {
+    const VkBool32 hasDepth = depthFormat != VK_FORMAT_UNDEFINED ? VK_TRUE : VK_FALSE;
+    const VkPipelineDepthStencilStateCreateInfo depthStencil {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
-        .depthTestEnable = depthFormat != VK_FORMAT_UNDEFINED,
-        .depthWriteEnable = depthFormat != VK_FORMAT_UNDEFINED,
+        .depthTestEnable = hasDepth,
+        .depthWriteEnable = hasDepth,
         .depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL,
     };
-    // A blended scene draw uses its alpha and writes none: the destination
-    // alpha is the ambient mask of whatever opaque surface it sits in front
-    // of, and blending over it would destroy the one channel the SSAO
-    // composite reads.
-    VkColorComponentFlags colorWriteMask =
-        VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
-        VK_COLOR_COMPONENT_B_BIT;
-    if (target != Target::SceneBlended) {
-        colorWriteMask |= VK_COLOR_COMPONENT_A_BIT;
-    }
-    VkPipelineColorBlendAttachmentState blendAttachment {
-        .blendEnable = target == Target::SceneOpaque ? VK_FALSE : VK_TRUE,
-        .srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA,
-        .dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
-        .colorBlendOp = VK_BLEND_OP_ADD,
-        .srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE,
-        .dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
-        .alphaBlendOp = VK_BLEND_OP_ADD,
-        .colorWriteMask = colorWriteMask,
-    };
-    VkPipelineColorBlendStateCreateInfo colorBlending {
+    const VkPipelineColorBlendAttachmentState blendAttachment = blendFor(target);
+    const uint32_t colorAttachments = shadow ? 0U : 1U;
+    const VkPipelineColorBlendStateCreateInfo colorBlending {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
-        .attachmentCount = 1,
+        .attachmentCount = colorAttachments,
         .pAttachments = &blendAttachment,
     };
-    const std::array dynamicStates {
+    // A full-screen pass has only the first two.
+    constexpr std::array dynamicStates {
         VK_DYNAMIC_STATE_VIEWPORT,
         VK_DYNAMIC_STATE_SCISSOR,
         VK_DYNAMIC_STATE_CULL_MODE,
@@ -817,21 +572,21 @@ VkPipeline VulkanPipelineFactory::createScenePipeline(
         VK_DYNAMIC_STATE_DEPTH_WRITE_ENABLE,
         VK_DYNAMIC_STATE_DEPTH_COMPARE_OP,
     };
-    VkPipelineDynamicStateCreateInfo dynamicState {
+    const VkPipelineDynamicStateCreateInfo dynamicState {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO,
-        .dynamicStateCount = static_cast<uint32_t>(dynamicStates.size()),
+        .dynamicStateCount = geometry ? static_cast<uint32_t>(dynamicStates.size()) : 2U,
         .pDynamicStates = dynamicStates.data(),
     };
-    VkPipelineRenderingCreateInfo rendering {
+    const VkPipelineRenderingCreateInfo rendering {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO,
-        .colorAttachmentCount = 1,
+        .colorAttachmentCount = colorAttachments,
         .pColorAttachmentFormats = &colorFormat,
         .depthAttachmentFormat = depthFormat,
     };
-    VkGraphicsPipelineCreateInfo pipelineInfo {
+    const VkGraphicsPipelineCreateInfo pipelineInfo {
         .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
         .pNext = &rendering,
-        .stageCount = static_cast<uint32_t>(stages.size()),
+        .stageCount = shadow ? 1U : 2U,
         .pStages = stages.data(),
         .pVertexInputState = &vertexInput,
         .pInputAssemblyState = &inputAssembly,
@@ -841,189 +596,108 @@ VkPipeline VulkanPipelineFactory::createScenePipeline(
         .pDepthStencilState = &depthStencil,
         .pColorBlendState = &colorBlending,
         .pDynamicState = &dynamicState,
-        .layout = layout_,
+        .layout = layout,
     };
     VkPipeline result = VK_NULL_HANDLE;
-    vkCheck(vkCreateGraphicsPipelines(
-        device_, pipelineCache_, 1, &pipelineInfo, nullptr, &result),
-        "vkCreateGraphicsPipelines scene pipeline failed");
+    vkCheck(vkCreateGraphicsPipelines(createInfo.device, createInfo.pipelineCache,
+                1, &pipelineInfo, nullptr, &result),
+        "vkCreateGraphicsPipelines", description.name);
+    vulkanDebug::setObjectName(
+        createInfo.device, VK_OBJECT_TYPE_PIPELINE, result, description.name);
     return result;
 }
 
-VkPipeline VulkanPipelineFactory::createShadowPipeline(
-    VkShaderModule vertexShader,
-    VertexLayout vertexLayout) const
+} // namespace
+
+VulkanPipelineFactory::~VulkanPipelineFactory()
 {
-    VkPipelineShaderStageCreateInfo stage {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-        .stage = VK_SHADER_STAGE_VERTEX_BIT,
-        .module = vertexShader,
-        .pName = "main",
-    };
-    const VkPipelineVertexInputStateCreateInfo vertexInput =
-        vertexInputFor(vertexLayout);
-    VkPipelineInputAssemblyStateCreateInfo inputAssembly {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
-        .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
-    };
-    VkPipelineViewportStateCreateInfo viewportState {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO,
-        .viewportCount = 1,
-        .scissorCount = 1,
-    };
-    VkPipelineRasterizationStateCreateInfo rasterizer {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
-        .polygonMode = VK_POLYGON_MODE_FILL,
-        .cullMode = VK_CULL_MODE_NONE,
-        .frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE,
-        .lineWidth = 1.0f,
-    };
-    VkPipelineMultisampleStateCreateInfo multisampling {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
-        .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT,
-    };
-    VkPipelineDepthStencilStateCreateInfo depthStencil {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
-        .depthTestEnable = VK_TRUE,
-        .depthWriteEnable = VK_TRUE,
-        .depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL,
-    };
-    const std::array dynamicStates {
-        VK_DYNAMIC_STATE_VIEWPORT,
-        VK_DYNAMIC_STATE_SCISSOR,
-        VK_DYNAMIC_STATE_CULL_MODE,
-        VK_DYNAMIC_STATE_FRONT_FACE,
-        VK_DYNAMIC_STATE_PRIMITIVE_TOPOLOGY,
-        VK_DYNAMIC_STATE_LINE_WIDTH,
-        VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE,
-        VK_DYNAMIC_STATE_DEPTH_WRITE_ENABLE,
-        VK_DYNAMIC_STATE_DEPTH_COMPARE_OP,
-    };
-    VkPipelineDynamicStateCreateInfo dynamicState {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO,
-        .dynamicStateCount = static_cast<uint32_t>(dynamicStates.size()),
-        .pDynamicStates = dynamicStates.data(),
-    };
-    VkPipelineRenderingCreateInfo rendering {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO,
-        .depthAttachmentFormat = shadowFormat_,
-    };
-    VkGraphicsPipelineCreateInfo pipelineInfo {
-        .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
-        .pNext = &rendering,
-        .stageCount = 1,
-        .pStages = &stage,
-        .pVertexInputState = &vertexInput,
-        .pInputAssemblyState = &inputAssembly,
-        .pViewportState = &viewportState,
-        .pRasterizationState = &rasterizer,
-        .pMultisampleState = &multisampling,
-        .pDepthStencilState = &depthStencil,
-        .pDynamicState = &dynamicState,
-        .layout = layout_,
-    };
-    VkPipeline result = VK_NULL_HANDLE;
-    vkCheck(vkCreateGraphicsPipelines(
-        device_, pipelineCache_, 1, &pipelineInfo, nullptr, &result),
-        "vkCreateGraphicsPipelines shadow pipeline failed");
-    return result;
+    destroy();
 }
 
-VkPipeline VulkanPipelineFactory::createPostProcessPipeline(
-    VkShaderModule vertexShader,
-    VkShaderModule fragmentShader,
-    VkFormat colorFormat,
-    VkSampleCountFlagBits sampleCount,
-    PostProcessBlend blend) const
+void VulkanPipelineFactory::create(CreateInfo createInfo)
 {
-    std::array<VkPipelineShaderStageCreateInfo, 2> stages {
-        VkPipelineShaderStageCreateInfo {
-            .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-            .stage = VK_SHADER_STAGE_VERTEX_BIT,
-            .module = vertexShader,
-            .pName = "main",
-        },
-        VkPipelineShaderStageCreateInfo {
-            .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-            .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
-            .module = fragmentShader,
-            .pName = "main",
-        },
+    if (!createInfo.descriptorLayouts) {
+        throw std::runtime_error(
+            "Scene pipelines require scene and texture descriptor layouts");
+    }
+    destroy();
+    createdFrom_ = std::move(createInfo);
+    try {
+        createLayouts();
+        ShaderModules modules { createdFrom_.device, createdFrom_.assetRoot };
+        const VkComputePipelineCreateInfo waterCellsInfo {
+            .sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
+            .stage = modules.stage(shaders::waterCellsComp, VK_SHADER_STAGE_COMPUTE_BIT),
+            .layout = waterCellsLayout_,
+        };
+        vkCheck(vkCreateComputePipelines(createdFrom_.device, createdFrom_.pipelineCache, 1,
+                    &waterCellsInfo, nullptr, &waterCells_),
+            "Water cell cache pipeline creation failed");
+        for (const PipelineDescription& description : descriptions) {
+            pipelines_[static_cast<std::size_t>(description.pipeline)] =
+                createPipeline(description, createdFrom_, layout_, modules);
+        }
+        created_ = true;
+    } catch (...) {
+        destroy();
+        throw;
+    }
+}
+
+void VulkanPipelineFactory::createLayouts()
+{
+    const VkPushConstantRange pushConstantRange {
+        .stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+        .offset = 0,
+        // Sized for the shadow pipelines, which still take a whole
+        // GpuDrawInstance this way. Scene pipelines push only a
+        // DrawInstanceIndexPushConstants into the front of the same range.
+        .size = sizeof(GpuDrawInstance),
     };
-    VkPipelineVertexInputStateCreateInfo vertexInput {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
+    const std::array<VkDescriptorSetLayout, 2> descriptorSetLayouts {
+        createdFrom_.descriptorLayouts->scene(),
+        createdFrom_.descriptorLayouts->textures(),
     };
-    VkPipelineInputAssemblyStateCreateInfo inputAssembly {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
-        .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
+    VkPipelineLayoutCreateInfo layoutInfo {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+        .setLayoutCount = static_cast<uint32_t>(descriptorSetLayouts.size()),
+        .pSetLayouts = descriptorSetLayouts.data(),
+        .pushConstantRangeCount = 1,
+        .pPushConstantRanges = &pushConstantRange,
     };
-    VkPipelineViewportStateCreateInfo viewportState {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO,
-        .viewportCount = 1,
-        .scissorCount = 1,
+    vkCheck(vkCreatePipelineLayout(createdFrom_.device, &layoutInfo, nullptr, &layout_),
+        "vkCreatePipelineLayout failed");
+    vulkanDebug::setObjectName(createdFrom_.device,
+        VK_OBJECT_TYPE_PIPELINE_LAYOUT, layout_, "Scene pipeline layout");
+
+    const VkPushConstantRange cachePushConstants {
+        .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT,
+        .offset = 0,
+        .size = sizeof(WaterCellCachePlan),
     };
-    VkPipelineRasterizationStateCreateInfo rasterizer {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
-        .polygonMode = VK_POLYGON_MODE_FILL,
-        .cullMode = VK_CULL_MODE_NONE,
-        .frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE,
-        .lineWidth = 1.0f,
-    };
-    VkPipelineMultisampleStateCreateInfo multisampling {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
-        .rasterizationSamples = sampleCount,
-    };
-    VkPipelineColorBlendAttachmentState blendAttachment {
-        .blendEnable = blend == PostProcessBlend::Atmosphere,
-        .srcColorBlendFactor = VK_BLEND_FACTOR_ONE,
-        .dstColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA,
-        .colorBlendOp = VK_BLEND_OP_ADD,
-        // Scene alpha carries the ambient-light share used by SSAO. Fogging
-        // the scene must not replace or attenuate that semantic channel.
-        .srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO,
-        .dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE,
-        .alphaBlendOp = VK_BLEND_OP_ADD,
-        .colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
-            VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
-    };
-    VkPipelineColorBlendStateCreateInfo colorBlending {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
-        .attachmentCount = 1,
-        .pAttachments = &blendAttachment,
-    };
-    const std::array dynamicStates {
-        VK_DYNAMIC_STATE_VIEWPORT,
-        VK_DYNAMIC_STATE_SCISSOR,
-    };
-    VkPipelineDynamicStateCreateInfo dynamicState {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO,
-        .dynamicStateCount = static_cast<uint32_t>(dynamicStates.size()),
-        .pDynamicStates = dynamicStates.data(),
-    };
-    VkPipelineRenderingCreateInfo rendering {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO,
-        .colorAttachmentCount = 1,
-        .pColorAttachmentFormats = &colorFormat,
-    };
-    VkGraphicsPipelineCreateInfo pipelineInfo {
-        .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
-        .pNext = &rendering,
-        .stageCount = static_cast<uint32_t>(stages.size()),
-        .pStages = stages.data(),
-        .pVertexInputState = &vertexInput,
-        .pInputAssemblyState = &inputAssembly,
-        .pViewportState = &viewportState,
-        .pRasterizationState = &rasterizer,
-        .pMultisampleState = &multisampling,
-        .pColorBlendState = &colorBlending,
-        .pDynamicState = &dynamicState,
-        .layout = layout_,
-    };
-    VkPipeline result = VK_NULL_HANDLE;
-    vkCheck(vkCreateGraphicsPipelines(
-        device_, pipelineCache_, 1, &pipelineInfo, nullptr, &result),
-        "vkCreateGraphicsPipelines post-process pipeline failed");
-    return result;
+    layoutInfo.setLayoutCount = 1;
+    layoutInfo.pPushConstantRanges = &cachePushConstants;
+    vkCheck(vkCreatePipelineLayout(createdFrom_.device, &layoutInfo, nullptr, &waterCellsLayout_),
+        "Water cell cache pipeline layout creation failed");
+}
+
+void VulkanPipelineFactory::destroy()
+{
+    if (const VkDevice device = createdFrom_.device) {
+        for (VkPipeline pipeline : pipelines_) {
+            vkDestroyPipeline(device, pipeline, nullptr);
+        }
+        vkDestroyPipeline(device, waterCells_, nullptr);
+        vkDestroyPipelineLayout(device, layout_, nullptr);
+        vkDestroyPipelineLayout(device, waterCellsLayout_, nullptr);
+    }
+    pipelines_ = {};
+    waterCells_ = VK_NULL_HANDLE;
+    layout_ = VK_NULL_HANDLE;
+    waterCellsLayout_ = VK_NULL_HANDLE;
+    created_ = false;
+    // Last: the pipeline layouts built against these are gone by now.
+    createdFrom_ = {};
 }
 
 } // namespace sokoban

@@ -1,6 +1,7 @@
 #include "engine/PerformanceSessionRecorder.hpp"
 
 #include "engine/AtomicFile.hpp"
+#include "engine/JsonValues.hpp"
 
 #include <algorithm>
 #include <array>
@@ -16,7 +17,6 @@
 #include <map>
 #include <mutex>
 #include <set>
-#include <sstream>
 #include <stdexcept>
 #include <thread>
 #include <type_traits>
@@ -30,6 +30,8 @@ constexpr std::size_t maximumQueueCapacity = 8192;
 constexpr std::size_t maximumContextBytes = 256;
 constexpr std::size_t maximumEventKindBytes = 64;
 constexpr std::size_t maximumEventDetailBytes = 2048;
+constexpr std::size_t maximumSnapshotEvents = 1024;
+constexpr std::size_t maximumSnapshotThreads = 64;
 constexpr std::size_t worstFrameCapacity = 16;
 constexpr std::size_t maximumTraceEvents = 65'536;
 constexpr double histogramBucketMilliseconds = 0.125;
@@ -40,63 +42,9 @@ bool validMetric(double value)
     return std::isfinite(value) && value >= 0.0;
 }
 
-std::string boundedTraceName(const std::string& source, std::size_t maximum)
-{
-    auto count = std::min(source.size(), maximum);
-    if (count < source.size()) {
-        while (count > 0 && (static_cast<unsigned char>(source[count]) & 0xc0U) == 0x80U) --count;
-    }
-    return source.substr(0, count);
-}
-
 void jsonString(std::ostream& out, std::string_view value)
 {
-    constexpr char hex[] = "0123456789abcdef";
-    out.put('"');
-    for (std::size_t index = 0; index < value.size(); ++index) {
-        const char character = value[index];
-        const auto byte = static_cast<unsigned char>(character);
-        if (byte >= 0x80U) {
-            const std::size_t length = byte >= 0xc2U && byte <= 0xdfU ? 2
-                : byte >= 0xe0U && byte <= 0xefU ? 3
-                : byte >= 0xf0U && byte <= 0xf4U ? 4 : 0;
-            bool valid = length != 0 && index + length <= value.size();
-            for (std::size_t offset = 1; valid && offset < length; ++offset) {
-                const auto next = static_cast<unsigned char>(value[index + offset]);
-                valid = next >= 0x80U && next <= 0xbfU;
-            }
-            if (valid && length >= 3) {
-                const auto next = static_cast<unsigned char>(value[index + 1]);
-                valid = !((byte == 0xe0U && next < 0xa0U) ||
-                    (byte == 0xedU && next >= 0xa0U) ||
-                    (byte == 0xf0U && next < 0x90U) ||
-                    (byte == 0xf4U && next >= 0x90U));
-            }
-            if (valid) {
-                out.write(value.data() + index, static_cast<std::streamsize>(length));
-                index += length - 1;
-            } else {
-                // Invalid UTF-8 and a clipped terminal sequence must still
-                // produce parseable Unicode JSON, including on Windows.
-                out << "\\ufffd";
-            }
-            continue;
-        }
-        switch (character) {
-        case '"': out << "\\\""; break;
-        case '\\': out << "\\\\"; break;
-        case '\n': out << "\\n"; break;
-        case '\r': out << "\\r"; break;
-        case '\t': out << "\\t"; break;
-        default:
-            if (byte < 0x20U) {
-                out << "\\u00" << hex[byte >> 4U] << hex[byte & 0x0fU];
-            } else {
-                out.put(character);
-            }
-        }
-    }
-    out.put('"');
+    jsonText(value, [&](std::string_view piece) { out << piece; });
 }
 
 void jsonMetric(std::ostream& out, double value, uint64_t& invalidMetrics)
@@ -664,7 +612,7 @@ struct PerformanceSessionRecorder::Impl {
         const auto offset = static_cast<std::size_t>(position - worstFrames.begin());
         worstFrameCount = std::min(worstFrameCount + 1, worstFrameCapacity);
         for (std::size_t index = worstFrameCount - 1; index > offset; --index) {
-            worstFrames[index] = std::move(worstFrames[index - 1]);
+            worstFrames[index] = worstFrames[index - 1];
         }
         worstFrames[offset] = { frame.frameId, frame.applicationMilliseconds,
             frame.puzzle, frame.overworldScreen };
@@ -1210,52 +1158,32 @@ bool PerformanceSessionRecorder::recordGpuFrame(const GpuFrameSample& frame) noe
 bool PerformanceSessionRecorder::recordCpuFrame(CpuProfileSnapshot snapshot) noexcept
 {
     try {
-        CpuProfileSnapshot bounded;
-        bounded.availability = snapshot.availability;
-        bounded.frame.frameIndex = snapshot.frame.frameIndex;
-        bounded.frame.durationMilliseconds = snapshot.frame.durationMilliseconds;
-        bounded.frame.traceStartMicroseconds = snapshot.frame.traceStartMicroseconds;
-        bounded.frame.droppedEvents = snapshot.frame.droppedEvents;
-        const auto count = std::min(snapshot.frame.events.size(), std::size_t { 1024 });
-        if (snapshot.frame.events.size() > count) {
-            std::partial_sort(snapshot.frame.events.begin(), snapshot.frame.events.begin() + static_cast<std::ptrdiff_t>(count),
-                snapshot.frame.events.end(), [](const auto& left, const auto& right) {
-                    return left.durationMilliseconds > right.durationMilliseconds;
-                });
+        auto& events = snapshot.frame.events;
+        snapshot.sourceEvents = std::max(snapshot.sourceEvents,
+            static_cast<uint64_t>(events.size()) + snapshot.truncatedEvents);
+        if (events.size() > maximumSnapshotEvents) {
+            snapshot.truncatedEvents += events.size() - maximumSnapshotEvents;
+            const auto end = events.begin() + static_cast<std::ptrdiff_t>(maximumSnapshotEvents);
+            std::ranges::partial_sort(events, end, std::ranges::greater {}, &CpuProfileEvent::durationMilliseconds);
+            events.erase(end, events.end());
         }
-        bounded.sourceEvents = std::max(snapshot.sourceEvents,
-            static_cast<uint64_t>(snapshot.frame.events.size()) + snapshot.truncatedEvents);
-        bounded.truncatedEvents = snapshot.truncatedEvents + snapshot.frame.events.size() - count;
-        bounded.truncatedNames = snapshot.truncatedNames;
-        bounded.truncatedThreads = snapshot.truncatedThreads;
-        bounded.effectScopeMaximumMilliseconds = snapshot.effectScopeMaximumMilliseconds;
-        bounded.effectScopeName = boundedTraceName(snapshot.effectScopeName, 128);
-        bounded.effectScopeOriginFrameIndex = snapshot.effectScopeOriginFrameIndex;
-        bounded.frame.events.reserve(count);
-        for (std::size_t index = 0; index < count; ++index) {
-            const auto& source = snapshot.frame.events[index];
-            CpuProfileEvent event;
-            event.name = boundedTraceName(source.name, 128);
-            event.threadIndex = source.threadIndex;
-            event.depth = source.depth;
-            event.startMilliseconds = source.startMilliseconds;
-            event.durationMilliseconds = source.durationMilliseconds;
-            event.originFrameIndex = source.originFrameIndex;
-            if (source.name.size() > 128) ++bounded.truncatedNames;
-            bounded.frame.events.push_back(std::move(event));
+        const auto boundName = [&](auto& name, std::size_t maximumBytes) {
+            if (name.size() > maximumBytes) {
+                ++snapshot.truncatedNames;
+                name = name.substr(0, boundedProfileName(name, maximumBytes).size());
+            }
+        };
+        for (CpuProfileEvent& event : events) boundName(event.name, 128);
+        snapshot.effectScopeName = boundedProfileName(snapshot.effectScopeName, 128);
+        auto& threads = snapshot.frame.threads;
+        if (threads.size() > maximumSnapshotThreads) {
+            snapshot.truncatedThreads += threads.size() - maximumSnapshotThreads;
+            threads.resize(maximumSnapshotThreads);
         }
-        const auto threads = std::min(snapshot.frame.threads.size(), std::size_t { 64 });
-        bounded.truncatedThreads += snapshot.frame.threads.size() - threads;
-        bounded.frame.threads.reserve(threads);
-        for (std::size_t index = 0; index < threads; ++index) {
-            const auto& source = snapshot.frame.threads[index];
-            CpuProfileThread thread;
-            thread.index = source.index;
-            thread.name = boundedTraceName(source.name, 64);
-            if (source.name.size() > 64) ++bounded.truncatedNames;
-            bounded.frame.threads.push_back(std::move(thread));
-        }
-        return impl_->enqueue(Record { std::move(bounded) });
+        for (CpuProfileThread& thread : threads) boundName(thread.name, 64);
+        // The analysis is not part of a session.
+        snapshot.frame.hotPaths = {};
+        return impl_->enqueue(Record { std::move(snapshot) });
     } catch (...) {
         impl_->recordAllocationDrop(4);
         return false;

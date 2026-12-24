@@ -240,7 +240,7 @@ void testGameplayVisibilityAndToggle()
     CHECK(unprocessedTile && unprocessedTile->groundSideMask == groundAllSides);
     CHECK(unprocessedTile && unprocessedTile->groundRimWidth == 0);
     CHECK(cache.rebuildCount() == 2);
-    CHECK(puzzle.tileAt(1, 0, 0) == TileType::Ground);
+    CHECK(puzzle.tileAt({ 1, 0, 0 }) == TileType::Ground);
 }
 
 void testEditorNeighborsAndPreviews()

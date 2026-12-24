@@ -9,7 +9,6 @@
 #include <cstdint>
 #include <span>
 #include <string_view>
-#include <vector>
 
 namespace sokoban {
 
@@ -130,6 +129,14 @@ struct BackgroundIslandField {
     // Holds its arrays in `arena`, with room for as many islands as either
     // function below fills a field with.
     explicit BackgroundIslandField(FrameArena& arena);
+
+    void clear()
+    {
+        draws.clear();
+        waterfalls.clear();
+        mistSphereCount = 0;
+        islandCount = 0;
+    }
 
     FrameArray<BackgroundIslandDraw> draws;
     // At most one for an island, and for most none. An island that has one

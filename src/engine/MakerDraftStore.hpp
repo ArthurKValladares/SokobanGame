@@ -52,7 +52,7 @@ public:
     // making the draft visible to other readers.
     using BindPuzzle = std::function<void(const SavedPuzzle&)>;
 
-    explicit MakerDraftStore(std::filesystem::path root);
+    explicit MakerDraftStore(const std::filesystem::path& root);
     MakerDraftStore(std::filesystem::path puzzleRoot, std::filesystem::path overworldRoot);
 
     [[nodiscard]] std::vector<std::string> list() const;
@@ -94,8 +94,6 @@ public:
     [[nodiscard]] std::string expectedImportId(std::string_view sourceKey) const;
     [[nodiscard]] Puzzle::Definition load(std::string_view name) const;
     [[nodiscard]] Puzzle::Definition loadById(std::string_view id) const;
-    [[nodiscard]] std::optional<DraftVersion> draftVersion(
-        std::string_view name) const;
     [[nodiscard]] std::optional<DraftVersion> draftVersionById(
         std::string_view id) const;
 

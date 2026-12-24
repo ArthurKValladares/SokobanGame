@@ -30,7 +30,6 @@
 #include <optional>
 #include <span>
 #include <memory>
-#include <ranges>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -1392,6 +1391,99 @@ std::vector<std::byte> loadGltfBufferViewBytes(
     return result;
 }
 
+namespace {
+
+void appendIndices(std::vector<uint32_t>& result, const cgltf_accessor& indices,
+    std::size_t vertexCount, uint32_t baseVertex)
+{
+    result.reserve(result.size() + indices.count);
+    for (size_t index = 0; index < indices.count; ++index) {
+        const uint32_t sourceIndex = readIndex(indices, index);
+        if (sourceIndex >= vertexCount) {
+            throw std::runtime_error("glTF index references an invalid vertex");
+        }
+        result.push_back(baseVertex + sourceIndex);
+    }
+}
+
+void checkTriangles(const auto& mesh)
+{
+    if (mesh.vertices.empty() || mesh.indices.empty() || mesh.indices.size() % 3 != 0) {
+        throw std::runtime_error("Only non-empty triangle-list glTF meshes are supported");
+    }
+}
+
+void readSkin(SkinnedMeshData& mesh, const cgltf_data& data, const cgltf_skin& skin)
+{
+    if (skin.joints_count == 0) {
+        throw std::runtime_error("Skinned glTF document has no joints");
+    }
+    mesh.jointNodeIndices.reserve(skin.joints_count);
+    for (cgltf_size i = 0; i < skin.joints_count; ++i) {
+        mesh.jointNodeIndices.push_back(
+            static_cast<uint32_t>(cgltf_node_index(&data, skin.joints[i])));
+    }
+
+    if (!skin.inverse_bind_matrices) {
+        throw std::runtime_error(
+            "Skin references an invalid inverse bind accessor");
+    }
+    const cgltf_accessor& inverseBind = *skin.inverse_bind_matrices;
+    if (inverseBind.count != mesh.jointNodeIndices.size()) {
+        throw std::runtime_error(
+            "Skin inverse bind matrix count does not match joints");
+    }
+    mesh.inverseBindMatrices.reserve(inverseBind.count);
+    for (size_t i = 0; i < inverseBind.count; ++i) {
+        mesh.inverseBindMatrices.push_back(readMat4(inverseBind, i));
+    }
+}
+
+// The one node that places a mesh without a skin of its own.
+const cgltf_node& rigidMeshNode(const cgltf_data& data, const cgltf_mesh& mesh)
+{
+    const cgltf_node* result = nullptr;
+    for (const cgltf_node& node : std::span(data.nodes, data.nodes_count)) {
+        if (node.mesh != &mesh) continue;
+        if (node.skin || result) {
+            throw std::runtime_error("Rigid glTF mesh must have exactly one unskinned node");
+        }
+        result = &node;
+    }
+    if (!result) throw std::runtime_error("Cannot bind rigid glTF mesh to its node");
+    return *result;
+}
+
+struct Influences {
+    std::array<uint16_t, 4> joints {};
+    std::array<float, 4> weights { 1.0f, 0.0f, 0.0f, 0.0f };
+};
+
+// The joints that move a vertex, with weights that add up to one.
+Influences readInfluences(const cgltf_accessor& joints, const cgltf_accessor& weights,
+    std::size_t vertex, std::size_t jointCount)
+{
+    Influences result { readJoints(joints, vertex), readWeights(weights, vertex) };
+    const float total = result.weights[0] + result.weights[1] + result.weights[2] + result.weights[3];
+    if (total <= 0.000001f) return {};
+    for (float& weight : result.weights) weight /= total;
+    // An index that carries weight has to name a joint of the skin. The CPU
+    // skinning path skips one that does not and the GPU path reads an identity
+    // palette entry for it, so such an asset used to load and then pose
+    // differently on the two paths. glTF allows any index beside a zero
+    // weight, so those are left alone.
+    for (std::size_t influence = 0; influence < result.joints.size(); ++influence) {
+        if (result.weights[influence] > 0.0f && result.joints[influence] >= jointCount) {
+            throw std::runtime_error("glTF vertex " + std::to_string(vertex) +
+                " is weighted to joint " + std::to_string(result.joints[influence]) +
+                ", but the skin has " + std::to_string(jointCount) + " joints");
+        }
+    }
+    return result;
+}
+
+} // namespace
+
 MeshData loadGltfMesh(
     const std::filesystem::path& path,
     const GltfMeshLoadOptions& options)
@@ -1478,23 +1570,11 @@ MeshData loadGltfMesh(
                 bounds = expand(bounds, position);
             }
 
-            mesh.indices.reserve(mesh.indices.size() + indices.count);
-            for (size_t index = 0; index < indices.count; ++index) {
-                const uint32_t sourceIndex = readIndex(indices, index);
-                if (sourceIndex >= positions.count) {
-                    throw std::runtime_error(
-                        "glTF index references an invalid vertex");
-                }
-                mesh.indices.push_back(baseVertex + sourceIndex);
-            }
+            appendIndices(mesh.indices, indices, positions.count, baseVertex);
         }
     }
 
-    if (mesh.vertices.empty() || mesh.indices.empty() ||
-        mesh.indices.size() % 3 != 0) {
-        throw std::runtime_error(
-            "Only non-empty triangle-list glTF meshes are supported");
-    }
+    checkTriangles(mesh);
 
     // Every mode fits against the bounds of the whole file, not one
     // primitive. Build the transform once so every vertex uses the same
@@ -1533,28 +1613,7 @@ SkinnedMeshData loadGltfSkinnedMesh(
     mesh.nodes = skeletonNodes(data);
 
     const cgltf_skin& skin = data.skins[0];
-    if (skin.joints_count == 0) {
-        throw std::runtime_error("Skinned glTF document has no joints");
-    }
-    mesh.jointNodeIndices.reserve(skin.joints_count);
-    for (cgltf_size i = 0; i < skin.joints_count; ++i) {
-        mesh.jointNodeIndices.push_back(
-            static_cast<uint32_t>(cgltf_node_index(&data, skin.joints[i])));
-    }
-
-    if (!skin.inverse_bind_matrices) {
-        throw std::runtime_error(
-            "Skin references an invalid inverse bind accessor");
-    }
-    const cgltf_accessor& inverseBind = *skin.inverse_bind_matrices;
-    if (inverseBind.count != mesh.jointNodeIndices.size()) {
-        throw std::runtime_error(
-            "Skin inverse bind matrix count does not match joints");
-    }
-    mesh.inverseBindMatrices.reserve(inverseBind.count);
-    for (size_t i = 0; i < inverseBind.count; ++i) {
-        mesh.inverseBindMatrices.push_back(readMat4(inverseBind, i));
-    }
+    readSkin(mesh, data, skin);
 
     // Skinned vertices stay in source space. Normalization happens per pose,
     // in skinWithPoses, because the bounds a pose occupies are not the bounds
@@ -1601,31 +1660,17 @@ SkinnedMeshData loadGltfSkinnedMesh(
                     "Incompatible skinned glTF primitive accessors");
             }
             if (!joints && !rigidJoint) {
-                const cgltf_node* rigidNode = nullptr;
-                for (const cgltf_node& node :
-                     std::span(data.nodes, data.nodes_count)) {
-                    if (node.mesh != &sourceMesh) {
-                        continue;
-                    }
-                    if (node.skin || rigidNode) {
-                        throw std::runtime_error(
-                            "Rigid glTF mesh must have exactly one unskinned node");
-                    }
-                    rigidNode = &node;
-                }
-                if (!rigidNode || mesh.jointNodeIndices.size() >
-                        std::numeric_limits<uint16_t>::max()) {
-                    throw std::runtime_error(
-                        "Cannot bind rigid glTF mesh to its node");
+                const cgltf_node& node = rigidMeshNode(data, sourceMesh);
+                if (mesh.jointNodeIndices.size() > std::numeric_limits<uint16_t>::max()) {
+                    throw std::runtime_error("Cannot bind rigid glTF mesh to its node");
                 }
                 // Weight rigid parts to their own node so they inherit its
                 // animated parent transform. Their vertices are node-local.
                 rigidJoint = static_cast<uint16_t>(mesh.jointNodeIndices.size());
                 mesh.jointNodeIndices.push_back(
-                    static_cast<uint32_t>(cgltf_node_index(&data, rigidNode)));
+                    static_cast<uint32_t>(cgltf_node_index(&data, &node)));
                 mesh.inverseBindMatrices.push_back(mat4Identity);
-                cgltf_node_transform_world(
-                    rigidNode, rigidBindTransform.values.data());
+                cgltf_node_transform_world(&node, rigidBindTransform.values.data());
             }
 
             const uint32_t baseVertex =
@@ -1633,41 +1678,9 @@ SkinnedMeshData loadGltfSkinnedMesh(
             mesh.vertices.reserve(mesh.vertices.size() + positions.count);
             for (size_t index = 0; index < positions.count; ++index) {
                 const Vec3 position = readVec3(positions, index);
-                auto jointValues = joints ? readJoints(*joints, index)
-                    : std::array<uint16_t, 4> { *rigidJoint, 0, 0, 0 };
-                auto weightValues = weights ? readWeights(*weights, index)
-                    : std::array { 1.0f, 0.0f, 0.0f, 0.0f };
-                const float totalWeight = weightValues[0] + weightValues[1] +
-                    weightValues[2] + weightValues[3];
-                if (totalWeight > 0.000001f) {
-                    for (float& weight : weightValues) {
-                        weight /= totalWeight;
-                    }
-                } else {
-                    jointValues = {};
-                    weightValues = { 1.0f, 0.0f, 0.0f, 0.0f };
-                }
-                if (joints) {
-                    // An index that carries weight has to name a joint of the
-                    // skin. The CPU skinning path skips one that does not and
-                    // the GPU path reads an identity palette entry for it, so
-                    // such an asset used to load and then pose differently on
-                    // the two paths. glTF allows any index beside a zero
-                    // weight, so those are left alone.
-                    for (std::size_t influence = 0;
-                         influence < jointValues.size();
-                         ++influence) {
-                        if (weightValues[influence] > 0.0f &&
-                            jointValues[influence] >= skin.joints_count) {
-                            throw std::runtime_error(
-                                "glTF vertex " + std::to_string(index) +
-                                " is weighted to joint " +
-                                std::to_string(jointValues[influence]) +
-                                ", but the skin has " +
-                                std::to_string(skin.joints_count) + " joints");
-                        }
-                    }
-                }
+                const Influences influences = joints
+                    ? readInfluences(*joints, *weights, index, skin.joints_count)
+                    : Influences { .joints = { *rigidJoint, 0, 0, 0 } };
                 const Vec2 uv = readVec2(uvs, index);
                 mesh.vertices.push_back({
                     .position = position,
@@ -1676,30 +1689,18 @@ SkinnedMeshData loadGltfSkinnedMesh(
                     .uv = uv,
                     .uv1 = optionalUv(secondUvs, index, uv),
                     .materialIndex = materialIndex,
-                    .joints = jointValues,
-                    .weights = weightValues,
+                    .joints = influences.joints,
+                    .weights = influences.weights,
                 });
                 bounds = expand(bounds, joints
                     ? position : transformPoint(rigidBindTransform, position));
             }
 
-            mesh.indices.reserve(mesh.indices.size() + indices.count);
-            for (size_t index = 0; index < indices.count; ++index) {
-                const uint32_t sourceIndex = readIndex(indices, index);
-                if (sourceIndex >= positions.count) {
-                    throw std::runtime_error(
-                        "glTF index references an invalid skinned vertex");
-                }
-                mesh.indices.push_back(baseVertex + sourceIndex);
-            }
+            appendIndices(mesh.indices, indices, positions.count, baseVertex);
         }
     }
 
-    if (mesh.vertices.empty() || mesh.indices.empty() ||
-        mesh.indices.size() % 3 != 0) {
-        throw std::runtime_error(
-            "Only non-empty triangle-list skinned glTF meshes are supported");
-    }
+    checkTriangles(mesh);
     // In source space here, unlike the static path: these vertices are posed
     // before they are normalized, so their tangents have to travel with them.
     deriveMissingTangents(mesh.vertices, mesh.indices);

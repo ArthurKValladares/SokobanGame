@@ -45,24 +45,6 @@ void reduceTitle(
         [&](const title::NewGame&) {
             commands.push_back(shell::StartNewGame {});
         },
-        [&](const title::NewGameOnSlot& newGame) {
-            commands.push_back(shell::StartNewGameOnSlot { newGame.slot });
-        },
-        [&](const title::SwitchSlot& switchSlot) {
-            commands.push_back(shell::SwitchSlot { switchSlot.slot });
-        },
-        [&](const title::DeleteSlot& deleteSlot) {
-            commands.push_back(shell::DeleteSlot { deleteSlot.slot });
-        },
-        [&](const title::SelectCampaign& selected) {
-            commands.push_back(shell::SelectCampaign { selected.id });
-        },
-        [&](const title::RemoveCampaign& removed) {
-            commands.push_back(shell::RemoveCampaign { removed.id });
-        },
-        [&](const title::RenameCampaign& renamed) {
-            commands.push_back(shell::RenameCampaign { renamed.id, renamed.name });
-        },
         [&](const title::OpenMaker&) {
             commands.push_back(shell::OpenMaker {});
         },
@@ -71,6 +53,10 @@ void reduceTitle(
         },
         [&](const title::Quit&) {
             commands.push_back(shell::RequestQuitConfirmation {});
+        },
+        // The others are commands already.
+        [&](const auto& passedOn) {
+            commands.push_back(passedOn);
         },
     }, action);
 }

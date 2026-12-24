@@ -1,6 +1,5 @@
 #pragma once
 
-#include "engine/TileThumbnailPaths.hpp"
 #include "engine/render/RenderTypes.hpp"
 
 namespace sokoban {

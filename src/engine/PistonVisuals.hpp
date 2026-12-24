@@ -29,7 +29,7 @@ struct PistonModelParts {
 // from north; model transforms count clockwise from south.
 [[nodiscard]] inline uint32_t pistonModelQuarterTurns(TileType tile)
 {
-    return (pistonOrientationQuarterTurns(tile).value_or(0) + 2U) % 4U;
+    return (tileTypeQuarterTurns(tile).value_or(0) + 2U) % 4U;
 }
 
 inline void appendPistonVisual(
@@ -44,7 +44,7 @@ inline void appendPistonVisual(
     const auto parts = pistonModelParts(manifest);
     RenderFrameData::Tile base {
         .cell = cell,
-        .position = { static_cast<float>(cell.x), static_cast<float>(cell.y) },
+        .position = toVec2(cell),
         .color = color,
         .baseElevation = static_cast<float>(cell.z),
         .height = 1.0f,
@@ -80,7 +80,7 @@ inline void appendPistonVisual(
             static_cast<float>(cell.y) + 0.5f + direction.y * 0.06f,
             static_cast<float>(cell.z),
         },
-        .rotationRadians = { 0.0f, 0.0f, static_cast<float>(turns) * 1.57079632679f },
+        .rotationRadians = { 0.0f, 0.0f, static_cast<float>(turns) * halfPi },
         .scale = { 1.0f, 0.30f + amount, 1.0f },
         .pivot = { 0.5f, 0.0f, 0.0f },
     };

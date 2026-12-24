@@ -44,12 +44,7 @@ public:
 
     // One upload in flight: its staging reservation, the command buffer that
     // records it, and the fence that says the copy has landed.
-    struct PendingTextureUpload {
-        VulkanUploadRing::Reservation staging {};
-        VkCommandBuffer commandBuffer = VK_NULL_HANDLE;
-        VkFence fence = VK_NULL_HANDLE;
-        bool submitted = false;
-    };
+    using PendingTextureUpload = VulkanUploadRing::Upload;
 
     void create(
         VkPhysicalDevice physicalDevice,

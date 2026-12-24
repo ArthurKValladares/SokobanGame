@@ -2,7 +2,6 @@
 
 #include "engine/ui/UiLayout.hpp"
 
-#include <string>
 #include <string_view>
 
 namespace sokoban {
@@ -28,10 +27,6 @@ class RowList {
 public:
     // Returns the new row's index.
     [[nodiscard]] int add() { return count_++; }
-
-    // Adds a row only when `present`; absent rows return -1, which never
-    // matches a selection.
-    [[nodiscard]] int addIf(bool present) { return present ? add() : -1; }
 
     [[nodiscard]] int count() const { return count_; }
 
@@ -82,6 +77,25 @@ struct MenuPage {
     Vec2 viewport,
     float desiredWidth,
     float desiredHeight);
+
+// `preferredSize`, or the size at which `text` is `availableWidth` wide when it
+// would be wider.
+[[nodiscard]] float fittedTextSize(
+    const UiContext& ui,
+    std::string_view text,
+    float preferredSize,
+    float availableWidth);
+
+// Left-aligned text inside a row, vertically centered and made smaller when
+// it is wider than `availableWidth`.
+void leadingText(
+    UiContext& ui,
+    UiRect row,
+    std::string_view text,
+    Vec4 color,
+    float preferredSize,
+    float leftPadding,
+    float availableWidth);
 
 // Right-aligned text inside a row, vertically centered.
 void trailingText(

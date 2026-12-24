@@ -16,7 +16,7 @@ namespace sokoban {
 // everything in it.
 class FolderListing {
 public:
-    FolderListing(std::filesystem::path root, bool recursive);
+    FolderListing(const std::filesystem::path& root, bool recursive);
 
     // Returns whether the folder was listed again.
     bool refresh();

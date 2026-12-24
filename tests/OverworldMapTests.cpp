@@ -18,6 +18,7 @@
 #include <fstream>
 #include <functional>
 #include <iostream>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -208,6 +209,33 @@ void testLayoutRoundTripIsCanonical()
 
     project.writeLayout(loaded);
     CHECK(loadOverworldLayout(project.root / "layout.json") == loaded);
+}
+
+void testLayoutNumbersHaveToFit()
+{
+    TEST("layoutNumbersHaveToFit");
+    TestProject project("layout_numbers");
+    const std::filesystem::path path = project.root / "layout.json";
+    project.writeLayout(eastWestLayout());
+    std::ostringstream valid;
+    valid << std::ifstream(path).rdbuf();
+
+    // 2^32 + 1 used to be read as 1.
+    const auto withSlotX = [&](std::string_view number) {
+        std::string text = valid.str();
+        const std::size_t slot = text.find("\"slot\"");
+        const std::size_t digit = text.find_first_of("-0123456789", slot);
+        text.replace(digit, text.find_first_not_of("-0123456789", digit) - digit, number);
+        std::ofstream(path, std::ios::trunc) << text;
+    };
+    withSlotX("7");
+    CHECK(loadOverworldLayout(path).screens.front().slot.x == 7);
+    withSlotX("4294967297");
+    checkThrowsContaining([&] { (void)loadOverworldLayout(path); }, "is out of range");
+    withSlotX("-4294967297");
+    checkThrowsContaining([&] { (void)loadOverworldLayout(path); }, "is out of range");
+    withSlotX("1.5");
+    checkThrowsContaining([&] { (void)loadOverworldLayout(path); }, "must be an integer");
 }
 
 void testOneTileScreenCanEnterItsStartingPuzzle()
@@ -845,11 +873,12 @@ int main()
         const auto map = OverworldMap::load(project.root);
         CHECK(map.board().lecternAt({ 4, 1, 1 }) != nullptr);
         CHECK(map.board().lecternAt({ 4, 1, 1 })->text == east.lecterns[0].text);
-        CHECK(map.board().tileAt(4, 1, 1) == TileType::LecternWest);
+        CHECK(map.board().tileAt({ 4, 1, 1 }) == TileType::LecternWest);
     }
     testCameraAndLightingRemainSpecificToEachOverworldScreen();
     testLightingEditsPreserveOverworldFingerprint();
     testLayoutRoundTripIsCanonical();
+    testLayoutNumbersHaveToFit();
     testOneTileScreenCanEnterItsStartingPuzzle();
     testCompositionAndGameplayCrossASeam();
     testNegativeSlotsNormalizeWithoutChangingIdentity();

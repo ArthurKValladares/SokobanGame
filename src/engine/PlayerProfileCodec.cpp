@@ -1,1759 +1,547 @@
 #include "engine/PlayerProfile.hpp"
 
 #include "engine/AnimationUse.hpp"
-#include "engine/CrystalOriginJson.hpp"
-#include "engine/UserSettingsConfig.hpp"
-#include "engine/render/RenderResolution.hpp"
-
-#include <nlohmann/json.hpp>
+#include "engine/GameStateJson.hpp"
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstdint>
-#include <initializer_list>
-#include <limits>
 #include <new>
+#include <optional>
+#include <span>
 #include <stdexcept>
-#include <type_traits>
+#include <string>
+#include <string_view>
 #include <utility>
+#include <variant>
+#include <vector>
 
 // Serialization and versioned parsing for PlayerProfile. The model lives in
-// PlayerProfile.cpp.
+// PlayerProfile.cpp, and the parts of a GameState are in GameStateJson.hpp.
 //
 // Save-slot files carry only progress and the shared settings.json
 // carries only settings (ProfileSections selects the shape at serialize
 // time); pre-split combined files simply contain both.
+//
+// JsonFields.hpp explains the `fields` functions: each describes a structure
+// for reading and for writing, in the order it is written in. They are not in
+// an unnamed namespace because they are found through their arguments.
 
 namespace sokoban {
-namespace {
 
 using ProfileJson = nlohmann::json;
-using OrderedJson = nlohmann::ordered_json;
 
-// Each undo action creates many state and presentation nodes. Reserve their
-// known sizes and fill objects directly to avoid allocating temporary pairs.
-OrderedJson objectWithCapacity(std::size_t capacity)
-{
-    OrderedJson result = OrderedJson::object();
-    result.get_ref<OrderedJson::object_t&>().reserve(capacity);
-    return result;
-}
+// ---- Values with names -----------------------------------------------------
 
-OrderedJson arrayWithCapacity(std::size_t capacity)
-{
-    OrderedJson result = OrderedJson::array();
-    result.get_ref<OrderedJson::array_t&>().reserve(capacity);
-    return result;
-}
-
-[[noreturn]] void fail(std::string_view context, const std::string& message)
-{
-    throw std::runtime_error(
-        "player profile " + std::string(context) + ": " + message);
-}
-
-template <typename Json>
-void requireObject(const Json& value, std::string_view context)
-{
-    if (!value.is_object()) {
-        fail(context, "expected an object");
+template <>
+struct JsonForm<SaveJson, EntityKind> {
+    // In the order of EntityKind.
+    static constexpr std::array<std::string_view, 5> names { "player", "movable", "enemy", "elevator",
+        "minecart" };
+    static std::string_view to(EntityKind kind) { return names[static_cast<std::size_t>(kind)]; }
+    static std::optional<EntityKind> from(std::string_view name)
+    {
+        const auto found = std::ranges::find(names, name);
+        if (found == names.end()) return std::nullopt;
+        return static_cast<EntityKind>(found - names.begin());
     }
-}
+};
 
-template <typename Json>
-void rejectUnknownProperties(
-    const Json& object,
-    std::initializer_list<std::string_view> allowed,
-    std::string_view context)
-{
-    requireObject(object, context);
-    for (const auto& [key, value] : object.items()) {
-        (void)value;
-        const bool known = std::ranges::any_of(allowed, [&](std::string_view candidate) {
-            return key == candidate;
-        });
-        if (!known) {
-            fail(context, "unknown property '" + key + "'");
+template <>
+struct JsonForm<SaveJson, AnimationUse> {
+    static std::string_view to(AnimationUse use) { return animationUseId(use); }
+    static std::optional<AnimationUse> from(std::string_view id)
+    {
+        const auto definitions = animationUseDefinitions();
+        const auto* found = findIn(definitions, id, &AnimationUseDefinition::id);
+        return found ? std::optional(found->use) : std::nullopt;
+    }
+};
+
+template <>
+struct JsonForm<SaveJson, BeamColor> {
+    static std::string_view to(BeamColor color) { return beamColorName(color); }
+    static auto from(std::string_view name) { return beamColorFromName(name); }
+};
+
+template <>
+struct JsonForm<SaveJson, PuzzleId> {
+    static int to(PuzzleId puzzle) { return puzzle.value; }
+    static std::optional<PuzzleId> from(int value)
+    {
+        return value >= 0 ? std::optional(PuzzleId { value }) : std::nullopt;
+    }
+};
+
+template <>
+struct JsonForm<SaveJson, PlayerProfile::WorldContext> {
+    using Context = PlayerProfile::WorldContext;
+    static std::string_view to(Context context) { return context == Context::Puzzle ? "puzzle" : "overworld"; }
+    static std::optional<Context> from(std::string_view name)
+    {
+        for (const Context context : { Context::Overworld, Context::Puzzle }) {
+            if (to(context) == name) return context;
         }
-    }
-}
-
-template <typename Json>
-const Json& requiredProperty(
-    const Json& object,
-    std::string_view key,
-    std::string_view context)
-{
-    const auto found = object.find(key);
-    if (found == object.end()) {
-        fail(context, "missing required property '" + std::string(key) + "'");
-    }
-    return *found;
-}
-
-template <typename Json>
-int integerProperty(
-    const Json& object,
-    std::string_view key,
-    std::string_view context)
-{
-    const Json& value = requiredProperty(object, key, context);
-    if (!value.is_number_integer()) {
-        fail(context, "property '" + std::string(key) + "' must be an integer");
-    }
-    if (value.is_number_unsigned()) {
-        const uint64_t number = value.template get<uint64_t>();
-        if (number > static_cast<uint64_t>(std::numeric_limits<int>::max())) {
-            fail(context, "property '" + std::string(key) + "' is out of range");
-        }
-        return static_cast<int>(number);
-    }
-    const int64_t number = value.template get<int64_t>();
-    if (number < std::numeric_limits<int>::min() ||
-        number > std::numeric_limits<int>::max()) {
-        fail(context, "property '" + std::string(key) + "' is out of range");
-    }
-    return static_cast<int>(number);
-}
-
-template <typename Json>
-int nonNegativeIntegerProperty(
-    const Json& object,
-    std::string_view key,
-    std::string_view context)
-{
-    const int value = integerProperty(object, key, context);
-    if (value < 0) {
-        fail(context, "property '" + std::string(key) + "' must not be negative");
-    }
-    return value;
-}
-
-template <typename Json>
-uint64_t unsignedIntegerProperty(
-    const Json& object,
-    std::string_view key,
-    std::string_view context)
-{
-    const Json& value = requiredProperty(object, key, context);
-    if (!value.is_number_integer()) {
-        fail(context, "property '" + std::string(key) + "' must be an integer");
-    }
-    if (value.is_number_unsigned()) {
-        return value.template get<uint64_t>();
-    }
-    const int64_t number = value.template get<int64_t>();
-    if (number < 0) {
-        fail(context, "property '" + std::string(key) + "' must not be negative");
-    }
-    return static_cast<uint64_t>(number);
-}
-
-// Zero quarter turns are omitted from the saved state.
-template <typename Json>
-uint8_t quarterTurnsProperty(const Json& object, std::string_view context)
-{
-    if (!object.contains("quarterTurns")) {
-        return 0;
-    }
-    const uint64_t value =
-        unsignedIntegerProperty(object, "quarterTurns", context);
-    if (value > 3) {
-        fail(context, "property 'quarterTurns' must be between 0 and 3");
-    }
-    return static_cast<uint8_t>(value);
-}
-
-template <typename Json>
-std::optional<int> optionalNonNegativeInteger(
-    const Json& object,
-    std::string_view key,
-    std::string_view context)
-{
-    if (!object.contains(key)) {
         return std::nullopt;
     }
-    return nonNegativeIntegerProperty(object, key, context);
-}
+};
 
-template <typename Json>
-bool boolProperty(
-    const Json& object,
-    std::string_view key,
-    std::string_view context)
-{
-    const Json& value = requiredProperty(object, key, context);
-    if (!value.is_boolean()) {
-        fail(context, "property '" + std::string(key) + "' must be a boolean");
+template <>
+struct JsonForm<SaveJson, KeyModifier> {
+    static constexpr std::array all { keyModifierCtrl, keyModifierShift, keyModifierAlt };
+    static std::string_view to(KeyModifier modifier) { return keyModifierName(modifier); }
+    static std::optional<KeyModifier> from(std::string_view name)
+    {
+        const auto found = std::ranges::find(all, name, keyModifierName);
+        return found != all.end() ? std::optional(*found) : std::nullopt;
     }
-    return value.template get<bool>();
-}
+};
 
-template <typename Json>
-float floatProperty(
-    const Json& object,
-    std::string_view key,
-    std::string_view context)
-{
-    const Json& value = requiredProperty(object, key, context);
-    if (!value.is_number()) {
-        fail(context, "property '" + std::string(key) + "' must be a number");
-    }
-    const float result = value.template get<float>();
-    if (!std::isfinite(result)) {
-        fail(context, "property '" + std::string(key) + "' must be finite");
-    }
-    return result;
-}
-
-template <typename Json>
-double nonNegativeDoubleProperty(
-    const Json& object,
-    std::string_view key,
-    std::string_view context)
-{
-    const Json& value = requiredProperty(object, key, context);
-    if (!value.is_number()) {
-        fail(context, "property '" + std::string(key) + "' must be a number");
-    }
-    const double result = value.template get<double>();
-    if (!std::isfinite(result) || result < 0.0) {
-        fail(context, "property '" + std::string(key) + "' must be finite and non-negative");
-    }
-    return result;
-}
-
-template <typename Json>
-std::optional<double> optionalNonNegativeDouble(
-    const Json& object,
-    std::string_view key,
-    std::string_view context)
-{
-    if (!object.contains(key)) {
+template <>
+struct JsonForm<SaveJson, AxisDirection> {
+    static std::string_view to(AxisDirection direction) { return axisDirectionName(direction); }
+    static std::optional<AxisDirection> from(std::string_view name)
+    {
+        for (const AxisDirection direction : { AxisDirection::Negative, AxisDirection::Positive }) {
+            if (to(direction) == name) return direction;
+        }
         return std::nullopt;
     }
-    return nonNegativeDoubleProperty(object, key, context);
+};
+
+// ---- Undo history ----------------------------------------------------------
+
+template <class Archive>
+void fields(Archive& json, Field<Archive, Vec3>& vector)
+{
+    json("x", vector.x);
+    json("y", vector.y);
+    json("z", vector.z);
 }
 
-template <typename Json>
-std::string stringProperty(
-    const Json& object,
-    std::string_view key,
-    std::string_view context)
+template <class Archive>
+void fields(Archive& json, Field<Archive, EntityTarget>& target)
 {
-    const Json& value = requiredProperty(object, key, context);
-    if (!value.is_string()) {
-        fail(context, "property '" + std::string(key) + "' must be a string");
-    }
-    std::string result = value.template get<std::string>();
-    if (result.empty()) {
-        fail(context, "property '" + std::string(key) + "' must not be empty");
-    }
-    return result;
+    json("kind", target.kind);
+    json("id", target.id);
+    json.check(target.id != invalidEntityId, "'id' cannot be 0");
 }
 
-template <typename Json>
-std::optional<MoveDirection> directionFromJson(
-    const Json& value,
-    std::string_view context)
+template <class Archive>
+void fields(Archive& json, Field<Archive, ActionMotionTrack>& motion)
 {
-    if (value.is_null()) {
-        return std::nullopt;
-    }
-    if (!value.is_string()) {
-        fail(context, "expected a direction string or null");
-    }
-    const std::string direction = value.template get<std::string>();
-    if (direction == "up") {
-        return MoveDirection::Up;
-    }
-    if (direction == "down") {
-        return MoveDirection::Down;
-    }
-    if (direction == "left") {
-        return MoveDirection::Left;
-    }
-    if (direction == "right") {
-        return MoveDirection::Right;
-    }
-    fail(context, "unknown direction '" + direction + "'");
+    json("target", motion.target);
+    json("from", motion.from);
+    json("to", motion.to);
+    json("startSeconds", motion.startSeconds);
+    json("durationSeconds", motion.durationSeconds);
+    json.optional("arcHeight", motion.arcHeight);
+    json.optional("teleport", motion.teleport);
+    json.optional("teleportBeam", motion.teleportBeam);
+    json.check(motion.arcHeight >= 0.0f, "'arcHeight' cannot be negative");
+    json.check(motion.teleport || !motion.teleportBeam, "'teleportBeam' needs a teleport");
 }
 
-const char* directionName(MoveDirection direction)
+template <class Archive>
+void fields(Archive& json, Field<Archive, ActionAnimationSegment>& segment)
 {
-    switch (direction) {
-    case MoveDirection::Up: return "up";
-    case MoveDirection::Down: return "down";
-    case MoveDirection::Left: return "left";
-    case MoveDirection::Right: return "right";
-    }
-    throw std::runtime_error("unknown move direction");
+    json("use", segment.use);
+    json("completionUse", segment.completionUse);
+    json("fallbackUse", segment.fallbackUse);
+    json("startSeconds", segment.startSeconds);
+    json("durationSeconds", segment.durationSeconds);
+    json("clipStartSeconds", segment.clipStartSeconds);
+    json("loops", segment.loops);
+    json.check(segment.clipStartSeconds >= 0.0f, "'clipStartSeconds' cannot be negative");
 }
 
-template <typename Json>
-GridPosition3 positionFromJson(const Json& value, std::string_view context)
+template <class Archive>
+void fields(Archive& json, Field<Archive, ActionAnimationTrack>& track)
 {
-    rejectUnknownProperties(value, { "x", "y", "z" }, context);
-    return {
-        integerProperty(value, "x", context),
-        integerProperty(value, "y", context),
-        integerProperty(value, "z", context),
-    };
+    json("target", track.target);
+    json("initialUse", track.initialUse);
+    json("initialClipTimeSeconds", track.initialClipTimeSeconds);
+    json("segments", track.segments);
+    json.check(track.initialClipTimeSeconds >= 0.0f, "'initialClipTimeSeconds' cannot be negative");
 }
 
-OrderedJson positionToJson(GridPosition3 position)
+template <class Archive>
+void fields(Archive& json, Field<Archive, ActionControlTrack>& control)
 {
-    OrderedJson result = objectWithCapacity(3);
-    result["x"] = position.x;
-    result["y"] = position.y;
-    result["z"] = position.z;
-    return result;
+    json("cell", control.cell);
+    json("from", control.from);
+    json("to", control.to);
+    json("startSeconds", control.startSeconds);
+    json("durationSeconds", control.durationSeconds);
+    json.check(std::min(control.from, control.to) >= 0.0f && std::max(control.from, control.to) <= 1.0f,
+        "'from' and 'to' have to be from 0 to 1");
 }
 
-TileType tileTypeFromName(std::string_view name, std::string_view context)
+template <class Archive>
+void fields(Archive& json, Field<Archive, ActionPresentationTimeline>& timeline)
 {
-    for (const TileTypeDefinition& definition : tileTypeDefinitions()) {
-        if (definition.name == name) {
-            return definition.type;
-        }
-    }
-    fail(context, "unknown tile type '" + std::string(name) + "'");
-}
-
-template <typename Json>
-GameState gameStateFromJson(const Json& value, std::string_view context)
-{
-    rejectUnknownProperties(
-        value,
-        { "players", "movables", "enemies", "elevators", "minecarts", "pistons", "wardrobes",
-            "activeButtons", "activeLevers", "unlockedGates", "collectedPowerups", "crumbledFloors" },
-        context);
-    GameState state;
-    const Json& players = requiredProperty(value, "players", context);
-    if (!players.is_array() || players.empty()) {
-        fail(context, "property 'players' must be a non-empty array");
-    }
-    for (std::size_t i = 0; i < players.size(); ++i) {
-        const std::string playerContext =
-            std::string(context) + ".players[" +
-            std::to_string(i) + "]";
-        const Json& item = players[i];
-        rejectUnknownProperties(
-            item,
-            { "id", "cell", "character", "controller", "dead", "drowned", "sliding", "quarterTurns", "abilityGrants", "facing", "carriedGems" },
-            playerContext);
-        std::optional<CharacterType> character;
-        const Json& encodedCharacter =
-            requiredProperty(item, "character", playerContext);
-        if (!encodedCharacter.is_null()) {
-            if (!encodedCharacter.is_string()) {
-                fail(playerContext,
-                    "property 'character' must be a string or null");
-            }
-            character = characterTypeFromName(
-                encodedCharacter.template get<std::string>());
-            if (!character) {
-                fail(playerContext, "unknown hero character");
-            }
-        }
-        const uint64_t abilityGrants = item.contains("abilityGrants")
-            ? unsignedIntegerProperty(item, "abilityGrants", playerContext) : 0;
-        if (abilityGrants > CharacterAbilityGrants::maxPacked) {
-            fail(playerContext, "property 'abilityGrants' has unknown ability bits");
-        }
-        state.players.push_back({
-            .id = unsignedIntegerProperty(item, "id", playerContext),
-            .cell = positionFromJson(
-                requiredProperty(item, "cell", playerContext),
-                playerContext + ".cell"),
-            .character = character,
-            .controller = unsignedIntegerProperty(
-                item, "controller", playerContext),
-            .dead = boolProperty(item, "dead", playerContext),
-            .drowned = boolProperty(item, "drowned", playerContext),
-            .sliding = directionFromJson(
-                requiredProperty(item, "sliding", playerContext),
-                playerContext + ".sliding"),
-            .quarterTurns = quarterTurnsProperty(item, playerContext),
-            .abilityGrants = CharacterAbilityGrants::unpack(static_cast<uint32_t>(abilityGrants)),
-            .facing = item.contains("facing")
-                ? directionFromJson(item.at("facing"), playerContext + ".facing") : std::nullopt,
-            .carriedGems = item.contains("carriedGems")
-                ? carriedGemsFromJson(item.at("carriedGems")) : std::vector<EntityId> {},
-        });
-    }
-
-    const Json& movables = requiredProperty(value, "movables", context);
-    if (!movables.is_array()) {
-        fail(context, "property 'movables' must be an array");
-    }
-    for (std::size_t i = 0; i < movables.size(); ++i) {
-        const std::string movableContext =
-            std::string(context) + ".movables[" + std::to_string(i) + "]";
-        const Json& item = movables[i];
-        rejectUnknownProperties(
-            item,
-            { "id", "type", "cell", "fallen", "dead", "sliding", "quarterTurns", "crystalOrigin" },
-            movableContext);
-        GameState::Movable movable;
-        movable.id = unsignedIntegerProperty(item, "id", movableContext);
-        movable.type = tileTypeFromName(
-            stringProperty(item, "type", movableContext),
-            movableContext + ".type");
-        movable.cell = positionFromJson(
-            requiredProperty(item, "cell", movableContext),
-            movableContext + ".cell");
-        movable.fallen = boolProperty(item, "fallen", movableContext);
-        movable.dead = boolProperty(item, "dead", movableContext);
-        movable.sliding = directionFromJson(
-            requiredProperty(item, "sliding", movableContext),
-            movableContext + ".sliding");
-        movable.quarterTurns = quarterTurnsProperty(item, movableContext);
-        if (item.contains("crystalOrigin")) {
-            movable.crystalOrigin = crystalOriginFromJson(item.at("crystalOrigin"), movable.type);
-        }
-        state.movables.push_back(movable);
-    }
-    const Json& enemies = requiredProperty(value, "enemies", context);
-    if (!enemies.is_array()) {
-        fail(context, "property 'enemies' must be an array");
-    }
-    for (std::size_t i = 0; i < enemies.size(); ++i) {
-        const std::string enemyContext =
-            std::string(context) + ".enemies[" + std::to_string(i) + "]";
-        const Json& item = enemies[i];
-        rejectUnknownProperties(
-            item,
-            { "id", "cell", "fallen", "dead", "sliding", "quarterTurns" },
-            enemyContext);
-        GameState::Enemy enemy {
-            .id = unsignedIntegerProperty(item, "id", enemyContext),
-            .cell = positionFromJson(
-                requiredProperty(item, "cell", enemyContext),
-                enemyContext + ".cell"),
-            .fallen = boolProperty(item, "fallen", enemyContext),
-            .dead = boolProperty(item, "dead", enemyContext),
-        };
-        enemy.sliding = directionFromJson(
-            requiredProperty(item, "sliding", enemyContext), enemyContext + ".sliding");
-        enemy.quarterTurns = quarterTurnsProperty(item, enemyContext);
-        state.enemies.push_back(enemy);
-    }
-    // Written only for screens with moving platforms: one entry per authored
-    // platform, in board order. Restore validates the values by replay.
-    if (value.contains("elevators")) {
-        const Json& elevators = value["elevators"];
-        if (!elevators.is_array()) {
-            fail(context, "property 'elevators' must be an array");
-        }
-        for (std::size_t i = 0; i < elevators.size(); ++i) {
-            const std::string elevatorContext = std::string(context) +
-                ".elevators[" + std::to_string(i) + "]";
-            const Json& item = elevators[i];
-            rejectUnknownProperties(item, { "cell", "phase" }, elevatorContext);
-            const uint64_t phase =
-                unsignedIntegerProperty(item, "phase", elevatorContext);
-            if (phase > 0xffU) {
-                fail(elevatorContext, "property 'phase' must be below 256");
-            }
-            state.elevators.push_back({
-                .cell = positionFromJson(
-                    requiredProperty(item, "cell", elevatorContext),
-                    elevatorContext + ".cell"),
-                .phase = static_cast<uint8_t>(phase),
-            });
-        }
-    }
-    if (value.contains("minecarts")) {
-        const Json& minecarts = value["minecarts"];
-        if (!minecarts.is_array()) {
-            fail(context, "property 'minecarts' must be an array");
-        }
-        for (std::size_t i = 0; i < minecarts.size(); ++i) {
-            const std::string minecartContext = std::string(context) +
-                ".minecarts[" + std::to_string(i) + "]";
-            const Json& item = minecarts[i];
-            rejectUnknownProperties(item, { "cell", "phase" }, minecartContext);
-            const uint64_t phase =
-                unsignedIntegerProperty(item, "phase", minecartContext);
-            if (phase > 0xffffU) {
-                fail(minecartContext, "property 'phase' must be below 65536");
-            }
-            state.minecarts.push_back({
-                .cell = positionFromJson(
-                    requiredProperty(item, "cell", minecartContext),
-                    minecartContext + ".cell"),
-                .phase = static_cast<uint16_t>(phase),
-            });
-        }
-    }
-
-    if (value.contains("pistons")) {
-        const Json& pistons = value["pistons"];
-        if (!pistons.is_array()) fail(context, "property 'pistons' must be an array");
-        for (std::size_t i = 0; i < pistons.size(); ++i) {
-            const std::string pistonContext = std::string(context) +
-                ".pistons[" + std::to_string(i) + "]";
-            rejectUnknownProperties(pistons[i], { "extended" }, pistonContext);
-            state.pistons.push_back({ boolProperty(pistons[i], "extended", pistonContext) });
-        }
-    }
-    if (value.contains("wardrobes")) {
-        const Json& wardrobes = value["wardrobes"];
-        if (!wardrobes.is_array()) {
-            fail(context, "property 'wardrobes' must be an array");
-        }
-        for (std::size_t i = 0; i < wardrobes.size(); ++i) {
-            const std::string wardrobeContext = std::string(context) +
-                ".wardrobes[" + std::to_string(i) + "]";
-            const Json& item = wardrobes[i];
-            rejectUnknownProperties(
-                item, { "cell", "character" }, wardrobeContext);
-            const std::optional<CharacterType> character =
-                characterTypeFromName(stringProperty(
-                    item, "character", wardrobeContext));
-            if (!character) {
-                fail(wardrobeContext, "unknown wardrobe character");
-            }
-            state.wardrobes.push_back({
-                .cell = positionFromJson(
-                    requiredProperty(item, "cell", wardrobeContext),
-                    wardrobeContext + ".cell"),
-                .character = *character,
-            });
-        }
-    }
-    if (value.contains("activeButtons")) {
-        const Json& buttons = value["activeButtons"];
-        if (!buttons.is_array()) {
-            fail(context, "property 'activeButtons' must be an array");
-        }
-        for (const Json& button : buttons) {
-            const GridPosition3 cell = positionFromJson(button, context);
-            if (std::ranges::find(state.activeButtons, cell) != state.activeButtons.end()) {
-                fail(context, "duplicate active button");
-            }
-            state.activeButtons.push_back(cell);
-        }
-    }
-    if (value.contains("activeLevers")) {
-        const Json& levers = value["activeLevers"];
-        if (!levers.is_array()) {
-            fail(context, "property 'activeLevers' must be an array");
-        }
-        for (const Json& lever : levers) {
-            const GridPosition3 cell = positionFromJson(lever, context);
-            if (std::ranges::find(state.activeLevers, cell) != state.activeLevers.end()) {
-                fail(context, "duplicate active lever");
-            }
-            state.activeLevers.push_back(cell);
-        }
-    }
-    const auto readOrderedCells = [&](const char* name, std::vector<GridPosition3>& cells) {
-        const auto property = value.find(name);
-        if (property == value.end()) return;
-        if (!property->is_array()) {
-            fail(context, std::string("property '") + name + "' must be an array");
-        }
-        cells.reserve(property->size());
-        for (const Json& item : *property) {
-            const GridPosition3 cell = positionFromJson(item, context);
-            if (cell.x < 0 || cell.y < 0 || cell.z < 0) {
-                fail(context, std::string(name) + " coordinates must not be negative");
-            }
-            if (!cells.empty() && gridOrder(cell) <= gridOrder(cells.back())) {
-                fail(context, std::string(name) + " must be unique and in z/y/x order");
-            }
-            cells.push_back(cell);
+    json("durationSeconds", timeline.durationSeconds);
+    json("motions", timeline.motions);
+    json("animations", timeline.animations);
+    json("controls", timeline.controls);
+    json.check(timeline.durationSeconds >= 0.0f, "'durationSeconds' cannot be negative");
+    const auto checkInside = [&](const auto& tracks) {
+        for (const auto& track : tracks) {
+            json.check(track.startSeconds >= 0.0f && track.durationSeconds >= 0.0f &&
+                    track.startSeconds + track.durationSeconds <= timeline.durationSeconds + 0.0001f,
+                "has a track outside its duration");
         }
     };
-    readOrderedCells("unlockedGates", state.unlockedGates);
-    readOrderedCells("collectedPowerups", state.collectedPowerups);
-    readOrderedCells("crumbledFloors", state.crumbledFloors);
-    std::vector<EntityId> carriedGemIds;
-    const auto validateInventory = [&](const auto& inventory) {
-        for (const EntityId id : inventory) {
-            const auto gem = std::ranges::find_if(state.movables, [&](const auto& movable) {
-                return movable.id == id && movable.type == TileType::Gem &&
-                    movable.dead && !movable.fallen && !movable.sliding;
-            });
-            if (gem == state.movables.end() ||
-                std::ranges::find(carriedGemIds, id) != carriedGemIds.end()) {
-                fail(context, "carried gems need unique identities of hidden gems");
-            }
-            carriedGemIds.push_back(id);
-        }
-    };
-    for (const auto& player : state.players) validateInventory(player.carriedGems);
-    for (const auto& movable : state.movables) {
-        if (movable.crystalOrigin) validateInventory(movable.crystalOrigin->carriedGems);
-    }
-    return state;
+    checkInside(timeline.motions);
+    checkInside(timeline.controls);
+    for (const ActionAnimationTrack& track : timeline.animations) checkInside(track.segments);
 }
 
-OrderedJson gameStateToJson(const GameState& state)
+// What only a state that is played on has to fulfil.
+void checkPlayable(auto& json, const GameState& state)
 {
-    OrderedJson result = objectWithCapacity(11);
-    OrderedJson& players = result["players"] = arrayWithCapacity(state.players.size());
+    json.check(!state.players.empty(), "needs a player");
+    std::vector<EntityId> carried;
+    const auto add = [&](const std::vector<EntityId>& gems) {
+        carried.insert(carried.end(), gems.begin(), gems.end());
+    };
     for (const GameState::Player& player : state.players) {
-        OrderedJson item = objectWithCapacity(10);
-        item["id"] = player.id;
-        item["cell"] = positionToJson(player.cell);
-        item["character"] = player.character
-            ? OrderedJson(characterTypeName(*player.character))
-            : OrderedJson(nullptr);
-        item["controller"] = player.controller;
-        item["dead"] = player.dead;
-        item["drowned"] = player.drowned;
-        item["sliding"] = player.sliding
-            ? OrderedJson(directionName(*player.sliding))
-            : OrderedJson(nullptr);
-        if (player.quarterTurns != 0) {
-            item["quarterTurns"] = player.quarterTurns;
-        }
-        if (const auto grants = player.abilityGrants.packed(); grants != 0) {
-            item["abilityGrants"] = grants;
-        }
-        if (player.facing) {
-            item["facing"] = directionName(*player.facing);
-        }
-        if (!player.carriedGems.empty()) item["carriedGems"] = player.carriedGems;
-        players.push_back(std::move(item));
+        if (!player.carriedGems.empty()) add(player.carriedGems);
     }
-    OrderedJson& movables = result["movables"] =
-        arrayWithCapacity(state.movables.size());
     for (const GameState::Movable& movable : state.movables) {
-        OrderedJson item = objectWithCapacity(8);
-        item["id"] = movable.id;
-        item["type"] = tileTypeName(movable.type);
-        item["cell"] = positionToJson(movable.cell);
-        item["fallen"] = movable.fallen;
-        item["dead"] = movable.dead;
-        item["sliding"] = movable.sliding
-            ? OrderedJson(directionName(*movable.sliding))
-            : OrderedJson(nullptr);
-        if (movable.quarterTurns != 0) {
-            item["quarterTurns"] = movable.quarterTurns;
-        }
-        if (movable.crystalOrigin) {
-            item["crystalOrigin"] = crystalOriginToJson<OrderedJson>(*movable.crystalOrigin);
-        }
-        movables.push_back(std::move(item));
-    }
-    OrderedJson& enemies = result["enemies"] = arrayWithCapacity(state.enemies.size());
-    for (const GameState::Enemy& enemy : state.enemies) {
-        OrderedJson item = objectWithCapacity(6);
-        item["id"] = enemy.id;
-        item["cell"] = positionToJson(enemy.cell);
-        item["fallen"] = enemy.fallen;
-        item["dead"] = enemy.dead;
-        item["sliding"] = enemy.sliding
-            ? OrderedJson(directionName(*enemy.sliding))
-            : OrderedJson(nullptr);
-        if (enemy.quarterTurns != 0) {
-            item["quarterTurns"] = enemy.quarterTurns;
-        }
-        enemies.push_back(std::move(item));
-    }
-    if (!state.elevators.empty()) {
-        OrderedJson& elevators = result["elevators"] =
-            arrayWithCapacity(state.elevators.size());
-        for (const GameState::Elevator& elevator : state.elevators) {
-            OrderedJson item = objectWithCapacity(2);
-            item["cell"] = positionToJson(elevator.cell);
-            item["phase"] = elevator.phase;
-            elevators.push_back(std::move(item));
+        if (movable.crystalOrigin && !movable.crystalOrigin->carriedGems.empty()) {
+            add(movable.crystalOrigin->carriedGems);
         }
     }
-    if (!state.minecarts.empty()) {
-        OrderedJson& minecarts = result["minecarts"] =
-            arrayWithCapacity(state.minecarts.size());
-        for (const GameState::Minecart& minecart : state.minecarts) {
-            OrderedJson item = objectWithCapacity(2);
-            item["cell"] = positionToJson(minecart.cell);
-            item["phase"] = minecart.phase;
-            minecarts.push_back(std::move(item));
-        }
-    }
-    if (!state.pistons.empty()) {
-        OrderedJson& pistons = result["pistons"] = arrayWithCapacity(state.pistons.size());
-        for (const auto& piston : state.pistons) {
-            OrderedJson item = objectWithCapacity(1);
-            item["extended"] = piston.extended;
-            pistons.push_back(std::move(item));
-        }
-    }
-    if (!state.wardrobes.empty()) {
-        OrderedJson& wardrobes = result["wardrobes"] =
-            arrayWithCapacity(state.wardrobes.size());
-        for (const GameState::Wardrobe& wardrobe : state.wardrobes) {
-            OrderedJson item = objectWithCapacity(2);
-            item["cell"] = positionToJson(wardrobe.cell);
-            item["character"] = characterTypeName(wardrobe.character);
-            wardrobes.push_back(std::move(item));
-        }
-    }
-    const auto writeCells = [&](const char* name, const std::vector<GridPosition3>& cells) {
-        if (cells.empty()) return;
-        OrderedJson& items = result[name] = arrayWithCapacity(cells.size());
-        for (const GridPosition3 cell : cells) {
-            items.push_back(positionToJson(cell));
-        }
-    };
-    writeCells("activeButtons", state.activeButtons);
-    writeCells("activeLevers", state.activeLevers);
-    writeCells("unlockedGates", state.unlockedGates);
-    writeCells("collectedPowerups", state.collectedPowerups);
-    writeCells("crumbledFloors", state.crumbledFloors);
-    return result;
+    json.check(allDifferent(carried) && std::ranges::all_of(carried, [&](EntityId id) {
+        const GameState::Movable* gem = findIn(state.movables, id, &GameState::Movable::id);
+        return gem && gem->type == TileType::Gem && gem->dead && !gem->fallen && !gem->sliding;
+    }), "carried gems need unique identities of hidden gems");
 }
 
-template <typename Json>
-Vec3 vec3FromJson(const Json& value, std::string_view context)
+// Where the action started is not written: the one before it ended there.
+template <class Archive>
+void fields(Archive& json, Field<Archive, GameplaySession::Action>& action)
 {
-    rejectUnknownProperties(value, { "x", "y", "z" }, context);
-    return {
-        floatProperty(value, "x", context),
-        floatProperty(value, "y", context),
-        floatProperty(value, "z", context),
-    };
+    json("after", action.after);
+    json("playerPushing", action.playerPushing);
+    json("playerPulling", action.playerPulling);
+    json.optional("rotatedEmitters", action.rotatedEmitters);
+    json("moveCountBefore", action.playerMoveCountBefore);
+    json("moveCountAfter", action.playerMoveCountAfter);
+    json("presentation", action.presentation);
+    json.check(action.playerMoveCountBefore >= 0 && action.playerMoveCountAfter >= 0,
+        "a move count cannot be negative");
+    checkPlayable(json, action.after);
 }
 
-OrderedJson vec3ToJson(Vec3 value)
+template <class Archive>
+void fields(Archive& json, Field<Archive, GameplaySession::Snapshot>& snapshot)
 {
-    OrderedJson result = objectWithCapacity(3);
-    result["x"] = value.x;
-    result["y"] = value.y;
-    result["z"] = value.z;
-    return result;
-}
-
-template <typename Json>
-EntityKind entityKindFromJson(const Json& value, std::string_view context)
-{
-    const std::string kind = stringProperty(value, "kind", context);
-    if (kind == "player") {
-        return EntityKind::Player;
-    }
-    if (kind == "movable") {
-        return EntityKind::Movable;
-    }
-    if (kind == "enemy") {
-        return EntityKind::Enemy;
-    }
-    if (kind == "elevator") {
-        return EntityKind::Elevator;
-    }
-    if (kind == "minecart") {
-        return EntityKind::Minecart;
-    }
-    fail(context, "unknown entity kind '" + kind + "'");
-}
-
-std::string_view entityKindName(EntityKind kind)
-{
-    switch (kind) {
-    case EntityKind::Player:
-        return "player";
-    case EntityKind::Movable:
-        return "movable";
-    case EntityKind::Enemy:
-        return "enemy";
-    case EntityKind::Elevator:
-        return "elevator";
-    case EntityKind::Minecart:
-        return "minecart";
-    }
-    return "player";
-}
-
-template <typename Json>
-EntityTarget entityTargetFromJson(const Json& value, std::string_view context)
-{
-    rejectUnknownProperties(value, { "kind", "id" }, context);
-    const EntityTarget target {
-        .kind = entityKindFromJson(value, context),
-        .id = unsignedIntegerProperty(value, "id", context),
-    };
-    if (target.id == invalidEntityId) {
-        fail(context, "entity id must not be zero");
-    }
-    return target;
-}
-
-OrderedJson entityTargetToJson(EntityTarget target)
-{
-    OrderedJson result = objectWithCapacity(2);
-    result["kind"] = entityKindName(target.kind);
-    result["id"] = target.id;
-    return result;
-}
-
-template <typename Json>
-AnimationUse animationUseFromJson(
-    const Json& value,
-    std::string_view key,
-    std::string_view context)
-{
-    const std::string id = stringProperty(value, key, context);
-    const auto definitions = animationUseDefinitions();
-    const auto found = std::ranges::find_if(
-        definitions,
-        [&](const AnimationUseDefinition& definition) {
-            return definition.id == id;
-        });
-    if (found == definitions.end()) {
-        fail(context, "unknown animation use '" + id + "'");
-    }
-    return found->use;
-}
-
-template <typename Json>
-GameplaySession::Action undoActionFromJson(
-    const Json& value,
-    std::string_view context,
-    GameState before)
-{
-    rejectUnknownProperties(value, {
-        "after", "playerPushing", "playerPulling", "moveCountBefore",
-        "moveCountAfter", "presentation", "rotatedEmitters",
-    }, context);
-    GameplaySession::Action action;
-    action.before = std::move(before);
-    action.after = gameStateFromJson(
-        requiredProperty(value, "after", context),
-        std::string(context) + ".after");
-    action.playerPushing = boolProperty(value, "playerPushing", context);
-    action.playerPulling = boolProperty(value, "playerPulling", context);
-    action.rotatedEmitters = value.contains("rotatedEmitters") &&
-        boolProperty(value, "rotatedEmitters", context);
-    action.playerMoveCountBefore =
-        nonNegativeIntegerProperty(value, "moveCountBefore", context);
-    action.playerMoveCountAfter =
-        nonNegativeIntegerProperty(value, "moveCountAfter", context);
-
-    const Json& presentation = requiredProperty(value, "presentation", context);
-    const std::string presentationContext =
-        std::string(context) + ".presentation";
-    rejectUnknownProperties(presentation, {
-        "durationSeconds", "motions", "animations", "controls",
-    }, presentationContext);
-    action.presentation.durationSeconds =
-        floatProperty(presentation, "durationSeconds", presentationContext);
-    if (action.presentation.durationSeconds < 0.0f) {
-        fail(presentationContext, "timeline duration must be non-negative");
-    }
-
-    const Json& motions =
-        requiredProperty(presentation, "motions", presentationContext);
-    if (!motions.is_array()) {
-        fail(presentationContext, "property 'motions' must be an array");
-    }
-    for (std::size_t i = 0; i < motions.size(); ++i) {
-        const Json& encoded = motions[i];
-        const std::string motionContext = presentationContext +
-            ".motions[" + std::to_string(i) + "]";
-        rejectUnknownProperties(encoded, {
-            "target", "from", "to", "startSeconds", "durationSeconds", "arcHeight", "teleport",
-            "teleportBeam",
-        }, motionContext);
-        ActionMotionTrack motion {
-            .target = entityTargetFromJson(
-                requiredProperty(encoded, "target", motionContext),
-                motionContext + ".target"),
-            .from = vec3FromJson(
-                requiredProperty(encoded, "from", motionContext),
-                motionContext + ".from"),
-            .to = vec3FromJson(
-                requiredProperty(encoded, "to", motionContext),
-                motionContext + ".to"),
-            .startSeconds = floatProperty(
-                encoded, "startSeconds", motionContext),
-            .durationSeconds = floatProperty(
-                encoded, "durationSeconds", motionContext),
-        };
-        if (encoded.contains("arcHeight")) {
-            motion.arcHeight = floatProperty(encoded, "arcHeight", motionContext);
-            if (motion.arcHeight < 0.0f) {
-                fail(motionContext, "motion arc height must be non-negative");
-            }
+    json("state", snapshot.state);
+    if constexpr (Archive::reading) {
+        std::optional<GameState> before;
+        json("undoBaseState", before);
+        json("undoStack", snapshot.undoStack);
+        json.check(before.has_value() != snapshot.undoStack.empty(),
+            "'undoBaseState' has to be null exactly when 'undoStack' is empty");
+        const GameState* previous = before ? &*before : nullptr;
+        for (GameplaySession::Action& action : snapshot.undoStack) {
+            action.before = *previous;
+            previous = &action.after;
         }
-        if (encoded.contains("teleport")) {
-            motion.teleport = boolProperty(encoded, "teleport", motionContext);
-        }
-        if (encoded.contains("teleportBeam")) {
-            const auto& color = requiredProperty(encoded, "teleportBeam", motionContext);
-            if (!color.is_string()) {
-                fail(motionContext, "teleport beam color must be a string");
-            }
-            motion.teleportBeam = beamColorFromName(color.template get<std::string>());
-            if (!motion.teleport || !motion.teleportBeam) {
-                fail(motionContext, "teleport beam color requires a teleport and a known color");
-            }
-        }
-        if (motion.startSeconds < 0.0f || motion.durationSeconds < 0.0f ||
-            motion.startSeconds + motion.durationSeconds >
-                action.presentation.durationSeconds + 0.0001f) {
-            fail(motionContext, "motion track is outside the timeline");
-        }
-        action.presentation.motions.push_back(motion);
-    }
-
-    const Json& animations =
-        requiredProperty(presentation, "animations", presentationContext);
-    if (!animations.is_array()) {
-        fail(presentationContext, "property 'animations' must be an array");
-    }
-    for (std::size_t i = 0; i < animations.size(); ++i) {
-        const Json& encoded = animations[i];
-        const std::string trackContext = presentationContext +
-            ".animations[" + std::to_string(i) + "]";
-        rejectUnknownProperties(encoded, {
-            "target", "initialUse", "initialClipTimeSeconds", "segments",
-        }, trackContext);
-        ActionAnimationTrack track {
-            .target = entityTargetFromJson(
-                requiredProperty(encoded, "target", trackContext),
-                trackContext + ".target"),
-            .initialUse = animationUseFromJson(
-                encoded, "initialUse", trackContext),
-            .initialClipTimeSeconds = floatProperty(
-                encoded, "initialClipTimeSeconds", trackContext),
-        };
-        if (track.initialClipTimeSeconds < 0.0f) {
-            fail(trackContext, "initial clip time must be non-negative");
-        }
-        const Json& segments = requiredProperty(encoded, "segments", trackContext);
-        if (!segments.is_array()) {
-            fail(trackContext, "property 'segments' must be an array");
-        }
-        for (std::size_t segmentIndex = 0;
-             segmentIndex < segments.size();
-             ++segmentIndex) {
-            const Json& segmentJson = segments[segmentIndex];
-            const std::string segmentContext = trackContext +
-                ".segments[" + std::to_string(segmentIndex) + "]";
-            rejectUnknownProperties(segmentJson, {
-                "use", "completionUse", "fallbackUse", "startSeconds",
-                "durationSeconds", "clipStartSeconds", "loops",
-            }, segmentContext);
-            ActionAnimationSegment segment {
-                .use = animationUseFromJson(
-                    segmentJson, "use", segmentContext),
-                .completionUse = animationUseFromJson(
-                    segmentJson, "completionUse", segmentContext),
-                .startSeconds = floatProperty(
-                    segmentJson, "startSeconds", segmentContext),
-                .durationSeconds = floatProperty(
-                    segmentJson, "durationSeconds", segmentContext),
-                .clipStartSeconds = floatProperty(
-                    segmentJson, "clipStartSeconds", segmentContext),
-                .loops = boolProperty(segmentJson, "loops", segmentContext),
-            };
-            const Json& fallback = requiredProperty(
-                segmentJson, "fallbackUse", segmentContext);
-            if (!fallback.is_null()) {
-                segment.fallbackUse = animationUseFromJson(
-                    segmentJson, "fallbackUse", segmentContext);
-            }
-            if (segment.startSeconds < 0.0f ||
-                segment.durationSeconds < 0.0f ||
-                segment.clipStartSeconds < 0.0f ||
-                segment.startSeconds + segment.durationSeconds >
-                    action.presentation.durationSeconds + 0.0001f) {
-                fail(segmentContext, "animation segment is outside the timeline");
-            }
-            track.segments.push_back(segment);
-        }
-        action.presentation.animations.push_back(std::move(track));
-    }
-    const Json& controls = requiredProperty(presentation, "controls", presentationContext);
-    if (!controls.is_array()) {
-        fail(presentationContext, "property 'controls' must be an array");
-    }
-    for (std::size_t i = 0; i < controls.size(); ++i) {
-        const Json& encoded = controls[i];
-        const std::string controlContext = presentationContext +
-            ".controls[" + std::to_string(i) + "]";
-        rejectUnknownProperties(encoded, {
-            "cell", "from", "to", "startSeconds", "durationSeconds",
-        }, controlContext);
-        ActionControlTrack control {
-            .cell = positionFromJson(
-                requiredProperty(encoded, "cell", controlContext), controlContext + ".cell"),
-            .from = floatProperty(encoded, "from", controlContext),
-            .to = floatProperty(encoded, "to", controlContext),
-            .startSeconds = floatProperty(encoded, "startSeconds", controlContext),
-            .durationSeconds = floatProperty(encoded, "durationSeconds", controlContext),
-        };
-        if (control.from < 0.0f || control.from > 1.0f ||
-            control.to < 0.0f || control.to > 1.0f) {
-            fail(controlContext, "control activation must be between zero and one");
-        }
-        if (control.startSeconds < 0.0f || control.durationSeconds < 0.0f ||
-            control.startSeconds + control.durationSeconds >
-                action.presentation.durationSeconds + 0.0001f) {
-            fail(controlContext, "control track is outside the timeline");
-        }
-        action.presentation.controls.push_back(control);
-    }
-    return action;
-}
-
-OrderedJson undoActionToJson(const GameplaySession::Action& action)
-{
-    OrderedJson result = objectWithCapacity(action.rotatedEmitters ? 7 : 6);
-    result["after"] = gameStateToJson(action.after);
-    result["playerPushing"] = action.playerPushing;
-    result["playerPulling"] = action.playerPulling;
-    if (action.rotatedEmitters) result["rotatedEmitters"] = true;
-    result["moveCountBefore"] = action.playerMoveCountBefore;
-    result["moveCountAfter"] = action.playerMoveCountAfter;
-    OrderedJson& presentation = result["presentation"] = objectWithCapacity(4);
-    presentation["durationSeconds"] = action.presentation.durationSeconds;
-
-    OrderedJson& motions = presentation["motions"] =
-        arrayWithCapacity(action.presentation.motions.size());
-    for (const ActionMotionTrack& motion : action.presentation.motions) {
-        OrderedJson item = objectWithCapacity(8);
-        item["target"] = entityTargetToJson(motion.target);
-        item["from"] = vec3ToJson(motion.from);
-        item["to"] = vec3ToJson(motion.to);
-        item["startSeconds"] = motion.startSeconds;
-        item["durationSeconds"] = motion.durationSeconds;
-        if (motion.arcHeight != 0.0f) {
-            item["arcHeight"] = motion.arcHeight;
-        }
-        if (motion.teleport) {
-            item["teleport"] = true;
-        }
-        if (motion.teleportBeam) {
-            item["teleportBeam"] = beamColorName(*motion.teleportBeam);
-        }
-        motions.push_back(std::move(item));
-    }
-    OrderedJson& animations = presentation["animations"] =
-        arrayWithCapacity(action.presentation.animations.size());
-    for (const ActionAnimationTrack& track : action.presentation.animations) {
-        OrderedJson item = objectWithCapacity(4);
-        item["target"] = entityTargetToJson(track.target);
-        item["initialUse"] = animationUseId(track.initialUse);
-        item["initialClipTimeSeconds"] = track.initialClipTimeSeconds;
-        OrderedJson& segments = item["segments"] =
-            arrayWithCapacity(track.segments.size());
-        for (const ActionAnimationSegment& segment : track.segments) {
-            OrderedJson entry = objectWithCapacity(7);
-            entry["use"] = animationUseId(segment.use);
-            entry["completionUse"] = animationUseId(segment.completionUse);
-            entry["fallbackUse"] = segment.fallbackUse
-                ? OrderedJson(animationUseId(*segment.fallbackUse))
-                : OrderedJson(nullptr);
-            entry["startSeconds"] = segment.startSeconds;
-            entry["durationSeconds"] = segment.durationSeconds;
-            entry["clipStartSeconds"] = segment.clipStartSeconds;
-            entry["loops"] = segment.loops;
-            segments.push_back(std::move(entry));
-        }
-        animations.push_back(std::move(item));
-    }
-    OrderedJson& controls = presentation["controls"] =
-        arrayWithCapacity(action.presentation.controls.size());
-    for (const ActionControlTrack& control : action.presentation.controls) {
-        OrderedJson item = objectWithCapacity(5);
-        item["cell"] = positionToJson(control.cell);
-        item["from"] = control.from;
-        item["to"] = control.to;
-        item["startSeconds"] = control.startSeconds;
-        item["durationSeconds"] = control.durationSeconds;
-        controls.push_back(std::move(item));
-    }
-    return result;
-}
-
-template <bool RetainHistory, typename Json>
-GameplaySession::Snapshot sessionSnapshotFromJson(
-    const Json& value,
-    std::string_view context)
-{
-    rejectUnknownProperties(
-        value,
-        { "state", "undoBaseState", "undoStack", "playerMoveCount",
-          "automaticMotionPaused", "activeHeroController" },
-        context);
-    GameplaySession::Snapshot snapshot;
-    snapshot.state = gameStateFromJson(
-        requiredProperty(value, "state", context),
-        std::string(context) + ".state");
-    snapshot.playerMoveCount =
-        nonNegativeIntegerProperty(value, "playerMoveCount", context);
-    snapshot.automaticMotionPaused =
-        boolProperty(value, "automaticMotionPaused", context);
-    snapshot.activeHeroController = unsignedIntegerProperty(
-        value, "activeHeroController", context);
-    const Json& undoStack = requiredProperty(value, "undoStack", context);
-    if (!undoStack.is_array()) {
-        fail(context, "property 'undoStack' must be an array");
-    }
-    const Json& undoBaseState =
-        requiredProperty(value, "undoBaseState", context);
-    if (undoStack.empty() != undoBaseState.is_null()) {
-        fail(context,
-            "property 'undoBaseState' must be null exactly when the undo stack is empty");
-    }
-    GameState before;
-    if (!undoBaseState.is_null()) {
-        before = gameStateFromJson(
-            undoBaseState, std::string(context) + ".undoBaseState");
-    }
-    if constexpr (RetainHistory) {
-        snapshot.undoStack.reserve(undoStack.size());
-    }
-    for (std::size_t i = 0; i < undoStack.size(); ++i) {
-        const std::string actionContext =
-            std::string(context) + ".undoStack[" + std::to_string(i) + "]";
-        if constexpr (RetainHistory) {
-            GameplaySession::Action action = undoActionFromJson(
-                undoStack[i], actionContext, std::move(before));
-            before = action.after;
-            snapshot.undoStack.push_back(std::move(action));
-        } else {
-            // Validated and discarded. Only a retained action keeps the state
-            // it started from, so this pass gives it none, rather than one
-            // the previous iteration already moved out of.
-            (void)undoActionFromJson(undoStack[i], actionContext, GameState {});
-        }
-    }
-    return snapshot;
-}
-
-OrderedJson sessionSnapshotToJson(const GameplaySession::Snapshot& snapshot)
-{
-    OrderedJson result = objectWithCapacity(6);
-    result["state"] = gameStateToJson(snapshot.state);
-    result["undoBaseState"] = snapshot.undoStack.empty()
-        ? OrderedJson(nullptr)
-        : gameStateToJson(snapshot.undoStack.front().before);
-    OrderedJson& undoStack = result["undoStack"] =
-        arrayWithCapacity(snapshot.undoStack.size());
-    for (const GameplaySession::Action& action : snapshot.undoStack) {
-        undoStack.push_back(undoActionToJson(action));
-    }
-    result["playerMoveCount"] = snapshot.playerMoveCount;
-    result["automaticMotionPaused"] = snapshot.automaticMotionPaused;
-    result["activeHeroController"] = snapshot.activeHeroController;
-    return result;
-}
-
-template <typename Json>
-InputBinding inputBindingFromJson(const Json& value, std::string_view context)
-{
-    requireObject(value, context);
-    const std::string type = stringProperty(value, "type", context);
-    if (type == "keyboard") {
-        rejectUnknownProperties(
-            value, { "type", "control", "modifiers" }, context);
-        KeyboardBinding binding { stringProperty(value, "control", context) };
-        if (binding.scancode.empty()) {
-            fail(context, "keyboard control must not be empty");
-        }
-        if (value.contains("modifiers")) {
-            const Json& modifiers = value["modifiers"];
-            if (!modifiers.is_array() || modifiers.empty()) {
-                fail(context, "'modifiers' must be a non-empty array");
-            }
-            for (const Json& modifier : modifiers) {
-                if (!modifier.is_string()) {
-                    fail(context, "modifiers must be strings");
-                }
-                const std::string name = modifier.template get<std::string>();
-                std::uint8_t bit = keyModifierNone;
-                for (const KeyModifier candidate :
-                     { keyModifierCtrl, keyModifierShift, keyModifierAlt }) {
-                    if (keyModifierName(candidate) == name) {
-                        bit = candidate;
-                    }
-                }
-                if (bit == keyModifierNone) {
-                    fail(context, "unknown key modifier '" + name + "'");
-                }
-                if ((binding.modifiers & bit) != 0U) {
-                    fail(context, "duplicate key modifier '" + name + "'");
-                }
-                binding.modifiers = static_cast<std::uint8_t>(
-                    binding.modifiers | bit);
-            }
-        }
-        return binding;
-    }
-    if (type == "gamepadButton") {
-        rejectUnknownProperties(value, { "type", "control" }, context);
-        const std::string control = stringProperty(value, "control", context);
-        if (!isKnownGamepadButtonName(control)) {
-            fail(context, "unknown gamepad button '" + control + "'");
-        }
-        return GamepadButtonBinding { control };
-    }
-    if (type == "gamepadAxis") {
-        rejectUnknownProperties(
-            value,
-            { "type", "control", "direction", "threshold" },
-            context);
-        AxisDirection direction;
-        try {
-            direction = axisDirectionFromName(
-                stringProperty(value, "direction", context));
-        } catch (const std::invalid_argument& error) {
-            fail(context, error.what());
-        }
-        const float threshold = floatProperty(value, "threshold", context);
-        if (threshold < 0.1f || threshold > 1.0f) {
-            fail(context, "axis threshold must be between 0.1 and 1.0");
-        }
-        const std::string control = stringProperty(value, "control", context);
-        if (!isKnownGamepadAxisName(control)) {
-            fail(context, "unknown gamepad axis '" + control + "'");
-        }
-        return GamepadAxisBinding {
-            .axis = control,
-            .direction = direction,
-            .threshold = threshold,
-        };
-    }
-    fail(context, "unknown binding type '" + type + "'");
-}
-
-OrderedJson inputBindingToJson(const InputBinding& binding)
-{
-    return std::visit([](const auto& value) -> OrderedJson {
-        using Binding = std::decay_t<decltype(value)>;
-        if constexpr (std::is_same_v<Binding, KeyboardBinding>) {
-            if (value.scancode.empty() ||
-                (value.modifiers & ~keyModifierAll) != 0U) {
-                throw std::runtime_error(
-                    "player profile keyboard binding is invalid");
-            }
-            OrderedJson result {
-                { "type", "keyboard" },
-                { "control", value.scancode },
-            };
-            if (value.modifiers != keyModifierNone) {
-                OrderedJson modifiers = OrderedJson::array();
-                for (const KeyModifier modifier :
-                     { keyModifierCtrl, keyModifierShift, keyModifierAlt }) {
-                    if ((value.modifiers & modifier) != 0U) {
-                        modifiers.push_back(keyModifierName(modifier));
-                    }
-                }
-                result["modifiers"] = std::move(modifiers);
-            }
-            return result;
-        } else if constexpr (std::is_same_v<Binding, GamepadButtonBinding>) {
-            if (!isKnownGamepadButtonName(value.button)) {
-                throw std::runtime_error(
-                    "player profile gamepad button binding is invalid");
-            }
-            return {
-                { "type", "gamepadButton" },
-                { "control", value.button },
-            };
-        } else {
-            if (!isKnownGamepadAxisName(value.axis) ||
-                !std::isfinite(value.threshold) ||
-                value.threshold < 0.1f || value.threshold > 1.0f) {
-                throw std::runtime_error(
-                    "player profile gamepad axis binding is invalid");
-            }
-            return {
-                { "type", "gamepadAxis" },
-                { "control", value.axis },
-                { "direction", axisDirectionName(value.direction) },
-                { "threshold", value.threshold },
-            };
-        }
-    }, binding);
-}
-
-template <typename Json>
-InputBindings inputBindingsFromJson(
-    const Json& value,
-    std::string_view context)
-{
-    requireObject(value, context);
-    for (const auto& [key, bindings] : value.items()) {
-        (void)bindings;
-        try {
-            (void)inputActionFromName(key);
-        } catch (const std::invalid_argument&) {
-            fail(context, "unknown property '" + key + "'");
-        }
-    }
-    InputBindings result;
-    for (std::size_t i = 0; i < inputActionCount; ++i) {
-        const InputAction action = static_cast<InputAction>(i);
-        const std::string actionName(inputActionName(action));
-        const Json& bindings = requiredProperty(value, actionName, context);
-        if (!bindings.is_array() || bindings.empty()) {
-            fail(context, "property '" + actionName + "' must be a non-empty array");
-        }
-        std::vector<InputBinding>& parsed = result.forAction(action);
-        for (std::size_t bindingIndex = 0; bindingIndex < bindings.size(); ++bindingIndex) {
-            const std::string bindingContext = std::string(context) + "." +
-                actionName + "[" + std::to_string(bindingIndex) + "]";
-            InputBinding binding = inputBindingFromJson(bindings[bindingIndex], bindingContext);
-            if (std::ranges::find(parsed, binding) != parsed.end()) {
-                fail(bindingContext, "duplicate binding");
-            }
-            parsed.push_back(std::move(binding));
-        }
-    }
-    if (!restoreMenuBindings(result)) {
-        fail(context, "no unused control available for menu navigation");
-    }
-    return result;
-}
-
-OrderedJson inputBindingsToJson(const InputBindings& bindings)
-{
-    OrderedJson result = OrderedJson::object();
-    for (std::size_t i = 0; i < inputActionCount; ++i) {
-        const InputAction action = static_cast<InputAction>(i);
-        OrderedJson actionBindings = OrderedJson::array();
-        for (const InputBinding& binding : bindings.forAction(action)) {
-            actionBindings.push_back(inputBindingToJson(binding));
-        }
-        if (actionBindings.empty()) {
-            throw std::runtime_error(
-                "player profile action '" + std::string(inputActionName(action)) +
-                "' has no bindings");
-        }
-        result[std::string(inputActionName(action))] = std::move(actionBindings);
-    }
-    return result;
-}
-
-// Convert only the identities in a format-41 progress document. The undo
-// history may be large, so move the checkpoint rather than copying it.
-void migrateFormat41(ProfileJson& progress)
-{
-    rejectUnknownProperties(progress, { "currentLevel", "currentScreen", "screens", "activeScreen",
-        "overworldCheckpoint", "overworldDiscovery", "worldContext" }, "progress");
-    const auto readId = [](const ProfileJson& object, const char* levelKey, const char* screenKey,
-                            std::string_view context) {
-        return legacyPuzzleId(nonNegativeIntegerProperty(object, levelKey, context),
-            nonNegativeIntegerProperty(object, screenKey, context)).value;
-    };
-    progress["currentPuzzle"] = readId(progress, "currentLevel", "currentScreen", "progress");
-    progress.erase("currentLevel");
-    progress.erase("currentScreen");
-
-    auto& records = progress.at("screens");
-    if (!records.is_array()) fail("progress", "property 'screens' must be an array");
-    for (auto& record : records) {
-        rejectUnknownProperties(record, { "level", "screen", "completed", "bestMoves", "bestTimeSeconds" },
-            "progress.screens");
-        record["puzzle"] = readId(record, "level", "screen", "progress.screens");
-        record.erase("level");
-        record.erase("screen");
-    }
-    progress["puzzles"] = std::move(records);
-    progress.erase("screens");
-
-    auto& active = progress.at("activeScreen");
-    if (!active.is_null()) {
-        rejectUnknownProperties(active, { "level", "screen", "levelElapsedSeconds", "session" },
-            "progress.activeScreen");
-        active["puzzle"] = readId(active, "level", "screen", "progress.activeScreen");
-        active["elapsedSeconds"] = std::move(active.at("levelElapsedSeconds"));
-        active.erase("level");
-        active.erase("screen");
-        active.erase("levelElapsedSeconds");
-    }
-    progress["activePuzzle"] = std::move(active);
-    progress.erase("activeScreen");
-}
-
-// ---- Strict current-format parse -------------------------------------------
-
-template <bool RetainHistory, typename Json>
-void parseProgressSection(PlayerProfile& profile, const Json& progress)
-{
-    rejectUnknownProperties(progress,
-        { "currentPuzzle", "puzzles", "activePuzzle", "overworldCheckpoint",
-          "overworldDiscovery", "worldContext" }, "progress");
-    profile.currentPuzzle = { nonNegativeIntegerProperty(progress, "currentPuzzle", "progress") };
-
-    const Json& puzzles = requiredProperty(progress, "puzzles", "progress");
-    if (!puzzles.is_array()) {
-        fail("progress", "property 'puzzles' must be an array");
-    }
-    for (std::size_t i = 0; i < puzzles.size(); ++i) {
-        const std::string context = "progress.puzzles[" + std::to_string(i) + "]";
-        const Json& item = puzzles[i];
-        rejectUnknownProperties(item, { "puzzle", "completed", "bestMoves", "bestTimeSeconds" }, context);
-        PlayerProfile::PuzzleProgress record;
-        record.puzzle = { nonNegativeIntegerProperty(item, "puzzle", context) };
-        record.completed = boolProperty(item, "completed", context);
-        record.bestMoves = optionalNonNegativeInteger(item, "bestMoves", context);
-        record.bestTimeSeconds = optionalNonNegativeDouble(item, "bestTimeSeconds", context);
-        if (!record.completed && (record.bestMoves || record.bestTimeSeconds)) {
-            fail(context, "incomplete puzzles cannot have completion bests");
-        }
-        if (profile.progressForPuzzle(record.puzzle)) {
-            fail(context, "duplicate puzzle " + std::to_string(record.puzzle.value));
-        }
-        profile.puzzles.push_back(record);
-    }
-
-    const Json& overworldDiscovery = requiredProperty(
-        progress, "overworldDiscovery", "progress");
-    rejectUnknownProperties(
-        overworldDiscovery,
-        { "topologyFingerprint", "screens" },
-        "progress.overworldDiscovery");
-    profile.overworldDiscovery.topologyFingerprint = unsignedIntegerProperty(
-        overworldDiscovery,
-        "topologyFingerprint",
-        "progress.overworldDiscovery");
-    const Json& discoveredScreens = requiredProperty(
-        overworldDiscovery, "screens", "progress.overworldDiscovery");
-    if (!discoveredScreens.is_array()) {
-        fail("progress.overworldDiscovery", "property 'screens' must be an array");
-    }
-    for (std::size_t i = 0; i < discoveredScreens.size(); ++i) {
-        const std::string context = "progress.overworldDiscovery.screens[" +
-            std::to_string(i) + "]";
-        Json wrapper = { { "screen", discoveredScreens[i] } };
-        const uint64_t screen = unsignedIntegerProperty(
-            wrapper, "screen", context);
-        if (screen == 0 || screen > std::numeric_limits<uint32_t>::max()) {
-            fail(context, "must be a positive 32-bit integer");
-        }
-        const uint32_t id = static_cast<uint32_t>(screen);
-        if (std::ranges::find(
-                profile.overworldDiscovery.screens, id) !=
-            profile.overworldDiscovery.screens.end()) {
-            fail(context, "duplicate screen " + std::to_string(id));
-        }
-        profile.overworldDiscovery.screens.push_back(id);
-    }
-
-    const std::string worldContext =
-        stringProperty(progress, "worldContext", "progress");
-    if (worldContext == "overworld") {
-        profile.worldContext = PlayerProfile::WorldContext::Overworld;
-    } else if (worldContext == "puzzle") {
-        profile.worldContext = PlayerProfile::WorldContext::Puzzle;
     } else {
-        fail("progress", "property 'worldContext' must be 'overworld' or 'puzzle'");
+        json("undoBaseState", snapshot.undoStack.empty() ? nullptr : &snapshot.undoStack.front().before);
+        json("undoStack", snapshot.undoStack);
     }
+    json("playerMoveCount", snapshot.playerMoveCount);
+    json("automaticMotionPaused", snapshot.automaticMotionPaused);
+    json("activeHeroController", snapshot.activeHeroController);
+    json.check(snapshot.playerMoveCount >= 0, "'playerMoveCount' cannot be negative");
+    if (!snapshot.undoStack.empty()) checkPlayable(json, snapshot.undoStack.front().before);
+    checkPlayable(json, snapshot.state);
+}
 
-    const Json& overworldCheckpoint =
-        requiredProperty(progress, "overworldCheckpoint", "progress");
-    if (!overworldCheckpoint.is_null()) {
-        rejectUnknownProperties(
-            overworldCheckpoint,
-            { "topologyFingerprint", "activeScreen", "session" },
-            "progress.overworldCheckpoint");
-        PlayerProfile::OverworldCheckpoint checkpoint;
-        checkpoint.topologyFingerprint = unsignedIntegerProperty(
-            overworldCheckpoint,
-            "topologyFingerprint",
-            "progress.overworldCheckpoint");
-        const uint64_t activeScreen = unsignedIntegerProperty(
-            overworldCheckpoint,
-            "activeScreen",
-            "progress.overworldCheckpoint");
-        if (activeScreen == 0 ||
-            activeScreen > std::numeric_limits<uint32_t>::max()) {
-            fail(
-                "progress.overworldCheckpoint",
-                "property 'activeScreen' must be a positive 32-bit integer");
-        }
-        checkpoint.activeScreen = static_cast<uint32_t>(activeScreen);
-        checkpoint.session = sessionSnapshotFromJson<RetainHistory>(
-            requiredProperty(
-                overworldCheckpoint,
-                "session",
-                "progress.overworldCheckpoint"),
-            "progress.overworldCheckpoint.session");
-        profile.overworldCheckpoint = std::move(checkpoint);
-    }
+// ---- Progress --------------------------------------------------------------
 
-    const Json& activePuzzle = requiredProperty(progress, "activePuzzle", "progress");
-    if (!activePuzzle.is_null()) {
-        rejectUnknownProperties(activePuzzle, {
-            "puzzle", "elapsedSeconds", "session",
-        }, "progress.activePuzzle");
-        PlayerProfile::ActivePuzzle checkpoint;
-        checkpoint.puzzle = { nonNegativeIntegerProperty(activePuzzle, "puzzle", "progress.activePuzzle") };
-        checkpoint.elapsedSeconds = nonNegativeDoubleProperty(
-            activePuzzle, "elapsedSeconds", "progress.activePuzzle");
-        checkpoint.session = sessionSnapshotFromJson<RetainHistory>(
-            requiredProperty(activePuzzle, "session", "progress.activePuzzle"),
-            "progress.activePuzzle.session");
-        if (checkpoint.puzzle != profile.currentPuzzle) {
-            fail("progress.activePuzzle", "checkpoint does not match the current puzzle");
-        }
-        profile.activePuzzle = std::move(checkpoint);
+template <class Archive>
+void fields(Archive& json, Field<Archive, PlayerProfile::PuzzleProgress>& record)
+{
+    json("puzzle", record.puzzle);
+    json("completed", record.completed);
+    json.optional("bestMoves", record.bestMoves);
+    json.optional("bestTimeSeconds", record.bestTimeSeconds);
+    json.check(record.bestMoves.value_or(0) >= 0 && record.bestTimeSeconds.value_or(0.0) >= 0.0,
+        "a best result cannot be negative");
+    json.check(record.completed || (!record.bestMoves && !record.bestTimeSeconds),
+        "only a completed puzzle has best results");
+}
+
+template <class Archive>
+void fields(Archive& json, Field<Archive, PlayerProfile::ActivePuzzle>& checkpoint)
+{
+    json("puzzle", checkpoint.puzzle);
+    json("elapsedSeconds", checkpoint.elapsedSeconds);
+    json("session", checkpoint.session);
+    json.check(checkpoint.elapsedSeconds >= 0.0, "'elapsedSeconds' cannot be negative");
+}
+
+template <class Archive>
+void fields(Archive& json, Field<Archive, PlayerProfile::OverworldCheckpoint>& checkpoint)
+{
+    json("topologyFingerprint", checkpoint.topologyFingerprint);
+    json("activeScreen", checkpoint.activeScreen);
+    json("session", checkpoint.session);
+    json.check(checkpoint.activeScreen != 0, "'activeScreen' cannot be 0");
+}
+
+template <class Archive>
+void fields(Archive& json, Field<Archive, PlayerProfile::OverworldDiscovery>& discovery)
+{
+    json("topologyFingerprint", discovery.topologyFingerprint);
+    json("screens", discovery.screens);
+    json.check(!contains(discovery.screens, 0U) && allDifferent(discovery.screens),
+        "'screens' has to name different screens");
+}
+
+namespace {
+
+// The checkpoints are given apart from the profile, because a copy of one can
+// hold a long undo history.
+template <class Archive>
+void progressFields(Archive& json, Field<Archive, PlayerProfile>& profile,
+    auto& activePuzzle, auto& overworldCheckpoint)
+{
+    json("currentPuzzle", profile.currentPuzzle);
+    json("puzzles", profile.puzzles);
+    json("activePuzzle", activePuzzle);
+    json("overworldCheckpoint", overworldCheckpoint);
+    json("overworldDiscovery", profile.overworldDiscovery);
+    json("worldContext", profile.worldContext);
+    for (std::size_t i = 1; i < profile.puzzles.size(); ++i) {
+        const auto earlier = std::span(profile.puzzles).first(i);
+        json.check(!contains(earlier, profile.puzzles[i].puzzle, &PlayerProfile::PuzzleProgress::puzzle),
+            "'puzzles' names a puzzle twice");
     }
-    if (profile.worldContext == PlayerProfile::WorldContext::Puzzle && !profile.activePuzzle) {
-        fail("progress", "puzzle world context requires an active puzzle checkpoint");
+    json.check(!activePuzzle || activePuzzle->puzzle == profile.currentPuzzle,
+        "'activePuzzle' has to be of the current puzzle");
+    json.check((profile.worldContext == PlayerProfile::WorldContext::Puzzle) == static_cast<bool>(activePuzzle),
+        "'activePuzzle' is there exactly when 'worldContext' is a puzzle");
+}
+
+} // namespace
+
+// ---- Settings --------------------------------------------------------------
+
+template <class Archive>
+void fields(Archive& json, Field<Archive, UserSettings::Gameplay>& gameplay)
+{
+    json("simulationSpeed", gameplay.simulationSpeed);
+}
+
+template <class Archive>
+void fields(Archive& json, Field<Archive, UserSettings::Audio>& audio)
+{
+    json("masterVolume", audio.masterVolume);
+    json("musicVolume", audio.musicVolume);
+    json("soundVolume", audio.soundVolume);
+}
+
+template <class Archive>
+void fields(Archive& json, Field<Archive, UserSettings::Video>& video)
+{
+    json("fullscreen", video.fullscreen);
+    json("vsync", video.vsync);
+    json("allowTearing", video.allowTearing);
+    json("frameRateLimit", video.frameRateLimit);
+    json("antiAliasingSamples", video.antiAliasingSamples);
+    json("renderScalePercent", video.renderScalePercent);
+    json("customRenderScale", video.customRenderScale);
+    json("customRenderScalePercent", video.customRenderScalePercent);
+    if (json.has("uiScalePercent")) json("uiScalePercent", video.uiScalePercent);
+    if (json.has("makerUiScalePercent")) {
+        json("makerUiScalePercent", video.makerUiScalePercent);
+    } else if constexpr (Archive::reading) {
+        // Before format 44, Maker shared the player's saved UI scale. Keep
+        // that size on upgrade, then save both preferences independently.
+        if (json.has("uiScalePercent")) video.makerUiScalePercent = video.uiScalePercent;
     }
-    if (profile.worldContext == PlayerProfile::WorldContext::Overworld && profile.activePuzzle) {
-        fail("progress", "overworld context cannot have an active puzzle checkpoint");
+    json("ambientOcclusion", video.ambientOcclusion);
+    json("ambientOcclusionStrength", video.ambientOcclusionStrength);
+    json("exposureEv", video.exposureEv);
+    json("windowWidth", video.windowWidth);
+    json("windowHeight", video.windowHeight);
+    json("windowMaximized", video.windowMaximized);
+    for (const int number : { video.frameRateLimit, video.antiAliasingSamples, video.renderScalePercent,
+             video.customRenderScalePercent, video.uiScalePercent, video.makerUiScalePercent,
+             video.windowWidth, video.windowHeight }) {
+        json.check(number >= 0, "has a negative number");
     }
 }
 
-template <typename Json>
-void parseSettingsSection(PlayerProfile& profile, const Json& settings)
+template <class Archive>
+void fields(Archive& json, Field<Archive, UserSettings::Locale>& locale)
 {
-    rejectUnknownProperties(
-        settings,
-        { "gameplay", "audio", "video", "input", "locale" },
-        "settings");
+    // Absent means "follow the system".
+    json.optional("language", locale.language);
+}
 
-    const Json& gameplay = requiredProperty(settings, "gameplay", "settings");
-    rejectUnknownProperties(gameplay, { "simulationSpeed" }, "settings.gameplay");
-    profile.settings.gameplay.simulationSpeed =
-        floatProperty(gameplay, "simulationSpeed", "settings.gameplay");
-
-    const Json& audio = requiredProperty(settings, "audio", "settings");
-    rejectUnknownProperties(
-        audio,
-        { "masterVolume", "musicVolume", "soundVolume" },
-        "settings.audio");
-    profile.settings.audio.masterVolume =
-        floatProperty(audio, "masterVolume", "settings.audio");
-    profile.settings.audio.musicVolume =
-        floatProperty(audio, "musicVolume", "settings.audio");
-    profile.settings.audio.soundVolume =
-        floatProperty(audio, "soundVolume", "settings.audio");
-
-    const Json& video = requiredProperty(settings, "video", "settings");
-    rejectUnknownProperties(video, {
-        "fullscreen", "vsync", "allowTearing", "frameRateLimit",
-        "antiAliasingSamples", "renderScalePercent",
-        "customRenderScale", "customRenderScalePercent", "uiScalePercent",
-        "makerUiScalePercent", "ambientOcclusion", "ambientOcclusionStrength",
-        "exposureEv", "windowWidth", "windowHeight", "windowMaximized",
-    }, "settings.video");
-    profile.settings.video.fullscreen =
-        boolProperty(video, "fullscreen", "settings.video");
-    profile.settings.video.vsync =
-        boolProperty(video, "vsync", "settings.video");
-    profile.settings.video.allowTearing =
-        boolProperty(video, "allowTearing", "settings.video");
-    profile.settings.video.frameRateLimit = nonNegativeIntegerProperty(
-        video, "frameRateLimit", "settings.video");
-    profile.settings.video.antiAliasingSamples = nonNegativeIntegerProperty(
-        video, "antiAliasingSamples", "settings.video");
-    profile.settings.video.renderScalePercent = nonNegativeIntegerProperty(
-        video, "renderScalePercent", "settings.video");
-    profile.settings.video.customRenderScale = boolProperty(
-        video, "customRenderScale", "settings.video");
-    profile.settings.video.customRenderScalePercent = nonNegativeIntegerProperty(
-        video, "customRenderScalePercent", "settings.video");
-    const auto uiScale = optionalNonNegativeInteger(video, "uiScalePercent", "settings.video");
-    profile.settings.video.uiScalePercent = uiScale.value_or(config::uiScalePercent);
-    // Before format 44, Maker shared the player's saved UI scale. Keep that
-    // size on upgrade, then save both preferences independently.
-    const auto makerUiScale = optionalNonNegativeInteger(video, "makerUiScalePercent", "settings.video");
-    profile.settings.video.makerUiScalePercent =
-        makerUiScale.value_or(uiScale.value_or(config::makerUiScalePercent));
-    profile.settings.video.ambientOcclusion = boolProperty(
-        video, "ambientOcclusion", "settings.video");
-    profile.settings.video.ambientOcclusionStrength = floatProperty(
-        video, "ambientOcclusionStrength", "settings.video");
-    profile.settings.video.exposureEv = floatProperty(
-        video, "exposureEv", "settings.video");
-    profile.settings.video.windowWidth = nonNegativeIntegerProperty(
-        video, "windowWidth", "settings.video");
-    profile.settings.video.windowHeight = nonNegativeIntegerProperty(
-        video, "windowHeight", "settings.video");
-    profile.settings.video.windowMaximized =
-        boolProperty(video, "windowMaximized", "settings.video");
-
-    profile.settings.input = inputBindingsFromJson(
-        requiredProperty(settings, "input", "settings"),
-        "settings.input");
-
-    // Added in format 43. A format 42 document has no locale, and the
-    // language then follows the system.
-    if (settings.contains("locale")) {
-        const Json& locale = settings["locale"];
-        requireObject(locale, "settings.locale");
-        rejectUnknownProperties(locale, { "language" }, "settings.locale");
-        // Absent means "follow the system"; the writer leaves it out then.
-        if (locale.contains("language")) {
-            profile.settings.locale.language =
-                stringProperty(locale, "language", "settings.locale");
+template <class Archive>
+void fields(Archive& json, Field<Archive, InputBinding>& binding)
+{
+    // In the order of the variant.
+    constexpr std::array<std::string_view, 3> types { "keyboard", "gamepadButton", "gamepadAxis" };
+    static_assert(types.size() == std::variant_size_v<InputBinding>);
+    if constexpr (Archive::reading) {
+        std::string type;
+        json("type", type);
+        if (type == types[0]) binding = KeyboardBinding {};
+        else if (type == types[1]) binding = GamepadButtonBinding {};
+        else if (type == types[2]) binding = GamepadAxisBinding {};
+        else json.check(false, "'type' cannot be '" + type + "'");
+    } else {
+        json("type", types[binding.index()]);
+    }
+    if (auto* key = std::get_if<KeyboardBinding>(&binding)) {
+        json("control", key->scancode);
+        json.check(!key->scancode.empty(), "'control' cannot be empty");
+        json.check((key->modifiers & ~keyModifierAll) == 0U, "has an unknown key modifier");
+        std::vector<KeyModifier> modifiers;
+        for (const KeyModifier modifier : JsonForm<SaveJson, KeyModifier>::all) {
+            if ((key->modifiers & modifier) != 0U) modifiers.push_back(modifier);
         }
+        json.optional("modifiers", modifiers);
+        if constexpr (Archive::reading) {
+            json.check(!json.has("modifiers") || !modifiers.empty(), "'modifiers' cannot be empty");
+            json.check(allDifferent(modifiers), "'modifiers' names one twice");
+            for (const KeyModifier modifier : modifiers) {
+                key->modifiers = static_cast<uint8_t>(key->modifiers | modifier);
+            }
+        }
+    } else if (auto* button = std::get_if<GamepadButtonBinding>(&binding)) {
+        json("control", button->button);
+        json.check(isKnownGamepadButtonName(button->button), "'control' is not a gamepad button");
+    } else if (auto* axis = std::get_if<GamepadAxisBinding>(&binding)) {
+        json("control", axis->axis);
+        json("direction", axis->direction);
+        json("threshold", axis->threshold);
+        json.check(isKnownGamepadAxisName(axis->axis), "'control' is not a gamepad axis");
+        json.check(axis->threshold >= 0.1f && axis->threshold <= 1.0f, "'threshold' has to be from 0.1 to 1");
     }
 }
 
-template <bool RetainHistory, typename Json>
-PlayerProfile parseCurrent(const Json& root)
+template <class Archive>
+void fields(Archive& json, Field<Archive, InputBindings>& bindings)
 {
-    rejectUnknownProperties(root, { "format", "progress", "settings" }, "root");
-    PlayerProfile profile;
+    for (std::size_t i = 0; i < inputActionCount; ++i) {
+        const auto action = static_cast<InputAction>(i);
+        auto& list = bindings.forAction(action);
+        json(inputActionName(action), list);
+        json.check(!list.empty(), "every action needs a binding");
+        json.check(allDifferent(list), "an action has the same binding twice");
+    }
+    if constexpr (Archive::reading) {
+        json.check(restoreMenuBindings(bindings), "has no unused control left for the menus");
+    }
+}
+
+template <class Archive>
+void fields(Archive& json, Field<Archive, UserSettings>& settings)
+{
+    json("gameplay", settings.gameplay);
+    json("audio", settings.audio);
+    json("video", settings.video);
+    json("input", settings.input);
+    // Added in format 43. A format 42 document has none, and the language
+    // then follows the system.
+    if (json.has("locale")) json("locale", settings.locale);
+}
+
+namespace {
+
+// ---- Older formats ---------------------------------------------------------
+
+void rename(ProfileJson& object, const char* from, const char* to)
+{
+    ProfileJson value = std::move(object.at(from));
+    object.erase(from);
+    if (!object.emplace(to, std::move(value)).second) {
+        throw std::runtime_error("has both '" + std::string(from) + "' and '" + to + "'");
+    }
+}
+
+// Puzzles were numbered by their level and the screen in it.
+void migratePuzzleId(ProfileJson& object, const char* level, const char* screen, const char* puzzle)
+{
+    const auto number = [&](const char* key) {
+        const auto value = wholeNumber<int>(object.at(key), 0);
+        if (!value) throw std::runtime_error("'" + std::string(key) + "' has to be a whole number");
+        return *value;
+    };
+    const PuzzleId id = legacyPuzzleId(number(level), number(screen));
+    object.erase(level);
+    object.erase(screen);
+    object[puzzle] = id.value;
+}
+
+// Convert only the identities in a format-41 document. The undo history may
+// be large, so the checkpoint is moved rather than copied.
+void migrateFormat41(ProfileJson& root)
+{
     if (root.contains("progress")) {
-        parseProgressSection<RetainHistory>(profile, root["progress"]);
+        ProfileJson& progress = root.at("progress");
+        migratePuzzleId(progress, "currentLevel", "currentScreen", "currentPuzzle");
+        rename(progress, "screens", "puzzles");
+        for (ProfileJson& record : progress.at("puzzles")) {
+            migratePuzzleId(record, "level", "screen", "puzzle");
+        }
+        rename(progress, "activeScreen", "activePuzzle");
+        if (ProfileJson& active = progress.at("activePuzzle"); !active.is_null()) {
+            migratePuzzleId(active, "level", "screen", "puzzle");
+            rename(active, "levelElapsedSeconds", "elapsedSeconds");
+        }
     }
     if (root.contains("settings")) {
-        parseSettingsSection(profile, root["settings"]);
+        ProfileJson& input = root.at("settings").at("input");
+        if (input.contains("previewScreen")) rename(input, "previewScreen", "previewPuzzle");
     }
-    profile.normalize();
-    return profile;
 }
+
+constexpr JsonPlace documentPlace { .name = "player profile" };
 
 } // namespace
 
 std::string PlayerProfile::serialize(ProfileSections sections) const
 {
-    return serialize(sections, false);
-}
-
-std::string PlayerProfile::serializeForSave(ProfileSections sections) const
-{
-    return serialize(sections, true);
-}
-
-std::string PlayerProfile::serialize(ProfileSections sections, bool validate) const
-{
+    const bool withProgress = sections != ProfileSections::SettingsOnly;
+    const bool withSettings = sections != ProfileSections::ProgressOnly;
     // Normalize only the small sections that serialization may rewrite. The
-    // gameplay checkpoints are immutable here and can be projected directly;
+    // gameplay checkpoints are immutable here and can be written directly;
     // copying them can duplicate an entire long undo history.
     PlayerProfile normalized;
-    if (sections != ProfileSections::SettingsOnly) {
+    if (withProgress) {
         normalized.currentPuzzle = currentPuzzle;
         normalized.puzzles = puzzles;
         normalized.overworldDiscovery = overworldDiscovery;
         normalized.worldContext = worldContext;
     }
-    if (sections != ProfileSections::ProgressOnly) {
-        normalized.settings = settings;
-    }
+    if (withSettings) normalized.settings = settings;
     normalized.normalize();
+    const ActivePuzzle* active =
+        activePuzzle && activePuzzle->puzzle == normalized.currentPuzzle ? &*activePuzzle : nullptr;
 
-    const ActivePuzzle* normalizedActivePuzzle = nullptr;
-    if (sections != ProfileSections::SettingsOnly && activePuzzle &&
-        activePuzzle->puzzle == normalized.currentPuzzle) {
-        normalizedActivePuzzle = &*activePuzzle;
-    }
-
-    OrderedJson root = objectWithCapacity(3);
-    root["format"] = currentPlayerProfileFormat;
-
-    if (sections != ProfileSections::SettingsOnly) {
-        if (normalizedActivePuzzle &&
-            (!std::isfinite(normalizedActivePuzzle->elapsedSeconds) ||
-                normalizedActivePuzzle->elapsedSeconds < 0.0)) {
-            throw std::runtime_error(
-                "player profile active puzzle checkpoint is invalid");
+    std::string text;
+    writeJsonObject<SaveJson>(text, documentPlace, [&](auto& json) {
+        json("format", currentPlayerProfileFormat);
+        if (withProgress) {
+            json.object("progress", [&](auto& progress) {
+                progressFields(progress, normalized, active, overworldCheckpoint);
+            });
         }
-        if (normalized.worldContext == WorldContext::Puzzle &&
-            normalizedActivePuzzle == nullptr) {
-            throw std::runtime_error(
-                "puzzle world context requires an active puzzle checkpoint");
-        }
-        if (normalized.worldContext == WorldContext::Overworld &&
-            normalizedActivePuzzle != nullptr) {
-            throw std::runtime_error(
-                "overworld context cannot have an active puzzle checkpoint");
-        }
-        if (overworldCheckpoint && overworldCheckpoint->activeScreen == 0) {
-            throw std::runtime_error(
-                "player profile overworld checkpoint has no active screen");
-        }
-
-        OrderedJson& progress = root["progress"] = objectWithCapacity(6);
-        progress["currentPuzzle"] = normalized.currentPuzzle.value;
-
-        OrderedJson& puzzleItems = progress["puzzles"] = arrayWithCapacity(normalized.puzzles.size());
-        for (const PuzzleProgress& record : normalized.puzzles) {
-            OrderedJson item = objectWithCapacity(4);
-            item["puzzle"] = record.puzzle.value;
-            item["completed"] = record.completed;
-            if (record.bestMoves) item["bestMoves"] = *record.bestMoves;
-            if (record.bestTimeSeconds) item["bestTimeSeconds"] = *record.bestTimeSeconds;
-            puzzleItems.push_back(std::move(item));
-        }
-
-        OrderedJson& activePuzzleJson = progress["activePuzzle"];
-        if (normalizedActivePuzzle) {
-            activePuzzleJson = objectWithCapacity(3);
-            activePuzzleJson["puzzle"] = normalizedActivePuzzle->puzzle.value;
-            activePuzzleJson["elapsedSeconds"] = normalizedActivePuzzle->elapsedSeconds;
-            activePuzzleJson["session"] = sessionSnapshotToJson(normalizedActivePuzzle->session);
-        }
-
-        OrderedJson& overworldCheckpointJson = progress["overworldCheckpoint"];
-        if (overworldCheckpoint) {
-            overworldCheckpointJson = objectWithCapacity(3);
-            overworldCheckpointJson["topologyFingerprint"] =
-                overworldCheckpoint->topologyFingerprint;
-            overworldCheckpointJson["activeScreen"] = overworldCheckpoint->activeScreen;
-            overworldCheckpointJson["session"] =
-                sessionSnapshotToJson(overworldCheckpoint->session);
-        }
-
-        progress["overworldDiscovery"] = {
-            { "topologyFingerprint", normalized.overworldDiscovery.topologyFingerprint },
-            { "screens", normalized.overworldDiscovery.screens },
-        };
-        progress["worldContext"] =
-            normalized.worldContext == WorldContext::Overworld ? "overworld" : "puzzle";
-    }
-
-    if (sections != ProfileSections::ProgressOnly) {
-        root["settings"] = {
-            { "gameplay", {
-                { "simulationSpeed",
-                  normalized.settings.gameplay.simulationSpeed },
-            } },
-            { "audio", {
-                { "masterVolume", normalized.settings.audio.masterVolume },
-                { "musicVolume", normalized.settings.audio.musicVolume },
-                { "soundVolume", normalized.settings.audio.soundVolume },
-            } },
-            { "video", {
-                { "fullscreen", normalized.settings.video.fullscreen },
-                { "vsync", normalized.settings.video.vsync },
-                { "allowTearing", normalized.settings.video.allowTearing },
-                { "frameRateLimit", normalized.settings.video.frameRateLimit },
-                { "antiAliasingSamples", normalized.settings.video.antiAliasingSamples },
-                { "renderScalePercent", normalized.settings.video.renderScalePercent },
-                { "customRenderScale", normalized.settings.video.customRenderScale },
-                { "customRenderScalePercent", normalized.settings.video.customRenderScalePercent },
-                { "uiScalePercent", normalized.settings.video.uiScalePercent },
-                { "makerUiScalePercent", normalized.settings.video.makerUiScalePercent },
-                { "ambientOcclusion", normalized.settings.video.ambientOcclusion },
-                { "ambientOcclusionStrength", normalized.settings.video.ambientOcclusionStrength },
-                { "exposureEv", normalized.settings.video.exposureEv },
-                { "windowWidth", normalized.settings.video.windowWidth },
-                { "windowHeight", normalized.settings.video.windowHeight },
-                { "windowMaximized", normalized.settings.video.windowMaximized },
-            } },
-            { "input", inputBindingsToJson(normalized.settings.input) },
-            { "locale", ProfileJson::object() },
-        };
-        if (!normalized.settings.locale.language.empty()) {
-            root["settings"]["locale"]["language"] = normalized.settings.locale.language;
-        }
-    }
-
-    // The writer already has the entire document in memory. Run the same
-    // checks as the reader before dumping it to UTF-8. No second undo history
-    // is needed because the resulting profile is discarded.
-    if (validate) {
-        (void)parseCurrent<false>(root);
-    }
-
-    // Save files can contain a complete undo history. Compact JSON materially
-    // reduces the string retained for asynchronous disk writes without
-    // changing the versioned document structure.
-    return root.dump() + '\n';
+        if (withSettings) json("settings", normalized.settings);
+    });
+    text += '\n';
+    return text;
 }
 
 UnsupportedPlayerProfileFormat::UnsupportedPlayerProfileFormat(int format)
@@ -1772,35 +560,29 @@ ObsoletePlayerProfileFormat::ObsoletePlayerProfileFormat(int format)
 {
 }
 
-DecodedPlayerProfile decodePlayerProfile(std::string_view text)
+PlayerProfile decodePlayerProfile(std::string_view text)
 {
     try {
-        ProfileJson root;
-        try {
-            root = ProfileJson::parse(text);
-        } catch (const ProfileJson::parse_error& error) {
-            throw std::runtime_error(
-                "player profile JSON parse error at byte " +
-                std::to_string(error.byte) + ": " + error.what());
+        ProfileJson root = ProfileJson::parse(text);
+        PlayerProfile profile;
+        int format = 0;
+        if (root.is_object() && root.contains("format")) {
+            readJson<SaveJson>(root["format"], format, { &documentPlace, "format" });
+            if (format < 1 || format > currentPlayerProfileFormat) throw UnsupportedPlayerProfileFormat(format);
+            if (format < oldestReadablePlayerProfileFormat) throw ObsoletePlayerProfileFormat(format);
+            if (format == 41) migrateFormat41(root);
         }
-        requireObject(root, "root");
-        const int format = nonNegativeIntegerProperty(root, "format", "root");
-        if (format < 1 || format > currentPlayerProfileFormat) {
-            throw UnsupportedPlayerProfileFormat(format);
-        }
-        if (format < oldestReadablePlayerProfileFormat) throw ObsoletePlayerProfileFormat(format);
-        if (format == 41) {
-            if (root.contains("progress")) migrateFormat41(root.at("progress"));
-            if (root.contains("settings")) {
-                auto& input = root.at("settings").at("input");
-                if (input.contains("previewScreen")) {
-                    if (input.contains("previewPuzzle")) fail("settings.input", "duplicate puzzle preview binding");
-                    input["previewPuzzle"] = std::move(input.at("previewScreen"));
-                    input.erase("previewScreen");
-                }
+        readJsonObject<SaveJson>(root, documentPlace, [&](auto& json) {
+            json("format", format);
+            if (json.has("progress")) {
+                json.object("progress", [&](auto& progress) {
+                    progressFields(progress, profile, profile.activePuzzle, profile.overworldCheckpoint);
+                });
             }
-        }
-        return { .profile = parseCurrent<true>(root) };
+            if (json.has("settings")) json("settings", profile.settings);
+        });
+        profile.normalize();
+        return profile;
     } catch (const UnsupportedPlayerProfileFormat&) {
         throw;
     } catch (const ObsoletePlayerProfileFormat&) {

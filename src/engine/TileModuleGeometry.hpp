@@ -5,8 +5,8 @@
 #include <algorithm>
 #include <array>
 #include <limits>
+#include <optional>
 #include <span>
-#include <tuple>
 
 namespace sokoban {
 
@@ -50,18 +50,35 @@ inline constexpr std::array<uint8_t, 6> tileModuleCanonicalMasks { 15, 11, 5, 3,
 
 [[nodiscard]] inline bool tileModuleCellLess(GridPosition3 left, GridPosition3 right)
 {
-    return std::tie(left.z, left.y, left.x) < std::tie(right.z, right.y, right.x);
+    return left.z != right.z ? left.z < right.z : left.y != right.y ? left.y < right.y : left.x < right.x;
+}
+
+// The cell that far from one, or none past the end of the grid's numbers.
+[[nodiscard]] constexpr std::optional<GridPosition3> offsetCell(GridPosition3 cell, GridPosition offset, int layers = 0)
+{
+    const auto safe = [](int value, int change) {
+        return change < 0 ? value > std::numeric_limits<int>::min()
+            : change > 0  ? value < std::numeric_limits<int>::max()
+                          : true;
+    };
+    if (!safe(cell.x, offset.x) || !safe(cell.y, offset.y) || !safe(cell.z, layers)) return std::nullopt;
+    return GridPosition3 { cell.x + offset.x, cell.y + offset.y, cell.z + layers };
+}
+
+// Whether a tile fills its own cell exactly, which is what joins it to the
+// cells beside it. A hover preview may float a little above its cell.
+[[nodiscard]] inline bool tileFillsCell(const RenderFrameData::Tile& tile)
+{
+    return !tile.pickOnly && !tile.blurBehind && !tile.modelTransform &&
+        tile.size == Vec2 { 1.0f, 1.0f } && tile.height == 1.0f && tile.position == toVec2(tile.cell) &&
+        (tile.isEditorPreview || tile.baseElevation == static_cast<float>(tile.cell.z));
 }
 
 [[nodiscard]] inline bool tileModuleHasNeighbor(GridPosition3 cell, GridPosition offset,
     std::span<const GridPosition3> sortedOccupied)
 {
-    if ((offset.x < 0 && cell.x == std::numeric_limits<int>::min()) ||
-        (offset.x > 0 && cell.x == std::numeric_limits<int>::max()) ||
-        (offset.y < 0 && cell.y == std::numeric_limits<int>::min()) ||
-        (offset.y > 0 && cell.y == std::numeric_limits<int>::max())) return false;
-    const GridPosition3 neighbor { cell.x + offset.x, cell.y + offset.y, cell.z };
-    return std::binary_search(sortedOccupied.begin(), sortedOccupied.end(), neighbor, tileModuleCellLess);
+    const auto neighbor = offsetCell(cell, offset);
+    return neighbor && std::ranges::binary_search(sortedOccupied, *neighbor, tileModuleCellLess);
 }
 
 // Occupancy comes from emitted cells, so filtered layers/screens leave their
@@ -69,10 +86,9 @@ inline constexpr std::array<uint8_t, 6> tileModuleCanonicalMasks { 15, 11, 5, 3,
 [[nodiscard]] inline uint8_t tileModuleExposedSides(
     GridPosition3 cell, std::span<const GridPosition3> sortedOccupied)
 {
-    constexpr std::array<GridPosition, 4> offsets {{ { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 } }};
     uint8_t exposed = groundAllSides;
-    for (std::size_t side = 0; side < offsets.size(); ++side) {
-        if (tileModuleHasNeighbor(cell, offsets[side], sortedOccupied)) {
+    for (std::size_t side = 0; side < sideOffsets.size(); ++side) {
+        if (tileModuleHasNeighbor(cell, sideOffsets[side], sortedOccupied)) {
             exposed &= static_cast<uint8_t>(~(1U << side));
         }
     }
@@ -84,12 +100,11 @@ inline constexpr std::array<uint8_t, 6> tileModuleCanonicalMasks { 15, 11, 5, 3,
 [[nodiscard]] inline uint8_t tileModuleConcaveCorners(GridPosition3 cell, uint8_t exposedSides,
     std::span<const GridPosition3> sortedOccupied)
 {
-    constexpr std::array<GridPosition, 4> offsets {{ { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }};
     constexpr std::array<uint8_t, 4> incidentSides { 9, 3, 6, 12 };
     uint8_t corners = 0;
-    for (std::size_t corner = 0; corner < offsets.size(); ++corner) {
+    for (std::size_t corner = 0; corner < cornerOffsets.size(); ++corner) {
         if ((exposedSides & incidentSides[corner]) == 0 &&
-            !tileModuleHasNeighbor(cell, offsets[corner], sortedOccupied)) {
+            !tileModuleHasNeighbor(cell, cornerOffsets[corner], sortedOccupied)) {
             corners |= static_cast<uint8_t>(1U << corner);
         }
     }

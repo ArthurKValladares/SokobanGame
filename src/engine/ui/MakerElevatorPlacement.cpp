@@ -1,6 +1,6 @@
 #include "engine/text/CommonText.hpp"
 #include "engine/text/MakerText.hpp"
-#include "engine/ui/MakerView.hpp"
+#include "engine/ui/MakerViewParts.hpp"
 
 #include "engine/ArenaArray.hpp"
 #include "engine/ArenaText.hpp"
@@ -11,13 +11,11 @@
 
 #include <algorithm>
 #include <array>
-#include <string>
-#include <vector>
 
 namespace sokoban {
 namespace {
 
-enum Control : UiControlId {
+enum Control : std::uint8_t {
     ShowStart = 1,
     ShowOther,
     Lower,
@@ -91,7 +89,7 @@ MakerElevatorPlacementAction MakerView::drawElevatorPlacement(
         return trf(ui.frameArena(), MakerText::LayerNumber, { { "number", layer + 1 } });
     };
 
-    drawChrome(ui, layout);
+    makerView::drawChrome(ui, layout);
     ui.setSceneViewport(state.scene);
     const bool elevation = state.projectedLayers.size() != state.layerCount ||
         makerElevatorShaftNeedsElevation(state.projectedLayers, s);
@@ -123,7 +121,7 @@ MakerElevatorPlacementAction MakerView::drawElevatorPlacement(
         for (int layer = first; layer < std::min(count, first + pageSize);
              ++layer) {
             elevationPoints.push_back(
-                Vec2 { railX, bottom - 20.0f * s - (layer - first) * pitch });
+                Vec2 { railX, bottom - 20.0f * s - static_cast<float>(layer - first) * pitch });
         }
         points = elevationPoints;
         drawBoardAnchor(ui, state, elevationPanel, s);
@@ -138,7 +136,7 @@ MakerElevatorPlacementAction MakerView::drawElevatorPlacement(
     const float inset = 8.0f * s;
     const UiRect palette = layout.palette;
     const float buttonH = 28.0f * s;
-    const auto sideRow = [&](int row) -> UiRect {
+    const auto sideRow = [&](float row) -> UiRect {
         return { palette.position + Vec2 { inset, (30.0f + row * 34.0f) * s },
                  { std::max(0.0f, palette.size.x - inset * 2.0f), buttonH } };
     };
@@ -149,7 +147,7 @@ MakerElevatorPlacementAction MakerView::drawElevatorPlacement(
     const float headerButtonW = std::min(72.0f * s, headerWidth * 0.23f);
     const float headerY =
         layout.toolbar.position.y + (layout.toolbar.size.y - buttonH) * 0.5f;
-    const auto headerButton = [&](int index) -> UiRect {
+    const auto headerButton = [&](float index) -> UiRect {
         return { { headerWidth - inset - headerButtonW -
                        index * (headerButtonW + inset),
                    headerY },
@@ -157,25 +155,25 @@ MakerElevatorPlacementAction MakerView::drawElevatorPlacement(
     };
     const float pageButtonW =
         std::max(0.0f, (elevationPanel.size.x - 3.0f * inset) * 0.5f);
-    const auto pageButton = [&](int index) -> UiRect {
+    const auto pageButton = [&](float index) -> UiRect {
         return { shaft.position +
                      Vec2 { inset + index * (pageButtonW + inset), 27.0f * s },
                  { pageButtonW, buttonH } };
     };
     const bool paged = elevation && lastPage > 0;
     const std::array buttons {
-        PlacementButton { ShowStart, sideRow(0), startLabel },
-        PlacementButton { ShowOther, sideRow(1), destinationLabel },
+        PlacementButton { ShowStart, sideRow(0.0f), startLabel },
+        PlacementButton { ShowOther, sideRow(1.0f), destinationLabel },
         PlacementButton { Lower,
-                          pageButton(0),
+                          pageButton(0.0f),
                           tr(MakerText::Lower),
                           paged && elevatorPage_ > 0 },
         PlacementButton { Higher,
-                          pageButton(1),
+                          pageButton(1.0f),
                           tr(MakerText::Higher),
                           paged && elevatorPage_ < lastPage },
-        PlacementButton { Cancel, headerButton(1), tr(CommonText::Cancel) },
-        PlacementButton { Apply, headerButton(0), tr(CommonText::Apply) },
+        PlacementButton { Cancel, headerButton(1.0f), tr(CommonText::Cancel) },
+        PlacementButton { Apply, headerButton(0.0f), tr(CommonText::Apply) },
     };
 
     ArenaArray<UiControlRegion> regions(ui.frameArena(), points.size() + buttons.size());
@@ -209,15 +207,16 @@ MakerElevatorPlacementAction MakerView::drawElevatorPlacement(
         case Higher: ++elevatorPage_; break;
         case Cancel: action.command = Command::Cancel; break;
         case Apply: action.command = Command::Apply; break;
+        default: break;
         }
     }
 
     ui.pushClip(
         { layout.toolbar.position,
-          { headerButton(1).position.x - inset, layout.toolbar.size.y } });
+          { headerButton(1.0f).position.x - inset, layout.toolbar.size.y } });
     ui.centeredHeading(
         { { inset, headerY },
-          { std::min(164.0f * s, headerButton(1).position.x - inset * 2.0f),
+          { std::min(164.0f * s, headerButton(1.0f).position.x - inset * 2.0f),
             buttonH } },
         tr(MakerText::ElevatorStops),
         uiTheme::ink,

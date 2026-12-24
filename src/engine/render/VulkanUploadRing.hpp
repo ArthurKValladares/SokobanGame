@@ -6,7 +6,6 @@
 #include <vulkan/vulkan.h>
 
 #include <cstddef>
-#include <cstdint>
 #include <optional>
 
 namespace sokoban {
@@ -17,6 +16,13 @@ namespace sokoban {
 class VulkanUploadRing {
 public:
     using Reservation = UploadRingAllocator::Reservation;
+    // One copy out of the ring, with what has to live until it is done.
+    struct Upload {
+        Reservation staging {};
+        VkCommandBuffer commandBuffer = VK_NULL_HANDLE;
+        VkFence fence = VK_NULL_HANDLE;
+        bool submitted = false;
+    };
 
     VulkanUploadRing() = default;
     ~VulkanUploadRing();
@@ -50,6 +56,10 @@ public:
     void commit(Reservation reservation);
     void complete(Reservation reservation);
     void abandon(Reservation reservation);
+    // Whether the GPU is done with a submitted upload.
+    [[nodiscard]] bool finished(const Upload& upload) const;
+    // Frees what an upload holds. It must be finished or never submitted.
+    void release(Upload& upload, VkCommandPool commandPool);
 
     [[nodiscard]] VkBuffer buffer() const { return buffer_; }
     [[nodiscard]] VkDeviceSize capacity() const { return allocator_.capacity(); }

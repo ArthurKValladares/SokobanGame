@@ -32,7 +32,7 @@ enum class TileType : uint8_t {
     ConveyorRight,
     ConveyorLeft,
     // The mirrors that reflect organic units on Activate, as well as beams.
-    // These were the only mirrors before PlainMirror* existed, which is why
+    // These were the only mirrors before the plain ones existed, which is why
     // they keep the raw ids, the grid symbols 1-4 and the stored names
     // "Mirror ..." that screens, saves and recorded solutions already use.
     MagicMirrorNorthWest,
@@ -249,5 +249,20 @@ enum class TileType : uint8_t {
 };
 
 inline constexpr auto tileTypeCount = static_cast<std::size_t>(TileType::Count);
+
+// Wall families whose same-height neighbours join into one continuous body.
+enum class JoinedWall : uint8_t {
+    None,
+    Hedge,
+    Sandstone,
+    Basalt,
+    MossyRuin,
+    LogPalisade,
+    Adobe,
+    StackedSlate,
+    IceBlock,
+    PackedSnow,
+};
+inline constexpr auto joinedWallFamilyCount = static_cast<std::size_t>(JoinedWall::PackedSnow);
 
 } // namespace sokoban

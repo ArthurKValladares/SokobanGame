@@ -15,7 +15,6 @@
 #include <optional>
 #include <span>
 #include <string>
-#include <string_view>
 #include <vector>
 
 namespace sokoban {
@@ -125,6 +124,7 @@ public:
     [[nodiscard]] bool graphicsTimestampsSupported() const;
     [[nodiscard]] float timestampPeriodNanoseconds() const;
     [[nodiscard]] uint32_t graphicsTimestampValidBits() const;
+    [[nodiscard]] bool graphicsQueueComputes() const { return graphicsQueueComputes_; }
     [[nodiscard]] std::array<float, 2> wireframeLineWidthRange() const;
     [[nodiscard]] VkFormat sceneDepthFormat() const;
     [[nodiscard]] VkSampleCountFlagBits supportedSampleCount(
@@ -175,6 +175,7 @@ private:
     uint32_t textureDescriptorCapacity_ = 0;
     bool wideLinesSupported_ = false;
     uint32_t graphicsTimestampValidBits_ = 0;
+    bool graphicsQueueComputes_ = false;
     VkFormat sceneDepthFormat_ = VK_FORMAT_D32_SFLOAT;
     VkSampleCountFlags sceneDepthSampleCounts_ = VK_SAMPLE_COUNT_1_BIT;
     std::array<float, 2> wireframeLineWidthRange_ { 1.0f, 1.0f };

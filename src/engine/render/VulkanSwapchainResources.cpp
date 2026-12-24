@@ -1,6 +1,8 @@
 #include "engine/render/VulkanSwapchainResources.hpp"
 
 #include "engine/Log.hpp"
+#include "engine/Lookup.hpp"
+#include "engine/Stopwatch.hpp"
 #include "engine/render/RenderResolution.hpp"
 #include "engine/render/VulkanDebugUtils.hpp"
 #include "engine/render/VulkanDeviceSelection.hpp"
@@ -12,12 +14,31 @@
 #include <array>
 #include <chrono>
 #include <limits>
-#include <ranges>
+#include <span>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 namespace sokoban {
+
+using vulkanResources::ImageState;
+using vulkanResources::colorBlend;
+using vulkanResources::colorWrite;
+using vulkanResources::depthShaderRead;
+using vulkanResources::depthTest;
+using vulkanResources::imageBarrier;
+using vulkanResources::shaderRead;
+using vulkanResources::transferRead;
+using vulkanResources::transferWrite;
+using vulkanResources::transitionImage;
+
 namespace {
+
+constexpr auto colorAspect = VK_IMAGE_ASPECT_COLOR_BIT;
+constexpr auto depthAspect = VK_IMAGE_ASPECT_DEPTH_BIT;
+constexpr VkImageSubresourceRange colorRange = vulkanResources::subresourceRange(colorAspect);
+constexpr VkImageSubresourceRange depthRange = vulkanResources::subresourceRange(depthAspect);
+
 // A frame-start transition discards an image's contents, but it still has to
 // wait for whatever the previous frame did with the image last. That frame is
 // a different command buffer on the same queue, and nothing orders the two
@@ -25,7 +46,7 @@ namespace {
 // the transition race the frame before it. Each scope below is the union of
 // every way a frame uses that image, so the barrier stays correct whichever
 // pass happened to touch it last.
-constexpr vulkanResources::ImageState previousSceneColorUse {
+constexpr ImageState previousSceneColorUse {
     VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT |
         VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT |
         VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
@@ -35,13 +56,17 @@ constexpr vulkanResources::ImageState previousSceneColorUse {
         VK_ACCESS_2_TRANSFER_READ_BIT,
     VK_IMAGE_LAYOUT_UNDEFINED,
 };
-constexpr vulkanResources::ImageState previousMultisampleColorUse {
-    VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-    VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT |
-        VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+constexpr ImageState previousMultisampleColorUse = vulkanResources::discarded(colorBlend);
+constexpr ImageState previousDepthUse {
+    VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT |
+        VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT |
+        VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+    VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
+        VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT |
+        VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
     VK_IMAGE_LAYOUT_UNDEFINED,
 };
-constexpr vulkanResources::ImageState previousResolvedDepthUse {
+constexpr ImageState previousResolvedDepthUse {
     VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT |
         VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
     VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT |
@@ -56,37 +81,25 @@ constexpr vulkanResources::ImageState previousResolvedDepthUse {
 // COLOR_ATTACHMENT_WRITE, never at the fragment-test stages. Naming the test
 // stages here left every resolve unsynchronised with the barriers around it.
 // Without MSAA the published image is the depth attachment itself.
-[[nodiscard]] constexpr vulkanResources::ImageState sceneDepthTargetState(
-    bool resolved)
+[[nodiscard]] constexpr ImageState sceneDepthTargetState(bool resolved)
 {
     return resolved
-        ? vulkanResources::ImageState {
+        ? ImageState {
               VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
               VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
               VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
           }
-        : vulkanResources::ImageState {
-              VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT |
-                  VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
-              VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
-                  VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
-              VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
-          };
+        : depthTest;
 }
 
 // The same image once shaders sample it. Without MSAA it also stays bound as
 // the translucent pass's read-only depth attachment, so the depth test reads
 // it as well and the scope has to admit that read.
-[[nodiscard]] constexpr vulkanResources::ImageState sceneDepthPublishedState(
-    bool resolved)
+[[nodiscard]] constexpr ImageState sceneDepthPublishedState(bool resolved)
 {
     return resolved
-        ? vulkanResources::ImageState {
-              VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-              VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
-              VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL,
-          }
-        : vulkanResources::ImageState {
+        ? depthShaderRead
+        : ImageState {
               VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT |
                   VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT |
                   VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
@@ -94,6 +107,25 @@ constexpr vulkanResources::ImageState previousResolvedDepthUse {
                   VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT,
               VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL,
           };
+}
+
+// The part of a copy or blit that says which layer of the image it means.
+[[nodiscard]] constexpr VkImageSubresourceLayers onlyLayer(VkImageAspectFlags aspect)
+{
+    return { .aspectMask = aspect, .mipLevel = 0, .baseArrayLayer = 0, .layerCount = 1 };
+}
+
+// A copy between two images of one size, at the same place in both.
+[[nodiscard]] constexpr VkImageCopy sameAreaCopy(VkImageAspectFlags aspect, VkRect2D area)
+{
+    const VkOffset3D offset { area.offset.x, area.offset.y, 0 };
+    return {
+        .srcSubresource = onlyLayer(aspect),
+        .srcOffset = offset,
+        .dstSubresource = onlyLayer(aspect),
+        .dstOffset = offset,
+        .extent = { area.extent.width, area.extent.height, 1 },
+    };
 }
 } // namespace
 
@@ -136,11 +168,9 @@ void VulkanSwapchainResources::create(
         if (!oldSwapchain) {
             log::info(log::Category::Rendering)
                 << "Swapchain startup phases (us): create="
-                << std::chrono::duration_cast<std::chrono::microseconds>(
-                       attachmentsStarted - swapchainStarted).count()
+                << microsecondsBetween(swapchainStarted, attachmentsStarted)
                 << " attachments="
-                << std::chrono::duration_cast<std::chrono::microseconds>(
-                       finished - attachmentsStarted).count();
+                << microsecondsBetween(attachmentsStarted, finished);
         }
     } catch (...) {
         destroy();
@@ -153,13 +183,9 @@ void VulkanSwapchainResources::destroy()
     if (device_) {
         destroyAttachments();
         for (SwapchainImage& image : images_) {
-            if (image.view) {
-                vkDestroyImageView(device_, image.view, nullptr);
-            }
+            vkDestroyImageView(device_, image.view, nullptr);
         }
-        if (swapchain_) {
-            vkDestroySwapchainKHR(device_, swapchain_, nullptr);
-        }
+        vkDestroySwapchainKHR(device_, swapchain_, nullptr);
     }
     images_.clear();
     swapchain_ = VK_NULL_HANDLE;
@@ -221,71 +247,17 @@ VkResult VulkanSwapchainResources::present(
     return vkQueuePresentKHR(presentQueue, &presentInfo);
 }
 
-void VulkanSwapchainResources::beginFrame(
-    VkCommandBuffer commandBuffer,
-    uint32_t imageIndex,
-    RenderStats& stats)
+void VulkanSwapchainResources::beginFrame(VkCommandBuffer commandBuffer, RenderStats& stats)
 {
-    (void)imageIndex;
-    const auto colorAttachmentState = vulkanResources::ImageState {
-        VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-        VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
-        VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+    const auto begin = [&](VkImage target, VkImageAspectFlags aspect,
+                           ImageState lastUse, ImageState use) {
+        if (target) transitionImage(commandBuffer, target, aspect, lastUse, use, stats);
     };
-    vulkanResources::transitionImage(
-        commandBuffer,
-        resolvedColorImage_.image,
-        vulkanResources::subresourceRange(VK_IMAGE_ASPECT_COLOR_BIT),
-        previousSceneColorUse,
-        colorAttachmentState);
-    ++stats.imageBarriers;
-
-    if (msaaEnabled()) {
-        vulkanResources::transitionImage(
-            commandBuffer,
-            msaaColorImage_.image,
-            vulkanResources::subresourceRange(VK_IMAGE_ASPECT_COLOR_BIT),
-            previousMultisampleColorUse,
-            colorAttachmentState);
-        ++stats.imageBarriers;
-    }
-
-    if (depthImage_.image) {
-        vulkanResources::transitionImage(
-            commandBuffer,
-            depthImage_.image,
-            vulkanResources::subresourceRange(VK_IMAGE_ASPECT_DEPTH_BIT),
-            {
-                depthLayoutInitialized_
-                ? VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT
-                : VK_PIPELINE_STAGE_2_NONE,
-                depthLayoutInitialized_
-                ? VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT
-                : VK_ACCESS_2_NONE,
-                depthLayoutInitialized_
-                ? VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL
-                : VK_IMAGE_LAYOUT_UNDEFINED,
-            },
-            {
-                VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT |
-                    VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
-                VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
-                    VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
-                VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
-            });
-        depthLayoutInitialized_ = true;
-        ++stats.imageBarriers;
-    }
-
-    if (resolveDepthImage_.image) {
-        vulkanResources::transitionImage(
-            commandBuffer,
-            resolveDepthImage_.image,
-            vulkanResources::subresourceRange(VK_IMAGE_ASPECT_DEPTH_BIT),
-            previousResolvedDepthUse,
-            sceneDepthTargetState(true));
-        ++stats.imageBarriers;
-    }
+    begin(resolvedColorImage_.image, colorAspect, previousSceneColorUse, colorWrite);
+    begin(msaaColorImage_.image, colorAspect, previousMultisampleColorUse, colorWrite);
+    begin(depthImage_.image, depthAspect, previousDepthUse, depthTest);
+    begin(resolveDepthImage_.image, depthAspect, previousResolvedDepthUse,
+        sceneDepthTargetState(true));
 }
 
 void VulkanSwapchainResources::endFrame(
@@ -293,21 +265,13 @@ void VulkanSwapchainResources::endFrame(
     uint32_t imageIndex,
     RenderStats& stats) const
 {
-    vulkanResources::transitionImage(
-        commandBuffer,
-        image(imageIndex),
-        vulkanResources::subresourceRange(VK_IMAGE_ASPECT_COLOR_BIT),
-        {
-            VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-            VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
-            VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-        },
-        // The destination names a stage, with no access, so the transition
-        // falls inside what the render-finished semaphore signals for. With
-        // no stage at all, nothing ties the present to this layout change.
+    // The destination names a stage, with no access, so the transition falls
+    // inside what the render-finished semaphore signals for. With no stage at
+    // all, nothing ties the present to this layout change.
+    transitionImage(commandBuffer, image(imageIndex), colorAspect, colorWrite,
         { VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_NONE,
-            VK_IMAGE_LAYOUT_PRESENT_SRC_KHR });
-    ++stats.imageBarriers;
+            VK_IMAGE_LAYOUT_PRESENT_SRC_KHR },
+        stats);
 }
 
 void VulkanSwapchainResources::ensureSceneColorReadable(
@@ -315,109 +279,39 @@ void VulkanSwapchainResources::ensureSceneColorReadable(
     RenderStats& stats,
     bool preview)
 {
-    const VkImage image = preview ? previewSceneColorImage_.image : sceneColorImage_.image;
-    VkImageLayout& layout = preview ? previewSceneColorLayout_ : sceneColorLayout_;
-    if (!image || layout != VK_IMAGE_LAYOUT_UNDEFINED) {
-        return;
+    SampledImage& copy = sceneColorCopy(preview);
+    if (copy.image.image && copy.state.layout == VK_IMAGE_LAYOUT_UNDEFINED) {
+        transitionImage(commandBuffer, copy.image.image, colorAspect,
+            std::exchange(copy.state, shaderRead), shaderRead, stats);
     }
-    vulkanResources::transitionImage(
-        commandBuffer,
-        image,
-        vulkanResources::subresourceRange(VK_IMAGE_ASPECT_COLOR_BIT),
-        {},
-        {
-            VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-            VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
-            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-        });
-    layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    ++stats.imageBarriers;
 }
 
 void VulkanSwapchainResources::beginOutput(
     VkCommandBuffer commandBuffer,
     RenderStats& stats)
 {
-    // The scene target stops being written and starts being read. Nothing
-    // draws into it again this frame; beginFrame discards it from UNDEFINED
-    // next frame, so no transition back is needed here.
-    const std::array<VkImageMemoryBarrier2, 2> barriers {
-        vulkanResources::imageBarrier(
-            resolvedColorImage_.image,
-            vulkanResources::subresourceRange(VK_IMAGE_ASPECT_COLOR_BIT),
-            {
-                VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-                VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
-                VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-            },
-            {
-                VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-                VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
-                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-            }),
+    const std::array barriers {
+        // The scene target stops being written and starts being read. Nothing
+        // draws into it again this frame; beginFrame discards it from UNDEFINED
+        // next frame, so no transition back is needed here.
+        imageBarrier(resolvedColorImage_.image, colorRange, colorWrite, shaderRead),
         // The pass overwrites every pixel, so the old contents are worth
-        // nothing - but the *read* of them is not. Whichever of the two
-        // consumers had it last is named here so this write waits for it.
-        vulkanResources::imageBarrier(
-            displayColorImage_.image,
-            vulkanResources::subresourceRange(VK_IMAGE_ASPECT_COLOR_BIT),
-            displayColorSourceState(),
-            {
-                VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-                VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
-                VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-            }),
+        // nothing, but the read of them is not: it was the blit's in the
+        // shipping path or ImGui's in the developer workspace, and this write
+        // waits for whichever it was.
+        imageBarrier(displayColor_.image.image, colorRange,
+            std::exchange(displayColor_.state, colorWrite), colorWrite),
     };
     vulkanResources::transitionImages(commandBuffer, barriers);
-    displayColorLayout_ = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
     stats.imageBarriers += static_cast<uint32_t>(barriers.size());
-}
-
-// What the display image was last used for, in the form a barrier wants. The
-// two terminal states are the blit's transfer read in the shipping path and
-// ImGui's sampled read in the developer workspace; the first frame after a
-// swapchain rebuild has neither.
-vulkanResources::ImageState
-VulkanSwapchainResources::displayColorSourceState() const
-{
-    switch (displayColorLayout_) {
-    case VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL:
-        return {
-            VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-            VK_ACCESS_2_TRANSFER_READ_BIT,
-            VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-        };
-    case VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL:
-        return {
-            VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-            VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
-            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-        };
-    default:
-        return {};
-    }
 }
 
 void VulkanSwapchainResources::publishDisplayColor(
     VkCommandBuffer commandBuffer,
     RenderStats& stats)
 {
-    vulkanResources::transitionImage(
-        commandBuffer,
-        displayColorImage_.image,
-        vulkanResources::subresourceRange(VK_IMAGE_ASPECT_COLOR_BIT),
-        {
-            VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-            VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
-            VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-        },
-        {
-            VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-            VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
-            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-        });
-    displayColorLayout_ = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    ++stats.imageBarriers;
+    transitionImage(commandBuffer, displayColor_.image.image, colorAspect,
+        std::exchange(displayColor_.state, shaderRead), shaderRead, stats);
 }
 
 void VulkanSwapchainResources::synchronizeAtmosphereComposite(
@@ -425,29 +319,13 @@ void VulkanSwapchainResources::synchronizeAtmosphereComposite(
     bool multisampled,
     RenderStats& stats) const
 {
-    const vulkanResources::ImageState attachmentState {
-        VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-        VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT |
-            VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
-        VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-    };
     const std::array barriers {
-        vulkanResources::imageBarrier(
-            resolvedColorImage_.image,
-            vulkanResources::subresourceRange(VK_IMAGE_ASPECT_COLOR_BIT),
-            attachmentState,
-            attachmentState),
-        vulkanResources::imageBarrier(
-            msaaColorImage_.image,
-            vulkanResources::subresourceRange(VK_IMAGE_ASPECT_COLOR_BIT),
-            attachmentState,
-            attachmentState),
+        imageBarrier(resolvedColorImage_.image, colorRange, colorBlend, colorBlend),
+        imageBarrier(msaaColorImage_.image, colorRange, colorBlend, colorBlend),
     };
-    vulkanResources::transitionImages(
-        commandBuffer,
-        std::span<const VkImageMemoryBarrier2> {
-            barriers.data(), multisampled ? barriers.size() : 1U });
-    stats.imageBarriers += multisampled ? 2U : 1U;
+    const uint32_t count = multisampled ? 2U : 1U;
+    vulkanResources::transitionImages(commandBuffer, std::span(barriers).first(count));
+    stats.imageBarriers += count;
 }
 
 void VulkanSwapchainResources::copyResolvedSceneColor(
@@ -456,126 +334,32 @@ void VulkanSwapchainResources::copyResolvedSceneColor(
     std::optional<VkRect2D> region,
     bool preview)
 {
-    const VkImage sampledImage = preview ? previewSceneColorImage_.image : sceneColorImage_.image;
-    VkImageLayout& sampledLayout = preview ? previewSceneColorLayout_ : sceneColorLayout_;
-    const VkRect2D copyRect = region.value_or(VkRect2D {
-        .offset = { 0, 0 },
-        .extent = renderExtent_,
-    });
-    if (copyRect.offset.x < 0 || copyRect.offset.y < 0 ||
-        copyRect.extent.width == 0 || copyRect.extent.height == 0 ||
-        static_cast<uint64_t>(copyRect.offset.x) + copyRect.extent.width >
-            renderExtent_.width ||
-        static_cast<uint64_t>(copyRect.offset.y) + copyRect.extent.height >
-            renderExtent_.height) {
+    const VkRect2D area = region.value_or(VkRect2D { {}, renderExtent_ });
+    if (area.offset.x < 0 || area.offset.y < 0 ||
+        area.extent.width == 0 || area.extent.height == 0 ||
+        static_cast<uint64_t>(area.offset.x) + area.extent.width > renderExtent_.width ||
+        static_cast<uint64_t>(area.offset.y) + area.extent.height > renderExtent_.height) {
         throw std::out_of_range(
             "Resolved scene color copy region is outside the render target");
     }
-    const std::array<VkImageMemoryBarrier2, 2> toTransfer {
-        vulkanResources::imageBarrier(
-            resolvedColorImage_.image,
-            vulkanResources::subresourceRange(VK_IMAGE_ASPECT_COLOR_BIT),
-            {
-                VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-                VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
-                VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-            },
-            {
-                VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-                VK_ACCESS_2_TRANSFER_READ_BIT,
-                VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-            }),
-        vulkanResources::imageBarrier(
-            sampledImage,
-            vulkanResources::subresourceRange(VK_IMAGE_ASPECT_COLOR_BIT),
-            {
-                sampledLayout == VK_IMAGE_LAYOUT_UNDEFINED
-                    ? VK_PIPELINE_STAGE_2_NONE
-                    : VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-                sampledLayout == VK_IMAGE_LAYOUT_UNDEFINED
-                    ? VK_ACCESS_2_NONE
-                    : VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
-                sampledLayout,
-            },
-            {
-                VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-                VK_ACCESS_2_TRANSFER_WRITE_BIT,
-                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-            }),
+    const VkImage source = resolvedColorImage_.image;
+    SampledImage& copy = sceneColorCopy(preview);
+    const VkImage destination = copy.image.image;
+    const std::array toTransfer {
+        imageBarrier(source, colorRange, colorWrite, transferRead),
+        imageBarrier(destination, colorRange,
+            std::exchange(copy.state, shaderRead), transferWrite),
     };
     vulkanResources::transitionImages(commandBuffer, toTransfer);
-    stats.imageBarriers += static_cast<uint32_t>(toTransfer.size());
-
-    VkImageCopy copyRegion {
-        .srcSubresource = {
-            .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
-            .mipLevel = 0,
-            .baseArrayLayer = 0,
-            .layerCount = 1,
-        },
-        .srcOffset = {
-            copyRect.offset.x,
-            copyRect.offset.y,
-            0,
-        },
-        .dstSubresource = {
-            .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
-            .mipLevel = 0,
-            .baseArrayLayer = 0,
-            .layerCount = 1,
-        },
-        .dstOffset = {
-            copyRect.offset.x,
-            copyRect.offset.y,
-            0,
-        },
-        .extent = {
-            .width = copyRect.extent.width,
-            .height = copyRect.extent.height,
-            .depth = 1,
-        },
-    };
-    vkCmdCopyImage(
-        commandBuffer,
-        resolvedColorImage_.image,
-        VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-        sampledImage,
-        VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-        1,
-        &copyRegion);
-
-    const std::array<VkImageMemoryBarrier2, 2> fromTransfer {
-        vulkanResources::imageBarrier(
-            resolvedColorImage_.image,
-            vulkanResources::subresourceRange(VK_IMAGE_ASPECT_COLOR_BIT),
-            {
-                VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-                VK_ACCESS_2_TRANSFER_READ_BIT,
-                VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-            },
-            {
-                VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-                VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT |
-                    VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
-                VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-            }),
-        vulkanResources::imageBarrier(
-            sampledImage,
-            vulkanResources::subresourceRange(VK_IMAGE_ASPECT_COLOR_BIT),
-            {
-                VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-                VK_ACCESS_2_TRANSFER_WRITE_BIT,
-                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-            },
-            {
-                VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-                VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
-                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-            }),
+    const VkImageCopy copyRegion = sameAreaCopy(colorAspect, area);
+    vkCmdCopyImage(commandBuffer, source, transferRead.layout,
+        destination, transferWrite.layout, 1, &copyRegion);
+    const std::array fromTransfer {
+        imageBarrier(source, colorRange, transferRead, colorBlend),
+        imageBarrier(destination, colorRange, transferWrite, shaderRead),
     };
     vulkanResources::transitionImages(commandBuffer, fromTransfer);
-    sampledLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    stats.imageBarriers += static_cast<uint32_t>(fromTransfer.size());
+    stats.imageBarriers += static_cast<uint32_t>(toTransfer.size() + fromTransfer.size());
 }
 
 void VulkanSwapchainResources::prepareSwapchainForUi(
@@ -589,22 +373,10 @@ void VulkanSwapchainResources::prepareSwapchainForUi(
     // The source stage is one the submit waits for the acquire semaphore on
     // (see submitAndPresent). That chains this transition to the acquire; an
     // empty source scope would let it run before the image is ours.
-    vulkanResources::transitionImage(
-        commandBuffer,
-        image(imageIndex),
-        vulkanResources::subresourceRange(VK_IMAGE_ASPECT_COLOR_BIT),
-        {
-            VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-            VK_ACCESS_2_NONE,
-            VK_IMAGE_LAYOUT_UNDEFINED,
-        },
-        {
-            VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-            VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT |
-                VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
-            VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-        });
-    ++stats.imageBarriers;
+    transitionImage(commandBuffer, image(imageIndex), colorAspect,
+        { VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_NONE,
+            VK_IMAGE_LAYOUT_UNDEFINED },
+        colorBlend, stats);
 }
 
 void VulkanSwapchainResources::publishSceneDepth(
@@ -612,13 +384,8 @@ void VulkanSwapchainResources::publishSceneDepth(
     RenderStats& stats)
 {
     const bool resolved = resolveDepthImage_.image != VK_NULL_HANDLE;
-    vulkanResources::transitionImage(
-        commandBuffer,
-        depthSourceImage(),
-        vulkanResources::subresourceRange(VK_IMAGE_ASPECT_DEPTH_BIT),
-        sceneDepthTargetState(resolved),
-        sceneDepthPublishedState(resolved));
-    ++stats.imageBarriers;
+    transitionImage(commandBuffer, depthSourceImage(), depthAspect,
+        sceneDepthTargetState(resolved), sceneDepthPublishedState(resolved), stats);
 }
 
 void VulkanSwapchainResources::prepareSceneDepthAttachment(
@@ -626,69 +393,33 @@ void VulkanSwapchainResources::prepareSceneDepthAttachment(
     RenderStats& stats)
 {
     const bool resolved = resolveDepthImage_.image != VK_NULL_HANDLE;
-    vulkanResources::transitionImage(
-        commandBuffer,
-        depthSourceImage(),
-        vulkanResources::subresourceRange(VK_IMAGE_ASPECT_DEPTH_BIT),
-        sceneDepthPublishedState(resolved),
-        sceneDepthTargetState(resolved));
-    ++stats.imageBarriers;
+    transitionImage(commandBuffer, depthSourceImage(), depthAspect,
+        sceneDepthPublishedState(resolved), sceneDepthTargetState(resolved), stats);
 }
 
 VkImageView VulkanSwapchainResources::copyDepthForOutline(
     VkCommandBuffer commandBuffer, VkRect2D area, RenderStats& stats)
 {
     if (!outlineDepthImage_.image) {
-        const VkImageCreateInfo imageInfo {
-            .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
-            .imageType = VK_IMAGE_TYPE_2D,
-            .format = depthFormat_,
-            .extent = { renderExtent_.width, renderExtent_.height, 1 },
-            .mipLevels = 1,
-            .arrayLayers = 1,
-            .samples = sampleCount_,
-            .tiling = VK_IMAGE_TILING_OPTIMAL,
-            .usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
-            .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
-            .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
-        };
-        outlineDepthImage_ = vulkanResources::createImage(
-            *allocator_, device_, imageInfo, VK_IMAGE_ASPECT_DEPTH_BIT, "Outline depth");
+        outlineDepthImage_ = createTarget("Outline depth", depthFormat_, renderExtent_,
+            VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+            sampleCount_);
     }
 
     // Keep the crystal masks out of the scene depth sampled by later effects.
-    constexpr auto depthStages = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT |
-        VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
-    constexpr auto depthAccess = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
-        VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
-    const vulkanResources::ImageState sceneDepth = msaaEnabled()
-        ? vulkanResources::ImageState { depthStages, depthAccess, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL }
-        : vulkanResources::ImageState { depthStages | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-              depthAccess | VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL };
-    const vulkanResources::ImageState copySource { VK_PIPELINE_STAGE_2_COPY_BIT,
-        VK_ACCESS_2_TRANSFER_READ_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL };
-    const vulkanResources::ImageState copyDestination { VK_PIPELINE_STAGE_2_COPY_BIT,
-        VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL };
-    const auto range = vulkanResources::subresourceRange(VK_IMAGE_ASPECT_DEPTH_BIT);
+    const ImageState sceneDepth = msaaEnabled() ? depthTest : sceneDepthPublishedState(false);
     const std::array beforeCopy {
-        vulkanResources::imageBarrier(depthImage_.image, range, sceneDepth, copySource),
-        vulkanResources::imageBarrier(outlineDepthImage_.image, range,
-            { depthStages, depthAccess, VK_IMAGE_LAYOUT_UNDEFINED }, copyDestination),
+        imageBarrier(depthImage_.image, depthRange, sceneDepth, transferRead),
+        imageBarrier(outlineDepthImage_.image, depthRange,
+            vulkanResources::discarded(depthTest), transferWrite),
     };
     vulkanResources::transitionImages(commandBuffer, beforeCopy);
-    const VkImageCopy region {
-        .srcSubresource = { VK_IMAGE_ASPECT_DEPTH_BIT, 0, 0, 1 },
-        .srcOffset = { area.offset.x, area.offset.y, 0 },
-        .dstSubresource = { VK_IMAGE_ASPECT_DEPTH_BIT, 0, 0, 1 },
-        .dstOffset = { area.offset.x, area.offset.y, 0 },
-        .extent = { area.extent.width, area.extent.height, 1 },
-    };
-    vkCmdCopyImage(commandBuffer, depthImage_.image, copySource.layout,
-        outlineDepthImage_.image, copyDestination.layout, 1, &region);
+    const VkImageCopy region = sameAreaCopy(depthAspect, area);
+    vkCmdCopyImage(commandBuffer, depthImage_.image, transferRead.layout,
+        outlineDepthImage_.image, transferWrite.layout, 1, &region);
     const std::array afterCopy {
-        vulkanResources::imageBarrier(depthImage_.image, range, copySource, sceneDepth),
-        vulkanResources::imageBarrier(outlineDepthImage_.image, range, copyDestination,
-            { depthStages, depthAccess, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL }),
+        imageBarrier(depthImage_.image, depthRange, transferRead, sceneDepth),
+        imageBarrier(outlineDepthImage_.image, depthRange, transferWrite, depthTest),
     };
     vulkanResources::transitionImages(commandBuffer, afterCopy);
     stats.imageBarriers += static_cast<uint32_t>(beforeCopy.size() + afterCopy.size());
@@ -706,43 +437,20 @@ void VulkanSwapchainResources::upscaleSceneToSwapchain(
     std::optional<VkRect2D> destination)
 {
     const VkImage output = image(imageIndex);
-    constexpr auto colorRange =
-        vulkanResources::subresourceRange(VK_IMAGE_ASPECT_COLOR_BIT);
-    constexpr vulkanResources::ImageState transferWrite {
-        VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-        VK_ACCESS_2_TRANSFER_WRITE_BIT,
-        VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-    };
-    const std::array<VkImageMemoryBarrier2, 2> toTransfer {
-        vulkanResources::imageBarrier(
-            displayColorImage_.image,
-            colorRange,
-            {
-                VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-                VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
-                VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-            },
-            {
-                VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-                VK_ACCESS_2_TRANSFER_READ_BIT,
-                VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-            }),
+    const std::array toTransfer {
+        // Left in this state deliberately: captureRenderedFrame reads the
+        // display image in this layout, and the next frame's tonemap waits on
+        // this read.
+        imageBarrier(displayColor_.image.image, colorRange,
+            std::exchange(displayColor_.state, transferRead), transferRead),
         // Source stage as in prepareSwapchainForUi: one the submit waits for
         // the acquire semaphore on, so the transition follows the acquire.
-        vulkanResources::imageBarrier(
-            output,
-            colorRange,
-            {
-                VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-                VK_ACCESS_2_NONE,
-                VK_IMAGE_LAYOUT_UNDEFINED,
-            },
+        imageBarrier(output, colorRange,
+            { VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_NONE,
+                VK_IMAGE_LAYOUT_UNDEFINED },
             transferWrite),
     };
     vulkanResources::transitionImages(commandBuffer, toTransfer);
-    // Left here deliberately: captureRenderedFrame reads the display image in
-    // this layout, and the next frame's tonemap waits on this read.
-    displayColorLayout_ = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
     stats.imageBarriers += static_cast<uint32_t>(toTransfer.size());
 
     const VkRect2D area = destination.value_or(VkRect2D { {}, extent_ });
@@ -753,15 +461,14 @@ void VulkanSwapchainResources::upscaleSceneToSwapchain(
             &backdrop, 1, &colorRange);
         if (drawScene) {
             // The blit overwrites part of the clear in the same image layout.
-            vulkanResources::transitionImage(
-                commandBuffer, output, colorRange, transferWrite, transferWrite);
-            ++stats.imageBarriers;
+            transitionImage(commandBuffer, output, colorAspect,
+                transferWrite, transferWrite, stats);
         }
     }
     if (drawScene) {
         const VkImageBlit2 region {
             .sType = VK_STRUCTURE_TYPE_IMAGE_BLIT_2,
-            .srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
+            .srcSubresource = onlyLayer(colorAspect),
             .srcOffsets = {
                 VkOffset3D { 0, 0, 0 },
                 VkOffset3D {
@@ -770,7 +477,7 @@ void VulkanSwapchainResources::upscaleSceneToSwapchain(
                     1,
                 },
             },
-            .dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
+            .dstSubresource = onlyLayer(colorAspect),
             .dstOffsets = {
                 VkOffset3D { area.offset.x, area.offset.y, 0 },
                 VkOffset3D {
@@ -782,8 +489,8 @@ void VulkanSwapchainResources::upscaleSceneToSwapchain(
         };
         const VkBlitImageInfo2 blitInfo {
             .sType = VK_STRUCTURE_TYPE_BLIT_IMAGE_INFO_2,
-            .srcImage = displayColorImage_.image,
-            .srcImageLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+            .srcImage = displayColor_.image.image,
+            .srcImageLayout = transferRead.layout,
             .dstImage = output,
             .dstImageLayout = transferWrite.layout,
             .regionCount = 1,
@@ -792,19 +499,7 @@ void VulkanSwapchainResources::upscaleSceneToSwapchain(
         };
         vkCmdBlitImage2(commandBuffer, &blitInfo);
     }
-
-    vulkanResources::transitionImage(
-        commandBuffer,
-        output,
-        colorRange,
-        transferWrite,
-        {
-            VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-            VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT |
-                VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
-            VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-        });
-    ++stats.imageBarriers;
+    transitionImage(commandBuffer, output, colorAspect, transferWrite, colorBlend, stats);
 }
 
 VkImage VulkanSwapchainResources::image(uint32_t index) const
@@ -844,23 +539,18 @@ void VulkanSwapchainResources::createSwapchain(
     vkCheck(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physicalDevice_, surface_, &capabilities),
         "vkGetPhysicalDeviceSurfaceCapabilitiesKHR failed");
 
-    uint32_t formatCount = 0;
-    vkCheck(vkGetPhysicalDeviceSurfaceFormatsKHR(
-        physicalDevice_, surface_, &formatCount, nullptr),
-        "vkGetPhysicalDeviceSurfaceFormatsKHR failed");
-    std::vector<VkSurfaceFormatKHR> formats(formatCount);
-    vkCheck(vkGetPhysicalDeviceSurfaceFormatsKHR(
-        physicalDevice_, surface_, &formatCount, formats.data()),
-        "vkGetPhysicalDeviceSurfaceFormatsKHR failed");
-
-    uint32_t presentModeCount = 0;
-    vkCheck(vkGetPhysicalDeviceSurfacePresentModesKHR(
-        physicalDevice_, surface_, &presentModeCount, nullptr),
-        "vkGetPhysicalDeviceSurfacePresentModesKHR failed");
-    std::vector<VkPresentModeKHR> presentModes(presentModeCount);
-    vkCheck(vkGetPhysicalDeviceSurfacePresentModesKHR(
-        physicalDevice_, surface_, &presentModeCount, presentModes.data()),
-        "vkGetPhysicalDeviceSurfacePresentModesKHR failed");
+    const auto formats = vulkanList<VkSurfaceFormatKHR>(
+        "vkGetPhysicalDeviceSurfaceFormatsKHR failed",
+        [&](uint32_t* count, VkSurfaceFormatKHR* items) {
+            return vkGetPhysicalDeviceSurfaceFormatsKHR(
+                physicalDevice_, surface_, count, items);
+        });
+    const auto presentModes = vulkanList<VkPresentModeKHR>(
+        "vkGetPhysicalDeviceSurfacePresentModesKHR failed",
+        [&](uint32_t* count, VkPresentModeKHR* items) {
+            return vkGetPhysicalDeviceSurfacePresentModesKHR(
+                physicalDevice_, surface_, count, items);
+        });
 
     const VkSurfaceFormatKHR surfaceFormat = chooseSurfaceFormat(formats);
     if ((capabilities.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT) == 0) {
@@ -905,12 +595,11 @@ void VulkanSwapchainResources::createSwapchain(
     vulkanDebug::setObjectName(
         device_, VK_OBJECT_TYPE_SWAPCHAIN_KHR, swapchain_, "Main swapchain");
 
-    uint32_t actualImageCount = 0;
-    vkCheck(vkGetSwapchainImagesKHR(device_, swapchain_, &actualImageCount, nullptr),
-        "vkGetSwapchainImagesKHR failed");
-    std::vector<VkImage> rawImages(actualImageCount);
-    vkCheck(vkGetSwapchainImagesKHR(device_, swapchain_, &actualImageCount, rawImages.data()),
-        "vkGetSwapchainImagesKHR failed");
+    const auto rawImages = vulkanList<VkImage>(
+        "vkGetSwapchainImagesKHR failed",
+        [&](uint32_t* count, VkImage* items) {
+            return vkGetSwapchainImagesKHR(device_, swapchain_, count, items);
+        });
     images_.resize(rawImages.size());
     for (std::size_t i = 0; i < rawImages.size(); ++i) {
         images_[i].image = rawImages[i];
@@ -932,19 +621,64 @@ void VulkanSwapchainResources::createAttachments()
         { extent_.width, extent_.height },
         renderScalePercent_);
     renderExtent_ = { scaled.width, scaled.height };
-    depthLayoutInitialized_ = false;
-    sceneColorLayout_ = VK_IMAGE_LAYOUT_UNDEFINED;
-    previewSceneColorLayout_ = VK_IMAGE_LAYOUT_UNDEFINED;
-    displayColorLayout_ = VK_IMAGE_LAYOUT_UNDEFINED;
     // Decided once here, before anything that renders into the scene is
     // created, because every scene attachment and every pipeline that targets
     // one has to agree on it.
     sceneColorFormat_ = chooseSceneColorFormat();
-    createResolvedColor();
-    createMsaaColor();
-    createDepth();
-    createSceneColor();
-    createDisplayColor();
+    if (renderExtent_.width == 0 || renderExtent_.height == 0) {
+        return;
+    }
+
+    // SAMPLED because the tonemap pass reads this image directly rather than
+    // a copy of it. TRANSFER_SRC is for copyResolvedSceneColor, which feeds
+    // the shaders that need a readable snapshot of the scene mid-pass.
+    resolvedColorImage_ = createTarget("Resolved scene color", sceneColorFormat_, renderExtent_,
+        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+            VK_IMAGE_USAGE_SAMPLED_BIT);
+    constexpr VkImageUsageFlags sampledDepth =
+        VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    depthImage_ = createTarget("Scene depth", depthFormat_, renderExtent_,
+        sampledDepth | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, sampleCount_);
+    if (msaaEnabled()) {
+        msaaColorImage_ = createTarget("MSAA scene color", sceneColorFormat_, renderExtent_,
+            VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, sampleCount_);
+        resolveDepthImage_ = createTarget("Resolved scene depth", depthFormat_, renderExtent_,
+            sampledDepth);
+    }
+
+    // Deliberately not color attachments. Scene pipelines statically reference
+    // these sampled copies, so making one a render target would permit an
+    // invalid attachment/read feedback path to return.
+    constexpr VkImageUsageFlags sampledCopy =
+        VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    sceneColorCopy_.image = createTarget(
+        "Sampled scene color", sceneColorFormat_, renderExtent_, sampledCopy);
+    previewSceneColorCopy_.image = createTarget(
+        "Sampled preview scene color", sceneColorFormat_, renderExtent_, sampledCopy);
+    sceneColorSampler_ = vulkanResources::createClampedSampler(
+        device_, VK_FILTER_LINEAR, "Sampled scene color");
+
+    // What the tonemap pass writes: the scene in the surface's format, at
+    // least at native window resolution. The docked UI is composed here so
+    // scene render scaling cannot lower its resolution. Full-window UI remains
+    // a later swapchain overlay. Offline captures resample to scene
+    // coordinates.
+    displayColor_.image = createTarget("Display color", colorFormat_, displayExtent(),
+        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+            VK_IMAGE_USAGE_SAMPLED_BIT);
+}
+
+vulkanResources::OwnedImage VulkanSwapchainResources::createTarget(
+    std::string_view name,
+    VkFormat format,
+    VkExtent2D extent,
+    VkImageUsageFlags usage,
+    VkSampleCountFlagBits samples) const
+{
+    const bool depth = (usage & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT) != 0;
+    return vulkanResources::createImage(*allocator_, device_,
+        vulkanResources::imageInfo2D(format, extent, usage, samples),
+        depth ? depthAspect : colorAspect, name);
 }
 
 // The scene target's format.
@@ -983,215 +717,18 @@ VkFormat VulkanSwapchainResources::chooseSceneColorFormat() const
     return colorFormat_;
 }
 
-void VulkanSwapchainResources::createResolvedColor()
-{
-    if (renderExtent_.width == 0 || renderExtent_.height == 0) {
-        return;
-    }
-    VkImageCreateInfo imageInfo {
-        .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
-        .imageType = VK_IMAGE_TYPE_2D,
-        .format = sceneColorFormat_,
-        .extent = { .width = renderExtent_.width, .height = renderExtent_.height, .depth = 1 },
-        .mipLevels = 1,
-        .arrayLayers = 1,
-        .samples = VK_SAMPLE_COUNT_1_BIT,
-        .tiling = VK_IMAGE_TILING_OPTIMAL,
-        // SAMPLED because the tonemap pass reads this image directly rather
-        // than a copy of it. TRANSFER_SRC stays for copyResolvedSceneColor,
-        // which still feeds the shaders that need a readable snapshot of the
-        // scene mid-pass.
-        .usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
-            VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
-            VK_IMAGE_USAGE_SAMPLED_BIT,
-        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
-        .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
-    };
-    resolvedColorImage_ = vulkanResources::createImage(
-        *allocator_,
-        device_,
-        imageInfo,
-        VK_IMAGE_ASPECT_COLOR_BIT,
-        "Resolved scene color");
-}
-
-void VulkanSwapchainResources::createMsaaColor()
-{
-    if (!msaaEnabled() || renderExtent_.width == 0 || renderExtent_.height == 0) {
-        return;
-    }
-    VkImageCreateInfo imageInfo {
-        .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
-        .imageType = VK_IMAGE_TYPE_2D,
-        .format = sceneColorFormat_,
-        .extent = { .width = renderExtent_.width, .height = renderExtent_.height, .depth = 1 },
-        .mipLevels = 1,
-        .arrayLayers = 1,
-        .samples = sampleCount_,
-        .tiling = VK_IMAGE_TILING_OPTIMAL,
-        .usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
-        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
-        .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
-    };
-    msaaColorImage_ = vulkanResources::createImage(
-        *allocator_,
-        device_,
-        imageInfo,
-        VK_IMAGE_ASPECT_COLOR_BIT,
-        "MSAA scene color");
-}
-
-void VulkanSwapchainResources::createDepth()
-{
-    if (renderExtent_.width == 0 || renderExtent_.height == 0) {
-        return;
-    }
-    VkImageCreateInfo imageInfo {
-        .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
-        .imageType = VK_IMAGE_TYPE_2D,
-        .format = depthFormat_,
-        .extent = { .width = renderExtent_.width, .height = renderExtent_.height, .depth = 1 },
-        .mipLevels = 1,
-        .arrayLayers = 1,
-        .samples = sampleCount_,
-        .tiling = VK_IMAGE_TILING_OPTIMAL,
-        .usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT |
-            VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
-        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
-        .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
-    };
-    depthImage_ = vulkanResources::createImage(
-        *allocator_,
-        device_,
-        imageInfo,
-        VK_IMAGE_ASPECT_DEPTH_BIT,
-        "Scene depth");
-    if (msaaEnabled()) {
-        imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
-        imageInfo.usage &= ~VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
-        resolveDepthImage_ = vulkanResources::createImage(
-            *allocator_,
-            device_,
-            imageInfo,
-            VK_IMAGE_ASPECT_DEPTH_BIT,
-            "Resolved scene depth");
-    }
-}
-
-void VulkanSwapchainResources::createSceneColor()
-{
-    if (renderExtent_.width == 0 || renderExtent_.height == 0) {
-        return;
-    }
-    VkImageCreateInfo imageInfo {
-        .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
-        .imageType = VK_IMAGE_TYPE_2D,
-        .format = sceneColorFormat_,
-        .extent = { .width = renderExtent_.width, .height = renderExtent_.height, .depth = 1 },
-        .mipLevels = 1,
-        .arrayLayers = 1,
-        .samples = VK_SAMPLE_COUNT_1_BIT,
-        .tiling = VK_IMAGE_TILING_OPTIMAL,
-        // Deliberately not a color attachment. Scene pipelines statically
-        // reference this sampled copy, so making it a render target would
-        // permit an invalid attachment/read feedback path to return.
-        .usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT |
-            VK_IMAGE_USAGE_SAMPLED_BIT,
-        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
-        .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
-    };
-    sceneColorImage_ = vulkanResources::createImage(
-        *allocator_,
-        device_,
-        imageInfo,
-        VK_IMAGE_ASPECT_COLOR_BIT,
-        "Sampled scene color");
-    previewSceneColorImage_ = vulkanResources::createImage(
-        *allocator_,
-        device_,
-        imageInfo,
-        VK_IMAGE_ASPECT_COLOR_BIT,
-        "Sampled preview scene color");
-
-    VkSamplerCreateInfo samplerInfo {
-        .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
-        .magFilter = VK_FILTER_LINEAR,
-        .minFilter = VK_FILTER_LINEAR,
-        .mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST,
-        .addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
-        .addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
-        .addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
-        .anisotropyEnable = VK_FALSE,
-        .compareEnable = VK_FALSE,
-        .minLod = 0.0f,
-        .maxLod = 0.0f,
-        .borderColor = VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK,
-    };
-    vkCheck(vkCreateSampler(device_, &samplerInfo, nullptr, &sceneColorSampler_),
-        "vkCreateSampler scene color failed");
-    vulkanDebug::setObjectName(
-        device_, VK_OBJECT_TYPE_SAMPLER, sceneColorSampler_,
-        "Sampled scene color sampler");
-}
-
-// What the tonemap pass writes: the scene at render extent, in the surface's
-// format at at least native window resolution. The docked UI is composed here
-// so scene render scaling cannot lower its resolution. Full-window UI remains
-// a later swapchain overlay. Offline captures resample to scene coordinates.
-void VulkanSwapchainResources::createDisplayColor()
-{
-    if (renderExtent_.width == 0 || renderExtent_.height == 0) {
-        return;
-    }
-    const VkImageCreateInfo imageInfo {
-        .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
-        .imageType = VK_IMAGE_TYPE_2D,
-        .format = colorFormat_,
-        .extent = {
-            .width = displayExtent().width,
-            .height = displayExtent().height,
-            .depth = 1,
-        },
-        .mipLevels = 1,
-        .arrayLayers = 1,
-        .samples = VK_SAMPLE_COUNT_1_BIT,
-        .tiling = VK_IMAGE_TILING_OPTIMAL,
-        .usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
-            VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
-            VK_IMAGE_USAGE_SAMPLED_BIT,
-        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
-        .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
-    };
-    displayColorImage_ = vulkanResources::createImage(
-        *allocator_,
-        device_,
-        imageInfo,
-        VK_IMAGE_ASPECT_COLOR_BIT,
-        "Display color");
-}
-
 void VulkanSwapchainResources::destroyAttachments()
 {
-    if (!device_) {
-        return;
-    }
-    if (sceneColorSampler_) {
-        vkDestroySampler(device_, sceneColorSampler_, nullptr);
-    }
+    vkDestroySampler(device_, sceneColorSampler_, nullptr);
     sceneColorSampler_ = VK_NULL_HANDLE;
-    vulkanResources::destroyImage(*allocator_, device_, displayColorImage_);
-    vulkanResources::destroyImage(*allocator_, device_, sceneColorImage_);
-    vulkanResources::destroyImage(*allocator_, device_, previewSceneColorImage_);
-    vulkanResources::destroyImage(*allocator_, device_, resolveDepthImage_);
-    vulkanResources::destroyImage(*allocator_, device_, outlineDepthImage_);
-    vulkanResources::destroyImage(*allocator_, device_, depthImage_);
-    vulkanResources::destroyImage(*allocator_, device_, msaaColorImage_);
-    vulkanResources::destroyImage(*allocator_, device_, resolvedColorImage_);
-    renderExtent_ = {};
-    sceneColorLayout_ = VK_IMAGE_LAYOUT_UNDEFINED;
-    previewSceneColorLayout_ = VK_IMAGE_LAYOUT_UNDEFINED;
-    displayColorLayout_ = VK_IMAGE_LAYOUT_UNDEFINED;
-    depthLayoutInitialized_ = false;
+    for (SampledImage* sampled : { &displayColor_, &sceneColorCopy_, &previewSceneColorCopy_ }) {
+        vulkanResources::destroyImage(*allocator_, device_, sampled->image);
+        sampled->state = {};
+    }
+    for (vulkanResources::OwnedImage* target : { &resolveDepthImage_, &outlineDepthImage_,
+             &depthImage_, &msaaColorImage_, &resolvedColorImage_ }) {
+        vulkanResources::destroyImage(*allocator_, device_, *target);
+    }
 }
 
 VkSurfaceFormatKHR VulkanSwapchainResources::chooseSurfaceFormat(
@@ -1210,7 +747,7 @@ VkPresentModeKHR VulkanSwapchainResources::choosePresentMode(
     const std::vector<VkPresentModeKHR>& modes) const
 {
     const auto has = [&modes](VkPresentModeKHR candidate) {
-        return std::ranges::find(modes, candidate) != modes.end();
+        return contains(modes, candidate);
     };
     switch (choosePresentationMode({
                 .fifo = true,

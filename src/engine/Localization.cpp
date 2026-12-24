@@ -2,6 +2,7 @@
 
 #include "engine/ArenaText.hpp"
 #include "engine/Character.hpp"
+#include "engine/LocalizationConfig.hpp"
 #include "engine/Log.hpp"
 #include "engine/TileTypes.hpp"
 
@@ -107,6 +108,13 @@ constexpr std::array<std::string_view, textDomainCount> domainNames {
     "Common", "Shell", "Controls",  "Heroes",
     "Tiles",  "Maker", "MakerHelp", "MakerGuide",
 };
+
+std::string textOf(std::initializer_list<std::string_view> parts)
+{
+    std::string text;
+    for (const std::string_view part : parts) text += part;
+    return text;
+}
 
 using Registry = std::array<std::span<const SourceText>, textDomainCount>;
 
@@ -323,7 +331,7 @@ void readDomain(
     const auto rows = sourceTexts(domain);
     auto& texts = result.catalog.text[static_cast<std::size_t>(domain)];
     for (const auto& [key, value] : entries.items()) {
-        const std::string where = domainName + "." + key;
+        const std::string where = textOf({ domainName, ".", key });
         const auto row = std::find_if(
             rows.begin(), rows.end(), [&key](const SourceText& source) {
                 return source.key == key;
@@ -362,21 +370,21 @@ void readDomain(
             const auto category = pluralCategoryFromName(categoryName);
             if (!category || !form.is_string()) {
                 result.problems.push_back(
-                    where + "." + categoryName +
-                    ": plural forms are strings named zero, one, two, few, "
-                    "many or other");
+                    textOf({ where, ".", categoryName,
+                        ": plural forms are strings named zero, one, two, few, "
+                        "many or other" }));
                 continue;
             }
             if (!categoriesUsed[static_cast<std::size_t>(*category)]) {
                 result.problems.push_back(
-                    where + "." + categoryName + ": this language has no \"" +
-                    categoryName + "\" plural form");
+                    textOf({ where, ".", categoryName, ": this language has no \"",
+                        categoryName, "\" plural form" }));
                 continue;
             }
             const auto& translation = form.get_ref<const std::string&>();
             checkTokens(
                 result.problems,
-                where + "." + categoryName,
+                textOf({ where, ".", categoryName }),
                 row->english,
                 translation);
             if (*category == PluralCategory::Other) {
@@ -776,15 +784,9 @@ std::string_view joinText(FrameArena& arena, std::initializer_list<TextPiece> pi
 
 std::string_view tileTypeLocalizedName(TileType type)
 {
-    // The Tiles domain is the definition table in its own order.
-    const auto& definitions = tileTypeDefinitions();
-    for (std::size_t i = 0; i < definitions.size(); ++i) {
-        if (definitions[i].type == type) {
-            return tr(
-                TextId { TextDomain::Tiles, static_cast<std::uint16_t>(i) });
-        }
-    }
-    return tileTypeDisplayName(type);
+    // The Tiles domain is the definition table, which is in enum order.
+    if (static_cast<std::size_t>(type) >= tileTypeCount) return tileTypeDisplayName(type);
+    return tr(TextId { TextDomain::Tiles, static_cast<std::uint16_t>(type) });
 }
 
 std::string_view characterLocalizedName(CharacterType type)

@@ -223,9 +223,9 @@ protected:
     std::string do_grouping() const override { return "\3"; }
 };
 
-std::string traceEvent(const std::string& trace, const std::string& name)
+std::string traceEvent(const std::string& trace, std::string_view name)
 {
-    const std::size_t start = trace.find("{\"name\":\"" + name + "\"");
+    const std::size_t start = trace.find("{\"name\":\"" + std::string(name) + "\"");
     CHECK_MESSAGE(start != std::string::npos, "export retains the named trace event");
     return start == std::string::npos ? std::string {}
         : trace.substr(start, trace.find('\n', start) - start);

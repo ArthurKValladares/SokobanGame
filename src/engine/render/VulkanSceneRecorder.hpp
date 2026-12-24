@@ -22,10 +22,8 @@ class VulkanGpuProfiler;
 class VulkanPipelineFactory;
 class VulkanSceneDescriptors;
 class VulkanShadowPass;
-class VulkanSsaoPass;
-class VulkanAtmospherePass;
-class VulkanCloudLightPass;
-class VulkanBloomPass;
+class VulkanColorTarget;
+struct VulkanPostTargets;
 class VulkanWaterCellCache;
 class VulkanSwapchainResources;
 class SceneRecordingSession;
@@ -35,6 +33,10 @@ class SceneRecordingSession;
 // each record() call.
 class VulkanSceneRecorder {
 public:
+    // How much of the main view's width and height a preview covers, in its
+    // middle.
+    static constexpr float previewScale = 0.75f;
+
     VulkanSceneRecorder();
     ~VulkanSceneRecorder();
 
@@ -48,13 +50,11 @@ public:
         VulkanGpuProfiler& gpuProfiler;
         VulkanSwapchainResources& swapchain;
         VulkanShadowPass& shadowPass;
-        VulkanCloudLightPass& cloudLightPass;
-        VulkanSsaoPass& ssaoPass;
-        VulkanAtmospherePass& atmospherePass;
-        VulkanBloomPass& bloomPass;
+        VulkanColorTarget& cloudLightMap;
+        VulkanPostTargets& postTargets;
         VulkanWaterCellCache& waterCellCache;
         VulkanSceneDescriptors& sceneDescriptors;
-        VulkanPipelineFactory& pipelines;
+        const VulkanPipelineFactory& pipelines;
         VulkanModelResources& modelResources;
         VulkanGroundChunkCache& groundChunkResources;
         VulkanUiResources& uiResources;
@@ -100,9 +100,9 @@ public:
     };
 
     [[nodiscard]] RenderStats record(
-        Resources resources,
+        const Resources& resources,
         const FrameConfiguration& configuration,
-        const FrameInputs& inputs) const;
+        const FrameInputs& inputs);
 
     // Summaries sort the fixed timing histories. Keep that diagnostic work
     // out of the recording hot path and perform it only for a stats consumer.
@@ -131,28 +131,32 @@ private:
     friend class SceneRecordingSession;
     struct Scratch;
     struct DebugLabelFont;
+    // Gives each phase of the statistics what `read` makes of its history.
+    template <typename Read>
+    void readTimings(RenderStats& stats, Read&& read) const;
+
     std::unique_ptr<DebugLabelFont> debugLabelFont_;
 
     bool pointShadowCacheEnabled_ = true;
     bool scratchReuseEnabled_ = true;
-    mutable PointShadowFaceCache pointShadowFaceCache_;
+    PointShadowFaceCache pointShadowFaceCache_;
     // The island's shadow on the clouds, for the main view and for a
     // preview that brings its own frame.
-    mutable IslandShadowCache islandShadow_;
-    mutable IslandShadowCache previewIslandShadow_;
-    mutable std::array<std::vector<PointShadowModelState>,
+    IslandShadowCache islandShadow_;
+    IslandShadowCache previewIslandShadow_;
+    std::array<std::vector<PointShadowModelState>,
         RenderFrameData::pointLightCapacity> pointShadowModelStateScratch_;
-    mutable std::unique_ptr<Scratch> scratch_;
+    std::unique_ptr<Scratch> scratch_;
     // What recording one frame needs for that frame only.
     std::unique_ptr<FrameArena> recordingArena_;
-    mutable FrameTimeTelemetry setupTimeTelemetry_ {};
-    mutable FrameTimeTelemetry gameTimeTelemetry_ {};
-    mutable FrameTimeTelemetry shadowTimeTelemetry_ {};
-    mutable FrameTimeTelemetry sceneTimeTelemetry_ {};
-    mutable FrameTimeTelemetry ssaoTimeTelemetry_ {};
-    mutable FrameTimeTelemetry atmosphereTimeTelemetry_ {};
-    mutable FrameTimeTelemetry previewTimeTelemetry_ {};
-    mutable FrameTimeTelemetry outputTimeTelemetry_ {};
+    FrameTimeTelemetry setupTimeTelemetry_ {};
+    FrameTimeTelemetry gameTimeTelemetry_ {};
+    FrameTimeTelemetry shadowTimeTelemetry_ {};
+    FrameTimeTelemetry sceneTimeTelemetry_ {};
+    FrameTimeTelemetry ssaoTimeTelemetry_ {};
+    FrameTimeTelemetry atmosphereTimeTelemetry_ {};
+    FrameTimeTelemetry previewTimeTelemetry_ {};
+    FrameTimeTelemetry outputTimeTelemetry_ {};
 };
 
 } // namespace sokoban

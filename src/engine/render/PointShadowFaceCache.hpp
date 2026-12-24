@@ -1,6 +1,6 @@
 #pragma once
 
-#include "engine/render/IsoScenePreparer.hpp"
+#include "engine/render/RenderTypes.hpp"
 
 #include <array>
 #include <cstddef>

@@ -8,7 +8,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <numbers>
 
 namespace sokoban {
 namespace {
@@ -107,7 +106,7 @@ void ActionFeedbackEffects::teleport(
     const float phase = cue.position.x * 1.37f + cue.position.y * 2.13f;
     for (uint32_t arm = 0; arm < 6; ++arm) {
         const float angle = phase + static_cast<float>(arm) *
-            2.0f * std::numbers::pi_v<float> / 6.0f;
+            twoPi / 6.0f;
         const Vec2 out { std::cos(angle), std::sin(angle) };
         const Vec2 side { -out.y, out.x };
         const float lift = static_cast<float>(arm % 3) * 0.11f - 0.11f;
@@ -196,7 +195,7 @@ void ActionFeedbackEffects::teleportBlocked(
         .drawOnTop = true,
     });
     constexpr uint32_t pieces = 8;
-    const float turn = 2.0f * std::numbers::pi_v<float> / static_cast<float>(pieces);
+    const float turn = twoPi / static_cast<float>(pieces);
     const float phase = cue.position.x * 1.37f + cue.position.y * 2.13f;
     for (uint32_t piece = 0; piece < pieces; ++piece) {
         const float angle = phase + static_cast<float>(piece) * turn;
@@ -377,7 +376,7 @@ void ActionFeedbackEffects::emit(
         const float edge = 0.18f + 0.3f * strength;
         for (uint32_t index = 0; index < count; ++index) {
             const float angle = (static_cast<float>(index) + phase) /
-                static_cast<float>(count) * 2.0f * std::numbers::pi_v<float>;
+                static_cast<float>(count) * twoPi;
             const Vec2 out { std::cos(angle), std::sin(angle) };
             puff(particles,
                 { ground.x + out.x * edge, ground.y + out.y * edge, ground.z },

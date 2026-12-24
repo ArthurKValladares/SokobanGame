@@ -1,18 +1,27 @@
 #pragma once
 
+#include "engine/Math.hpp"
+
 #include <vulkan/vulkan.h>
 
+#include <cstdint>
 #include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
-#include <utility>
+#include <vector>
 
 struct VmaAllocation_T;
 
 namespace sokoban {
 
 class VulkanMemoryAllocator;
+struct RenderStats;
+
+[[nodiscard]] constexpr Vec2 toVec2(VkExtent2D extent)
+{
+    return { static_cast<float>(extent.width), static_cast<float>(extent.height) };
+}
 
 class VulkanError final : public std::runtime_error {
 public:
@@ -34,6 +43,29 @@ void vkCheck(VkResult result, const char* message);
 // label: "<call> <label> failed". Composing on the success path would cost an
 // allocation per upload, so the string is only built when it throws.
 void vkCheck(VkResult result, const char* call, std::string_view label);
+
+// A list that Vulkan gives in two calls: its length, then its items.
+// `read(count, items)` makes either call. The list can change between them,
+// when a display is plugged in or another program installs a layer, and both
+// calls can then answer VK_INCOMPLETE: the list is read again.
+template <typename Item, typename Read>
+[[nodiscard]] std::vector<Item> vulkanList(const char* failure, const Read& read)
+{
+    constexpr int attempts = 8;
+    std::vector<Item> items;
+    VkResult result = VK_INCOMPLETE;
+    for (int i = 0; i < attempts && result == VK_INCOMPLETE; ++i) {
+        uint32_t count = 0;
+        result = read(&count, nullptr);
+        items.resize(count);
+        if (result == VK_SUCCESS && count != 0) {
+            result = read(&count, items.data());
+            items.resize(count);
+        }
+    }
+    vkCheck(result, failure);
+    return items;
+}
 
 namespace vulkanResources {
 
@@ -79,6 +111,55 @@ struct ImageState {
     VkImageLayout layout = VK_IMAGE_LAYOUT_UNDEFINED;
 };
 
+// What an image is most often used for, in the form a barrier wants.
+inline constexpr ImageState shaderRead {
+    VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+    VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+    VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+};
+inline constexpr ImageState colorWrite {
+    VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+    VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+    VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+};
+// Loading a color attachment, or blending into it, reads it as well.
+inline constexpr ImageState colorBlend {
+    VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+    VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT |
+        VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+    VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+};
+inline constexpr ImageState depthTest {
+    VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT |
+        VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+    VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
+        VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+    VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
+};
+inline constexpr ImageState depthShaderRead {
+    VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+    VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+    VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL,
+};
+inline constexpr ImageState transferRead {
+    VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+    VK_ACCESS_2_TRANSFER_READ_BIT,
+    VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+};
+inline constexpr ImageState transferWrite {
+    VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+    VK_ACCESS_2_TRANSFER_WRITE_BIT,
+    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+};
+
+// The use an image was last put to, for a barrier that throws away what the
+// image holds: it still has to wait for that use to end.
+[[nodiscard]] constexpr ImageState discarded(ImageState lastUse)
+{
+    lastUse.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+    return lastUse;
+}
+
 [[nodiscard]] constexpr VkImageSubresourceRange subresourceRange(
     VkImageAspectFlags aspectMask)
 {
@@ -108,6 +189,40 @@ void transitionImage(
     ImageState to,
     VkDependencyFlags dependencyFlags = 0);
 
+// Every level and layer of one image, as part of recording a frame: the
+// barrier is counted in the frame's statistics.
+void transitionImage(
+    VkCommandBuffer commandBuffer,
+    VkImage image,
+    VkImageAspectFlags aspectMask,
+    ImageState from,
+    ImageState to,
+    RenderStats& stats,
+    VkDependencyFlags dependencyFlags = 0);
+
+// A plain two-dimensional image: one level, one layer, and device-local
+// contents that nobody has written yet.
+[[nodiscard]] constexpr VkImageCreateInfo imageInfo2D(
+    VkFormat format,
+    VkExtent2D extent,
+    VkImageUsageFlags usage,
+    VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT)
+{
+    return {
+        .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+        .imageType = VK_IMAGE_TYPE_2D,
+        .format = format,
+        .extent = { .width = extent.width, .height = extent.height, .depth = 1 },
+        .mipLevels = 1,
+        .arrayLayers = 1,
+        .samples = samples,
+        .tiling = VK_IMAGE_TILING_OPTIMAL,
+        .usage = usage,
+        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+        .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+    };
+}
+
 struct OwnedImage {
     VkImage image = VK_NULL_HANDLE;
     ::VmaAllocation_T* allocation = nullptr;
@@ -129,6 +244,13 @@ void destroyImage(
     VulkanMemoryAllocator& allocator,
     VkDevice device,
     OwnedImage& image);
+
+// A sampler for an image of one level that is read where it lies: it never
+// wraps round to the far edge. `name` is the image's.
+[[nodiscard]] VkSampler createClampedSampler(
+    VkDevice device,
+    VkFilter filter,
+    std::string_view name);
 
 } // namespace vulkanResources
 } // namespace sokoban

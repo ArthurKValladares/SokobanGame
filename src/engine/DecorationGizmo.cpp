@@ -1,7 +1,6 @@
 #include "engine/DecorationGizmo.hpp"
 
 #include <algorithm>
-#include <cmath>
 #include <limits>
 
 namespace sokoban {
@@ -10,28 +9,23 @@ namespace {
 constexpr float axisHitRadiusPixels = 11.0f;
 constexpr float ringHitRadiusPixels = 9.0f;
 constexpr float rotationDegreesPerPixel = 0.75f;
-constexpr std::array<DecorationGizmo::Axis, 3> gizmoAxes {
-    DecorationGizmo::Axis::X,
-    DecorationGizmo::Axis::Y,
-    DecorationGizmo::Axis::Z,
+
+struct NearestSegment {
+    float distance = std::numeric_limits<float>::max();
+    Vec2 direction {};
 };
 
-float distanceToSegment(Vec2 point, Vec2 start, Vec2 end)
+// The part of a ring that is nearest to the pointer.
+NearestSegment nearestSegment(const DecorationGizmo::Ring& ring, Vec2 pointer)
 {
-    const Vec2 segment = subtract(end, start);
-    const float lengthSquared = dot(segment, segment);
-    if (lengthSquared <= 0.0001f) {
-        return length(subtract(point, start));
+    NearestSegment nearest;
+    for (std::size_t point = 1; point < ring.size(); ++point) {
+        const float distance = distanceToSegment(pointer, ring[point - 1], ring[point]);
+        if (distance < nearest.distance) {
+            nearest = { distance, normalize(ring[point] - ring[point - 1]) };
+        }
     }
-    const float t = std::clamp(
-        dot(subtract(point, start), segment) / lengthSquared,
-        0.0f,
-        1.0f);
-    const Vec2 nearest {
-        start.x + segment.x * t,
-        start.y + segment.y * t,
-    };
-    return length(subtract(point, nearest));
+    return nearest;
 }
 
 std::size_t axisIndex(DecorationGizmo::Axis axis)
@@ -67,27 +61,16 @@ std::optional<DecorationGizmo::Axis> DecorationGizmo::hoveredAxis(
     const Geometry& geometry,
     Vec2 pointer) const
 {
+    const bool rotating = mode_ == Mode::Rotate;
+    if (rotating && !geometry.hasRings) return std::nullopt;
+    const float radius = rotating ? ringHitRadiusPixels : axisHitRadiusPixels;
     float nearestDistance = std::numeric_limits<float>::max();
     std::optional<Axis> nearest;
-    for (const Axis axis : gizmoAxes) {
+    for (const Axis axis : axes) {
         const std::size_t index = axisIndex(axis);
-        float distance = std::numeric_limits<float>::max();
-        if (mode_ == Mode::Rotate) {
-            const std::vector<Vec2>& ring = geometry.rings[index];
-            for (std::size_t point = 1; point < ring.size(); ++point) {
-                distance = std::min(
-                    distance,
-                    distanceToSegment(pointer, ring[point - 1], ring[point]));
-            }
-        } else {
-            distance = distanceToSegment(
-                pointer,
-                geometry.axes[index].start,
-                geometry.axes[index].end);
-        }
-        const float radius = mode_ == Mode::Rotate
-            ? ringHitRadiusPixels
-            : axisHitRadiusPixels;
+        const float distance = rotating
+            ? nearestSegment(geometry.rings[index], pointer).distance
+            : distanceToSegment(pointer, geometry.axes[index].start, geometry.axes[index].end);
         if (distance <= radius && distance < nearestDistance) {
             nearestDistance = distance;
             nearest = axis;
@@ -113,16 +96,7 @@ bool DecorationGizmo::beginDrag(
     float unitsPerPixel = 1.0f;
     const std::size_t index = axisIndex(*hit);
     if (mode_ == Mode::Rotate) {
-        const std::vector<Vec2>& ring = geometry.rings[index];
-        float nearestDistance = std::numeric_limits<float>::max();
-        for (std::size_t point = 1; point < ring.size(); ++point) {
-            const float distance = distanceToSegment(
-                pointer, ring[point - 1], ring[point]);
-            if (distance < nearestDistance) {
-                nearestDistance = distance;
-                direction = normalize(subtract(ring[point], ring[point - 1]));
-            }
-        }
+        direction = nearestSegment(geometry.rings[index], pointer).direction;
         unitsPerPixel = rotationDegreesPerPixel;
     } else {
         const AxisHandle& handle = geometry.axes[index];

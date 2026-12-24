@@ -3,7 +3,7 @@
 #include "engine/BoardLighting.hpp"
 #include "engine/ui/Ui.hpp"
 #include "engine/ui/UiTextEdit.hpp"
-#include "engine/ui/UiTextField.hpp"
+#include "engine/ui/UiTextInput.hpp"
 
 #include <cstddef>
 #include <span>
@@ -28,31 +28,22 @@ public:
         bool extendSelection,
         std::span<const NamedLightingMood> library);
     void setError(std::string_view error) { error_ = error; }
-    [[nodiscard]] UiTextEdit* activeEdit()
-    {
-        return nameFocused_ ? &nameEdit_ : nullptr;
-    }
-    [[nodiscard]] bool nameFocused() const { return nameFocused_; }
-    [[nodiscard]] UiRect caret() const { return caret_; }
+    [[nodiscard]] UiTextEdit* activeEdit() { return name_.activeEdit(); }
+    [[nodiscard]] bool nameFocused() const { return name_.focused(); }
+    [[nodiscard]] UiRect caret() const { return name_.caret(); }
     [[nodiscard]] bool handleTextPress(
         UiContext& ui,
         Vec2 position,
         bool extend);
-    void blurName();
+    void blurName() { name_.blur(); }
     void requestCancel() { cancelRequested_ = true; }
     void clearCancelRequest() { cancelRequested_ = false; }
 
 private:
     BoardLighting lighting_;
-    UiTextEdit nameEdit_ { NamedLightingMood::maxNameBytes };
-    UiTextField nameField_;
-    UiRect nameBounds_;
-    UiRect caret_;
+    UiTextInput name_ { NamedLightingMood::maxNameBytes };
     UiControlId focus_ = 0;
     std::size_t section_ = 0;
-    float textSize_ = 0.0f;
-    bool nameFocused_ = false;
-    bool pressHandled_ = false;
     bool cancelRequested_ = false;
     std::string error_;
 };

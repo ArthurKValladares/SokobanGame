@@ -51,7 +51,7 @@ public:
     };
 
     explicit SaveSlotManager(
-        std::filesystem::path directory,
+        const std::filesystem::path& directory,
         std::chrono::milliseconds writeDelay = std::chrono::seconds(2));
     SaveSlotManager(
         std::filesystem::path settingsDirectory,
@@ -105,8 +105,6 @@ public:
 
     [[nodiscard]] std::string progressStatus() const;
     [[nodiscard]] AsyncSaveStore::Diagnostics progressDiagnostics() const;
-    [[nodiscard]] std::string settingsStatus() const;
-    [[nodiscard]] AsyncSaveStore::Diagnostics settingsDiagnostics() const;
 
 private:
     [[nodiscard]] PlayerProfile loadSlotForSwitch(int slot, const PlayerProfile& currentProfile) const;

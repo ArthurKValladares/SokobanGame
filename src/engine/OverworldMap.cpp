@@ -1,5 +1,7 @@
 #include "engine/OverworldMap.hpp"
 
+#include "engine/JsonValues.hpp"
+#include "engine/Lookup.hpp"
 #include "engine/PuzzleCatalog.hpp"
 #include "engine/PathText.hpp"
 #include "engine/TileTypes.hpp"
@@ -9,7 +11,6 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
-#include <cmath>
 #include <fstream>
 #include <limits>
 #include <map>
@@ -48,7 +49,7 @@ void rejectUnknownProperties(
     requireObject(value, context);
     for (const auto& [key, ignored] : value.items()) {
         (void)ignored;
-        if (std::ranges::find(allowed, key) == allowed.end()) {
+        if (!contains(allowed, key)) {
             fail(context, "unknown property '" + key + "'");
         }
     }
@@ -70,34 +71,18 @@ int integer(
     const Json& value,
     std::string_view context)
 {
-    if (!value.is_number_integer()) {
-        fail(context, "must be an integer");
-    }
-    try {
-        return value.get<int>();
-    } catch (const Json::exception&) {
-        fail(context, "is out of range");
-    }
+    const auto number = wholeNumber<int>(value);
+    if (!number) fail(context, value.is_number_integer() ? "is out of range" : "must be an integer");
+    return *number;
 }
 
 uint32_t positiveUint32(
     const Json& value,
     std::string_view context)
 {
-    if (!value.is_number_integer() && !value.is_number_unsigned()) {
-        fail(context, "must be an integer");
-    }
-    try {
-        const int64_t decoded = value.get<int64_t>();
-        if (decoded <= 0 ||
-            decoded > static_cast<int64_t>(
-                std::numeric_limits<uint32_t>::max())) {
-            fail(context, "must be a positive 32-bit integer");
-        }
-        return static_cast<uint32_t>(decoded);
-    } catch (const Json::exception&) {
-        fail(context, "is out of range");
-    }
+    const auto number = wholeNumber<uint32_t>(value, 1);
+    if (!number) fail(context, "must be a positive 32-bit integer");
+    return *number;
 }
 
 OverworldSlot slotFromJson(
@@ -182,7 +167,7 @@ void validateBasicLayout(const OverworldLayout& layout)
             throw std::runtime_error("overworld screen IDs must be positive");
         }
         const std::string expected =
-            "screen" + std::to_string(screen.id) + ".scr";
+            overworldScreenFilename(screen.id);
         if (screen.file.generic_string() != expected) {
             throw std::runtime_error(
                 "overworld screen " + std::to_string(screen.id) +
@@ -444,6 +429,11 @@ void validateDraftOverrides(
 
 } // namespace
 
+std::string overworldScreenFilename(OverworldScreenId id)
+{
+    return "screen" + std::to_string(id) + ".scr";
+}
+
 std::optional<OverworldScreenId> overworldScreenIdFromFilename(
     const std::filesystem::path& path)
 {
@@ -521,7 +511,7 @@ void writeOverworldLayout(
     normalizeLayout(normalized);
     validateBasicLayout(normalized);
     std::filesystem::create_directories(path.parent_path());
-    std::ofstream file(path, std::ios::trunc);
+    std::ofstream file(path, std::ios::binary | std::ios::trunc);
     if (!file) {
         throw std::runtime_error("cannot write overworld layout " + pathText(path));
     }
@@ -993,8 +983,7 @@ std::vector<OverworldScreenId> OverworldMap::visibleNeighborhood(
     }
     std::vector<OverworldScreenId> result;
     for (const OverworldScreenRuntime& candidate : screens_) {
-        if (std::abs(candidate.slot.x - active->slot.x) <= 1 &&
-            std::abs(candidate.slot.y - active->slot.y) <= 1) {
+        if (slotsMeet(candidate.slot, active->slot)) {
             result.push_back(candidate.id);
         }
     }

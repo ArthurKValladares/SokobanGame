@@ -756,19 +756,12 @@ AssetManifest makeHedgeManifest()
 {
     std::string json = R"({"format":1,"models":[)";
     bool first = true;
-    for (const auto& shape : [] {
-             std::vector<std::array<std::string_view, 4>> rows(hedgeWallModelNames.begin(),
-                 hedgeWallModelNames.end());
-             rows.insert(rows.end(), sandstoneWallModelNames.begin(), sandstoneWallModelNames.end());
-             rows.insert(rows.end(), basaltWallModelNames.begin(), basaltWallModelNames.end());
-             rows.insert(rows.end(), mossyRuinWallModelNames.begin(), mossyRuinWallModelNames.end());
-             rows.insert(rows.end(), logPalisadeWallModelNames.begin(), logPalisadeWallModelNames.end());
-             rows.insert(rows.end(), adobeWallModelNames.begin(), adobeWallModelNames.end());
-             rows.insert(rows.end(), stackedSlateWallModelNames.begin(), stackedSlateWallModelNames.end());
-             rows.insert(rows.end(), iceBlockWallModelNames.begin(), iceBlockWallModelNames.end());
-             rows.insert(rows.end(), packedSnowWallModelNames.begin(), packedSnowWallModelNames.end());
-             return rows;
-         }()) {
+    std::vector<WallModuleNames> shapes;
+    for (const JoinedWall family : joinedWallFamilies) {
+        const auto rows = joinedWallModelNames(family);
+        shapes.insert(shapes.end(), rows.begin(), rows.end());
+    }
+    for (const auto& shape : shapes) {
         for (std::string_view name : shape) {
             if (!first) json += ',';
             first = false;
@@ -795,7 +788,7 @@ RenderFrameData::Tile hedge(GridPosition3 cell, const AssetManifest& manifest, u
         .color = { 1, 1, 1, 1 },
         .baseElevation = static_cast<float>(cell.z),
         .height = 1,
-        .model = manifest.modelIdByName(hedgeWallModelNames[0][variant]),
+        .model = manifest.modelIdByName(joinedWallModels::hedge[0][variant]),
     };
     tile.joinedWall = JoinedWall::Hedge;
     tile.joinedWallVariant = variant;
@@ -805,8 +798,8 @@ RenderFrameData::Tile hedge(GridPosition3 cell, const AssetManifest& manifest, u
 uint8_t renderedHedgeMask(const RenderFrameData::Tile& tile, const AssetManifest& manifest,
     uint32_t variant)
 {
-    for (std::size_t shape = 0; shape < hedgeWallModelNames.size(); ++shape) {
-        if (tile.model == manifest.findModelIdByName(hedgeWallModelNames[shape][variant]))
+    for (std::size_t shape = 0; shape < joinedWallModels::hedge.size(); ++shape) {
+        if (tile.model == manifest.findModelIdByName(joinedWallModels::hedge[shape][variant]))
             return rotateMask(canonicalMasks[shape], tile.modelRotationQuarterTurns);
     }
     CHECK_MESSAGE(false, "selected hedge model is not its version's canonical shape");
@@ -843,7 +836,7 @@ void testHedgeWallsJoinAcrossVersionsAndKeepTheirOwnVersion()
     // Hedge and sandstone are different families and do not join each other.
     RenderFrameData::Tile sandstone = hedge({ 1, 0, 0 }, manifest, 2);
     sandstone.joinedWall = JoinedWall::Sandstone;
-    sandstone.model = manifest.modelIdByName(sandstoneWallModelNames[0][2]);
+    sandstone.model = manifest.modelIdByName(joinedWallModels::sandstone[0][2]);
     std::vector families { hedge({ 0, 0, 0 }, manifest), sandstone,
         sandstone, hedge({ 3, 0, 0 }, manifest, 1) };
     families[2].cell = { 2, 0, 0 };
@@ -851,8 +844,8 @@ void testHedgeWallsJoinAcrossVersionsAndKeepTheirOwnVersion()
     processJoinedWallGeometry(families, manifest);
     CHECK(renderedHedgeMask(families[0], manifest, 0) == 15);
     CHECK(renderedHedgeMask(families[3], manifest, 1) == 15);
-    CHECK(families[1].model == manifest.modelIdByName(sandstoneWallModelNames[1][2]));
-    CHECK(families[2].model == manifest.modelIdByName(sandstoneWallModelNames[1][2]));
+    CHECK(families[1].model == manifest.modelIdByName(joinedWallModels::sandstone[1][2]));
+    CHECK(families[2].model == manifest.modelIdByName(joinedWallModels::sandstone[1][2]));
     // A three-cell row: two ends and a strip.
     std::vector row { hedge({ 0, 0, 0 }, manifest), hedge({ 1, 0, 0 }, manifest, 2),
         hedge({ 2, 0, 0 }, manifest, 3) };
@@ -865,8 +858,8 @@ void testHedgeWallsJoinAcrossVersionsAndKeepTheirOwnVersion()
     for (const auto& tile : row) frame.tiles.push_back(tile);
     const auto required = renderAssetRequirementsForModuleVariants(
         moduleBodyVariantsInFrame(frame), manifest);
-    CHECK(required.modelCount() == hedgeWallModelNames.size() * 3);
-    for (const auto& shape : hedgeWallModelNames) {
+    CHECK(required.modelCount() == joinedWallModels::hedge.size() * 3);
+    for (const auto& shape : joinedWallModels::hedge) {
         CHECK(required.contains(manifest.modelIdByName(shape[0])));
         CHECK(!required.contains(manifest.modelIdByName(shape[1])));
     }

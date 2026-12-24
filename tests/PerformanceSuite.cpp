@@ -16,6 +16,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <future>
@@ -148,6 +149,8 @@ public:
             benchmarkSink.fetch_add(function(), std::memory_order_relaxed);
         }
 
+        // The captured frames keep only a view of the name.
+        const char* const scopeName = scopeNames_.emplace_back(name).c_str();
         sokoban::FrameTimeTelemetry telemetry;
         uint64_t checksum = 0;
         for (std::size_t sample = 0; sample < settings_.samples; ++sample) {
@@ -155,7 +158,7 @@ public:
             profiler.beginFrame(nextProfileFrame_++);
             const auto start = Clock::now();
             {
-                sokoban::CpuProfileScope scope(name.c_str());
+                sokoban::CpuProfileScope scope(scopeName);
                 for (std::size_t repetition = 0;
                      repetition < repetitionsPerSample;
                      ++repetition) {
@@ -198,6 +201,7 @@ public:
 private:
     Settings settings_;
     std::vector<BenchmarkResult> results_;
+    std::deque<std::string> scopeNames_;
     uint64_t nextProfileFrame_ = 1;
 };
 
@@ -211,13 +215,11 @@ const BenchmarkResult* findResult(
 
 sokoban::OpaqueDrawSortKey drawKey(std::size_t index)
 {
-    sokoban::OpaqueDrawSortKey key {
+    return {
         .pipeline = static_cast<uint32_t>((index / 1024) % 3),
-        .material = static_cast<uint32_t>((index / 64) % 16),
         .mesh = static_cast<uint32_t>((index / 8) % 64),
+        .geometryVariant = static_cast<uint32_t>((index / 512) % 4),
     };
-    key.fragmentState[0] = static_cast<uint32_t>((index / 512) % 4);
-    return key;
 }
 
 std::vector<sokoban::OpaqueDrawSortItem> makeDraws(std::size_t count)
@@ -652,157 +654,88 @@ void runEffectBenchmarks(Suite& suite, sokoban::TaskSystem& tasks)
     }
 }
 
-std::vector<sokoban::PerformanceFinding> analyzeBenchmarks(
-    const std::vector<BenchmarkResult>& results)
+sokoban::PerformanceAnalysis analyzeBenchmarks(const std::vector<BenchmarkResult>& results)
 {
-    std::vector<sokoban::PerformanceFinding> findings;
-    const auto add = [&](std::string id,
-                         std::string title,
-                         std::string evidence,
-                         std::string recommendation,
-                         double score) {
-        findings.push_back({
-            .id = std::move(id),
-            .title = std::move(title),
-            .evidence = std::move(evidence),
-            .recommendation = std::move(recommendation),
-            .priority = score >= 90.0
-                ? sokoban::PerformancePriority::High
-                : score >= 55.0
-                    ? sokoban::PerformancePriority::Medium
-                    : sokoban::PerformancePriority::Low,
-            .score = score,
-        });
-    };
-    const auto ratioFinding = [&](std::string_view slowerName,
-                                  std::string_view fasterName,
-                                  double threshold,
-                                  std::string id,
-                                  std::string title,
-                                  std::string recommendation) {
+    sokoban::PerformanceAnalysis analysis;
+    // Adds a finding if one case takes `threshold` times as long as another.
+    const auto compare = [&](const std::string& slowerName, const std::string& fasterName, double threshold,
+                             std::string_view id, std::string_view title, std::string_view recommendation) {
         const BenchmarkResult* slower = findResult(results, slowerName);
         const BenchmarkResult* faster = findResult(results, fasterName);
-        if (!slower || !faster || faster->timing.medianMilliseconds <= 0.0) {
-            return;
-        }
-        const double ratio = slower->timing.medianMilliseconds /
-            faster->timing.medianMilliseconds;
-        if (ratio < threshold) {
-            return;
-        }
-        std::ostringstream evidence;
-        evidence << slowerName << " is " << std::fixed << std::setprecision(2)
-                 << ratio << "x the median time of " << fasterName << ".";
-        add(
-            std::move(id), std::move(title), evidence.str(),
-            std::move(recommendation),
-            50.0 + std::min(70.0, (ratio - 1.0) * 45.0));
+        if (!slower || !faster || faster->timing.medianMilliseconds <= 0.0) return;
+        const double ratio = slower->timing.medianMilliseconds / faster->timing.medianMilliseconds;
+        if (ratio < threshold) return;
+        analysis.add(id, title, recommendation, 50.0 + std::min(70.0, (ratio - 1.0) * 45.0),
+            "%s is %.2fx the median time of %s.", slowerName.c_str(), ratio, fasterName.c_str());
     };
 
-    ratioFinding(
-        "compute-transform-serial",
-        "compute-transform-parallel",
-        1.15,
+    compare("compute-transform-serial", "compute-transform-parallel", 1.15,
         "parallel-compute-opportunity",
         "The task system accelerates sufficiently large independent CPU work",
         "Apply parallelFor only to similarly sized, independent workloads and preserve a serial path below the measured crossover.");
-    ratioFinding(
-        "compute-transform-parallel",
-        "compute-transform-serial",
-        1.10,
+    compare("compute-transform-parallel", "compute-transform-serial", 1.10,
         "parallel-scheduling-overhead",
         "Task scheduling outweighs parallel compute gains",
         "Increase chunk size, reduce helper count, or keep this workload serial on the measured machine.");
-    ratioFinding(
-        "task-future-sequential-256",
-        "task-scoped-sequential-256",
-        1.10,
+    compare("task-future-sequential-256", "task-scoped-sequential-256", 1.10,
         "scoped-task-dispatch",
         "Future shared state is expensive for join-before-return work",
         "Use TaskSystem::scopedTask when work is guaranteed to join in the creating scope; retain futures for results that escape that scope.");
 
-    const BenchmarkResult* smallDraw =
-        findResult(results, "opaque-sort-batch-512");
-    const BenchmarkResult* largeDraw =
-        findResult(results, "opaque-sort-batch-4096");
-    if (smallDraw && largeDraw &&
-        smallDraw->medianNanosecondsPerOperation() > 0.0) {
-        const double ratio = largeDraw->medianNanosecondsPerOperation() /
-            smallDraw->medianNanosecondsPerOperation();
-        // n log n naturally raises the per-item cost. Only promote it to an
-        // optimization candidate when the representative large case is also
-        // material to a frame; the table still reports cheaper scaling.
-        if (ratio >= 1.5 &&
-            largeDraw->timing.medianMilliseconds >= 1.0) {
-            std::ostringstream evidence;
-            evidence << "Per-draw sort/batch cost grows " << std::fixed
-                     << std::setprecision(2) << ratio
-                     << "x between 512 and 4096 draws.";
-            add(
-                "draw-sort-scaling",
-                "Opaque draw sorting cost rises at high submission counts",
-                evidence.str(),
-                "Reduce source draw count first; then compare the current comparison sort with a packed-key radix or bucket strategy on representative keys.",
-                58.0 + std::min(40.0, (ratio - 1.0) * 25.0));
-        }
+    // How much the cost of one operation grows from a small case to a large one.
+    const auto growth = [&](std::string_view smallName, std::string_view largeName) {
+        const BenchmarkResult* small = findResult(results, smallName);
+        const BenchmarkResult* large = findResult(results, largeName);
+        if (!small || !large || small->medianNanosecondsPerOperation() <= 0.0) return 0.0;
+        return large->medianNanosecondsPerOperation() / small->medianNanosecondsPerOperation();
+    };
+    // n log n naturally raises the per-item cost. Only promote it to an
+    // optimization candidate when the representative large case is also
+    // material to a frame; the table still reports cheaper scaling.
+    if (const double ratio = growth("opaque-sort-batch-512", "opaque-sort-batch-4096");
+        ratio >= 1.5 && findResult(results, "opaque-sort-batch-4096")->timing.medianMilliseconds >= 1.0) {
+        analysis.add("draw-sort-scaling",
+            "Opaque draw sorting cost rises at high submission counts",
+            "Reduce source draw count first; then compare the current comparison sort with a packed-key radix or bucket strategy on representative keys.",
+            58.0 + std::min(40.0, (ratio - 1.0) * 25.0),
+            "Per-draw sort/batch cost grows %.2fx between 512 and 4096 draws.", ratio);
+    }
+    if (const double ratio = growth("scene-warm-serial-256", "scene-warm-serial-4096"); ratio > 1.5) {
+        analysis.add("scene-scaling",
+            "Scene preparation scales worse than linearly",
+            "Profile sorting, cache reconciliation, point-shadow candidate construction, and repeated reserve/copy work at the largest scene.",
+            62.0 + std::min(40.0, (ratio - 1.0) * 30.0),
+            "Per-tile warm preparation cost grows %.2fx between 256 and 4096 tiles.", ratio);
     }
 
-    for (const std::size_t tileCount : { 256U, 1024U, 4096U }) {
-        const std::string suffix = std::to_string(tileCount);
-        ratioFinding(
-            "scene-cold-serial-" + suffix,
-            "scene-warm-serial-" + suffix,
-            1.20,
-            "scene-cache-value-" + suffix,
+    struct SceneSize {
+        std::string tiles;
+        std::string_view cacheId;
+        std::string_view overheadId;
+        std::string_view benefitId;
+    };
+    for (const SceneSize& size : {
+             SceneSize { "256", "scene-cache-value-256",
+                 "scene-parallel-overhead-256", "scene-parallel-benefit-256" },
+             SceneSize { "1024", "scene-cache-value-1024",
+                 "scene-parallel-overhead-1024", "scene-parallel-benefit-1024" },
+             SceneSize { "4096", "scene-cache-value-4096",
+                 "scene-parallel-overhead-4096", "scene-parallel-benefit-4096" },
+         }) {
+        const std::string serial = "scene-warm-serial-" + size.tiles;
+        const std::string parallel = "scene-warm-parallel-" + size.tiles;
+        compare("scene-cold-serial-" + size.tiles, serial, 1.20, size.cacheId,
             "Retained scene caches materially reduce preparation cost",
             "Protect stable renderable IDs, bounds revisions, and vector capacity so production frames stay on the warm path.");
-        ratioFinding(
-            "scene-warm-parallel-" + suffix,
-            "scene-warm-serial-" + suffix,
-            1.10,
-            "scene-parallel-overhead-" + suffix,
+        compare(parallel, serial, 1.10, size.overheadId,
             "Parallel scene preparation is slower at this scene size",
             "Raise the scene-size crossover for auxiliary task dispatch or combine its work into a coarser job.");
-        ratioFinding(
-            "scene-warm-serial-" + suffix,
-            "scene-warm-parallel-" + suffix,
-            1.15,
-            "scene-parallel-benefit-" + suffix,
+        compare(serial, parallel, 1.15, size.benefitId,
             "Auxiliary scene preparation benefits from parallel execution",
             "Keep this workload on the task system and profile whether another independent scene-preparation phase can overlap at this scene size.");
     }
-
-    const BenchmarkResult* smallScene =
-        findResult(results, "scene-warm-serial-256");
-    const BenchmarkResult* largeScene =
-        findResult(results, "scene-warm-serial-4096");
-    if (smallScene && largeScene) {
-        const double smallPerTile = smallScene->medianNanosecondsPerOperation();
-        const double largePerTile = largeScene->medianNanosecondsPerOperation();
-        if (smallPerTile > 0.0 && largePerTile > smallPerTile * 1.5) {
-            const double ratio = largePerTile / smallPerTile;
-            std::ostringstream evidence;
-            evidence << "Per-tile warm preparation cost grows " << std::fixed
-                     << std::setprecision(2) << ratio
-                     << "x between 256 and 4096 tiles.";
-            add(
-                "scene-scaling",
-                "Scene preparation scales worse than linearly",
-                evidence.str(),
-                "Profile sorting, cache reconciliation, point-shadow candidate construction, and repeated reserve/copy work at the largest scene.",
-                62.0 + std::min(40.0, (ratio - 1.0) * 30.0));
-        }
-    }
-
-    std::ranges::sort(
-        findings,
-        [](const auto& left, const auto& right) {
-            if (left.score != right.score) {
-                return left.score > right.score;
-            }
-            return left.id < right.id;
-        });
-    return findings;
+    analysis.rank();
+    return analysis;
 }
 
 void writeReports(
@@ -821,8 +754,7 @@ void writeReports(
             "Could not create performance report directory: " +
             error.message());
     }
-    const std::vector<sokoban::PerformanceFinding> findings =
-        analyzeBenchmarks(suite.results());
+    const sokoban::PerformanceAnalysis analysis = analyzeBenchmarks(suite.results());
 
     const std::filesystem::path markdownPath =
         suite.settings().outputDirectory / "performance-report.md";
@@ -869,8 +801,6 @@ void writeReports(
                  << std::setprecision(1)
                  << result.medianNanosecondsPerOperation() << " |\n";
     }
-    sokoban::PerformanceAnalysis analysis;
-    analysis.findings = findings;
     sokoban::writePerformanceAnalysisMarkdown(markdown, analysis);
     markdown << "\n## Method\n\nEach case is warmed up, sampled into the "
                 "engine's bounded `FrameTimeTelemetry`, and wrapped in a "
@@ -912,6 +842,7 @@ void writeReports(
              << (index + 1 == suite.results().size() ? "\n" : ",\n");
     }
     json << "  ],\n  \"findings\": [\n";
+    const auto& findings = analysis.findings;
     for (std::size_t index = 0; index < findings.size(); ++index) {
         const sokoban::PerformanceFinding& finding = findings[index];
         json << "    {\"id\": \"" << jsonEscape(finding.id)
@@ -919,7 +850,7 @@ void writeReports(
              << sokoban::performancePriorityName(finding.priority)
              << "\", \"score\": " << finding.score
              << ", \"title\": \"" << jsonEscape(finding.title)
-             << "\", \"evidence\": \"" << jsonEscape(finding.evidence)
+             << "\", \"evidence\": \"" << jsonEscape(finding.evidence.data())
              << "\", \"recommendation\": \""
              << jsonEscape(finding.recommendation) << "\"}"
              << (index + 1 == findings.size() ? "\n" : ",\n");

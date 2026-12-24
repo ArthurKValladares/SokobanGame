@@ -2,7 +2,6 @@
 
 #include "engine/AssetManifest.hpp"
 #include "engine/Math.hpp"
-#include "engine/TileTypes.hpp"
 #include "engine/render/RenderTypes.hpp"
 
 #include <optional>

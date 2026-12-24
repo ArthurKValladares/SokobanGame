@@ -1,105 +1,51 @@
 #include "engine/TileTypes.hpp"
 
+#include "engine/Lookup.hpp"
+
+#include <bit>
+
 namespace sokoban {
+namespace {
 
-TileType rotateTileType(TileType type, int quarterTurns)
+// Where in the table each board symbol is defined. Tiles and symbols are asked
+// for in every cell of every frame, so neither searches the table.
+constexpr uint8_t undefined = 0xff;
+static_assert(tileTypeCount <= undefined);
+
+constexpr auto definitionByCharacter = [] {
+    std::array<uint8_t, 256> positions {};
+    positions.fill(undefined);
+    for (std::size_t i = 0; i < tileTypeCount; ++i) {
+        positions[static_cast<unsigned char>(tileTypeDefinitionTable[i].character)] = static_cast<uint8_t>(i);
+    }
+    return positions;
+}();
+
+const TileTypeDefinition* definitionFor(TileType type)
 {
-    const int turns = (quarterTurns % 4 + 4) % 4;
-    const auto rotated = [type, turns]<std::size_t Count>(
-                             const std::array<TileType, Count>& variants)
-        -> std::optional<TileType> {
-        for (std::size_t index = 0; index < Count; ++index) {
-            if (variants[index] == type) {
-                return variants[(index + static_cast<std::size_t>(turns)) % Count];
-            }
-        }
-        return std::nullopt;
-    };
-    for (const auto& variants : {
-             std::array { TileType::ConveyorUp, TileType::ConveyorRight,
-                 TileType::ConveyorDown, TileType::ConveyorLeft },
-             std::array { TileType::StreamUp, TileType::StreamRight,
-                 TileType::StreamDown, TileType::StreamLeft },
-             std::array { TileType::MagicMirrorNorthWest, TileType::MagicMirrorNorthEast,
-                 TileType::MagicMirrorSouthEast, TileType::MagicMirrorSouthWest },
-             std::array { TileType::PlainMirrorNorthWest, TileType::PlainMirrorNorthEast,
-                 TileType::PlainMirrorSouthEast, TileType::PlainMirrorSouthWest },
-             std::array { TileType::TurretNorth, TileType::TurretEast,
-                 TileType::TurretSouth, TileType::TurretWest },
-             std::array { TileType::RobotNorth, TileType::RobotEast,
-                 TileType::RobotSouth, TileType::RobotWest },
-             std::array { TileType::BeamEmitterGreenNorth, TileType::BeamEmitterGreenEast,
-                 TileType::BeamEmitterGreenSouth, TileType::BeamEmitterGreenWest },
-             std::array { TileType::BeamEmitterOrangeNorth, TileType::BeamEmitterOrangeEast,
-                 TileType::BeamEmitterOrangeSouth, TileType::BeamEmitterOrangeWest },
-             std::array { TileType::BeamEmitterPinkNorth, TileType::BeamEmitterPinkEast,
-                 TileType::BeamEmitterPinkSouth, TileType::BeamEmitterPinkWest },
-             std::array { TileType::BeamEmitterBlueNorth, TileType::BeamEmitterBlueEast,
-                 TileType::BeamEmitterBlueSouth, TileType::BeamEmitterBlueWest },
-             std::array { TileType::BeamEmitterYellowNorth, TileType::BeamEmitterYellowEast,
-                 TileType::BeamEmitterYellowSouth, TileType::BeamEmitterYellowWest },
-             std::array { TileType::BeamEmitterRedNorth, TileType::BeamEmitterRedEast,
-                 TileType::BeamEmitterRedSouth, TileType::BeamEmitterRedWest },
-             std::array { TileType::ButtonNorth, TileType::ButtonEast,
-                 TileType::ButtonSouth, TileType::ButtonWest },
-             std::array { TileType::LeverNorth, TileType::LeverEast,
-                 TileType::LeverSouth, TileType::LeverWest },
-             std::array { TileType::LecternSouth, TileType::LecternWest,
-                 TileType::LecternNorth, TileType::LecternEast },
-             std::array { TileType::PortalNorth, TileType::PortalEast,
-                 TileType::PortalSouth, TileType::PortalWest },
-             std::array { TileType::FenceNorth, TileType::FenceEast,
-                 TileType::FenceSouth, TileType::FenceWest },
-             std::array { TileType::PistonNorth, TileType::PistonEast,
-                 TileType::PistonSouth, TileType::PistonWest },
-             std::array { TileType::RailCornerNorthWest, TileType::RailCornerNorthEast,
-                 TileType::RailCornerSouthEast, TileType::RailCornerSouthWest } }) {
-        if (const auto result = rotated(variants)) return *result;
-    }
-    for (const auto& variants : {
-             std::array { TileType::RailStraightNorthSouth, TileType::RailStraightEastWest },
-             std::array { TileType::RailStopNorthSouth, TileType::RailStopEastWest } }) {
-        if (const auto result = rotated(variants)) return *result;
-    }
-    return type;
+    const auto index = static_cast<std::size_t>(type);
+    return index < tileTypeCount ? &tileTypeDefinitionTable[index] : nullptr;
 }
 
-const std::array<TileTypeDefinition, tileTypeCount>& tileTypeDefinitions()
-{
-    return tileTypeDefinitionTable;
-}
+} // namespace
 
 char tileTypeToChar(TileType type)
 {
-    for (const TileTypeDefinition& definition : tileTypeDefinitionTable) {
-        if (definition.type == type) {
-            return definition.character;
-        }
-    }
-
-    return '\0';
+    const auto* definition = definitionFor(type);
+    return definition ? definition->character : '\0';
 }
 
 std::optional<TileType> charToTileType(char character)
 {
-    for (const TileTypeDefinition& definition : tileTypeDefinitionTable) {
-        if (definition.character == character) {
-            return definition.type;
-        }
-    }
-
-    return std::nullopt;
+    const uint8_t position = definitionByCharacter[static_cast<unsigned char>(character)];
+    return position == undefined ? std::nullopt
+                                 : std::optional { tileTypeDefinitionTable[position].type };
 }
 
 std::string_view tileTypeName(TileType type)
 {
-    for (const TileTypeDefinition& definition : tileTypeDefinitionTable) {
-        if (definition.type == type) {
-            return definition.name;
-        }
-    }
-
-    return "Unknown";
+    const auto* definition = definitionFor(type);
+    return definition ? definition->name : "Unknown";
 }
 
 std::string_view tileTypeDisplayName(TileType type)
@@ -119,220 +65,27 @@ std::string_view tileTypeDisplayName(TileType type)
 
 std::optional<TileType> tileTypeFromName(std::string_view name)
 {
-    if (name == "Rogue") {
-        return TileType::Rogue;
-    }
-    if (name == "Wardrobe Rogue") {
-        return TileType::WardrobeRogue;
-    }
-    if (name == "Portal") {
-        return TileType::PortalNorth;
-    }
-    if (name == "Fence") {
-        return TileType::FenceNorth;
-    }
-    if (name == "Lectern") {
-        return TileType::LecternSouth;
-    }
-    if (name == "Button") {
-        return TileType::ButtonNorth;
-    }
-    if (name == "Lever") {
-        return TileType::LeverNorth;
-    }
-    if (name == "Robot") {
-        return TileType::RobotNorth;
-    }
-    if (name == "LilyPad" || name == "Lilypad") {
-        return TileType::LilyPad;
-    }
-    for (const TileTypeDefinition& definition : tileTypeDefinitionTable) {
-        if (definition.name == name) {
-            return definition.type;
-        }
-    }
-
+    // What files call some tiles, beside the names in the table.
+    struct Alias {
+        std::string_view name;
+        TileType type;
+    };
+    static constexpr std::array aliases {
+        Alias { "Rogue", TileType::Rogue },
+        Alias { "Wardrobe Rogue", TileType::WardrobeRogue },
+        Alias { "Portal", TileType::PortalNorth },
+        Alias { "Fence", TileType::FenceNorth },
+        Alias { "Lectern", TileType::LecternSouth },
+        Alias { "Button", TileType::ButtonNorth },
+        Alias { "Lever", TileType::LeverNorth },
+        Alias { "Robot", TileType::RobotNorth },
+        Alias { "LilyPad", TileType::LilyPad },
+        Alias { "Lilypad", TileType::LilyPad },
+    };
+    if (const auto* alias = findIn(aliases, name, &Alias::name)) return alias->type;
+    if (const auto* definition = findIn(tileTypeDefinitionTable, name, &TileTypeDefinition::name))
+        return definition->type;
     return std::nullopt;
-}
-
-TileProperty tileTypeProperties(TileType type)
-{
-    for (const TileTypeDefinition& definition : tileTypeDefinitionTable) {
-        if (definition.type == type) {
-            return definition.properties;
-        }
-    }
-
-    return TileProperty::None;
-}
-
-bool tileTypeHasProperty(TileType type, TileProperty property)
-{
-    return hasProperty(tileTypeProperties(type), property);
-}
-
-bool tileTypeIsOrganic(TileType type)
-{
-    return tileTypeHasProperty(type, TileProperty::Organic);
-}
-
-bool tileTypeIsPlate(TileType type)
-{
-    return tileTypeHasProperty(type, TileProperty::Plate);
-}
-
-std::optional<uint32_t> buttonOrientationQuarterTurns(TileType type)
-{
-    switch (type) {
-    case TileType::ButtonNorth: return 0;
-    case TileType::ButtonEast: return 1;
-    case TileType::ButtonSouth: return 2;
-    case TileType::ButtonWest: return 3;
-    default: return std::nullopt;
-    }
-}
-
-std::optional<uint32_t> leverOrientationQuarterTurns(TileType type)
-{
-    switch (type) {
-    case TileType::LeverNorth: return 0;
-    case TileType::LeverEast: return 1;
-    case TileType::LeverSouth: return 2;
-    case TileType::LeverWest: return 3;
-    default: return std::nullopt;
-    }
-}
-
-bool tileTypeCanStandOnPlate(TileType type)
-{
-    return tileTypeOccupiesBoardCell(type) || tileTypeIsMinecart(type);
-}
-
-bool tileTypeCanCoverSurface(TileType occupant, TileType surface)
-{
-    if (occupant == TileType::MinecartGate) {
-        return tileTypeIsRail(surface);
-    }
-    if (tileTypeIsMinecart(occupant)) {
-        return tileTypeIsRailStop(surface);
-    }
-    return tileTypeOccupiesBoardCell(occupant) && tileTypeIsPlate(surface);
-}
-
-bool tileTypeOccupiesBoardCell(TileType type)
-{
-    return tileTypeIsPlayerStart(type) || tileTypeIsStone(type) || type == TileType::Gem || type == TileType::LilyPad ||
-        type == TileType::Ice || type == TileType::Enemy ||
-        tileTypeIsTurret(type) || tileTypeIsMirror(type) || tileTypeIsRobot(type) ||
-        tileTypeIsBeamEmitter(type);
-}
-
-bool tileTypeIsSolidBlock(TileType type)
-{
-    return tileTypeIsGround(type) || tileTypeIsWall(type) ||
-        type == TileType::CrumblingFloor || type == TileType::Minecart ||
-        tileTypeIsLectern(type) || tileTypeIsPiston(type);
-}
-
-bool tileTypeSupportsEntity(TileType type)
-{
-    return tileTypeIsSolidBlock(type) || tileTypeIsWater(type);
-}
-
-bool tileTypeAllowsEntity(TileType type)
-{
-    return type == TileType::Air ||
-        type == TileType::Ladder ||
-        tileTypeIsWardrobe(type) ||
-        tileTypeIsConveyor(type) ||
-        tileTypeIsPlate(type) || tileTypeIsRail(type);
-}
-
-bool tileTypeIsSurfaceEntity(TileType type)
-{
-    return tileTypeIsPlate(type) ||
-        tileTypeHasProperty(type, TileProperty::Surface);
-}
-
-bool tileTypeIsConveyor(TileType type)
-{
-    return type == TileType::ConveyorUp ||
-        type == TileType::ConveyorDown ||
-        type == TileType::ConveyorRight ||
-        type == TileType::ConveyorLeft;
-}
-
-bool tileTypeIsMirror(TileType type)
-{
-    return tileTypeIsMagicMirror(type) || tileTypeIsPlainMirror(type);
-}
-
-bool tileTypeIsTurret(TileType type)
-{
-    return type == TileType::TurretNorth ||
-        type == TileType::TurretEast ||
-        type == TileType::TurretSouth ||
-        type == TileType::TurretWest;
-}
-
-std::optional<uint32_t> robotOrientationQuarterTurns(TileType type)
-{
-    return tileTypeIsRobot(type)
-        ? std::optional<uint32_t>(static_cast<uint32_t>(type) -
-              static_cast<uint32_t>(TileType::RobotNorth))
-        : std::nullopt;
-}
-
-std::optional<uint32_t> lecternOrientationQuarterTurns(TileType type)
-{
-    switch (type) {
-    case TileType::LecternSouth: return 0;
-    case TileType::LecternWest: return 1;
-    case TileType::LecternNorth: return 2;
-    case TileType::LecternEast: return 3;
-    default: return std::nullopt;
-    }
-}
-
-bool tileTypeIsMovableObject(TileType type)
-{
-    return tileTypeIsStone(type) || type == TileType::Gem || type == TileType::Ice || type == TileType::LilyPad ||
-        tileTypeIsTurret(type) || tileTypeIsMirror(type) || tileTypeIsRobot(type) ||
-        tileTypeIsBeamEmitter(type);
-}
-
-bool tileTypeIsRotator(TileType type)
-{
-    return type == TileType::RotatorClockwise ||
-        type == TileType::RotatorCounterClockwise;
-}
-
-bool tileTypeIsElevator(TileType type)
-{
-    return type == TileType::Elevator;
-}
-
-bool tileTypeIsRail(TileType type)
-{
-    return type == TileType::RailStraightNorthSouth ||
-        type == TileType::RailStraightEastWest ||
-        type == TileType::RailCornerNorthEast ||
-        type == TileType::RailCornerSouthEast ||
-        type == TileType::RailCornerSouthWest ||
-        type == TileType::RailCornerNorthWest ||
-        type == TileType::RailStopNorthSouth ||
-        type == TileType::RailStopEastWest;
-}
-
-bool tileTypeIsRailStop(TileType type)
-{
-    return type == TileType::RailStopNorthSouth ||
-        type == TileType::RailStopEastWest;
-}
-
-bool tileTypeIsMinecart(TileType type)
-{
-    return type == TileType::Minecart;
 }
 
 uint8_t railConnectionMask(TileType type)
@@ -352,57 +105,19 @@ uint8_t railConnectionMask(TileType type)
     }
 }
 
-std::optional<uint32_t> railOrientationQuarterTurns(TileType type)
+uint8_t railDirection(TileType rail, uint8_t direction)
 {
-    switch (type) {
-    case TileType::RailStraightNorthSouth:
-    case TileType::RailStopNorthSouth:
-    case TileType::RailCornerNorthWest:
-        return 0;
-    case TileType::RailStraightEastWest:
-    case TileType::RailStopEastWest:
-    case TileType::RailCornerNorthEast:
-        return 1;
-    case TileType::RailCornerSouthEast: return 2;
-    case TileType::RailCornerSouthWest: return 3;
-    default: return std::nullopt;
-    }
-}
-
-std::optional<int> rotatorQuarterTurns(TileType type)
-{
-    switch (type) {
-    case TileType::RotatorClockwise: return 1;
-    case TileType::RotatorCounterClockwise: return -1;
-    default: return std::nullopt;
-    }
-}
-
-bool tileTypeAffectsCameraFit(TileType type)
-{
-    return type != TileType::Air && !tileTypeIsWater(type);
-}
-
-std::optional<uint32_t> mirrorOrientationQuarterTurns(TileType type)
-{
-    switch (magicMirrorTileFor(type)) {
-    case TileType::MagicMirrorNorthWest: return 0;
-    case TileType::MagicMirrorNorthEast: return 1;
-    case TileType::MagicMirrorSouthEast: return 2;
-    case TileType::MagicMirrorSouthWest: return 3;
-    default: return std::nullopt;
-    }
+    const uint8_t mask = railConnectionMask(rail);
+    if (mask == 0 || ((mask >> direction) & 1) != 0) return direction;
+    return static_cast<uint8_t>(std::countr_zero(mask));
 }
 
 Vec4 tileColor(TileType type, bool isActive)
 {
-    for (const TileTypeDefinition& definition : tileTypeDefinitionTable) {
-        if (definition.type == type) {
-            return isActive ? definition.activeColor : definition.inactiveColor;
-        }
-    }
-
-    return { 1.0f, 0.0f, 1.0f, 1.0f };
+    const auto* definition = definitionFor(type);
+    return !definition ? Vec4 { 1.0f, 0.0f, 1.0f, 1.0f }
+        : isActive     ? definition->activeColor
+                       : definition->inactiveColor;
 }
 
 } // namespace sokoban

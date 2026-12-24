@@ -233,7 +233,7 @@ inline constexpr float modelDrawMarkerAlpha = -1.0f;
 // Second, inside the scene pipeline, where quad draws and model draws really do
 // share one fragment shader, modelDrawMarkerAlpha separates them.
 //
-//   lane                 quad draw (drawFace etc.)      model draw
+//   lane                 quad draw                      model draw
 //   -------------------  -----------------------------  --------------------------
 //   materialOptions.x    blur-behind flag, or the        blur-behind flag
 //                        face world origin X on ground

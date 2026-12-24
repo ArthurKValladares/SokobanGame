@@ -7,6 +7,7 @@
 #include "engine/TileTypes.hpp"
 
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace sokoban {
@@ -50,6 +51,10 @@ namespace plans {
 
 // Derive Yellow's successful stationary break from the two boards. This
 // keeps presentation and sound independent of persisted action metadata.
+// `direction` is the step's input. An undone action breaks nothing.
+[[nodiscard]] std::optional<std::size_t> stoneBrokenByPlayer(
+    const Puzzle& puzzle, const GameState& before, const GameState& after,
+    std::optional<MoveDirection> direction, std::size_t playerIndex);
 [[nodiscard]] std::optional<std::size_t> stoneBrokenByPlayer(
     const Puzzle& puzzle, const ActionPlan& action, std::size_t playerIndex);
 [[nodiscard]] float stoneBreakContactSeconds(
@@ -57,7 +62,14 @@ namespace plans {
 // Red's gate unlock is a stationary input action, independent of plate
 // changes that happen to open other gates during the same action.
 [[nodiscard]] std::optional<GridPosition3> redGateUnlockedByPlayer(
+    const Puzzle& puzzle, const GameState& before, const GameState& after,
+    std::optional<MoveDirection> direction, std::size_t playerIndex);
+[[nodiscard]] std::optional<GridPosition3> redGateUnlockedByPlayer(
     const Puzzle& puzzle, const ActionPlan& action, std::size_t playerIndex);
+
+// Whether this step skips a stone over water, at either end of it.
+[[nodiscard]] bool stoneSkipsWater(const Puzzle& puzzle,
+    const GameState::Movable& before, const GameState::Movable& after);
 
 // Relative time for one resolved leg. Rock-driven lily pads take twice the
 // normal tile time; free water skips take half. Ordinary pushes keep their pace.
@@ -67,7 +79,7 @@ namespace plans {
 // Recover variable leg times from the plan's authoritative mechanical total.
 [[nodiscard]] std::vector<float> legDurations(
     const Puzzle* puzzle, const GameState& before,
-    const std::vector<GameState>& legs, float totalSeconds);
+    std::span<const GameState> legs, float totalSeconds);
 
 // A plan together with the intermediate states it passes through.
 //
@@ -111,12 +123,19 @@ struct PlannedAction {
     // Every actual device edge, including cycles absent from endpoint states.
     // The resolved control tracks, rather than these planning cues, are saved.
     std::vector<PistonCue> pistonChanges;
+    // Buttons an activation pulsed. They are off again by the time it ends.
+    std::vector<GridPosition3> pulsedButtons;
     // Latched across all rule steps, including intermediate press/release
     // activity that is absent from the action's endpoints.
     bool pressurePlateActivityChanged = false;
 
     bool operator==(const PlannedAction&) const = default;
 };
+
+// Whether a skipping stone or a leaf it drives sets the pace of any leg. A
+// slower companion may determine a leg's shared clock while a free stone still
+// moves ahead at skipping speed, so the leg's own duration cannot tell.
+[[nodiscard]] bool movesOnWater(const Puzzle& puzzle, const PlannedAction& planned);
 
 // How many world steps a single action may chain through before planning gives
 // up. Slides travel in straight lines and are bounded by the board, so this is

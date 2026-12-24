@@ -17,6 +17,14 @@ namespace {
 std::atomic_bool failNextTextureUpload = false;
 #endif
 
+// Models sample their textures in both stages: a displaced surface reads its
+// height map where its vertices are placed.
+constexpr vulkanResources::ImageState anyShaderRead {
+    VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+    VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+    VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+};
+
 // Each mip level of a block-compressed upload starts on this boundary inside
 // its staging reservation.
 constexpr VkDeviceSize alignCompressedLevel(VkDeviceSize offset)
@@ -130,19 +138,9 @@ void VulkanTextureUploader::createTextureImageAndSampler(
     VkSampler& sampler) const
 {
     textureImage.mipLevels = plan.mipLevels;
-    const VkImageCreateInfo imageInfo {
-        .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
-        .imageType = VK_IMAGE_TYPE_2D,
-        .format = plan.format,
-        .extent = plan.extent,
-        .mipLevels = textureImage.mipLevels,
-        .arrayLayers = 1,
-        .samples = VK_SAMPLE_COUNT_1_BIT,
-        .tiling = VK_IMAGE_TILING_OPTIMAL,
-        .usage = plan.usage,
-        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
-        .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
-    };
+    VkImageCreateInfo imageInfo = vulkanResources::imageInfo2D(
+        plan.format, { plan.extent.width, plan.extent.height }, plan.usage);
+    imageInfo.mipLevels = textureImage.mipLevels;
     allocator_->createDeviceImage(
         imageInfo,
         textureImage.image,
@@ -347,11 +345,7 @@ void VulkanTextureUploader::recordTextureCopy(
         textureImage.image,
         allMipLevels,
         {},
-        {
-            VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-            VK_ACCESS_2_TRANSFER_WRITE_BIT,
-            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-        });
+        vulkanResources::transferWrite);
 
     VkBufferImageCopy copyRegion {
         .bufferOffset = upload.staging.offset,
@@ -380,16 +374,8 @@ void VulkanTextureUploader::recordTextureCopy(
             upload.commandBuffer,
             textureImage.image,
             sourceLevel,
-            {
-                VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-                VK_ACCESS_2_TRANSFER_WRITE_BIT,
-                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-            },
-            {
-                VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-                VK_ACCESS_2_TRANSFER_READ_BIT,
-                VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-            });
+            vulkanResources::transferWrite,
+            vulkanResources::transferRead);
 
         const int32_t destinationWidth = std::max(sourceWidth / 2, 1);
         const int32_t destinationHeight = std::max(sourceHeight / 2, 1);
@@ -420,16 +406,8 @@ void VulkanTextureUploader::recordTextureCopy(
             upload.commandBuffer,
             textureImage.image,
             sourceLevel,
-            {
-                VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-                VK_ACCESS_2_TRANSFER_READ_BIT,
-                VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-            },
-            {
-                VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-                VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
-                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-            });
+            vulkanResources::transferRead,
+            anyShaderRead);
         sourceWidth = destinationWidth;
         sourceHeight = destinationHeight;
     }
@@ -444,16 +422,8 @@ void VulkanTextureUploader::recordTextureCopy(
         upload.commandBuffer,
         textureImage.image,
         finalLevel,
-        {
-            VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-            VK_ACCESS_2_TRANSFER_WRITE_BIT,
-            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-        },
-        {
-            VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-            VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
-            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-        });
+        vulkanResources::transferWrite,
+        anyShaderRead);
     upload.fence = vulkanResources::submitOneShotCommands(
         device_,
         graphicsQueue_,
@@ -524,11 +494,7 @@ void VulkanTextureUploader::recordTextureCopy(
         textureImage.image,
         allMipLevels,
         {},
-        {
-            VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-            VK_ACCESS_2_TRANSFER_WRITE_BIT,
-            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-        });
+        vulkanResources::transferWrite);
     vkCmdCopyBufferToImage(
         upload.commandBuffer,
         uploadRing_->buffer(),
@@ -540,16 +506,8 @@ void VulkanTextureUploader::recordTextureCopy(
         upload.commandBuffer,
         textureImage.image,
         allMipLevels,
-        {
-            VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-            VK_ACCESS_2_TRANSFER_WRITE_BIT,
-            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-        },
-        {
-            VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-            VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
-            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-        });
+        vulkanResources::transferWrite,
+        anyShaderRead);
     upload.fence = vulkanResources::submitOneShotCommands(
         device_,
         graphicsQueue_,
@@ -560,24 +518,9 @@ void VulkanTextureUploader::recordTextureCopy(
     upload.submitted = true;
 }
 
-void VulkanTextureUploader::destroyTextureUpload(
-    PendingTextureUpload& upload)
+void VulkanTextureUploader::destroyTextureUpload(PendingTextureUpload& upload)
 {
-    if (upload.staging.valid()) {
-        if (upload.submitted) {
-            uploadRing_->complete(upload.staging);
-        } else {
-            uploadRing_->abandon(upload.staging);
-        }
-    }
-    if (upload.fence) {
-        vkDestroyFence(device_, upload.fence, nullptr);
-    }
-    if (upload.commandBuffer) {
-        vkFreeCommandBuffers(
-            device_, commandPool_, 1, &upload.commandBuffer);
-    }
-    upload = {};
+    uploadRing_->release(upload, commandPool_);
 }
 
 void VulkanTextureUploader::destroyTexture(

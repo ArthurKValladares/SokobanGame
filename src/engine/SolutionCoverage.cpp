@@ -1,5 +1,6 @@
 #include "engine/SolutionCoverage.hpp"
 
+#include "engine/JsonValues.hpp"
 #include "engine/Puzzle.hpp"
 #include "engine/PuzzleCatalog.hpp"
 #include "engine/Solution.hpp"
@@ -9,7 +10,6 @@
 #include <charconv>
 #include <exception>
 #include <fstream>
-#include <limits>
 #include <map>
 #include <set>
 #include <sstream>
@@ -49,9 +49,9 @@ std::map<PuzzleId, Draft> readDrafts(const std::filesystem::path& path)
     }
     const bool legacy = json.at("format") == 1;
     const auto idValue = [](const nlohmann::json& field) {
-        if (!field.is_number_integer() || field < 0 || field > std::numeric_limits<int>::max())
-            throw std::runtime_error("draft puzzle ID must be a nonnegative integer");
-        return field.get<int>();
+        const auto id = wholeNumber<int>(field, 0);
+        if (!id) throw std::runtime_error("draft puzzle ID must be a nonnegative integer");
+        return *id;
     };
     for (const auto& item : json.at("drafts")) {
         if (!item.is_object() || item.size() != (legacy ? 4U : 3U))

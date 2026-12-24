@@ -1,159 +1,98 @@
 #include "engine/HeroAudio.hpp"
 
+#include "engine/StateUnits.hpp"
+
 #include <algorithm>
 
 namespace sokoban {
 namespace {
 
-Vec3 positionOf(GridPosition3 cell)
+// The unit that is a crystal in one state and itself in the other.
+struct Origin {
+    EntityKind kind = EntityKind::Player;
+    GridPosition3 cell {};
+};
+
+std::optional<Origin> originalUnit(const GameState& state, EntityId id)
 {
-    return { static_cast<float>(cell.x),
-             static_cast<float>(cell.y),
-             static_cast<float>(cell.z) };
+    if (const auto* hero = rules::findUnit(state.players, id)) return Origin { EntityKind::Player, hero->cell };
+    if (const auto* enemy = rules::findUnit(state.enemies, id)) return Origin { EntityKind::Enemy, enemy->cell };
+    return std::nullopt;
 }
 
-template <EntityKind kind, typename Entity>
-const Entity* sameEntity(const std::vector<Entity>& entities, EntityId id)
+// Calls `visit(target, crystal)` for the crystals of `state` that `other` does
+// not have.
+template <typename Visitor>
+void forEachCrystalMissingFrom(const GameState& other, const GameState& state, Visitor visit)
 {
-    for (std::size_t index = 0; index < entities.size(); ++index) {
-        if (resolvedEntityId(kind, entities[index].id, index) == id)
-            return &entities[index];
-    }
-    return nullptr;
-}
-
-void crystalChanges(
-    std::vector<GameplaySoundCue>& cues,
-    const GameState& before,
-    const GameState& after,
-    float seconds)
-{
-    for (std::size_t index = 0; index < after.movables.size(); ++index) {
-        const auto& crystal = after.movables[index];
+    for (std::size_t index = 0; index < state.movables.size(); ++index) {
+        const auto& crystal = state.movables[index];
         if (!crystal.crystalOrigin) continue;
-        const auto id =
-            resolvedEntityId(EntityKind::Movable, crystal.id, index);
-        const auto* previous =
-            sameEntity<EntityKind::Movable>(before.movables, id);
-        if (previous && previous->crystalOrigin) continue;
-        const auto* originalHero =
-            sameEntity<EntityKind::Player>(before.players, id);
-        const auto* originalEnemy =
-            sameEntity<EntityKind::Enemy>(before.enemies, id);
-        const auto cell = originalHero ? originalHero->cell
-            : originalEnemy            ? originalEnemy->cell
-                                       : crystal.cell;
-        cues.push_back(
-            {
-                .sound = GameplaySound::CrystalForm,
-                .triggerSeconds = seconds,
-                .source = { .position = positionOf(cell),
-                            .entity = EntityTarget { EntityKind::Movable, id },
-                            .material = SoundMaterial::Crystal },
-            });
-    }
-    for (std::size_t index = 0; index < before.movables.size(); ++index) {
-        const auto& crystal = before.movables[index];
-        if (!crystal.crystalOrigin) continue;
-        const auto id =
-            resolvedEntityId(EntityKind::Movable, crystal.id, index);
-        const auto* remaining =
-            sameEntity<EntityKind::Movable>(after.movables, id);
-        if (remaining && remaining->crystalOrigin) continue;
-        const auto* hero = sameEntity<EntityKind::Player>(after.players, id);
-        const auto* enemy = sameEntity<EntityKind::Enemy>(after.enemies, id);
-        if (!hero && !enemy) continue;
-        cues.push_back(
-            {
-                .sound = GameplaySound::CrystalRelease,
-                .triggerSeconds = seconds,
-                .source = { .position = positionOf(crystal.cell),
-                            .entity = EntityTarget { hero ? EntityKind::Player
-                                                          : EntityKind::Enemy,
-                                                     id },
-                            .material = SoundMaterial::Crystal },
-            });
+        const EntityTarget target = rules::targetAt(state.movables, index);
+        const auto* counterpart = rules::findUnit(other.movables, target.id, index);
+        if (!counterpart || !counterpart->crystalOrigin) visit(target, crystal);
     }
 }
 
 } // namespace
 
-void appendHeroSoundCues(
-    std::vector<GameplaySoundCue>& cues,
-    const Puzzle& puzzle,
-    const ActionPlan& action,
-    const std::vector<GameState>& legs)
+void appendHeroSoundCues(std::vector<GameplaySoundCue>& cues,
+    const Puzzle& puzzle, const ActionPlan& action, std::span<const ActionLeg> legs)
 {
     if (action.reversed) return;
-    const float seconds =
-        std::max(action.durationSeconds, action.presentation.durationSeconds);
-    const std::size_t count = std::max<std::size_t>(legs.size(), 1);
-    for (std::size_t leg = 0; leg < count; ++leg) {
-        const auto& before = leg == 0 ? action.before : legs[leg - 1];
-        const auto& after = legs.empty() ? action.after : legs[leg];
-        crystalChanges(cues, before, after, seconds);
+    const float seconds = std::max(action.durationSeconds, action.presentation.durationSeconds);
+    const auto add = [&](GameplaySound sound, EntityTarget entity, GridPosition3 cell,
+                         SoundMaterial material, float intensity = 1.0f) {
+        cues.push_back({
+            .sound = sound,
+            .triggerSeconds = seconds,
+            .source = { .position = toVec3(cell), .entity = entity,
+                .material = material, .intensity = intensity },
+        });
+    };
+    for (const ActionLeg& leg : legs) {
+        forEachCrystalMissingFrom(leg.before, leg.after, [&](EntityTarget target, const auto& crystal) {
+            const auto origin = originalUnit(leg.before, target.id);
+            add(GameplaySound::CrystalForm, target, origin ? origin->cell : crystal.cell, SoundMaterial::Crystal);
+        });
+        forEachCrystalMissingFrom(leg.after, leg.before, [&](EntityTarget target, const auto& crystal) {
+            if (const auto released = originalUnit(leg.after, target.id)) {
+                add(GameplaySound::CrystalRelease, { released->kind, target.id }, crystal.cell,
+                    SoundMaterial::Crystal);
+            }
+        });
     }
-    const auto& before = action.before;
-    const auto& after = action.after;
-    const auto protectedBefore = rules::clericGravityProtection(puzzle, before);
-    const auto protectedAfter = rules::clericGravityProtection(puzzle, after);
+
+    // One sound for all the heroes a Cleric's protection comes to cover, and
+    // one for all that lose it. A protected hero can also leave the list
+    // through crystallization.
+    const auto& before = action.before.players;
+    const auto& after = action.after.players;
+    const auto wasProtected = rules::clericGravityProtection(puzzle, action.before);
+    const auto isProtected = rules::clericGravityProtection(puzzle, action.after);
     bool activated = false;
     bool released = false;
-    for (std::size_t index = 0; index < after.players.size(); ++index) {
-        const auto& player = after.players[index];
-        const auto id = resolvedEntityId(EntityKind::Player, player.id, index);
-        const auto* previous =
-            sameEntity<EntityKind::Player>(before.players, id);
-        if (previous && previous->character != player.character &&
-            !previous->dead && !player.dead) {
-            cues.push_back(
-                {
-                    .sound = GameplaySound::WardrobeChange,
-                    .triggerSeconds = seconds,
-                    .source = { .position = positionOf(player.cell),
-                                .entity =
-                                    EntityTarget { EntityKind::Player, id },
-                                .material = SoundMaterial::Wood },
-                });
+    const auto addProtection = [&](bool on, EntityTarget hero, GridPosition3 cell) {
+        if (std::exchange(on ? activated : released, true)) return;
+        add(on ? GameplaySound::ProtectionOn : GameplaySound::ProtectionOff, hero, cell,
+            SoundMaterial::Unknown, 0.8f);
+    };
+    for (std::size_t index = 0; index < after.size(); ++index) {
+        const auto& player = after[index];
+        const EntityTarget target = rules::targetAt(after, index);
+        const auto previous = rules::indexOfUnit(before, target.id, index);
+        if (previous && before[*previous].character != player.character &&
+            !before[*previous].dead && !player.dead) {
+            add(GameplaySound::WardrobeChange, target, player.cell, SoundMaterial::Wood);
         }
-        const bool wasProtected = previous &&
-            protectedBefore[static_cast<std::size_t>(
-                previous - before.players.data())];
-        const bool protectedNow = protectedAfter[index] != 0;
-        if (wasProtected == protectedNow ||
-            (protectedNow ? activated : released))
-            continue;
-        activated |= protectedNow;
-        released |= !protectedNow;
-        cues.push_back(
-            {
-                .sound = protectedNow ? GameplaySound::ProtectionOn
-                                      : GameplaySound::ProtectionOff,
-                .triggerSeconds = seconds,
-                .source = { .position = positionOf(player.cell),
-                            .entity = EntityTarget { EntityKind::Player, id },
-                            .intensity = 0.8f },
-            });
+        const bool was = previous && wasProtected[*previous];
+        const bool is = isProtected[index] != 0;
+        if (was != is) addProtection(is, target, player.cell);
     }
-    // A protected hero can leave the player list through crystallization.
-    if (!released) {
-        for (std::size_t index = 0; index < before.players.size(); ++index) {
-            const auto& player = before.players[index];
-            const auto id =
-                resolvedEntityId(EntityKind::Player, player.id, index);
-            if (!protectedBefore[index] ||
-                sameEntity<EntityKind::Player>(after.players, id))
-                continue;
-            cues.push_back(
-                {
-                    .sound = GameplaySound::ProtectionOff,
-                    .triggerSeconds = seconds,
-                    .source = { .position = positionOf(player.cell),
-                                .entity =
-                                    EntityTarget { EntityKind::Player, id },
-                                .intensity = 0.8f },
-                });
-            break;
+    for (std::size_t index = 0; index < before.size(); ++index) {
+        const EntityTarget target = rules::targetAt(before, index);
+        if (wasProtected[index] && !rules::findUnit(after, target.id, index)) {
+            addProtection(false, target, before[index].cell);
         }
     }
 }

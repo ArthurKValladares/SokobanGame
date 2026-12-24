@@ -1,4 +1,5 @@
 #include "engine/PuzzleCatalog.hpp"
+#include "engine/JsonValues.hpp"
 #include "engine/PathText.hpp"
 
 #include <array>
@@ -9,7 +10,6 @@
 #include <fstream>
 #include <algorithm>
 #include <limits>
-#include <map>
 #include <stdexcept>
 #include <system_error>
 
@@ -50,9 +50,9 @@ std::optional<PuzzleId> readSoundtrack(const nlohmann::json& metadata)
 {
     const auto track = metadata.find("soundtrack");
     if (track == metadata.end() || track->is_null()) return std::nullopt;
-    if (!track->is_number_integer() || *track < 0 || *track > std::numeric_limits<int>::max())
-        throw std::runtime_error("Invalid puzzle soundtrack ID");
-    return PuzzleId{track->get<int>()};
+    const auto puzzle = wholeNumber<int>(*track, 0);
+    if (!puzzle) throw std::runtime_error("Invalid puzzle soundtrack ID");
+    return PuzzleId { *puzzle };
 }
 
 void readLegacyDirectory(PuzzleCatalog& result, const std::filesystem::path& dir, int level, bool strict)
@@ -179,7 +179,7 @@ void writePuzzleMetadata(const std::filesystem::path& puzzleFile, std::string_vi
     if (soundtrack && soundtrack->value < 0) throw std::invalid_argument("Invalid puzzle soundtrack ID");
     const auto path = puzzleMetadataPath(puzzleFile);
     std::filesystem::create_directories(path.parent_path());
-    std::ofstream file(path, std::ios::trunc);
+    std::ofstream file(path, std::ios::binary | std::ios::trunc);
     nlohmann::ordered_json metadata { {"format", 1}, {"name", name} };
     if (soundtrack) metadata["soundtrack"] = soundtrack->value;
     file << metadata.dump(2) << '\n';

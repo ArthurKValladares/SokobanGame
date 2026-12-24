@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #ifndef SOKOBAN_ENABLE_DEBUG_UI
@@ -14,7 +15,9 @@
 namespace sokoban {
 
 struct CpuProfileEvent {
-    std::string name;
+    // What the scope was given, so it is only good while that lives: scopes
+    // are named with string literals.
+    std::string_view name;
     uint32_t threadIndex = 0;
     uint16_t depth = 0;
     double startMilliseconds = 0.0;
@@ -30,7 +33,7 @@ struct CpuProfileThread {
 };
 
 struct CpuHotPath {
-    std::string name;
+    std::string_view name;
     uint64_t calls = 0;
     double inclusiveMilliseconds = 0.0;
     double exclusiveMilliseconds = 0.0;
@@ -59,11 +62,13 @@ struct CpuProfileSnapshot {
     uint64_t truncatedNames = 0;
     uint64_t truncatedThreads = 0;
     double effectScopeMaximumMilliseconds = -1.0;
-    std::string effectScopeName;
+    std::string_view effectScopeName;
     uint64_t effectScopeOriginFrameIndex = 0;
 };
 
 [[nodiscard]] const char* cpuProfileAvailabilityName(CpuProfileAvailability value) noexcept;
+// The longest part of a name that fits, without half a UTF-8 character.
+[[nodiscard]] std::string_view boundedProfileName(std::string_view name, std::size_t maximumBytes) noexcept;
 // Shared exporter for live history and independently retained session outliers.
 // frame_id is the snapshot association; origin_frame_id is the scope's start.
 [[nodiscard]] bool exportCpuChromeTrace(const std::filesystem::path& path,
@@ -94,6 +99,9 @@ public:
     void setCurrentThreadName(const char* name);
 
     [[nodiscard]] CpuProfileFrame latestFrame() const;
+    // The same into a frame that is kept, which takes no memory once it has
+    // grown large enough.
+    void copyLatestFrame(CpuProfileFrame& frame) const;
     // Exact-ID lookup, bounded to 1024 events / 64 thread names / 128-byte names.
     // If truncated, retain longest scopes. Never copies the hot-path analysis.
     [[nodiscard]] CpuProfileSnapshot snapshotFrame(uint64_t frameIndex,
@@ -132,6 +140,8 @@ private:
     Impl* impl_ = nullptr;
 };
 
+// Times the block it is declared in. The name has to outlive the captured
+// frames, so it should be a string literal.
 class CpuProfileScope {
 public:
     explicit CpuProfileScope(const char* name) noexcept;

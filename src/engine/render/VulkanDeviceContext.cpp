@@ -2,6 +2,7 @@
 
 #include "engine/render/RendererConfig.hpp"
 #include "engine/Log.hpp"
+#include "engine/Stopwatch.hpp"
 #include "engine/render/VulkanDebugUtils.hpp"
 #include "engine/render/VulkanDiagnostics.hpp"
 #include "engine/render/VulkanDeviceSelection.hpp"
@@ -15,9 +16,9 @@
 #include <array>
 #include <chrono>
 #include <future>
+#include <iterator>
 #include <limits>
 #include <memory>
-#include <ranges>
 #include <set>
 #include <span>
 #include <stdexcept>
@@ -50,20 +51,30 @@ std::vector<const char*> validationLayers()
 #endif
 }
 
+[[nodiscard]] std::vector<VkExtensionProperties> instanceExtensions()
+{
+    return vulkanList<VkExtensionProperties>(
+        "vkEnumerateInstanceExtensionProperties failed",
+        [](uint32_t* count, VkExtensionProperties* items) {
+            return vkEnumerateInstanceExtensionProperties(nullptr, count, items);
+        });
+}
+
+[[nodiscard]] bool offersExtension(
+    std::span<const VkExtensionProperties> offered, std::string_view name)
+{
+    return std::ranges::any_of(offered,
+        [name](const VkExtensionProperties& extension) {
+            return name == extension.extensionName;
+        });
+}
+
 bool supportsValidationLayer()
 {
-    uint32_t layerCount = 0;
-    vkCheck(
-        vkEnumerateInstanceLayerProperties(&layerCount, nullptr),
-        "vkEnumerateInstanceLayerProperties failed");
-
-    std::vector<VkLayerProperties> layers(layerCount);
-    vkCheck(
-        vkEnumerateInstanceLayerProperties(&layerCount, layers.data()),
-        "vkEnumerateInstanceLayerProperties failed");
-
     return std::ranges::any_of(
-        layers,
+        vulkanList<VkLayerProperties>(
+            "vkEnumerateInstanceLayerProperties failed",
+            vkEnumerateInstanceLayerProperties),
         [](const VkLayerProperties& layer) {
             return std::string_view(layer.layerName) ==
                 "VK_LAYER_KHRONOS_validation";
@@ -80,18 +91,20 @@ bool supportsValidationLayer()
     return std::max(static_cast<uint32_t>(required), 1U);
 }
 
+[[nodiscard]] std::vector<VkQueueFamilyProperties> queueFamilyProperties(VkPhysicalDevice device)
+{
+    uint32_t count = 0;
+    vkGetPhysicalDeviceQueueFamilyProperties(device, &count, nullptr);
+    std::vector<VkQueueFamilyProperties> families(count);
+    vkGetPhysicalDeviceQueueFamilyProperties(device, &count, families.data());
+    return families;
+}
+
 } // namespace
 
 VulkanInstance::VulkanInstance(std::span<const char* const> surfaceExtensions)
 {
-    auto phaseStarted = std::chrono::steady_clock::now();
-    const auto finishPhase = [&phaseStarted]() {
-        const auto now = std::chrono::steady_clock::now();
-        const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
-            now - phaseStarted).count();
-        phaseStarted = now;
-        return elapsed;
-    };
+    PhaseStopwatch stopwatch;
     const VkApplicationInfo appInfo {
         .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
         .pApplicationName = "Sokoban 3D",
@@ -112,7 +125,8 @@ VulkanInstance::VulkanInstance(std::span<const char* const> surfaceExtensions)
         layers.clear();
     }
     const bool enableDebugUtils =
-        !layers.empty() && vulkanDebug::debugUtilsExtensionAvailable();
+        !layers.empty() &&
+        offersExtension(instanceExtensions(), VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
     if (!layers.empty() && !enableDebugUtils) {
         log::warning(log::Category::Rendering)
             << "VK_EXT_debug_utils is unavailable; Vulkan validation messages will not be captured";
@@ -122,7 +136,7 @@ VulkanInstance::VulkanInstance(std::span<const char* const> surfaceExtensions)
     }
     const VkDebugUtilsMessengerCreateInfoEXT debugCreateInfo =
         vulkanDebug::validationMessengerCreateInfo();
-    const auto validationProbesMicroseconds = finishPhase();
+    const auto validationProbesMicroseconds = stopwatch.lap();
 
     const VkInstanceCreateInfo createInfo {
         .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
@@ -136,7 +150,7 @@ VulkanInstance::VulkanInstance(std::span<const char* const> surfaceExtensions)
     vkCheck(
         vkCreateInstance(&createInfo, nullptr, &instance_),
         "vkCreateInstance failed");
-    const auto instanceMicroseconds = finishPhase();
+    const auto instanceMicroseconds = stopwatch.lap();
     if (enableDebugUtils) {
         const VkResult messengerResult = vulkanDebug::createValidationMessenger(
             instance_, debugCreateInfo, validationMessenger_);
@@ -146,7 +160,7 @@ VulkanInstance::VulkanInstance(std::span<const char* const> surfaceExtensions)
         }
         vulkanDebug::initializeObjectNaming(instance_);
     }
-    const auto validationMessengerMicroseconds = finishPhase();
+    const auto validationMessengerMicroseconds = stopwatch.lap();
     log::info(log::Category::Rendering)
         << "Vulkan instance startup phases (us): validation-probes="
         << validationProbesMicroseconds
@@ -205,29 +219,12 @@ std::vector<const char*> availableVulkanSurfaceInstanceExtensions()
     // The loader's first call of a process. It reads the driver and layer
     // manifests and loads the drivers, which is most of what makes a first
     // instance slow, so it belongs on the thread creating the instance.
-    uint32_t count = 0;
-    vkCheck(
-        vkEnumerateInstanceExtensionProperties(nullptr, &count, nullptr),
-        "vkEnumerateInstanceExtensionProperties failed");
-    std::vector<VkExtensionProperties> offered(count);
-    // The set can change between the two calls; a short read is still valid.
-    const VkResult listed = vkEnumerateInstanceExtensionProperties(
-        nullptr, &count, offered.data());
-    if (listed != VK_INCOMPLETE) {
-        vkCheck(listed, "vkEnumerateInstanceExtensionProperties failed");
-    }
-    offered.resize(count);
-
+    const std::vector<VkExtensionProperties> offered = instanceExtensions();
     std::vector<const char*> available;
-    for (const char* extension : surfaceExtensions) {
-        if (std::ranges::any_of(offered,
-                [extension](const VkExtensionProperties& properties) {
-                    return std::string_view(properties.extensionName) ==
-                        extension;
-                })) {
-            available.push_back(extension);
-        }
-    }
+    std::ranges::copy_if(surfaceExtensions, std::back_inserter(available),
+        [&offered](const char* extension) {
+            return offersExtension(offered, extension);
+        });
     return available;
 }
 
@@ -277,17 +274,7 @@ void VulkanDeviceContext::initialize(
 {
     resolveTextureDescriptorRequirement_ = resolveTextureDescriptorRequirement;
     try {
-        using StartupClock = std::chrono::steady_clock;
-        const StartupClock::time_point started = StartupClock::now();
-        auto phaseStarted = started;
-        const auto finishPhase = [&phaseStarted]() {
-            const auto now = StartupClock::now();
-            const auto elapsed =
-                std::chrono::duration_cast<std::chrono::microseconds>(
-                    now - phaseStarted).count();
-            phaseStarted = now;
-            return elapsed;
-        };
+        PhaseStopwatch stopwatch;
         // What this thread spends on the instance: the whole creation, or
         // only the wait for one that was started earlier.
         if (instanceStartup.valid()) {
@@ -306,23 +293,20 @@ void VulkanDeviceContext::initialize(
         if (!instance_) {
             instance_ = std::make_unique<VulkanInstance>(surfaceExtensions);
         }
-        const auto instanceMicroseconds = finishPhase();
+        const auto instanceMicroseconds = stopwatch.lap();
         createSurface();
-        const auto surfaceMicroseconds = finishPhase();
+        const auto surfaceMicroseconds = stopwatch.lap();
         pickPhysicalDevice();
         // Selection waits for the content's texture count only when a
         // device's limits make it matter; that wait is reported apart.
         const auto physicalDeviceMicroseconds =
-            finishPhase() - textureRequirementWaitMicroseconds_;
+            stopwatch.lap() - textureRequirementWaitMicroseconds_;
         createDevice();
-        const auto logicalDeviceMicroseconds = finishPhase();
+        const auto logicalDeviceMicroseconds = stopwatch.lap();
         memoryAllocator_.create(instance_->handle(), physicalDevice_, device_);
-        const auto allocatorMicroseconds = finishPhase();
+        const auto allocatorMicroseconds = stopwatch.lap();
         createCommandPool();
-        const auto commandPoolMicroseconds = finishPhase();
-        const auto totalMicroseconds =
-            std::chrono::duration_cast<std::chrono::microseconds>(
-                StartupClock::now() - started).count();
+        const auto commandPoolMicroseconds = stopwatch.lap();
         log::info(log::Category::Rendering)
             << "Vulkan device startup phases (us): instance="
             << instanceMicroseconds
@@ -334,7 +318,7 @@ void VulkanDeviceContext::initialize(
             << " logical-device=" << logicalDeviceMicroseconds
             << " allocator=" << allocatorMicroseconds
             << " command-pool=" << commandPoolMicroseconds
-            << " total=" << totalMicroseconds;
+            << " total=" << stopwatch.total();
     } catch (...) {
         resolveTextureDescriptorRequirement_ = nullptr;
         destroy();
@@ -507,22 +491,16 @@ void VulkanDeviceContext::createSurface()
 
 void VulkanDeviceContext::pickPhysicalDevice()
 {
-    uint32_t deviceCount = 0;
-    vkCheck(
-        vkEnumeratePhysicalDevices(
-            instance_->handle(), &deviceCount, nullptr),
-        "vkEnumeratePhysicalDevices failed");
-    if (deviceCount == 0) {
+    const auto devices = vulkanList<VkPhysicalDevice>(
+        "vkEnumeratePhysicalDevices failed",
+        [&](uint32_t* count, VkPhysicalDevice* items) {
+            return vkEnumeratePhysicalDevices(instance_->handle(), count, items);
+        });
+    if (devices.empty()) {
         showVulkanFailureDialog(window_, VulkanFailure::UnsupportedHardware);
         throw std::runtime_error(std::string(vulkanFailureMessage(
             VulkanFailure::UnsupportedHardware)));
     }
-
-    std::vector<VkPhysicalDevice> devices(deviceCount);
-    vkCheck(
-        vkEnumeratePhysicalDevices(
-            instance_->handle(), &deviceCount, devices.data()),
-        "vkEnumeratePhysicalDevices failed");
 
     int bestScore = std::numeric_limits<int>::min();
     for (VkPhysicalDevice device : devices) {
@@ -547,14 +525,10 @@ void VulkanDeviceContext::pickPhysicalDevice()
     queueFamilies_ = findQueueFamilies(physicalDevice_);
     vkGetPhysicalDeviceProperties(
         physicalDevice_, &physicalDeviceProperties_);
-    uint32_t queueFamilyCount = 0;
-    vkGetPhysicalDeviceQueueFamilyProperties(
-        physicalDevice_, &queueFamilyCount, nullptr);
-    std::vector<VkQueueFamilyProperties> queueFamilyProperties(queueFamilyCount);
-    vkGetPhysicalDeviceQueueFamilyProperties(
-        physicalDevice_, &queueFamilyCount, queueFamilyProperties.data());
-    graphicsTimestampValidBits_ =
-        queueFamilyProperties[queueFamilies_.graphics].timestampValidBits;
+    const VkQueueFamilyProperties graphicsFamily =
+        queueFamilyProperties(physicalDevice_)[queueFamilies_.graphics];
+    graphicsTimestampValidBits_ = graphicsFamily.timestampValidBits;
+    graphicsQueueComputes_ = (graphicsFamily.queueFlags & VK_QUEUE_COMPUTE_BIT) != 0;
     const VulkanDeviceFeatureSupport support =
         queryFeatureSupport(physicalDevice_);
     const VulkanSceneDepthFormatSelection sceneDepth =
@@ -719,14 +693,8 @@ VulkanQueueFamilyIndices VulkanDeviceContext::findQueueFamilies(
     VkPhysicalDevice device) const
 {
     VulkanQueueFamilyIndices indices;
-    uint32_t queueFamilyCount = 0;
-    vkGetPhysicalDeviceQueueFamilyProperties(
-        device, &queueFamilyCount, nullptr);
-    std::vector<VkQueueFamilyProperties> queueFamilies(queueFamilyCount);
-    vkGetPhysicalDeviceQueueFamilyProperties(
-        device, &queueFamilyCount, queueFamilies.data());
-
-    for (uint32_t i = 0; i < queueFamilyCount; ++i) {
+    const std::vector<VkQueueFamilyProperties> queueFamilies = queueFamilyProperties(device);
+    for (uint32_t i = 0; i < queueFamilies.size(); ++i) {
         if (queueFamilies[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) {
             indices.graphics = i;
         }
@@ -768,9 +736,7 @@ uint32_t VulkanDeviceContext::textureDescriptorRequirementFor(
     const auto started = std::chrono::steady_clock::now();
     requiredTextureDescriptors_ = checkedTextureDescriptorRequirement(
         (*resolveTextureDescriptorRequirement_)());
-    textureRequirementWaitMicroseconds_ +=
-        std::chrono::duration_cast<std::chrono::microseconds>(
-            std::chrono::steady_clock::now() - started).count();
+    textureRequirementWaitMicroseconds_ += microsecondsSince(started);
     return *requiredTextureDescriptors_;
 }
 
@@ -836,23 +802,16 @@ bool VulkanDeviceContext::isDeviceSuitable(VkPhysicalDevice device)
         return false;
     }
 
-    uint32_t extensionCount = 0;
-    vkCheck(
-        vkEnumerateDeviceExtensionProperties(
-            device, nullptr, &extensionCount, nullptr),
-        "vkEnumerateDeviceExtensionProperties failed");
-    std::vector<VkExtensionProperties> extensions(extensionCount);
-    vkCheck(
-        vkEnumerateDeviceExtensionProperties(
-            device, nullptr, &extensionCount, extensions.data()),
-        "vkEnumerateDeviceExtensionProperties failed");
-    std::set<std::string> missing(
-        requiredDeviceExtensions.begin(),
-        requiredDeviceExtensions.end());
-    for (const VkExtensionProperties& extension : extensions) {
-        missing.erase(extension.extensionName);
-    }
-    if (!missing.empty()) {
+    const auto offered = vulkanList<VkExtensionProperties>(
+        "vkEnumerateDeviceExtensionProperties failed",
+        [device](uint32_t* count, VkExtensionProperties* items) {
+            return vkEnumerateDeviceExtensionProperties(
+                device, nullptr, count, items);
+        });
+    if (!std::ranges::all_of(requiredDeviceExtensions,
+            [&offered](const char* extension) {
+                return offersExtension(offered, extension);
+            })) {
         return false;
     }
 
@@ -862,11 +821,7 @@ bool VulkanDeviceContext::isDeviceSuitable(VkPhysicalDevice device)
         device, surface_, &formatCount, nullptr);
     vkGetPhysicalDeviceSurfacePresentModesKHR(
         device, surface_, &presentModeCount, nullptr);
-    if (formatCount == 0 || presentModeCount == 0) {
-        return false;
-    }
-
-    return true;
+    return formatCount != 0 && presentModeCount != 0;
 }
 
 VulkanDeviceFeatureSupport VulkanDeviceContext::queryFeatureSupport(

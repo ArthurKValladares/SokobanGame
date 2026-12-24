@@ -7,38 +7,30 @@
 
 namespace {
 
-sokoban::OpaqueDrawSortKey key(
-    uint32_t pipeline,
-    uint32_t material,
-    uint32_t mesh,
-    uint32_t state = 0)
+sokoban::OpaqueDrawSortKey key(uint32_t pipeline, uint32_t mesh)
 {
-    sokoban::OpaqueDrawSortKey result {
-        .pipeline = pipeline,
-        .material = material,
-        .mesh = mesh,
-    };
-    result.fragmentState[0] = state;
-    return result;
+    return { .pipeline = pipeline, .mesh = mesh };
 }
 
 void testSortAndInstanceRepeatedOpaqueDraws()
 {
+    auto outlined = key(0, 3);
+    outlined.outlined = true;
     std::vector<sokoban::OpaqueDrawSortItem> items {
-        { .key = key(1, 0, 4), .drawIndex = 40, .instancable = true },
-        { .key = key(0, 2, 7), .drawIndex = 70, .instancable = true },
-        { .key = key(0, 2, 7), .drawIndex = 71, .instancable = true },
-        { .key = key(0, 1, 3), .drawIndex = 30, .instancable = true },
-        { .key = key(0, 2, 7, 1), .drawIndex = 72, .instancable = true },
+        { .key = outlined, .drawIndex = 50, .instancable = true },
+        { .key = key(1, 4), .drawIndex = 40, .instancable = true },
+        { .key = key(0, 7), .drawIndex = 71, .instancable = true },
+        { .key = key(0, 7), .drawIndex = 70, .instancable = true },
+        { .key = key(0, 3), .drawIndex = 30, .instancable = true },
     };
     std::vector<sokoban::OpaqueDrawBatch> batches;
     sokoban::sortOpaqueDraws(items, batches);
 
-    CHECK_MESSAGE(items[0].drawIndex == 30, "sorts by material before mesh");
+    CHECK_MESSAGE(items[0].drawIndex == 30, "sorts by mesh");
     CHECK_MESSAGE(items[1].drawIndex == 70 && items[2].drawIndex == 71,
-        "keeps repeated mesh/material items adjacent");
-    CHECK_MESSAGE(items[3].drawIndex == 72, "keeps distinct fragment state separate");
-    CHECK_MESSAGE(items[4].drawIndex == 40, "sorts by pipeline before material and mesh");
+        "keeps repeated mesh items adjacent and in draw order");
+    CHECK_MESSAGE(items[3].drawIndex == 40, "sorts by pipeline before mesh");
+    CHECK_MESSAGE(items[4].drawIndex == 50, "outlined items draw last");
     CHECK_MESSAGE(batches.size() == 4, "creates one batch for compatible repeats");
     CHECK_MESSAGE(batches[1].firstItem == 1 && batches[1].itemCount == 2,
         "repeated opaque work becomes one instanced batch");
@@ -47,9 +39,9 @@ void testSortAndInstanceRepeatedOpaqueDraws()
 void testSkinnedItemsNeverShareAnInstanceBatch()
 {
     std::vector<sokoban::OpaqueDrawSortItem> items {
-        { .key = key(0, 0, 1), .drawIndex = 1, .instancable = false },
-        { .key = key(0, 0, 1), .drawIndex = 2, .instancable = false },
-        { .key = key(0, 0, 1), .drawIndex = 3, .instancable = true },
+        { .key = key(0, 1), .drawIndex = 1, .instancable = false },
+        { .key = key(0, 1), .drawIndex = 2, .instancable = false },
+        { .key = key(0, 1), .drawIndex = 3, .instancable = true },
     };
     std::vector<sokoban::OpaqueDrawBatch> batches;
     sokoban::sortOpaqueDraws(items, batches);
@@ -62,7 +54,7 @@ void testSkinnedItemsNeverShareAnInstanceBatch()
 
 void testGroundIndexVariantsKeepSeparateBatches()
 {
-    auto full = key(0, 0, 7);
+    auto full = key(0, 7);
     full.geometryVariant = 15;
     auto trimmed = full;
     trimmed.geometryVariant = 3;
@@ -83,8 +75,8 @@ void testGroundIndexVariantsKeepSeparateBatches()
 void testCallerOwnedBatchStorageIsReused()
 {
     std::vector<sokoban::OpaqueDrawSortItem> items {
-        { .key = key(0, 0, 1), .drawIndex = 1, .instancable = true },
-        { .key = key(0, 0, 1), .drawIndex = 2, .instancable = true },
+        { .key = key(0, 1), .drawIndex = 1, .instancable = true },
+        { .key = key(0, 1), .drawIndex = 2, .instancable = true },
     };
     std::vector<sokoban::OpaqueDrawBatch> batches;
     batches.reserve(8);

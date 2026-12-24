@@ -32,7 +32,7 @@ namespace sokoban::rules {
 //
 // A hero standing in a beam has that color's power. Green: the hero may walk
 // into terrain the same beam passes through, and stand inside it for as long
-// as a green beam lights that cell (see beamAdmitsHero and beamHoldsHero).
+// as a green beam lights that cell (see beamAdmitsHero and heroesLostInTerrain).
 // Orange: each beam lighting the hero doubles its ordinary step distance.
 // Blue: each beam lighting the hero adds one to its pushing power.
 // Yellow: failed ordinary pushes break the directly targeted rock or crystal.

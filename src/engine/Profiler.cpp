@@ -1,11 +1,13 @@
 #include "engine/Profiler.hpp"
+
 #include "engine/ArenaArray.hpp"
+#include "engine/JsonValues.hpp"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
-#include <cmath>
-#include <array>
+#include <exception>
 #include <fstream>
 #include <functional>
 #include <iomanip>
@@ -14,7 +16,6 @@
 #include <map>
 #include <memory>
 #include <mutex>
-#include <sstream>
 #include <thread>
 #include <tuple>
 #include <utility>
@@ -33,41 +34,6 @@ int64_t nowNanoseconds() noexcept
 double nanosecondsToMilliseconds(int64_t nanoseconds) noexcept
 {
     return static_cast<double>(nanoseconds) / 1'000'000.0;
-}
-
-std::string boundedProfileName(const std::string& source, std::size_t maximum)
-{
-    std::size_t count = std::min(source.size(), maximum);
-    if (count < source.size()) {
-        while (count > 0 && (static_cast<unsigned char>(source[count]) & 0xc0U) == 0x80U) --count;
-    }
-    return source.substr(0, count);
-}
-
-std::string jsonEscaped(const std::string& input)
-{
-    std::ostringstream output;
-    for (const unsigned char value : input) {
-        switch (value) {
-        case '"': output << "\\\""; break;
-        case '\\': output << "\\\\"; break;
-        case '\b': output << "\\b"; break;
-        case '\f': output << "\\f"; break;
-        case '\n': output << "\\n"; break;
-        case '\r': output << "\\r"; break;
-        case '\t': output << "\\t"; break;
-        default:
-            if (value < 0x20) {
-                output << "\\u" << std::hex << std::setw(4)
-                       << std::setfill('0') << static_cast<unsigned>(value)
-                       << std::dec;
-            } else {
-                output << static_cast<char>(value);
-            }
-            break;
-        }
-    }
-    return output.str();
 }
 
 struct RawCpuEvent {
@@ -131,40 +97,19 @@ void buildHotPaths(CpuProfileFrame& frame, FrameArena& arena)
     }
 
     // Group equal names using the same arena indices, without map nodes.
-    std::size_t maximumNameBytes = 0;
-    for (const auto& event : frame.events) {
-        maximumNameBytes = std::max(maximumNameBytes, event.name.size());
-    }
-    std::ranges::sort(order, {}, [&](std::size_t index) -> std::string_view {
-        return frame.events[index].name;
-    });
-    std::size_t hotPathCount = 0;
-    for (std::size_t first = 0; first < order.size();) {
-        const std::string& name = frame.events[order[first]].name;
-        if (hotPathCount == frame.hotPaths.size()) {
-            frame.hotPaths.emplace_back();
+    std::ranges::sort(order, {}, [&](std::size_t index) { return frame.events[index].name; });
+    frame.hotPaths.clear();
+    for (const std::size_t index : order) {
+        const CpuProfileEvent& event = frame.events[index];
+        if (frame.hotPaths.empty() || frame.hotPaths.back().name != event.name) {
+            frame.hotPaths.push_back({ .name = event.name });
         }
-        CpuHotPath& value = frame.hotPaths[hotPathCount++];
-        // Sorting moves names between slots. Give each slot room for any name
-        // in this frame so a change in timing/order does not force a new string.
-        value.name.reserve(maximumNameBytes);
-        value.name = name;
-        value.calls = 0;
-        value.inclusiveMilliseconds = 0.0;
-        value.exclusiveMilliseconds = 0.0;
-        value.maximumMilliseconds = 0.0;
-        do {
-            const std::size_t index = order[first++];
-            const CpuProfileEvent& event = frame.events[index];
-            ++value.calls;
-            value.inclusiveMilliseconds += event.durationMilliseconds;
-            value.exclusiveMilliseconds += std::max(
-                0.0, event.durationMilliseconds - childMilliseconds[index]);
-            value.maximumMilliseconds = std::max(
-                value.maximumMilliseconds, event.durationMilliseconds);
-        } while (first < order.size() && frame.events[order[first]].name == name);
+        CpuHotPath& path = frame.hotPaths.back();
+        ++path.calls;
+        path.inclusiveMilliseconds += event.durationMilliseconds;
+        path.exclusiveMilliseconds += std::max(0.0, event.durationMilliseconds - childMilliseconds[index]);
+        path.maximumMilliseconds = std::max(path.maximumMilliseconds, event.durationMilliseconds);
     }
-    frame.hotPaths.resize(hotPathCount);
     std::ranges::sort(frame.hotPaths, std::greater {}, &CpuHotPath::exclusiveMilliseconds);
 }
 
@@ -181,12 +126,18 @@ struct CpuProfiler::Impl {
     mutable std::mutex registryMutex;
     std::vector<std::unique_ptr<CpuThreadBuffer>> threadBuffers;
     mutable std::mutex captureMutex;
-    // History owns these buffers across frames. Overwriting a ring slot retains
-    // its event/thread strings and vector capacity instead of freeing a deque node.
+    // A ring of the latest frames. Each keeps its memory when a newer frame
+    // takes its place.
     std::array<CpuProfileFrame, capturedFrameCapacity> captured;
     std::size_t captureCount = 0;
     std::size_t captureHead = 0;
     FrameArena analysisArena { "CPU profiler analysis", std::size_t { 4 } * 1024U * 1024U };
+
+    // The frame captured `age` frames before the latest one.
+    [[nodiscard]] const CpuProfileFrame& capturedFrame(std::size_t age) const
+    {
+        return captured[(captureHead + capturedFrameCapacity - 1 - age) % capturedFrameCapacity];
+    }
 
     CpuThreadBuffer* bufferForCurrentThread()
     {
@@ -302,50 +253,36 @@ void CpuProfiler::endFrame()
     frame.durationMilliseconds = nanosecondsToMilliseconds(frameEnd - frameStart);
     frame.traceStartMicroseconds = frameStart / 1'000;
     frame.droppedEvents = 0;
-    std::size_t eventCount = 0;
-
+    frame.events.clear();
     {
         const std::scoped_lock registryLock(impl_->registryMutex);
+        const uint64_t epoch = impl_->captureEpoch.load(std::memory_order_acquire);
         frame.threads.resize(impl_->threadBuffers.size());
         for (const auto& ownedBuffer : impl_->threadBuffers) {
             CpuThreadBuffer& buffer = *ownedBuffer;
             const std::scoped_lock bufferLock(buffer.mutex);
             frame.threads[buffer.index].index = buffer.index;
             frame.threads[buffer.index].name = buffer.name;
-            frame.droppedEvents += buffer.droppedEvents;
-            buffer.droppedEvents = 0;
-            auto event = buffer.events.begin();
-            while (event != buffer.events.end()) {
-                if (event->captureEpoch != impl_->captureEpoch.load(std::memory_order_acquire)) {
-                    event = buffer.events.erase(event);
-                    continue;
-                }
-                // Long-running worker tasks can cross a frame boundary. They
-                // become visible in the first snapshot taken after they
-                // finish instead of being silently discarded.
-                if (event->frameIndex <= frameIndex) {
-                    if (eventCount == frame.events.size()) {
-                        frame.events.emplace_back();
-                    }
-                    CpuProfileEvent& output = frame.events[eventCount++];
-                    output.name = event->name ? event->name : "(unnamed)";
-                    output.threadIndex = buffer.index;
-                    output.depth = event->depth;
-                    output.startMilliseconds = nanosecondsToMilliseconds(
-                        event->startNanoseconds - frameStart);
-                    output.durationMilliseconds = nanosecondsToMilliseconds(
-                        event->endNanoseconds - event->startNanoseconds);
-                    output.originFrameIndex = event->frameIndex;
-                }
-                if (event->frameIndex <= frameIndex) {
-                    event = buffer.events.erase(event);
-                } else {
-                    ++event;
-                }
+            frame.droppedEvents += std::exchange(buffer.droppedEvents, 0);
+            // Long-running worker tasks can cross a frame boundary. They
+            // become visible in the first snapshot taken after they finish
+            // instead of being silently discarded.
+            for (const RawCpuEvent& event : buffer.events) {
+                if (event.captureEpoch != epoch || event.frameIndex > frameIndex) continue;
+                frame.events.push_back({
+                    .name = event.name ? event.name : "(unnamed)",
+                    .threadIndex = buffer.index,
+                    .depth = event.depth,
+                    .startMilliseconds = nanosecondsToMilliseconds(event.startNanoseconds - frameStart),
+                    .durationMilliseconds = nanosecondsToMilliseconds(event.endNanoseconds - event.startNanoseconds),
+                    .originFrameIndex = event.frameIndex,
+                });
             }
+            std::erase_if(buffer.events, [&](const RawCpuEvent& event) {
+                return event.captureEpoch != epoch || event.frameIndex <= frameIndex;
+            });
         }
     }
-    frame.events.resize(eventCount);
     buildHotPaths(frame, impl_->analysisArena);
     impl_->captureHead = (impl_->captureHead + 1) % capturedFrameCapacity;
     impl_->captureCount = std::min(impl_->captureCount + 1, capturedFrameCapacity);
@@ -361,10 +298,28 @@ void CpuProfiler::setCurrentThreadName(const char* name)
 
 CpuProfileFrame CpuProfiler::latestFrame() const
 {
+    CpuProfileFrame frame;
+    copyLatestFrame(frame);
+    return frame;
+}
+
+void CpuProfiler::copyLatestFrame(CpuProfileFrame& frame) const
+{
     const std::scoped_lock lock(impl_->captureMutex);
-    return impl_->captureCount == 0
-        ? CpuProfileFrame {}
-        : impl_->captured[(impl_->captureHead + capturedFrameCapacity - 1) % capturedFrameCapacity];
+    if (impl_->captureCount == 0) {
+        frame = {};
+    } else {
+        frame = impl_->capturedFrame(0);
+    }
+}
+
+std::string_view boundedProfileName(std::string_view name, std::size_t maximumBytes) noexcept
+{
+    std::size_t count = std::min(name.size(), maximumBytes);
+    if (count < name.size()) {
+        while (count > 0 && (static_cast<unsigned char>(name[count]) & 0xc0U) == 0x80U) --count;
+    }
+    return name.substr(0, count);
 }
 
 const char* cpuProfileAvailabilityName(CpuProfileAvailability value) noexcept
@@ -381,94 +336,67 @@ const char* cpuProfileAvailabilityName(CpuProfileAvailability value) noexcept
 CpuProfileSnapshot CpuProfiler::snapshotFrame(uint64_t frameIndex,
     std::size_t maximumEvents) const
 {
+    constexpr std::size_t maximumNameBytes = 128;
+    constexpr std::size_t maximumThreadNameBytes = 64;
+    constexpr std::size_t maximumThreads = 64;
     CpuProfileSnapshot result;
     result.frame.frameIndex = frameIndex;
-    const std::scoped_lock lock(impl_->captureMutex);
-    const CpuProfileFrame* source = nullptr;
+    // A shipping binary has no macro-instrumented scopes, even if frame timing
+    // is enabled programmatically. Do not advertise a complete empty CPU trace.
     if (!SOKOBAN_ENABLE_DEBUG_UI || !enabled() || paused()) {
         result.availability = !SOKOBAN_ENABLE_DEBUG_UI ? CpuProfileAvailability::instrumentationDisabled
             : !enabled() ? CpuProfileAvailability::disabled : CpuProfileAvailability::paused;
         return result;
     }
+    const std::scoped_lock lock(impl_->captureMutex);
     if (impl_->attemptedFrame.load(std::memory_order_acquire) == frameIndex &&
         !impl_->attemptedFrameCaptured.load(std::memory_order_acquire)) return result;
     // IDs can restart when the debug UI creates a fresh application in the
     // same process. Always prefer the newest completed frame with this ID.
-    for (std::size_t offset = 0; offset < impl_->captureCount; ++offset) {
-        const auto& candidate = impl_->captured[(impl_->captureHead + capturedFrameCapacity - 1 - offset) % capturedFrameCapacity];
-        if (candidate.frameIndex == frameIndex) {
-            source = &candidate;
-            break;
-        }
-    }
-    if (!source) {
-        result.availability = !SOKOBAN_ENABLE_DEBUG_UI
-            ? CpuProfileAvailability::instrumentationDisabled
-            : !enabled() ? CpuProfileAvailability::disabled
-            : paused() ? CpuProfileAvailability::paused : CpuProfileAvailability::notCaptured;
-        return result;
-    }
-    // A shipping binary has no macro-instrumented scopes, even if frame timing
-    // is enabled programmatically. Do not advertise a complete empty CPU trace.
-    result.availability = SOKOBAN_ENABLE_DEBUG_UI ? CpuProfileAvailability::available
-        : CpuProfileAvailability::instrumentationDisabled;
-    result.frame.durationMilliseconds = source->durationMilliseconds;
-    result.frame.traceStartMicroseconds = source->traceStartMicroseconds;
-    result.frame.droppedEvents = source->droppedEvents;
-    result.sourceEvents = source->events.size();
-    const std::size_t count = std::min({ maximumEvents, std::size_t { 1024 }, source->events.size() });
-    result.truncatedEvents = source->events.size() - count;
-    std::vector<const CpuProfileEvent*> selected;
-    selected.reserve(count);
-    const auto longer = [](const CpuProfileEvent* left, const CpuProfileEvent* right) {
-        return left->durationMilliseconds > right->durationMilliseconds;
-    };
-    for (const auto& event : source->events) {
-        if ((event.name.starts_with("Effects.") ||
-             event.name == "Renderer.Prepare flame volumes" ||
-             event.name == "Renderer.Prepare particles" ||
-             event.name == "Renderer.Record flame foreground") &&
-            event.durationMilliseconds > result.effectScopeMaximumMilliseconds) {
+    std::size_t age = 0;
+    while (age < impl_->captureCount && impl_->capturedFrame(age).frameIndex != frameIndex) ++age;
+    if (age == impl_->captureCount) return result;
+
+    const CpuProfileFrame& source = impl_->capturedFrame(age);
+    result.availability = CpuProfileAvailability::available;
+    result.frame.durationMilliseconds = source.durationMilliseconds;
+    result.frame.traceStartMicroseconds = source.traceStartMicroseconds;
+    result.frame.droppedEvents = source.droppedEvents;
+    result.sourceEvents = source.events.size();
+    for (const CpuProfileEvent& event : source.events) {
+        const bool effect = event.name.starts_with("Effects.") ||
+            event.name == "Renderer.Prepare flame volumes" ||
+            event.name == "Renderer.Prepare particles" ||
+            event.name == "Renderer.Record flame foreground";
+        if (effect && event.durationMilliseconds > result.effectScopeMaximumMilliseconds) {
             result.effectScopeMaximumMilliseconds = event.durationMilliseconds;
-            result.effectScopeName = boundedProfileName(event.name, 128);
+            result.effectScopeName = boundedProfileName(event.name, maximumNameBytes);
             result.effectScopeOriginFrameIndex = event.originFrameIndex;
         }
-        if (selected.size() < count) {
-            selected.push_back(&event);
-            std::push_heap(selected.begin(), selected.end(), longer);
-        } else if (count != 0 && event.durationMilliseconds > selected.front()->durationMilliseconds) {
-            std::pop_heap(selected.begin(), selected.end(), longer);
-            selected.back() = &event;
-            std::push_heap(selected.begin(), selected.end(), longer);
-        }
     }
-    std::sort(selected.begin(), selected.end(), [](const auto* left, const auto* right) {
-        return std::tie(left->threadIndex, left->startMilliseconds, left->depth) <
-            std::tie(right->threadIndex, right->startMilliseconds, right->depth);
+
+    // The longest scopes, in the order of the timeline.
+    auto& events = result.frame.events;
+    events.resize(std::min({ maximumEvents, std::size_t { 1024 }, source.events.size() }));
+    std::ranges::partial_sort_copy(source.events, events, std::ranges::greater {},
+        &CpuProfileEvent::durationMilliseconds, &CpuProfileEvent::durationMilliseconds);
+    std::ranges::sort(events, {}, [](const CpuProfileEvent& event) {
+        return std::tuple { event.threadIndex, event.startMilliseconds, event.depth };
     });
-    result.frame.events.reserve(count);
-    for (const auto* event : selected) {
-        CpuProfileEvent bounded;
-        bounded.name = boundedProfileName(event->name, 128);
-        bounded.threadIndex = event->threadIndex;
-        bounded.depth = event->depth;
-        bounded.startMilliseconds = event->startMilliseconds;
-        bounded.durationMilliseconds = event->durationMilliseconds;
-        bounded.originFrameIndex = event->originFrameIndex;
-        if (event->name.size() > 128) {
-            ++result.truncatedNames;
-        }
-        result.frame.events.push_back(std::move(bounded));
+    result.truncatedEvents = source.events.size() - events.size();
+    for (CpuProfileEvent& event : events) {
+        if (event.name.size() > maximumNameBytes) ++result.truncatedNames;
+        event.name = boundedProfileName(event.name, maximumNameBytes);
     }
-    result.truncatedThreads = source->threads.size() - std::min(source->threads.size(), std::size_t { 64 });
-    for (std::size_t index = 0; index < std::min(source->threads.size(), std::size_t { 64 }); ++index) {
-        CpuProfileThread bounded;
-        bounded.index = source->threads[index].index;
-        bounded.name = boundedProfileName(source->threads[index].name, 64);
-        if (source->threads[index].name.size() > 64) {
-            ++result.truncatedNames;
-        }
-        result.frame.threads.push_back(std::move(bounded));
+
+    const std::size_t threads = std::min(source.threads.size(), maximumThreads);
+    result.truncatedThreads = source.threads.size() - threads;
+    for (const CpuProfileThread& thread : std::span(source.threads).first(threads)) {
+        if (thread.name.size() > maximumThreadNameBytes) ++result.truncatedNames;
+        result.frame.threads.push_back({
+            .index = thread.index,
+            .name = std::string(boundedProfileName(thread.name, maximumThreadNameBytes)),
+        });
     }
     return result;
 }
@@ -478,11 +406,7 @@ std::vector<CpuProfileFrame> CpuProfiler::capturedFrames() const
     const std::scoped_lock lock(impl_->captureMutex);
     std::vector<CpuProfileFrame> frames;
     frames.reserve(impl_->captureCount);
-    const std::size_t first =
-        (impl_->captureHead + capturedFrameCapacity - impl_->captureCount) % capturedFrameCapacity;
-    for (std::size_t index = 0; index < impl_->captureCount; ++index) {
-        frames.push_back(impl_->captured[(first + index) % capturedFrameCapacity]);
-    }
+    for (std::size_t age = impl_->captureCount; age-- > 0;) frames.push_back(impl_->capturedFrame(age));
     return frames;
 }
 
@@ -532,6 +456,9 @@ bool exportCpuChromeTrace(const std::filesystem::path& path,
             frames.empty() ? 0 : frames.front().traceStartMicroseconds;
         output << "{\n\"displayTimeUnit\":\"ms\",\n\"traceEvents\":[\n";
         bool first = true;
+        const auto writeText = [&](std::string_view text) {
+            jsonText(text, [&](std::string_view piece) { output << piece; });
+        };
         std::map<uint32_t, std::string> threadNames;
         for (const CpuProfileFrame& frame : frames) {
             for (const CpuProfileThread& thread : frame.threads) {
@@ -543,8 +470,9 @@ bool exportCpuChromeTrace(const std::filesystem::path& path,
             first = false;
             output << "{\"name\":\"thread_name\",\"ph\":\"M\","
                    << "\"pid\":1,\"tid\":" << index
-                   << ",\"args\":{\"name\":\""
-                   << jsonEscaped(name) << "\"}}";
+                   << ",\"args\":{\"name\":";
+            writeText(name);
+            output << "}}";
         }
         for (const CpuProfileFrame& frame : frames) {
             const int64_t frameStartMicroseconds =
@@ -558,8 +486,9 @@ bool exportCpuChromeTrace(const std::filesystem::path& path,
                    << frame.durationMilliseconds * 1000.0
                    << ",\"args\":{\"frame_id\":" << frame.frameIndex << "}}";
             for (const CpuProfileEvent& event : frame.events) {
-                output << ",\n{\"name\":\"" << jsonEscaped(event.name)
-                       << "\",\"cat\":\"cpu\",\"ph\":\"X\","
+                output << ",\n{\"name\":";
+                writeText(event.name);
+                output << ",\"cat\":\"cpu\",\"ph\":\"X\","
                        << "\"pid\":1,\"tid\":" << event.threadIndex
                        << ",\"ts\":"
                        << static_cast<double>(frameStartMicroseconds) +

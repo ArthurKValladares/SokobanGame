@@ -1,6 +1,5 @@
 #pragma once
 
-#include "engine/CampaignMetadata.hpp"
 #include "engine/MakerDraftStore.hpp"
 #include "engine/PuzzleCatalog.hpp"
 
@@ -36,7 +35,7 @@ public:
     static constexpr uint32_t defaultScreenWidth = 5;
     static constexpr uint32_t defaultScreenHeight = 3;
     CampaignLibrary(
-        std::filesystem::path saveDirectory,
+        const std::filesystem::path& saveDirectory,
         std::filesystem::path bundledContentRoot);
 
     [[nodiscard]] std::vector<CampaignInfo> list() const;
@@ -86,7 +85,7 @@ public:
     // Conflicting edits fail before any file is replaced.
     void publishToSource(const CampaignInfo& campaign,
         const std::filesystem::path& sourceRoot,
-        std::optional<std::filesystem::path> runtimeRoot = std::nullopt,
+        const std::optional<std::filesystem::path>& runtimeRoot = std::nullopt,
         std::string_view overworldName = "Overworld") const;
 
 private:

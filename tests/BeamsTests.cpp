@@ -191,7 +191,7 @@ void testEmittersAreDirectionalPushableMachines()
             const TileType tile = beamEmitterTile(color, static_cast<uint32_t>(turns));
             CHECK(tileTypeIsBeamEmitter(tile));
             CHECK(beamColorForTile(tile) == color);
-            CHECK(beamEmitterOrientationQuarterTurns(tile) == turns);
+            CHECK(tileTypeQuarterTurns(tile) == turns);
             CHECK(rules::beamEmitterDirectionForTile(tile) == directions[turns]);
             CHECK(tileTypeIsMovableObject(tile));
             CHECK(tileTypeOccupiesBoardCell(tile));

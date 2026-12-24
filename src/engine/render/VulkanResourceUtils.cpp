@@ -1,9 +1,9 @@
 #include "engine/render/VulkanResourceUtils.hpp"
 
+#include "engine/render/RenderTypes.hpp"
 #include "engine/render/VulkanDebugUtils.hpp"
 #include "engine/render/VulkanMemoryAllocator.hpp"
 
-#include <stdexcept>
 #include <string>
 #include <string_view>
 
@@ -153,6 +153,24 @@ void transitionImage(
         dependencyFlags);
 }
 
+void transitionImage(
+    VkCommandBuffer commandBuffer,
+    VkImage image,
+    VkImageAspectFlags aspectMask,
+    ImageState from,
+    ImageState to,
+    RenderStats& stats,
+    VkDependencyFlags dependencyFlags)
+{
+    const VkImageSubresourceRange everything {
+        .aspectMask = aspectMask,
+        .levelCount = VK_REMAINING_MIP_LEVELS,
+        .layerCount = VK_REMAINING_ARRAY_LAYERS,
+    };
+    transitionImage(commandBuffer, image, everything, from, to, dependencyFlags);
+    ++stats.imageBarriers;
+}
+
 VkImageView createImageView(
     VkDevice device,
     VkImage image,
@@ -226,6 +244,28 @@ void destroyImage(
     }
     allocator.destroyImage(image.image, image.allocation);
     image = {};
+}
+
+VkSampler createClampedSampler(
+    VkDevice device,
+    VkFilter filter,
+    std::string_view name)
+{
+    const VkSamplerCreateInfo samplerInfo {
+        .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
+        .magFilter = filter,
+        .minFilter = filter,
+        .mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST,
+        .addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+        .addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+        .addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+    };
+    VkSampler sampler = VK_NULL_HANDLE;
+    vkCheck(vkCreateSampler(device, &samplerInfo, nullptr, &sampler),
+        "vkCreateSampler", name);
+    vulkanDebug::setObjectName(
+        device, VK_OBJECT_TYPE_SAMPLER, sampler, std::string(name) + " sampler");
+    return sampler;
 }
 
 } // namespace vulkanResources

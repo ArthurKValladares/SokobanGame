@@ -1,6 +1,5 @@
 #pragma once
 
-#include "engine/LocalizationConfig.hpp"
 #include "engine/Text.hpp"
 
 #include <array>

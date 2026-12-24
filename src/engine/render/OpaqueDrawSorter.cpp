@@ -11,7 +11,8 @@ void sortOpaqueDraws(
     std::sort(
         items.begin(), items.end(),
         [](const OpaqueDrawSortItem& left, const OpaqueDrawSortItem& right) {
-            return left.key < right.key;
+            const auto order = left.key <=> right.key;
+            return order != 0 ? order < 0 : left.drawIndex < right.drawIndex;
         });
 
     batches.clear();

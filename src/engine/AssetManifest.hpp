@@ -230,10 +230,18 @@ public:
     // Id lookups. Ids address the manifest lists (value-1); see RenderTypes.
     [[nodiscard]] RenderModel modelIdByName(std::string_view name) const; // throws if unknown
     [[nodiscard]] RenderAnimation animationIdByName(std::string_view name) const; // throws if unknown
+    // noAnimation when the manifest does not declare `name`.
+    [[nodiscard]] RenderAnimation findAnimationIdByName(std::string_view name) const;
     [[nodiscard]] RenderTexture textureIdByName(std::string_view name) const; // throws if unknown
     // Optional lookup for textures a feature can render without; returns
     // noTexture when the manifest does not declare `name`.
     [[nodiscard]] RenderTexture findTextureIdByName(std::string_view name) const;
+    // The same as a function, for the texture templates of RenderTypes.hpp.
+    // The manifest must outlive it.
+    [[nodiscard]] auto textureFinder() const
+    {
+        return [this](std::string_view name) { return findTextureIdByName(name); };
+    }
     // Optional lookup for models a feature can draw without; empty when the
     // manifest does not declare `name`.
     [[nodiscard]] std::optional<RenderModel> findModelIdByName(std::string_view name) const;
@@ -277,6 +285,10 @@ private:
 
     void validateAndResolve();
 
+    // The positions of a list's entries in the order of their names. A frame
+    // looks hundreds of names up, so a lookup must not walk the whole list.
+    using NameIndex = std::vector<uint32_t>;
+
     std::vector<Texture> textures_;
     std::array<std::string, tileTypeCount> tileModelNames_ {};
     std::vector<Model> models_;
@@ -285,6 +297,9 @@ private:
     std::array<TileVisual, tileTypeCount> tileVisuals_ {};
     std::vector<SoundSet> sounds_;
     std::vector<MusicTrack> music_;
+    NameIndex texturesByName_;
+    NameIndex modelsByName_;
+    NameIndex animationsByName_;
     RenderModel playerModel_ {};
     RenderAnimation playerIdle_ {};
     RenderAnimation playerMove_ {};

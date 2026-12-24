@@ -1,0 +1,811 @@
+#include "engine/GameplayPresentation.hpp"
+
+#include "engine/EntityPose.hpp"
+#include "engine/Lookup.hpp"
+#include "engine/MotionTracks.hpp"
+#include "engine/PresentationTransactionBuilder.hpp"
+#include "engine/TileTypes.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <optional>
+#include <utility>
+
+// Works out what an action looks like: when every unit moves, what the heroes
+// and enemies are animated doing, and when every plate, gate and piston
+// travels. The result is recorded with the action, and both playback and undo
+// only sample it.
+namespace sokoban {
+namespace {
+
+using PortalTransits = std::vector<rules::PortalTransit>;
+
+// ------------------------------------------------------- Plates, gates, pistons
+
+// Records the travel of everything mechanical that one leg switches.
+class ControlTracks {
+public:
+    ControlTracks(ActionPresentationTimeline& timeline, const Puzzle& puzzle, const ActionLeg& leg,
+        std::span<const GridPosition3> pulsedButtons)
+        : timeline_(timeline)
+        , puzzle_(puzzle)
+        , leg_(leg)
+        , boarded_(boardingState(leg.before, leg.after, leg.platforms))
+        , pulsedButtons_(pulsedButtons)
+    {
+    }
+
+    void append()
+    {
+        puzzle_.forEachSignalCell([&](GridPosition3 cell) { appendPlate(cell); });
+        for (const auto& gate : puzzle_.gates()) appendGate(gate);
+        const std::size_t pistons = std::min({ puzzle_.pistons().size(),
+            leg_.before.pistons.size(), leg_.after.pistons.size() });
+        for (std::size_t index = 0; index < pistons; ++index) appendPiston(index);
+    }
+
+private:
+    static constexpr float pressureTravelSeconds = 0.12f;
+    static constexpr float leverTravelSeconds = 0.22f;
+    static constexpr float buttonPressSeconds = 0.07f;
+    static constexpr float buttonReleaseStartSeconds = 0.10f;
+    static constexpr float buttonReleaseSeconds = 0.12f;
+
+    void add(GridPosition3 cell, bool from, bool to, float start, float duration)
+    {
+        timeline_.controls.push_back({ cell, from ? 1.0f : 0.0f, to ? 1.0f : 0.0f, start, duration });
+        timeline_.durationSeconds = std::max(timeline_.durationSeconds, start + duration);
+    }
+
+    // Something a foot switches, within the `duration` of the foot's movement.
+    // An inverted gate closes on the press that opens the others.
+    void addPressureEdge(GridPosition3 cell, bool wasActive, bool active,
+        float start, float duration, bool inverted = false)
+    {
+        if (wasActive == active) return;
+        const float travel = duration > 0.0f
+            ? std::min(pressureTravelSeconds, duration)
+            : pressureTravelSeconds;
+        // A departing foot releases early; an arriving foot presses near the
+        // end of its movement.
+        const bool pressed = active != inverted;
+        float edgeStart = start + (pressed ? std::max(duration - travel, 0.0f) : 0.0f);
+        // Reflection has no mechanical travel time. Give its pressure edges
+        // visible travel too, and keep an instantaneous boarding press/release
+        // in order instead of putting both at time zero.
+        for (const ActionControlTrack& previous : timeline_.controls) {
+            if (previous.cell == cell) {
+                edgeStart = std::max(edgeStart, previous.startSeconds + previous.durationSeconds);
+            }
+        }
+        add(cell, wasActive, active, edgeStart, travel);
+    }
+
+    [[nodiscard]] bool plateActive(const GameState& state, GridPosition3 cell) const
+    {
+        return rules::isPressurePlateActive(puzzle_, state, cell);
+    }
+
+    void appendPlate(GridPosition3 cell)
+    {
+        const TileType tile = puzzle_.plateAt(cell).value_or(TileType::Air);
+        const bool was = plateActive(leg_.before, cell);
+        const bool is = plateActive(leg_.after, cell);
+        if (tileTypeIsButton(tile)) {
+            // Each Activate is a fresh physical cycle, including consecutive
+            // pulses whose logical before/after states are identical.
+            if (!contains(pulsedButtons_, cell)) return;
+            add(cell, false, true, 0.0f, buttonPressSeconds);
+            add(cell, true, false, buttonReleaseStartSeconds, buttonReleaseSeconds);
+        } else if (tileTypeIsLever(tile)) {
+            if (was != is) add(cell, was, is, 0.0f, leverTravelSeconds);
+        } else {
+            const bool pressedAtBoarding = plateActive(boarded_, cell);
+            addPressureEdge(cell, was, pressedAtBoarding, 0.0f, leg_.stepSeconds);
+            addPressureEdge(cell, pressedAtBoarding, is, leg_.stepSeconds, leg_.platformSeconds);
+        }
+    }
+
+    // Records effective openness on the leg that changes it: a slide can cross
+    // a plate and leave it again before the action commits.
+    void appendGate(const Puzzle::Gate& gate)
+    {
+        const auto edge = [&](const GameState& from, const GameState& to, float start, float duration) {
+            const bool wasOpen = rules::isGateOpen(puzzle_, from, gate);
+            const bool open = rules::isGateOpen(puzzle_, to, gate);
+            if (wasOpen == open) return;
+            const bool pressureChanged = std::ranges::any_of(gate.pressurePlates, [&](GridPosition3 cell) {
+                return puzzle_.plateAt(cell) == TileType::PressurePlate &&
+                    plateActive(from, cell) != plateActive(to, cell);
+            });
+            if (pressureChanged) {
+                addPressureEdge(gate.cell, wasOpen, open, start, duration, gate.startOpen);
+            } else {
+                // Others, including stationary red unlocks, use the whole step.
+                add(gate.cell, wasOpen, open, start, duration);
+            }
+        };
+        if (!pulsedButtons_.empty()) {
+            GameState powered = boarded_;
+            powered.activeButtons.assign(pulsedButtons_.begin(), pulsedButtons_.end());
+            edge(leg_.before, powered, 0.0f, buttonPressSeconds);
+            edge(powered, leg_.after,
+                std::max(leg_.stepSeconds + leg_.platformSeconds, buttonReleaseStartSeconds),
+                buttonReleaseSeconds);
+            return;
+        }
+        edge(leg_.before, boarded_, 0.0f, leg_.stepSeconds);
+        if (!leg_.platforms.empty()) {
+            edge(boarded_, leg_.after, leg_.stepSeconds, leg_.platformSeconds);
+        }
+    }
+
+    // Recorded transitions include a successful shove that releases its own
+    // source and retracts before the rule step ends, which the endpoint states
+    // cannot show. A jammed head has no transition to draw. Older recordings
+    // and callers without transitions keep the path between the endpoints.
+    void appendPiston(std::size_t index)
+    {
+        const GridPosition3 cell = puzzle_.pistons()[index].cell;
+        // The working stroke overlaps the unit's mechanical travel; another
+        // transition of this head follows with visible travel.
+        const float workingStroke = std::max(leg_.stepSeconds, pistonTravelSeconds);
+        bool pose = leg_.before.pistons[index].extended;
+        bool recorded = false;
+        float start = 0.0f;
+        for (const auto& change : leg_.pistonChanges) {
+            if (change.cell != cell) continue;
+            recorded = true;
+            if (change.extended == pose) continue;
+            const float travel = start == 0.0f ? workingStroke : pistonTravelSeconds;
+            add(cell, pose, change.extended, start, travel);
+            start += travel;
+            pose = change.extended;
+        }
+        const bool extended = leg_.after.pistons[index].extended;
+        if (!recorded && pose != extended) add(cell, pose, extended, 0.0f, workingStroke);
+    }
+
+    ActionPresentationTimeline& timeline_;
+    const Puzzle& puzzle_;
+    const ActionLeg& leg_;
+    // Occupancy once everyone has walked, before the platforms set off.
+    GameState boarded_;
+    std::span<const GridPosition3> pulsedButtons_;
+};
+
+// ------------------------------------------------------------------ One leg
+
+// One unit over a leg: it walks from its cell to `walkedTo` and is carried the
+// rest of the way when a platform took it along.
+template <rules::Unit T>
+struct UnitStep {
+    std::size_t index = 0;
+    EntityTarget target;
+    const T& before;
+    const T& after;
+    const PlatformMove* ride = nullptr;
+    GridPosition3 walkedTo {};
+    Vec3 from {};
+    Vec3 to {};
+    // Falls off the board, or lies there already.
+    bool lost = false;
+
+    [[nodiscard]] bool moves() const { return gridDistance(from, to) > trackEpsilon; }
+};
+
+class LegTimeline {
+public:
+    // `transits` are the recorded portal crossings of the leg, or null for a
+    // caller that has none, whose crossings are read off the board.
+    LegTimeline(const GameplayPresentation& shown, const AnimationCatalog* catalog,
+        const Puzzle* puzzle, const ActionPlan& action, const ActionLeg& leg,
+        const PortalTransits* transits, std::span<const rules::CrystalChange> crystalChanges,
+        bool firstLeg)
+        : shown_(shown)
+        , puzzle_(puzzle)
+        , action_(action)
+        , leg_(leg)
+        , before_(leg.before)
+        , after_(leg.after)
+        , transits_(transits)
+        , crystalChanges_(crystalChanges)
+        , pushing_(firstLeg && action.playerPushing)
+        , pulling_(firstLeg && action.playerPulling)
+        , builder_(catalog)
+    {
+        // Walking pushes carry a heading. Stationary Force Push is part of
+        // Activate; recover its exact participants from the same pure preview.
+        if (puzzle && pushing_ && !action.facingDirection) {
+            forced_ = rules::previewActivation(*puzzle, before_);
+        }
+        findTeleports();
+    }
+
+    [[nodiscard]] ActionPresentationTimeline build(std::span<const GridPosition3> pulsedButtons)
+    {
+        rules::forEachPair(before_.players, after_.players, [&](std::size_t index, const auto&, const auto& after) {
+            addHero(stepOf(before_.players, index, after));
+        });
+        rules::forEachPair(before_.movables, after_.movables, [&](std::size_t index, const auto&, const auto& after) {
+            addMovable(stepOf(before_.movables, index, after));
+        });
+        for (const PlatformMove& move : leg_.platforms) {
+            addPlatformTravel(move.target, move, toVec3(move.from), toVec3(move.to));
+        }
+        rules::forEachPair(before_.enemies, after_.enemies, [&](std::size_t index, const auto&, const auto& after) {
+            addEnemy(stepOf(before_.enemies, index, after));
+        });
+        rules::forEachPair(before_.players, after_.players, [&](std::size_t index, const auto& before, const auto& after) {
+            if (!before.dead && after.dead && !lostToVoid(after_, after)) addDeath(index, after.drowned);
+        });
+
+        ActionPresentationTimeline timeline = builder_.build();
+        // A cast without translation still needs a clock, also retained for undo.
+        if (action_.rotatedEmitters) {
+            timeline.durationSeconds = std::max(timeline.durationSeconds, leg_.stepSeconds);
+        }
+        if (puzzle_) ControlTracks(timeline, *puzzle_, leg_, pulsedButtons).append();
+        return timeline;
+    }
+
+private:
+    // ------------------------------------------------------------ Where units go
+
+    template <rules::Unit T>
+    [[nodiscard]] UnitStep<T> stepOf(const std::vector<T>& units, std::size_t index, const T& after) const
+    {
+        const T& before = units[index];
+        const PlatformMove* ride = rideOf(leg_.platforms, before.cell, after.cell);
+        const GridPosition3 walkedTo = ride ? boardingCell(*ride, after.cell) : after.cell;
+        return {
+            .index = index,
+            .target = rules::targetAt(units, index),
+            .before = before,
+            .after = after,
+            .ride = ride,
+            .walkedTo = walkedTo,
+            .from = restPosition(before_, before),
+            .to = restPosition(after_, after, walkedTo),
+            .lost = lostToVoid(after_, after),
+        };
+    }
+
+    [[nodiscard]] GridPosition3 heroWalkedTo(std::size_t index) const
+    {
+        const auto& before = before_.players[index];
+        const auto* after = rules::findUnit(after_.players, rules::idAt(before_.players, index), index);
+        return after ? stepOf(before_.players, index, *after).walkedTo : before.cell;
+    }
+
+    // ---------------------------------------------------------------- Teleports
+
+    // The color of the beam that boosts each hero across this leg, if one does.
+    void findTeleports()
+    {
+        teleports_.resize(before_.players.size());
+        for (std::size_t index = 0; index < teleports_.size(); ++index) {
+            teleports_[index] = forcedJump(before_.players[index].cell, heroWalkedTo(index));
+            if (!teleports_[index]) teleports_[index] = ownTeleport(index);
+        }
+        // A stack follows its carrier through the same discontinuity, including
+        // heroes with ordinary step distance riding above the boosted hero.
+        for (bool changed = true; changed;) {
+            changed = false;
+            for (std::size_t index = 0; index < teleports_.size(); ++index) {
+                if (teleports_[index]) continue;
+                teleports_[index] = carriersTeleport(before_.players[index].cell, heroWalkedTo(index));
+                changed |= teleports_[index].has_value();
+            }
+        }
+    }
+
+    // A hero that took the step itself, further than walking goes.
+    [[nodiscard]] std::optional<BeamColor> ownTeleport(std::size_t index) const
+    {
+        const auto& hero = before_.players[index];
+        const GridPosition3 to = heroWalkedTo(index);
+        if (!puzzle_ || hero.dead || to == hero.cell) return std::nullopt;
+        if (action_.facingDirection && !hero.sliding) {
+            const auto attempted =
+                rules::heroMovementTarget(*puzzle_, before_, index, *action_.facingDirection);
+            if (attempted.teleportBeam && xy(attempted.cell) == xy(to) && isPresentAfter(index) &&
+                !shovedByAnotherHero(index)) {
+                return attempted.teleportBeam;
+            }
+        }
+        const bool strides = gridDistance(xy(hero.cell), xy(to)) > 1 && !crossesPortal(index, to) &&
+            rules::heroStepDistance(*puzzle_, before_, index) > 1;
+        return strides ? std::optional(BeamColor::Orange) : std::nullopt;
+    }
+
+    [[nodiscard]] bool isPresentAfter(std::size_t index) const
+    {
+        return rules::findUnit(after_.players, rules::idAt(before_.players, index), index) != nullptr;
+    }
+
+    [[nodiscard]] bool crossesPortal(std::size_t index, GridPosition3 to) const
+    {
+        const auto& hero = before_.players[index];
+        if (transits_) {
+            return contains(*transits_, rules::targetAt(before_.players, index), &rules::PortalTransit::target);
+        }
+        const auto direction = hero.sliding ? hero.sliding : action_.facingDirection;
+        const auto crossing = direction
+            ? puzzle_->portalCrossing(hero.cell, rules::directionOffset(*direction))
+            : std::nullopt;
+        return crossing && xy(crossing->exit) == xy(to);
+    }
+
+    // Only the group that took input pushes. A hero that another control
+    // group's hero stepped in behind, taking the cell it left, was shoved
+    // along: it moves, but the push is not its own.
+    [[nodiscard]] bool shovedByAnotherHero(std::size_t index) const
+    {
+        const GridPosition3 from = before_.players[index].cell;
+        const auto* after = rules::findUnit(after_.players, rules::idAt(before_.players, index), index);
+        const auto direction = after ? stepDirection(xy(from), xy(after->cell)) : std::nullopt;
+        if (!direction) return false;
+        for (std::size_t other = 0; other < before_.players.size(); ++other) {
+            const auto& pusher = before_.players[other];
+            const GridPosition3 pushed = puzzle_
+                ? rules::heroMovementTarget(*puzzle_, before_, other, *direction).cell
+                : rules::movementTarget(pusher.cell, *direction);
+            if (pusher.dead || pushed != from ||
+                rules::playerControllerId(before_, other) == rules::playerControllerId(before_, index)) {
+                continue;
+            }
+            const auto* pusherAfter =
+                rules::findUnit(after_.players, rules::idAt(before_.players, other), other);
+            return pusherAfter && xy(pusherAfter->cell) == xy(from);
+        }
+        return false;
+    }
+
+    // The direction of a step to a cell beside this one.
+    [[nodiscard]] static std::optional<MoveDirection> stepDirection(GridPosition from, GridPosition to)
+    {
+        for (const auto direction : { MoveDirection::Up, MoveDirection::Right,
+                 MoveDirection::Down, MoveDirection::Left }) {
+            const GridPosition offset = rules::directionOffset(direction);
+            if (GridPosition { from.x + offset.x, from.y + offset.y } == to) return direction;
+        }
+        return std::nullopt;
+    }
+
+    // What rides on a movable that Force Push sends more than one cell jumps
+    // with it.
+    [[nodiscard]] std::optional<BeamColor> forcedJump(GridPosition3 before, GridPosition3 after) const
+    {
+        if (!forced_ || gridDistance(xy(before), xy(after)) <= 1) return std::nullopt;
+        std::optional<BeamColor> jump;
+        rules::forEachPair(before_.movables, after_.movables,
+            [&](std::size_t index, const auto& carrier, const auto& carrierAfter) {
+                if (rules::isLive(carrier) && xy(carrier.cell) == xy(before) && carrier.cell.z < before.z &&
+                    contains(forced_->forcePushedMovables, rules::idAt(before_.movables, index)) &&
+                    carrierAfter.cell - carrier.cell == after - before) {
+                    jump = BeamColor::Blue;
+                }
+            });
+        return jump;
+    }
+
+    [[nodiscard]] std::optional<BeamColor> carriersTeleport(GridPosition3 before, GridPosition3 after) const
+    {
+        const auto carrier = puzzle_ ? rules::carryingPlayer(*puzzle_, before_, before) : std::nullopt;
+        if (!carrier || !teleports_[*carrier]) return std::nullopt;
+        const GridPosition3 travel = heroWalkedTo(*carrier) - before_.players[*carrier].cell;
+        return xy(after - before) == xy(travel) ? teleports_[*carrier] : std::nullopt;
+    }
+
+    // ------------------------------------------------------------------- Motion
+
+    // One straight stretch. Returns when it leaves the level of the ledge, as
+    // units move horizontally before descending.
+    float addStretch(EntityTarget target, Vec3 from, Vec3 to, float start, float duration, float arcHeight)
+    {
+        builder_.addMotion({ .target = target, .from = from, .to = to,
+            .startSeconds = start, .durationSeconds = duration, .arcHeight = arcHeight });
+        const float drop = std::max(from.z - to.z, 0.0f);
+        return start + duration * (1.0f - drop / std::max(gridDistance(from, to), 0.001f));
+    }
+
+    // The points a unit walks between, two for each stretch, without its jumps
+    // through portals.
+    template <rules::Unit T>
+    [[nodiscard]] std::vector<Vec3> walkedStretches(const UnitStep<T>& step) const
+    {
+        std::vector<Vec3> points { step.from };
+        if (puzzle_ && transits_) {
+            for (const auto& transit : *transits_) {
+                if (transit.target != step.target) continue;
+                points.push_back(portalEntry(transit));
+                points.push_back(portalExit(*puzzle_, transit));
+            }
+        } else if (puzzle_) {
+            const GridPosition3 cell = step.before.cell;
+            const auto exit = puzzle_->portalExit(cell);
+            if (exit && xy(*exit) == xy(step.walkedTo) && step.walkedTo.z <= exit->z) {
+                points.push_back(portalMouth(cell, portalEdgeOffset(*puzzle_->plateAt(cell))));
+                points.push_back(portalMouth(*exit, portalEdgeOffset(*puzzle_->plateAt(*exit))));
+            }
+        }
+        points.push_back(step.to);
+        return points;
+    }
+
+    // Whether the unit falls through a slab that its previous occupant broke
+    // in this same leg.
+    template <rules::Unit T>
+    [[nodiscard]] bool fallsThroughFreshBreak(const UnitStep<T>& step) const
+    {
+        if (step.to.z >= step.from.z || xy(step.to) == xy(step.from)) return false;
+        const auto support = gridOrder({ step.walkedTo.x, step.walkedTo.y, step.before.cell.z - 1 });
+        const auto broken = [&](const GameState& state) {
+            return std::ranges::binary_search(state.crumbledFloors, support, {}, gridOrder);
+        };
+        return broken(after_) && !broken(before_);
+    }
+
+    // The unit's own movement, before any ride. Returns when it starts to fall.
+    template <rules::Unit T>
+    float addWalk(const UnitStep<T>& step, float arcHeight, std::optional<BeamColor> teleport)
+    {
+        const float duration = leg_.stepSeconds;
+        const auto stretch = [&](Vec3 from, Vec3 to, float start, float seconds) {
+            return addStretch(step.target, from, to, start, seconds, arcHeight);
+        };
+        if (teleport) {
+            const bool falls = step.to.z < step.from.z - trackEpsilon;
+            const Vec3 entry { step.to.x, step.to.y, std::max(step.from.z, step.to.z) };
+            const float jump = falls ? duration * 0.5f : duration;
+            builder_.addMotion({ .target = step.target, .from = step.from, .to = entry,
+                .durationSeconds = jump, .teleport = true, .teleportBeam = teleport });
+            return falls ? stretch(entry, step.to, jump, duration - jump) : jump;
+        }
+        const std::vector<Vec3> points = walkedStretches(step);
+        if (points.size() > 2) {
+            float distance = 0.0f;
+            for (std::size_t point = 0; point < points.size(); point += 2) {
+                distance += length(points[point + 1] - points[point]);
+            }
+            float start = 0.0f;
+            float fallStart = 0.0f;
+            for (std::size_t point = 0; point < points.size(); point += 2) {
+                const float seconds = duration * length(points[point + 1] - points[point]) /
+                    std::max(distance, 0.001f);
+                fallStart = stretch(points[point], points[point + 1], start, seconds);
+                start += seconds;
+            }
+            return fallStart;
+        }
+        if (fallsThroughFreshBreak(step)) {
+            // Keep the follower level past the break cue even when a deep pit
+            // would otherwise spend most of the motion falling.
+            const Vec3 edge { step.to.x, step.to.y, step.from.z };
+            const float approach = duration * 0.75f;
+            stretch(step.from, edge, 0.0f, approach);
+            return stretch(edge, step.to, approach, duration - approach);
+        }
+        return stretch(step.from, step.to, 0.0f, duration);
+    }
+
+    // The travel of a platform, or of what rides it: `from` and `to` are the
+    // entity's own ends.
+    void addPlatformTravel(EntityTarget target, const PlatformMove& move, Vec3 from, Vec3 to)
+    {
+        const std::size_t segments = std::max<std::size_t>(move.path.size(), 2) - 1;
+        const float seconds = move.durationSeconds / static_cast<float>(segments);
+        const Vec3 offset = from - toVec3(move.from);
+        Vec3 position = from;
+        for (std::size_t segment = 0; segment < segments; ++segment) {
+            const Vec3 next = segment + 1 == segments ? to : toVec3(move.path[segment + 1]) + offset;
+            builder_.addMotion({ .target = target, .from = std::exchange(position, next), .to = next,
+                .startSeconds = move.startSeconds + seconds * static_cast<float>(segment),
+                .durationSeconds = seconds });
+        }
+    }
+
+    template <rules::Unit T>
+    void addRide(const UnitStep<T>& step)
+    {
+        if (step.ride) {
+            addPlatformTravel(step.target, *step.ride, step.to, restPosition(after_, step.after));
+        }
+    }
+
+    // ------------------------------------------------------------- Kinds of unit
+
+    void addHero(const UnitStep<GameState::Player>& step)
+    {
+        const auto* shown = shown_.heroVisual(step.target.id);
+        const auto clipTime = [&](AnimationUse use) { return shown ? shown->clipTimeFor(use) : 0.0f; };
+        const AnimationUse resting = restAnimation(step.before);
+        builder_.setInitialAnimation(step.target, resting, clipTime(resting));
+        // A hero a platform carries walks (if it did) to where it boarded,
+        // then rides standing still.
+        addRide(step);
+        const bool works = worksInPlace(step);
+        if (!step.moves() && !works) return;
+
+        const auto teleport = teleports_[step.index];
+        const AnimationUse use = teleport ? resting
+            : works ? AnimationUse::PlayerPush
+            : pulling_ ? AnimationUse::PlayerPull
+            : pushes(step.index) ? AnimationUse::PlayerPush : AnimationUse::PlayerMove;
+        const float fallStart = step.moves() ? addWalk(step, 0.0f, teleport) : 0.0f;
+        static_cast<void>(builder_.addAnimation({
+            .target = step.target,
+            .use = use,
+            .completionUse = AnimationUse::PlayerIdle,
+            .clipStartSeconds = clipTime(use),
+            .durationSeconds = leg_.stepSeconds,
+            .loops = true,
+        }));
+        if (step.lost && !step.before.dead) {
+            static_cast<void>(builder_.addAnimation({
+                .target = step.target,
+                .use = AnimationUse::PlayerDeath,
+                .completionUse = AnimationUse::PlayerDeadIdle,
+                .fallbackUse = AnimationUse::PlayerDeadIdle,
+                .earliestStartSeconds = fallStart,
+                .durationSeconds = leg_.stepSeconds - fallStart,
+            }));
+        }
+    }
+
+    // An effort that need not take the hero anywhere: turning into or out of a
+    // crystal, breaking a stone, opening a red gate or a Force Push.
+    [[nodiscard]] bool worksInPlace(const UnitStep<GameState::Player>& step) const
+    {
+        if (contains(crystalChanges_, step.target.id, &rules::CrystalChange::actor) ||
+            (forced_ && contains(forced_->forcePushPlayers, step.target.id))) {
+            return true;
+        }
+        return puzzle_ && !action_.reversed &&
+            (plans::stoneBrokenByPlayer(*puzzle_, before_, after_, action_.facingDirection, step.index) ||
+                plans::redGateUnlockedByPlayer(*puzzle_, before_, after_, action_.facingDirection, step.index));
+    }
+
+    [[nodiscard]] bool pushes(std::size_t index) const
+    {
+        if (!pushing_) return false;
+        const auto abilities = puzzle_ ? rules::heroAbilities(*puzzle_, before_, index)
+                                       : before_.players[index].abilities(CharacterType::Rogue);
+        return abilities.pushPower != 0 && !shovedByAnotherHero(index);
+    }
+
+    void addMovable(const UnitStep<GameState::Movable>& step)
+    {
+        // Inventory gems keep their indexed entity while off the board. A
+        // placement appears at the receiver, without travelling from the cell
+        // where the gem was originally picked up.
+        if (step.before.type == TileType::Gem && (step.before.dead || step.after.dead)) return;
+        addRide(step);
+        if (!step.moves()) return;
+        const bool forced = forced_ && contains(forced_->forcePushedMovables, step.target.id) &&
+            gridDistance(xy(step.before.cell), xy(step.walkedTo)) > 1;
+        addWalk(step, skipsOverWater(step) ? 0.16f : 0.0f,
+            forced ? BeamColor::Blue : carriersTeleport(step.before.cell, step.walkedTo));
+    }
+
+    [[nodiscard]] bool skipsOverWater(const UnitStep<GameState::Movable>& step) const
+    {
+        const GridPosition3 from = step.before.cell;
+        const auto overWater = [&](GridPosition3 cell) {
+            return tileTypeIsWater(puzzle_->supportingTileAt(cell).value_or(TileType::Air));
+        };
+        if (!puzzle_ || !tileTypeIsSkippingStone(step.before.type) || step.before.fallen ||
+            step.after.fallen || step.lost || xy(from) == xy(step.walkedTo) ||
+            (!overWater(from) && !overWater(step.walkedTo))) {
+            return false;
+        }
+        const auto below = rules::liveIndexAt(before_.movables, { from.x, from.y, from.z - 1 });
+        return !below || before_.movables[*below].type != TileType::LilyPad;
+    }
+
+    void addEnemy(const UnitStep<GameState::Enemy>& step)
+    {
+        const auto* shown = shown_.enemyVisual(step.target.id);
+        builder_.setInitialAnimation(step.target, AnimationUse::EnemyIdle,
+            shown ? shown->clipTimeFor(AnimationUse::EnemyIdle) : 0.0f);
+        addRide(step);
+        if (step.moves()) {
+            const auto forced = forcedJump(step.before.cell, step.walkedTo);
+            addWalk(step, 0.0f, forced ? forced : carriersTeleport(step.before.cell, step.walkedTo));
+        }
+
+        std::optional<IntentId> attack;
+        rules::forEachPair(before_.players, after_.players, [&](std::size_t hero, const auto& before, const auto& after) {
+            if (!attacks(step, before, after)) return;
+            if (!attack) {
+                attack = builder_.addAnimation({
+                    .target = step.target,
+                    .use = AnimationUse::EnemyAttack,
+                    .completionUse = AnimationUse::EnemyIdle,
+                    .fallbackUse = AnimationUse::EnemyIdle,
+                });
+            }
+            attacks_.push_back({ *attack, hero });
+        });
+    }
+
+    // Whether the enemy strikes this hero: one that dies beside it, or one that
+    // is immune and has only now come within its reach.
+    [[nodiscard]] bool attacks(const UnitStep<GameState::Enemy>& enemy,
+        const GameState::Player& before, const GameState::Player& after)
+    {
+        if (before.dead || after.drowned || lostToVoid(after_, after) || !rules::isLive(enemy.after) ||
+            after.cell.z != enemy.after.cell.z || gridDistance(after.cell, enemy.after.cell) != 1) {
+            return false;
+        }
+        if (after.dead) return true;
+        if (before.cell == after.cell && enemy.before.cell == enemy.after.cell) return false;
+        if (after.abilities(puzzle_ ? puzzle_->character() : CharacterType::Rogue)
+                .has(CharacterAbility::AttackImmunity)) {
+            return true;
+        }
+        if (!puzzle_) return false;
+        if (!clericProtection_) clericProtection_ = rules::clericAttackProtection(*puzzle_, after_);
+        return (*clericProtection_)[static_cast<std::size_t>(&after - after_.players.data())] != 0;
+    }
+
+    // A hero that does not drown falls when the blow lands.
+    void addDeath(std::size_t index, bool drowned)
+    {
+        const IntentId death = builder_.addAnimation({
+            .target = rules::targetAt(before_.players, index),
+            .use = AnimationUse::PlayerDeath,
+            .completionUse = AnimationUse::PlayerDeadIdle,
+            .fallbackUse = AnimationUse::PlayerDeadIdle,
+        });
+        if (drowned) return;
+        for (const Attack& attack : attacks_) {
+            if (attack.hero == index && builder_.startAfterCatalogEvent(death, attack.intent)) return;
+        }
+    }
+
+    using IntentId = PresentationTransactionBuilder::AnimationIntentId;
+    struct Attack {
+        IntentId intent = 0;
+        std::size_t hero = 0;
+    };
+
+    // What is on screen as the action starts, for animations that go on.
+    const GameplayPresentation& shown_;
+    const Puzzle* puzzle_;
+    const ActionPlan& action_;
+    const ActionLeg& leg_;
+    const GameState& before_;
+    const GameState& after_;
+    const PortalTransits* transits_;
+    std::span<const rules::CrystalChange> crystalChanges_;
+    // Effort is confined to the first leg. Later ones are momentum spending
+    // itself out, and would play the effort for the whole length of a slide.
+    bool pushing_;
+    bool pulling_;
+    PresentationTransactionBuilder builder_;
+    std::optional<rules::MirrorActivationPreview> forced_;
+    std::vector<std::optional<BeamColor>> teleports_;
+    std::vector<Attack> attacks_;
+    std::optional<std::vector<char>> clericProtection_;
+};
+
+// ------------------------------------------------------------- Several legs
+
+// A leg can be shared by a slow leaf and an independent skipping stone. The
+// stone keeps its own pace: each hop takes `scale` of its leg, and one that
+// follows straight on from the last starts as soon as that has landed.
+class HopClock {
+public:
+    void retime(std::vector<ActionMotionTrack>& motions, float legStart, float scale)
+    {
+        for (ActionMotionTrack& motion : motions) {
+            const auto previous = std::ranges::find(hops_, motion.target, &Hop::target);
+            if (motion.arcHeight <= 0.0f) {
+                if (previous != hops_.end()) hops_.erase(previous);
+                continue;
+            }
+            const float mechanicalStart = legStart + motion.startSeconds;
+            const float mechanicalEnd = mechanicalStart + motion.durationSeconds;
+            const bool continues = previous != hops_.end() &&
+                std::abs(previous->mechanicalEnd - mechanicalStart) < trackEpsilon &&
+                length(previous->landing - motion.from) < trackEpsilon;
+            const float start = continues ? previous->end : mechanicalStart;
+            motion.startSeconds = start - legStart;
+            motion.durationSeconds *= scale;
+            const Hop hop { motion.target, motion.to, mechanicalEnd, start + motion.durationSeconds };
+            if (previous == hops_.end()) hops_.push_back(hop);
+            else *previous = hop;
+        }
+    }
+
+private:
+    struct Hop {
+        EntityTarget target;
+        Vec3 landing {};
+        // When the shared leg ends, and when the hop is seen to.
+        float mechanicalEnd = 0.0f;
+        float end = 0.0f;
+    };
+    std::vector<Hop> hops_;
+};
+
+} // namespace
+
+ActionPresentationTimeline GameplayPresentation::buildActionPresentation(
+    const GameplaySession::Action& action,
+    const std::vector<GameState>& legStates,
+    const Puzzle* puzzle,
+    const std::vector<plans::PlannedAction::PortalCue>* cues,
+    float activationStepSeconds,
+    std::span<const rules::CrystalChange> crystalChanges,
+    std::span<const plans::PlannedAction::PistonCue> pistonChanges,
+    std::span<const GridPosition3> pulsedButtons) const
+{
+    const auto legs = actionLegs(
+        puzzle, action, legStates, action.durationSeconds, activationStepSeconds, pistonChanges);
+    const auto buildLeg = [&](std::size_t index) {
+        PortalTransits transits;
+        if (cues) {
+            for (const auto& cue : *cues) {
+                if (cue.legIndex == index) transits.push_back(cue.transit);
+            }
+        }
+        const bool first = index == 0;
+        return LegTimeline(*this, animationCatalog_, puzzle, action, legs[index],
+            cues ? &transits : nullptr, first ? crystalChanges : std::span<const rules::CrystalChange> {},
+            first).build(legStates.empty() ? pulsedButtons : std::span<const GridPosition3> {});
+    };
+    if (legs.size() == 1) return buildLeg(0);
+
+    // A chained slide is one action spanning several world steps. Each leg is
+    // resolved as its own transaction and the results are laid end to end:
+    // interpolating once from start to finish would set a block off at once
+    // that only starts to move on the fourth step, and a player crushed or
+    // drowned part-way needs its clip on the leg it dies in.
+    ActionPresentationTimeline timeline;
+    HopClock hops;
+    float extraSeconds = 0.0f;
+    for (std::size_t index = 0; index < legs.size(); ++index) {
+        const ActionLeg& leg = legs[index];
+        auto part = buildLeg(index);
+        if (index > 0 || (!action.playerPushing && !action.playerPulling)) {
+            hops.retime(part.motions, leg.startSeconds,
+                0.5f / plans::stepDurationWeight(puzzle, leg.before, leg.after));
+        }
+        timeline = concatenateTimelines(std::move(timeline), part, leg.startSeconds);
+        extraSeconds += leg.platformSeconds + leg.pistonSeconds;
+    }
+    // Mechanical leg boundaries still determine travel and platform offsets.
+    // A late attack or its dependent death can outlast that travel: retain
+    // the resolved animation ends so the action reaches their contact cues
+    // and finishes the poses it already scheduled.
+    timeline.durationSeconds = std::max(
+        timeline.durationSeconds, action.durationSeconds + extraSeconds);
+    return timeline;
+}
+
+ActionPresentationTimeline GameplayPresentation::buildActionPresentation(
+    const GameplaySession::Action& action,
+    const Puzzle* puzzle,
+    const std::vector<rules::PortalTransit>* transits,
+    float activationStepSeconds,
+    std::span<const GridPosition3> pulsedButtons) const
+{
+    // Callers of this overload may only have the powered endpoint. Live
+    // session actions supply the sampled pulse list instead.
+    if (pulsedButtons.empty()) pulsedButtons = action.after.activeButtons;
+    const auto legs = actionLegs(puzzle, action, {}, action.durationSeconds, activationStepSeconds);
+    return LegTimeline(*this, animationCatalog_, puzzle, action, legs.front(), transits, {}, true)
+        .build(pulsedButtons);
+}
+
+float GameplayPresentation::reverseDuration(const GameplaySession::Action& action) const
+{
+    return action.presentation.empty()
+        ? std::max(action.durationSeconds, 0.0f)
+        : action.presentation.durationSeconds;
+}
+
+} // namespace sokoban

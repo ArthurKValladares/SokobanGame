@@ -2,7 +2,6 @@
 
 #include "engine/BoardWater.hpp"
 #include "engine/Math.hpp"
-#include "engine/render/WaterGeometry.hpp"
 
 // Water look. Only the few files that apply or edit these values include
 // this header; RenderTypes.hpp gets its defaults from
@@ -69,11 +68,8 @@ inline constexpr float waterTileBorderWarpFrequency = 4.2f;
 inline constexpr float waterTileBorderSpeed = 0.425f;
 inline constexpr float waterTileBorderExteriorFadeDistance = 0.25f;
 
-inline constexpr float waterShorelineNearDistance = 0.055f;
-inline constexpr float waterShorelineFarDistance = 0.090f;
 inline constexpr float waterPrimaryShorelineOpacity = 0.7f;
 inline constexpr float waterSecondaryShorelineOpacity = 0.35f;
-inline constexpr float waterShorelineFarThickness = 0.010f;
 
 static_assert(waterDepthFade >= 0.0f && waterDepthFade <= 1.0f);
 static_assert(

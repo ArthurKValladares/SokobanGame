@@ -59,6 +59,14 @@ public:
 private:
     static constexpr std::size_t fieldCount = 5;
 
+    struct Frame;
+
+    void movePanel(Frame& frame, Vec2 viewport);
+    void adjustColor(Frame& frame);
+    void drawColor(const Frame& frame) const;
+    void drawFields(const Frame& frame, bool pressHandled);
+    [[nodiscard]] UiControlId updateFocus(const Frame& frame);
+    [[nodiscard]] UiColorPickerAction drawFooter(const Frame& frame, UiControlId activated);
     void focusField(std::size_t index);
     bool updateField(bool showError);
     void resetFieldFocus();

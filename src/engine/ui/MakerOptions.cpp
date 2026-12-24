@@ -11,7 +11,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <string>
 
 namespace sokoban {
 namespace {
@@ -89,7 +88,7 @@ void MakerOptions::draw(UiContext& ui, float maximumScale) const
         label, ink, size);
     ui.centeredText({ caption.position + Vec2 { 232, 0 } * s, Vec2 { 64, 31 } * s },
         joinText(ui.frameArena(), { percent_, "%" }), ink, 18 * s);
-    const float fraction = static_cast<float>(percent_ - minimum) / (maximum - minimum);
+    const float fraction = static_cast<float>(percent_ - minimum) / static_cast<float>(maximum - minimum);
     uiControls::drawSlider(ui, track_, fraction, focused, true, dragging(), s);
     if (percent_ > maximumScale * 100.0f + 0.01f) {
         const int value = static_cast<int>(std::floor(maximumScale * 100.0f + 0.01f));

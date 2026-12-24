@@ -37,19 +37,10 @@ float unitFloat(uint32_t bits)
     return static_cast<float>(bits >> 8) * (1.0f / 16777216.0f);
 }
 
-float smoothStep(float edge0, float edge1, float value)
-{
-    if (edge1 <= edge0) {
-        return value < edge0 ? 0.0f : 1.0f;
-    }
-    const float t = std::clamp((value - edge0) / (edge1 - edge0), 0.0f, 1.0f);
-    return t * t * (3.0f - 2.0f * t);
-}
-
 // One at the middle of the box, falling to zero at each face.
 float insideFade(float position, float minimum, float maximum, float fade)
 {
-    return smoothStep(0.0f, fade, std::min(position - minimum, maximum - position));
+    return smoothstep(0.0f, std::max(fade, 0.0f), std::min(position - minimum, maximum - position));
 }
 
 } // namespace
@@ -120,7 +111,7 @@ uint32_t appendAmbientMotes(
     const auto lastCell = [](float maximum, float offset) {
         return static_cast<int32_t>(std::floor(maximum - offset)) + 1;
     };
-    constexpr float twoPi = 6.28318530718f;
+    constexpr float faintestAlpha = 0.01f;
     uint32_t appended = 0;
     for (int32_t z = firstCell(field.minimum.z, carried.z);
          z <= lastCell(field.maximum.z, carried.z); ++z) {
@@ -154,15 +145,20 @@ uint32_t appendAmbientMotes(
                 if (inside <= 0.0f) {
                     continue;
                 }
+                const float twinkle = 0.7f + 0.3f * std::sin(
+                    timeSeconds * (0.7f + 1.1f * random(4)) + twoPi * random(5));
+                // Most motes are too faint to see even in full sun, and
+                // finding the gap in the clouds over one is the dear part.
+                if (field.opacity * inside * twinkle < 0.99f * faintestAlpha) {
+                    continue;
+                }
                 // Dust shows where the light catches it.
                 const float sun = cloudLightGap(
                     clouds, eye, cloudLightCoordinate(clouds, position));
                 const float light =
                     field.shadeVisibility + (1.0f - field.shadeVisibility) * sun;
-                const float twinkle = 0.7f + 0.3f * std::sin(
-                    timeSeconds * (0.7f + 1.1f * random(4)) + twoPi * random(5));
                 const float alpha = field.opacity * inside * light * twinkle;
-                if (alpha < 0.01f) {
+                if (alpha < faintestAlpha) {
                     continue;
                 }
                 const float size = field.size * (0.5f + 0.5f * random(6));

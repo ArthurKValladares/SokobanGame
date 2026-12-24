@@ -5,12 +5,14 @@
 #include "engine/GroundBody.hpp"
 #include "engine/Math.hpp"
 #include "engine/PuzzleId.hpp"
+#include "engine/TileType.hpp"
 #include "engine/render/BackgroundIslands.hpp"
 #include "engine/render/GroundSplatNames.hpp"
 #include "engine/render/NineSlice.hpp"
 #include "engine/render/RenderHandles.hpp"
 #include "engine/render/Tonemap.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -29,20 +31,6 @@ struct GroundChunkGeometry;
 enum class RenderViewMode : uint8_t {
     TopDown2D,
     Isometric3D,
-};
-
-// Wall families whose same-height neighbours join into one continuous body.
-enum class JoinedWall : uint8_t {
-    None,
-    Hedge,
-    Sandstone,
-    Basalt,
-    MossyRuin,
-    LogPalisade,
-    Adobe,
-    StackedSlate,
-    IceBlock,
-    PackedSnow,
 };
 
 enum class RenderSurfaceEffect : uint8_t {
@@ -155,17 +143,27 @@ struct GroundSplatTextures {
     }
 };
 
+// The texture called `name` with `suffix` after it, or none. Terrain data maps
+// follow their albedo's manifest name: FooNormal, FooOrm. The stack buffer
+// keeps this on the allocation-free frame-building path.
+template <typename FindTextureByName>
+[[nodiscard]] RenderTexture findSuffixedTexture(
+    FindTextureByName& findTextureByName, std::string_view name, std::string_view suffix)
+{
+    std::array<char, 256> joined;
+    if (name.empty() || name.size() + suffix.size() > joined.size()) return noTexture;
+    const auto end = std::ranges::copy(suffix, std::ranges::copy(name, joined.begin()).out).out;
+    return findTextureByName(std::string_view(joined.data(), static_cast<std::size_t>(end - joined.begin())));
+}
+
 // The same paint over another rock.
 template <typename FindTextureByName>
 [[nodiscard]] GroundSplatTextures withGroundRock(
     GroundSplatTextures textures, FindTextureByName findTextureByName, const GroundRock& rock)
 {
     const std::string_view name = groundBodyTextureNames[static_cast<std::size_t>(rock.body)];
-    const auto map = [&](const char* suffix) {
-        if (name.empty()) return noTexture;
-        char mapName[64] {};
-        std::snprintf(mapName, sizeof(mapName), "%.*s%s", static_cast<int>(name.size()), name.data(), suffix);
-        return findTextureByName(std::string_view(mapName));
+    const auto map = [&](std::string_view suffix) {
+        return findSuffixedTexture(findTextureByName, name, suffix);
     };
     textures.rock = map("");
     textures.rockNormal = map("Normal");
@@ -176,9 +174,8 @@ template <typename FindTextureByName>
     return textures;
 }
 
-// Optional terrain data maps follow their albedo's manifest name: FooNormal
-// and FooOrm. Resolve in one place for default layers and editor assignments.
-// The stack buffer keeps this on the allocation-free frame-building path.
+// Resolves a paint's textures and their data maps in one place for default
+// layers and editor assignments.
 template <typename FindTextureByName>
 [[nodiscard]] GroundSplatTextures groundSplatTexturesForMaterials(
     FindTextureByName findTextureByName,
@@ -192,15 +189,8 @@ template <typename FindTextureByName>
 {
     if (texture2Name.empty()) texture2Name = groundSplatTexture2Name;
     if (texture3Name.empty()) texture3Name = groundSplatTexture3Name;
-    const auto dataMap = [&](std::string_view name, const char* suffix) {
-        if (name.empty()) return noTexture;
-        char mapName[256] {};
-        if (name.size() > sizeof(mapName) - 8) return noTexture;
-        const int length = std::snprintf(mapName, sizeof(mapName), "%.*s%s",
-            static_cast<int>(name.size()), name.data(), suffix);
-        return length > 0 && static_cast<std::size_t>(length) < sizeof(mapName)
-            ? findTextureByName(std::string_view(mapName, static_cast<std::size_t>(length)))
-            : noTexture;
+    const auto dataMap = [&](std::string_view name, std::string_view suffix) {
+        return findSuffixedTexture(findTextureByName, name, suffix);
     };
     return withGroundRock({
         .base = findTextureByName(baseName),
@@ -224,43 +214,37 @@ template <typename FindTextureByName>
 
 // Single definition of "which textures does splatted ground sample", shared by
 // the frame builder and the requirement planner so the two cannot disagree
-// about which screen's map to use. `findTextureByName` takes a name and returns
-// a RenderTexture (`noTexture` when the manifest has no such entry); it is a
-// template so this header stays independent of AssetManifest.
+// about which screen's map to use. The default paint takes the map called
+// `mapName`, or the shared one where the manifest has none by that name.
+// `findTextureByName` takes a name and returns a RenderTexture (`noTexture`
+// when the manifest has no such entry); it is a template so this header stays
+// independent of AssetManifest.
+template <typename FindTextureByName>
+[[nodiscard]] GroundSplatTextures defaultGroundSplatTextures(
+    FindTextureByName findTextureByName, std::string_view mapName)
+{
+    RenderTexture map = mapName.empty() ? noTexture : findTextureByName(mapName);
+    if (map.isNone()) map = findTextureByName(groundSplatMapTextureName);
+    return groundSplatTexturesForMaterials(findTextureByName,
+        groundSplatBaseTextureName, groundSplatDetailTextureName, map);
+}
+
 template <typename FindTextureByName>
 [[nodiscard]] GroundSplatTextures groundSplatTexturesForPuzzle(
-    FindTextureByName findTextureByName,
-    std::optional<PuzzleId> location)
+    FindTextureByName findTextureByName, std::optional<PuzzleId> location)
 {
     char name[64] {};
-    if (location) {
-        std::snprintf(name, sizeof(name), "GroundSplatMapPuzzle%d", location->value);
-    }
-    const RenderTexture screenMap = location
-        ? findTextureByName(std::string_view(name))
-        : noTexture;
-    return groundSplatTexturesForMaterials(findTextureByName,
-        groundSplatBaseTextureName, groundSplatDetailTextureName,
-        screenMap.isNone()
-            ? findTextureByName(groundSplatMapTextureName)
-            : screenMap, groundSplatTexture2Name, groundSplatTexture3Name);
+    if (location) std::snprintf(name, sizeof(name), "GroundSplatMapPuzzle%d", location->value);
+    return defaultGroundSplatTextures(findTextureByName, name);
 }
 
 template <typename FindTextureByName>
 [[nodiscard]] GroundSplatTextures groundSplatTexturesForOverworldScreen(
-    FindTextureByName findTextureByName,
-    uint32_t screenId, bool useNumberedGroundMaps = true)
+    FindTextureByName findTextureByName, uint32_t screenId)
 {
-    if (!useNumberedGroundMaps)
-        return groundSplatTexturesForPuzzle(findTextureByName, std::nullopt);
     char name[64] {};
     std::snprintf(name, sizeof(name), "GroundSplatMapOverworld%u", screenId);
-    const RenderTexture screenMap = findTextureByName(std::string_view(name));
-    return groundSplatTexturesForMaterials(findTextureByName,
-        groundSplatBaseTextureName, groundSplatDetailTextureName,
-        screenMap.isNone()
-            ? findTextureByName(groundSplatMapTextureName)
-            : screenMap, groundSplatTexture2Name, groundSplatTexture3Name);
+    return defaultGroundSplatTextures(findTextureByName, name);
 }
 
 struct RenderFrameData {
@@ -310,9 +294,7 @@ struct RenderFrameData {
 
         [[nodiscard]] bool contains(GridPosition3 cell) const
         {
-            return cell.x >= origin.x && cell.y >= origin.y &&
-                cell.x < origin.x + static_cast<int>(width) &&
-                cell.y < origin.y + static_cast<int>(height);
+            return inRectangle(cell, origin, width, height);
         }
     };
 

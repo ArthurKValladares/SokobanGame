@@ -1,9 +1,9 @@
+#include "engine/JsonValues.hpp"
 #include "engine/LightingMoodJson.hpp"
 #include "engine/MoodLibrary.hpp"
 
 #include <algorithm>
 #include <stdexcept>
-#include <utility>
 
 namespace sokoban {
 namespace {
@@ -67,21 +67,10 @@ bool refreshBoardMood(std::optional<BoardLighting>& lighting, const MoodLibrary*
 
 bool NamedLightingMood::validName(std::string_view name)
 {
-    if (name.empty() || name.size() > maxNameBytes || name.front() == ' ' || name.back() == ' ' ||
-        std::ranges::any_of(name, [](unsigned char byte) { return byte < 32 || byte == 127; }) ||
-        name.find("\xc2\x85") != std::string_view::npos ||
-        name.find("\xe2\x80\xa8") != std::string_view::npos ||
-        name.find("\xe2\x80\xa9") != std::string_view::npos ||
-        std::ranges::any_of(lightingMoods, [&](LightingMood mood) {
+    return !name.empty() && name.size() <= maxNameBytes && name.front() != ' ' && name.back() != ' ' &&
+        isSingleLineText(name) && std::ranges::none_of(lightingMoods, [&](LightingMood mood) {
             return sameLightingMoodName(name, lightingMoodName(mood));
-        })) return false;
-    try {
-        // Match the UTF-8 requirement of both screen and personal library files.
-        (void)Json(name).dump();
-    } catch (const Json::type_error&) {
-        return false;
-    }
-    return true;
+        });
 }
 
 void to_json(Json& object, const NamedLightingMood& mood)
@@ -122,7 +111,7 @@ void from_json(const Json& object, NamedLightingMood& mood)
     if (const auto fogColor = palette.find("groundFogColor"); fogColor != palette.end())
         parsed.palette.groundFogColor = readColor(*fogColor);
     validateMood(parsed);
-    mood = std::move(parsed);
+    mood = parsed;
 }
 
 } // namespace sokoban

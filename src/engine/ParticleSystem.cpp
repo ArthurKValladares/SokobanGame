@@ -3,7 +3,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <numbers>
 
 namespace sokoban {
 
@@ -30,7 +29,7 @@ void ParticleSystem::emit(
     particles_.reserve(particles_.size() + effect.particleCount);
     for (uint32_t i = 0; i < effect.particleCount; ++i) {
         const float angle = randomRange(
-            0.0f, std::numbers::pi_v<float> * 2.0f);
+            0.0f, twoPi);
         const float radius = std::sqrt(randomRange(0.0f, 1.0f)) *
             std::max(effect.spawnRadius, 0.0f);
         const std::size_t textureIndex = static_cast<std::size_t>(
@@ -63,7 +62,7 @@ void ParticleSystem::emit(
             .textureNineSlice = sanitizedNineSlice(effect.textureNineSlice),
             .texture = effect.textures[textureIndex],
             .rotationRadians = randomRange(
-                0.0f, std::numbers::pi_v<float> * 2.0f),
+                0.0f, twoPi),
             .billboardAlignment = effect.billboardAlignment,
             .angularVelocity = randomRange(
                 effect.minimumAngularVelocity,
@@ -227,7 +226,7 @@ void ParticleSystem::appendRenderData(RenderFrameData& frame) const
         }
         const float progress = std::clamp(
             particle.ageSeconds / particle.lifetimeSeconds, 0.0f, 1.0f);
-        const float fade = 1.0f - progress * progress * (3.0f - 2.0f * progress);
+        const float fade = 1.0f - smoothstep(progress);
         const Vec2 size = lerp(
             particle.initialSize, particle.finalSize, progress);
         Vec4 color = particle.color;

@@ -4,6 +4,7 @@
 #include "engine/Character.hpp"
 #include "engine/FrameArray.hpp"
 #include "engine/GameplayPresentation.hpp"
+#include "engine/Lookup.hpp"
 #include "engine/Puzzle.hpp"
 #include "engine/TileTypes.hpp"
 #include "engine/render/IsoScenePreparer.hpp"
@@ -68,8 +69,7 @@ HeroSkeletonSources heroSkeletonSources(
             const AssetManifest::Model& model = manifest.model(id);
             // Two heroes may be drawn with one model.
             if (model.geometry != ModelGeometry::Skinned ||
-                std::ranges::find(sources.heroes, id, &HeroSkeletonSources::Hero::model) !=
-                    sources.heroes.end()) {
+                contains(sources.heroes, id, &HeroSkeletonSources::Hero::model)) {
                 continue;
             }
             sources.heroes.push_back({
@@ -81,6 +81,7 @@ HeroSkeletonSources heroSkeletonSources(
             });
         } catch (const std::exception&) {
             // The manifest names no model for this hero.
+            (void)0;
         }
     }
     for (std::size_t index = 0; index < manifest.animations().size(); ++index) {
@@ -107,6 +108,7 @@ HeroSkeletons loadHeroSkeletons(const HeroSkeletonSources& sources)
         } catch (const std::exception&) {
             // The renderer draws the standing clip in its place, and so does
             // the tracker.
+            (void)0;
         }
     }
     const auto standing = std::ranges::find(
@@ -172,12 +174,12 @@ void FootfallTracker::forget()
 bool FootfallTracker::tracks(RenderModel model, RenderAnimation animation) const
 {
     return poses_.hasClip(animation) &&
-        std::ranges::find(heroes_, model, &HeroSkeletons::Hero::model) != heroes_.end();
+        contains(heroes_, model, &HeroSkeletons::Hero::model);
 }
 
 bool FootfallTracker::following(uint64_t instance) const
 {
-    return std::ranges::find(walkers_, instance, &Walker::instance) != walkers_.end();
+    return contains(walkers_, instance, &Walker::instance);
 }
 
 std::span<const GameplayFeedbackCue> FootfallTracker::update(
@@ -203,7 +205,7 @@ std::span<const GameplayFeedbackCue> FootfallTracker::update(
     for (const RenderFrameData::Tile& tile : frame.tiles) {
         const uint64_t instance = tile.animationInstanceId;
         if (instance == 0 ||
-            std::ranges::find(heroesOnGround, instance) == heroesOnGround.end()) {
+            !contains(heroesOnGround, instance)) {
             continue;
         }
         auto walker = std::ranges::find(walkers_, instance, &Walker::instance);
@@ -331,11 +333,7 @@ void heroesOnGround(
         if (hero.clipPlaybackRate < 0.0f || std::abs(at.z - std::round(at.z)) > epsilon) {
             continue;
         }
-        const std::optional<TileType> support = puzzle.supportingTileAt({
-            static_cast<int>(std::lround(at.x)),
-            static_cast<int>(std::lround(at.y)),
-            static_cast<int>(std::lround(at.z)),
-        });
+        const std::optional<TileType> support = puzzle.supportingTileAt(nearestCell(at));
         if (support && tileTypeIsGround(*support)) {
             heroes.push_back(hero.motion.target.id);
         }

@@ -2,13 +2,17 @@
 #include "engine/CampaignJson.hpp"
 
 #include "engine/AtomicFile.hpp"
+#include "engine/CampaignMetadata.hpp"
 #include "engine/FileLock.hpp"
 #include "engine/GameplayRoute.hpp"
+#include "engine/JsonValues.hpp"
+#include "engine/Lookup.hpp"
 #include "engine/PuzzleCatalog.hpp"
 #include "engine/PuzzleAssetAssociations.hpp"
 #include "engine/PuzzleProjectStore.hpp"
 #include "engine/PuzzleImportKey.hpp"
 #include "engine/Log.hpp"
+#include "engine/MakerDraftCodec.hpp"
 #include "engine/MakerDraftStore.hpp"
 #include "engine/MakerRecoveryStore.hpp"
 #include "engine/MakerSession.hpp"
@@ -18,7 +22,6 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
-#include <fstream>
 #include <map>
 #include <limits>
 #include <random>
@@ -178,13 +181,8 @@ CampaignInfo infoFromManifest(
 
 void writeDefinition(const fs::path& path, const Puzzle::Definition& definition)
 {
-    std::string text;
-    for (const auto& row : Puzzle::serializeDefinition(definition)) {
-        text += row;
-        text += '\n';
-    }
     fs::create_directories(path.parent_path());
-    atomicFile::write(path, text);
+    atomicFile::write(path, Puzzle::fileText(Puzzle::serializeDefinition(definition)));
 }
 
 // Caller holds the library lock across this check and the manifest write.
@@ -328,9 +326,14 @@ std::string libraryIdentity(const fs::path& sharedRoot)
     return id;
 }
 
+std::string draftOrigin(const std::string& library, const std::string& id)
+{
+    return "draft/" + library + "/" + id;
+}
+
 std::string puzzleOrigin(const MakerDraftStore::SavedPuzzle& puzzle, const std::string& library)
 {
-    return puzzle.importKey.empty() ? "draft/" + library + "/" + puzzle.id : canonicalPuzzleImportKey(puzzle.importKey);
+    return puzzle.importKey.empty() ? draftOrigin(library, puzzle.id) : canonicalPuzzleImportKey(puzzle.importKey);
 }
 
 Json portablePuzzleManifest(Json puzzles, const MakerDraftStore& shared, const fs::path& sharedRoot)
@@ -346,7 +349,7 @@ Json portablePuzzleManifest(Json puzzles, const MakerDraftStore& shared, const f
         if (retired && member.contains("origin")) continue;
         const auto saved = shared.findPuzzleById(id);
         if (!saved && !retired) throw std::runtime_error("A campaign puzzle was deleted before it could be saved.");
-        member["origin"] = saved ? puzzleOrigin(*saved, library) : "draft/" + library + "/" + id;
+        member["origin"] = saved ? puzzleOrigin(*saved, library) : draftOrigin(library, id);
     }
     return puzzleManifest(puzzles);
 }
@@ -368,10 +371,9 @@ int sourceIdWatermark(const fs::path& root)
     if (!fs::is_regular_file(file)) return -1;
     const auto data = readCampaignJson(file);
     if (!data.contains("highestPuzzleId")) return -1;
-    const auto& value = data.at("highestPuzzleId");
-    if (!value.is_number_integer() || value < 0 || value > std::numeric_limits<int>::max())
-        throw std::runtime_error("Invalid highestPuzzleId in " + pathText(file));
-    return value.get<int>();
+    const auto value = wholeNumber<int>(data.at("highestPuzzleId"), 0);
+    if (!value) throw std::runtime_error("Invalid highestPuzzleId in " + pathText(file));
+    return *value;
 }
 
 Json importCatalog(const CampaignInfo& info, bool originalBundle, const fs::path& sharedRoot)
@@ -393,7 +395,7 @@ Json importCatalog(const CampaignInfo& info, bool originalBundle, const fs::path
             auto entry = shared.findPuzzleById(id);
             if (entry && puzzleOrigin(*entry, library) == canonicalPuzzleImportKey(origin)) continue;
             entry = shared.findImportedPuzzle(origin);
-            const bool retiredLocal = origin == "draft/" + library + "/" + id && shared.puzzleRetired(id);
+            const bool retiredLocal = origin == draftOrigin(library, id) && shared.puzzleRetired(id);
             if (retiredLocal) continue;
             if (!entry && shared.importRetired(origin)) {
                 // Keep the inactive local identity so restoring this draft also
@@ -486,27 +488,10 @@ Json layoutValue(OverworldLayout layout)
 
 std::string boardFingerprint(const Puzzle::Definition& definition)
 {
-    // Tiles from Hedge Wall on are stored as single bytes from 0x80, which
-    // are not UTF-8, so JSON would refuse the rows. Read each such byte as
-    // its Latin-1 code point. ASCII rows, and so existing fingerprints, are
-    // unchanged.
+    // Records are converted along with the rows. It would not be needed, but
+    // it is part of the fingerprints that are already stored.
     std::vector<std::string> rows = Puzzle::serializeDefinition(definition);
-    for (std::string& row : rows) {
-        if (std::ranges::none_of(row, [](char c) { return static_cast<unsigned char>(c) >= 0x80; }))
-            continue;
-        std::string text;
-        text.reserve(row.size() + 16);
-        for (const char c : row) {
-            const auto byte = static_cast<unsigned char>(c);
-            if (byte < 0x80) {
-                text.push_back(c);
-            } else {
-                text.push_back(static_cast<char>(0xC0 | (byte >> 6)));
-                text.push_back(static_cast<char>(0x80 | (byte & 0x3F)));
-            }
-        }
-        row = std::move(text);
-    }
+    for (std::string& row : rows) row = makerDraftCodec::utf8FromLatin1(row);
     return gameplayRouteTextFingerprint(Json(rows).dump());
 }
 
@@ -988,7 +973,7 @@ std::optional<PuzzleProjectStore::ManifestTransaction> archiveManifestTransactio
 {
     for (const auto& record : history) {
         if (!record.value("retired", false) ||
-            std::ranges::find(selected, record.at("id").get<std::string>()) == selected.end()) continue;
+            !contains(selected, record.at("id").get<std::string>())) continue;
         const PuzzleId id{record.at("puzzle").get<int>()};
         const auto archive = puzzleFilePath("Deleted", id);
         requireLocalPath(source, fs::path(archive).replace_extension(".assets.json"));
@@ -1151,9 +1136,9 @@ CampaignInfo createCampaign(
 } // namespace
 
 CampaignLibrary::CampaignLibrary(
-    fs::path saveDirectory,
+    const fs::path& saveDirectory,
     fs::path bundledContentRoot)
-    : campaigns_(std::move(saveDirectory) / "campaigns")
+    : campaigns_(saveDirectory / "campaigns")
     , bundled_(std::move(bundledContentRoot))
 {
     if (fs::exists(campaigns_ / ".removals")) {
@@ -1436,7 +1421,7 @@ OverworldDefinitionOverride CampaignLibrary::loadArchivedOverworldScreen(
     if (sourceRoot.empty() || id == 0) throw std::invalid_argument("Invalid archived overworld screen.");
     const FileLock lock(campaigns_ / ".library.lock", "campaign library");
     PuzzleProjectStore::recover(sourceRoot);
-    const auto relative = fs::path("overworld/Deleted") / ("screen" + std::to_string(id) + ".scr");
+    const auto relative = fs::path("overworld/Deleted") / overworldScreenFilename(id);
     requireLocalPath(sourceRoot, relative);
     if (!fs::is_regular_file(sourceRoot / relative))
         throw std::runtime_error("The archived overworld screen is missing: " + relative.generic_string());
@@ -1621,7 +1606,7 @@ CampaignInfo CampaignLibrary::publish(
 }
 
 void CampaignLibrary::publishToSource(const CampaignInfo& campaign, const fs::path& sourceRoot,
-    std::optional<fs::path> runtimeRoot, std::string_view overworldName) const
+    const std::optional<fs::path>& runtimeRoot, std::string_view overworldName) const
 {
     if (campaign.id != defaultId)
         throw std::runtime_error("Only the official campaign can be published to repository source.");

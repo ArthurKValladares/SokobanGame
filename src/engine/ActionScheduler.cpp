@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
+#include <iterator>
 #include <utility>
 
 namespace sokoban {
@@ -11,10 +13,6 @@ namespace sokoban {
 std::optional<ActionScheduler::Rejection> ActionScheduler::ownershipConflict(
     const ActionPlan& plan, std::size_t causalGroup) const
 {
-    // The entities a plan writes are the ones it is answerable for. The delta
-    // owns that domain interpretation and preserves its canonical kind order.
-    const std::vector<EntityId> wanted =
-        StateDelta::between(plan.before, plan.after).changedEntityIds();
     // A floor breaking can change support and open a sightline. Like switch
     // and gate changes, it invalidates plans made on the old board.
     const auto changesCollision = [](const ActionPlan& candidate) {
@@ -26,13 +24,16 @@ std::optional<ActionScheduler::Rejection> ActionScheduler::ownershipConflict(
             before.crumbledFloors != after.crumbledFloors ||
             before.pistons != after.pistons;
     };
+    const bool planChangesCollision = changesCollision(plan);
+    // The entities a plan writes are the ones it is answerable for.
+    const std::vector<EntityId> wanted =
+        StateDelta::changedEntityIds(plan.before, plan.after);
     for (const InFlight& action : inFlight_) {
         if (causalGroup != 0 && action.causalGroup == causalGroup) {
             continue;
         }
-        if (changesCollision(plan) || changesCollision(action.plan) ||
-            StateDelta::between(action.plan.before, action.plan.after)
-                .changesAny(wanted)) {
+        if (planChangesCollision || changesCollision(action.plan) ||
+            StateDelta::changesAny(action.plan.before, action.plan.after, wanted)) {
             return Rejection {
                 .blockedBy = action.id,
                 // Deliberately unset. The refusal is about an entity rather
@@ -188,35 +189,27 @@ ActionScheduler::InFlight* ActionScheduler::find(std::size_t id)
     return found == inFlight_.end() ? nullptr : &*found;
 }
 
-std::variant<ActionScheduler::Started, ActionScheduler::Rejection>
-ActionScheduler::tryStart(
-    const ActionPlan& plan,
-    const ActionReservations& reservations,
-    std::vector<GameState> legs,
-    std::size_t causalGroup,
-    ActionDeferral deferral,
-    std::vector<plans::TurretShotCue> turretShots,
-    std::vector<plans::PlannedAction::PortalCue> portalTransits,
-    std::vector<float> legDurationsSeconds,
-    std::vector<rules::CrystalChange> crystalChanges,
-    std::vector<plans::PlannedAction::PistonCue> pistonChanges,
-    std::vector<GridPosition3> pulsedButtons)
+int ActionScheduler::baseStep(const Pending& pending) const
 {
-    // Rounded down deliberately. An action starting part-way through a step
-    // gets claims that begin fractionally early, which can only make the check
-    // stricter - the opposite mistake would let two actions slip past each
-    // other by a fraction of a step.
+    // The current step is rounded down deliberately. An action starting
+    // part-way through a step gets claims that begin fractionally early, which
+    // can only make the check stricter - the opposite mistake would let two
+    // actions slip past each other by a fraction of a step.
+    return currentStep() + std::max(pending.deferral.steps, 0);
+}
+
+std::optional<ActionScheduler::Rejection> ActionScheduler::refusal(
+    const Pending& pending, std::size_t causalGroup)
+{
     // Ownership first, and it is the check that matters. An entity another
     // action is already moving is spoken for, whatever the cells say.
     if (const std::optional<Rejection> owned =
-            ownershipConflict(plan, causalGroup)) {
+            ownershipConflict(pending.plan, causalGroup)) {
         ++admissionStats_.refusedByOwnership;
-        return *owned;
+        return owned;
     }
-
-    const int baseStep = currentStep() + std::max(deferral.steps, 0);
     if (const std::optional<ReservationTable::Conflict> conflict =
-            reservations_.conflict(reservations, baseStep, causalGroup)) {
+            reservations_.conflict(pending.reservations, baseStep(pending), causalGroup)) {
         ++admissionStats_.refusedByReservation;
         return Rejection {
             .blockedBy = conflict->heldBy,
@@ -224,75 +217,60 @@ ActionScheduler::tryStart(
             .step = conflict->step,
         };
     }
+    return std::nullopt;
+}
 
+std::size_t ActionScheduler::admit(Pending pending, std::size_t causalGroup)
+{
     ++admissionStats_.admitted;
+    ++stateRevision_;
     const std::size_t id = nextId_++;
-    reservations_.admit(id, reservations, baseStep, causalGroup);
+    const int base = baseStep(pending);
+    const float durationSeconds = pending.plan.durationSeconds;
+    reservations_.admit(id, std::move(pending.reservations), base, causalGroup);
     inFlight_.push_back({
         .id = id,
-        .plan = plan,
-        .legs = std::move(legs),
-        .legDurationsSeconds = std::move(legDurationsSeconds),
-        .turretShots = std::move(turretShots),
-        .portalTransits = std::move(portalTransits),
-        .crystalChanges = std::move(crystalChanges),
-        .pistonChanges = std::move(pistonChanges),
-        .pulsedButtons = std::move(pulsedButtons),
-        .mechanicalDurationSeconds = plan.durationSeconds,
+        .plan = std::move(pending.plan),
+        .legs = std::move(pending.legs),
+        .legDurationsSeconds = std::move(pending.legDurationsSeconds),
+        .turretShots = std::move(pending.turretShots),
+        .portalTransits = std::move(pending.portalTransits),
+        .crystalChanges = std::move(pending.crystalChanges),
+        .pistonChanges = std::move(pending.pistonChanges),
+        .pulsedButtons = std::move(pending.pulsedButtons),
+        .mechanicalDurationSeconds = durationSeconds,
         // Counts up to zero first. The action is admitted and holds its claims
         // from now, so nothing can take the cells out from under it, but it
         // does not run until its cause has finished.
-        .elapsedSeconds = -std::max(deferral.seconds, 0.0f),
-        .baseStep = baseStep,
+        .elapsedSeconds = -std::max(pending.deferral.seconds, 0.0f),
+        .baseStep = base,
         .causalGroup = causalGroup,
     });
-    ++stateRevision_;
-    return Started { .id = id };
+    return id;
+}
+
+std::variant<ActionScheduler::Started, ActionScheduler::Rejection>
+ActionScheduler::tryStart(Pending pending, std::size_t causalGroup)
+{
+    if (const std::optional<Rejection> refused = refusal(pending, causalGroup)) {
+        return *refused;
+    }
+    return Started { .id = admit(std::move(pending), causalGroup) };
 }
 
 std::optional<ActionScheduler::Rejection> ActionScheduler::tryStartAll(
     std::vector<Pending> batch, std::size_t causalGroup)
 {
     // Checked in full before anything is admitted, so a refusal late in the
-    // batch cannot leave the earlier members running.
+    // batch cannot leave the earlier members running. Admitting one member
+    // cannot refuse a later one: the group is exempt from itself.
     for (const Pending& pending : batch) {
-        if (const std::optional<Rejection> owned =
-                ownershipConflict(pending.plan, causalGroup)) {
-            ++admissionStats_.refusedByOwnership;
-            return owned;
-        }
-        const int baseStep = currentStep() + std::max(pending.deferral.steps, 0);
-        if (const std::optional<ReservationTable::Conflict> conflict =
-                reservations_.conflict(
-                    pending.reservations, baseStep, causalGroup)) {
-            ++admissionStats_.refusedByReservation;
-            return Rejection {
-                .blockedBy = conflict->heldBy,
-                .cell = conflict->cell,
-                .step = conflict->step,
-            };
+        if (const std::optional<Rejection> refused = refusal(pending, causalGroup)) {
+            return refused;
         }
     }
-
     for (Pending& pending : batch) {
-        const std::variant<Started, Rejection> started = tryStart(
-            pending.plan,
-            pending.reservations,
-            std::move(pending.legs),
-            causalGroup,
-            pending.deferral,
-            std::move(pending.turretShots),
-            std::move(pending.portalTransits),
-            std::move(pending.legDurationsSeconds),
-            std::move(pending.crystalChanges),
-            std::move(pending.pistonChanges),
-            std::move(pending.pulsedButtons));
-        // Unreachable: every member was just checked against the same table,
-        // and admitting a member of this group cannot refuse a later one - the
-        // group is exempt from itself.
-        if (const Rejection* rejection = std::get_if<Rejection>(&started)) {
-            return *rejection;
-        }
+        admit(std::move(pending), causalGroup);
     }
     return std::nullopt;
 }
@@ -314,49 +292,26 @@ void ActionScheduler::advanceClock(float deltaSeconds)
 
 std::vector<ActionScheduler::InFlight> ActionScheduler::commitFinished()
 {
-    struct Finished {
-        std::size_t id = 0;
-        float overshoot = 0.0f;
-    };
-    std::vector<Finished> finished;
-    for (const InFlight& action : inFlight_) {
-        // A deferred action has not started, so it cannot have finished -
-        // including an instantaneous one, whose duration it would otherwise
-        // already satisfy while still counting up to its start.
-        if (action.elapsedSeconds >= 0.0f &&
-            action.elapsedSeconds >= action.plan.durationSeconds) {
-            finished.push_back({
-                .id = action.id,
-                // How far past its end it ran, so the one that finished
-                // earliest commits first.
-                .overshoot = action.elapsedSeconds - action.plan.durationSeconds,
-            });
-        }
+    if (std::ranges::none_of(inFlight_, &InFlight::finished)) {
+        return {};
     }
+    // The rest stay where they are, in admission order.
+    const auto firstFinished = std::stable_partition(inFlight_.begin(), inFlight_.end(),
+        [](const InFlight& action) { return !action.finished(); });
+    std::vector<InFlight> completed(
+        std::make_move_iterator(firstFinished), std::make_move_iterator(inFlight_.end()));
+    inFlight_.erase(firstFinished, inFlight_.end());
 
-    // Largest overshoot finished furthest in the past. Ties break on id, which
-    // is admission order, so the commit order is reproducible.
-    std::ranges::sort(finished, [](const Finished& a, const Finished& b) {
-        if (a.overshoot != b.overshoot) {
-            return a.overshoot > b.overshoot;
-        }
-        return a.id < b.id;
+    // How far past its end each ran, so the one that finished earliest commits
+    // first. Ties keep admission order, so the commit order is reproducible.
+    std::ranges::stable_sort(completed, std::ranges::greater {}, [](const InFlight& action) {
+        return action.elapsedSeconds - action.plan.durationSeconds;
     });
-
-    std::vector<InFlight> completed;
-    completed.reserve(finished.size());
-    for (const Finished& entry : finished) {
-        const auto found = std::ranges::find(inFlight_, entry.id, &InFlight::id);
-        if (found == inFlight_.end()) {
-            continue;
-        }
+    for (const InFlight& action : completed) {
         // Only what this action changed. Anything else in flight has been
         // writing its own entities, and a whole-state assignment would undo it.
-        StateDelta::between(found->plan.before, found->plan.after)
-            .applyTo(state_);
-        reservations_.release(entry.id);
-        completed.push_back(std::move(*found));
-        inFlight_.erase(found);
+        StateDelta::between(action.plan.before, action.plan.after).applyTo(state_);
+        reservations_.release(action.id);
         ++stateRevision_;
     }
     return completed;

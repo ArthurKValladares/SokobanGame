@@ -1,6 +1,6 @@
 # Sokoban 3D handoff
 
-Updated 2026-12-14. This file describes current operating guidance, implementation
+Updated 2026-12-24. This file describes current operating guidance, implementation
 contracts and known limitations. [README.md](README.md) covers player controls,
 authoring formats, supported commands and packaging.
 
@@ -43,8 +43,84 @@ Real-device, display, controller, signing, upgrade and uninstall acceptance
 remains release-signoff work in
 [packaging/ReleaseValidation.md](packaging/ReleaseValidation.md).
 
+## Where things are
+
+Most of the larger classes have a file for each topic. A new function goes to
+the file of its topic, not to the one with the class's name.
+
+| What | Files in `src/engine` |
+| --- | --- |
+| The rules, one step at a time | `Rules.cpp`, `StateUnits.hpp`, `StateDelta.cpp`, `Beams.cpp` |
+| From an input to an action | `GameplaySession`, `ActionPlan`, `ActionScheduler`, `Reservation` |
+| What an action looks and sounds like | `GameplayPresentation*.cpp`, `PresentationTransactionBuilder`, `SoundCues.hpp`, `*Audio.cpp` |
+| A frame to draw | `RenderFrameBuilder.cpp` (game), `RenderFrameBuilderEditor.cpp` (editors), `render/IsoScene*.cpp` (faces, camera, picking, effects) |
+| Drawing it | `render/VulkanRenderer*.cpp`, `render/SceneRecording*.cpp`, `render/VulkanPostTargets` |
+| Board files | `PuzzleText.cpp` (lines and rows), `PuzzleRecords` (one table of `@` records), `PuzzleChecks.cpp`, `PuzzleUpgrades.cpp` |
+| Saved games and recordings | `JsonFields.hpp` (how a format is described), `GameStateJson.hpp`, `PlayerProfileCodec.cpp`, `Solution.cpp`, `SaveStore` |
+| Editing a board | `PuzzleEditor*.cpp`, `AuthoredRecords.hpp`, `EditorParts` |
+| The Maker | `MakerSession*.cpp` (what a click does), `MakerController*.cpp` (drafts, playtests, viewport), `ui/MakerView*.cpp` (panels) |
+| The application | `Application*.cpp`: startup, frames, UI, campaign, Maker host, evidence, routes, performance |
+| Developer windows | `ApplicationTools*.cpp`, `PuzzleEditorDebugUi*.cpp`, `*DebugUi.cpp`, `DebugUiWidgets.hpp` |
+| Packaged content | `ContentInventory.cpp`, `ContentStage.cpp`, `ContentPackage.cpp`, `GltfContent.cpp`, `AssetPublication.cpp` |
+
+Small helpers that several of them share: `Math.hpp` (vectors, curves, angles,
+`cellPoint`), `Geometry.hpp`, `Lookup.hpp` (`contains`, `findIn`),
+`Paths.hpp`, `JsonValues.hpp`, `Stopwatch.hpp`, `LinkColors.hpp` and
+`render/KeyedRandom.hpp`. Look there before writing one again.
+
+- A new `@` record of board files is a row of `recordTable` in
+  `PuzzleRecords.cpp` with a function to read it and one to write it, and its
+  cells in `authored::moveCells`.
+- A family of joined walls is four contiguous types in the order of
+  `JoinedWall`, a row in each table of `TileTypes.hpp` that its
+  `static_assert`s ask for, and its models' names in `joinedWallModelNames`.
+- Names of `CpuProfileScope` are kept as views: use string literals.
+- Developer-only `.cpp` files are compiled only when the developer tools are
+  on (see `CMakeLists.txt`), so they need no `#if SOKOBAN_ENABLE_DEBUG_UI`.
+
 ## Current validation and limitations
 
+- Review of the whole codebase, 2026-12-24, at the owner's asking: simpler
+  and faster code that plays, draws, sounds and saves as before. About 18,000
+  lines fewer. **Where things are**, above, says which file has what now.
+  - Rewritten: the rules and the action planner, the frame builders, puzzle
+    loading and saving, saved games and recorded solutions, the puzzle editor,
+    the options menu and the developer windows. Split by topic: the
+    application, the renderer's recorder, the Maker's view, controller and
+    session, and the content pipeline.
+  - Compared with the code before it, by programs that ran both: 6.8 million
+    random moves, 61,247 frames of 306 boards, 200,000 puzzle files, 780,000
+    damaged saves, random sessions in the editor, the Maker and the editor's
+    window, the 2,490 packaged files, and captures of 32 scenes and every
+    puzzle, which are the same to the pixel.
+  - Old faults fixed on the way: autosave failed on boards with the newer
+    walls; overworld files with Windows line ends were refused; a new layer
+    could get the wrong size; a ladder was accepted without ground; deleting
+    a layer selected another flag; the Druid's button had the wrong picture;
+    quitting played the wrong sound; and the game could fail to start when the
+    list of Vulkan extensions changed while it was read (`vulkanList`).
+  - Known differences, all small: a puzzle that could not be read back is
+    refused when it is saved; link colors and names are checked when a puzzle
+    is loaded; the oldest water ripples give way when there are too many, not
+    the newest; keyboard focus starts on the left button of a row with - and
+    +.
+  - Speed, in ten recorded puzzles played three times by each build
+    (`run_performance_benchmarks.py`, AB/BA, RelWithDebInfo): building a frame
+    takes 0.62 ms where it took 1.22, preparing the scene 0.20 where it took
+    0.26. The graphics card's time did not change (22.3 and 22.6 ms), and it
+    sets the frame rate on this machine. Writing a save with 2,000 undo steps
+    takes 4 ms where it took 63.
+  - Settings are written with shorter numbers (0.1, not 0.10000000149), so the
+    benchmark tools say `route_settings_fingerprint` differs between a build
+    from before this review and one from after it.
+  Validated on Windows: the `dev-all`, `dev-fast` and `release` builds; the
+  Clang front end on every source and header with the CI's warnings; the 32
+  captures in a Debug build under Vulkan validation; and `ctest --preset dev`,
+  where only `sunken_object_shorelines` fails, as it did before this (foam
+  brightens the exposed crown of a stone by one step of 255 where the test
+  wants less). `python_regressions` reached its limit of 60 seconds with the
+  other tests beside it and has 120 now. Not run: the Linux presets, and
+  playing by hand.
 - Twelve biomes for the background islands, 2026-12-22, at the owner's
   asking: islands that suit the biomes the levels have now, chosen for each
   level under **Level > Islands** in the Maker. See **Island biomes** in
@@ -1798,9 +1874,9 @@ and the required real-device checks are recorded.
 - A resize is a `BoardResize`: the new bounds in the cells of the board as it
   is, so its origin is negative when cells are added on the left or at the
   top. The Maker panel, its preview and `PuzzleEditor::resizeDocument` share
-  it. Everything that names a cell goes through `translateRecords` in
-  `PuzzleEditor.cpp`, which painting past an edge uses too; a new kind of
-  record belongs there and in the crop above it. Painted ground masks move
+  it. Everything that names a cell goes through `authored::moveCells` in
+  `AuthoredRecords.hpp`, which painting past an edge and pasting a region use
+  too; a new kind of record belongs there. Painted ground masks move
   with their cells. Ground still blended by a manifest texture (a shipped
   level, or a new board's default) gets a painted copy when the first cell
   changes, since those textures are anchored there.
@@ -1811,7 +1887,7 @@ and the required real-device checks are recorded.
 - A beam emitter has no printable symbol. In memory its four tiles are the
   control characters `\x0f` to `\x12`; in a board file it is the turret
   facing the same way plus a `@beam` record, read by
-  `parseWithBeamEmitters` and written by `serializeDefinition`, as
+  `readBeam` and written by `serializeDefinition`, as
   `@crystal` and `@cleric` do for theirs. A puzzle without an emitter is
   written exactly as before.
 - Puzzle source writes use durable atomic replacement. Runtime mirrors and
@@ -1934,7 +2010,7 @@ local edits to the bundled campaign under the save directory.
   if that draft was deleted; failing that, to the puzzle whose `legacyName`
   it is; failing that, and unless the name is retired, to the puzzle now
   shown under that name.
-  `makerPuzzleFromCatalog` in `MakerController.cpp` applies the same order to
+  `MakerControllerCampaigns.cpp` applies the same order to
   a list already in memory. Change the two together.
 - Overworld drafts are `maker-drafts/draft-<hex name>.world`, one JSON object
   from `makerDraftCodec`: `{"format":1,"width":W,"height":H,"screens":[...]}`
@@ -2101,8 +2177,11 @@ local edits to the bundled campaign under the save directory.
 
 - Recorded solutions (`engine/Solution.hpp`, `solutions/`) use format 6.
   The recording stores the mode, each frame's controls and elapsed simulation
-  time, and the complete state on the first winning frame. Update the state
-  codec and its round-trip tests whenever GameState changes.
+  time, and the complete state on the first winning frame. A new part of
+  GameState is described once, in `GameStateJson.hpp`, for saved games and
+  recorded solutions alike. Leave it out while it has its default
+  (`json.optional`), so that existing recordings and their digests stay
+  valid, and extend the round-trip tests.
   The `solution_replay` gate requires matching, passing recordings for all
   current puzzles by default. `solutions/coverage.json` allows only explicit
   unfinished-puzzle exceptions pinned to a gameplay digest and a reason;
@@ -2278,8 +2357,8 @@ local edits to the bundled campaign under the save directory.
   (`PlainMirror*`) does not. Everything else is shared and asks
   `tileTypeIsMirror`: both are pushed, turned by rotators, press plates and
   turn beams. The difference lives in `rules::magicMirrorTileAt`, which is
-  what the three places that build a reflection ask (`nearestMirrors`,
-  `mirrorOutputPath`, `firstUnitOnRay`); a beam asks `mirrorTileAt`. So to a
+  what every place in `Rules.cpp` that builds a reflection asks; a beam asks
+  `mirrorTileAt`. So to a
   reflection a plain mirror is a solid unit like a rock: it blocks a
   sightline and a landing cell and passes nothing on. Give a new mirror
   behaviour its answer in one of those two functions, not at a call site.
@@ -2294,7 +2373,7 @@ local edits to the bundled campaign under the save directory.
   Only the enumerators were renamed. The plain mirrors are appended, are
   stored as `Plain Mirror ...`, and in a board file are the magic mirror's
   symbol plus an `@mirror {"cell":[x,y,z],"kind":"plain"}` record
-  (`parseWithPlainMirrors`), as an emitter is a turret plus `@beam`.
+  (`readMirror`), as an emitter is a turret plus `@beam`.
   `tileTypeDisplayName` gives what a person reads, `Magic Mirror ...` and
   `Mirror ...`; the palettes take their names from
   `editorTilePalette::groups`. Do not rename the stored names: a solution
@@ -2326,8 +2405,10 @@ local edits to the bundled campaign under the save directory.
   center. Button characters are `b`, `y`, `z`, `~`; lever characters are `%`,
   `&`, `[`, `]`. The `b` tile and the `Button` spelling in puzzle files both
   designate Button North. Solution digests use the full tile name. Append new enum variants to
-  preserve existing raw tile IDs. Use `buttonOrientationQuarterTurns` and
-  `leverOrientationQuarterTurns` from the north-edge asset orientation.
+  preserve existing raw tile IDs. `tileTypeQuarterTurns` says how far a tile
+  is turned from the north-edge asset orientation. Types that turn into each
+  other are one row of `tileRings`, and `tileTypeDefinitionTable` keeps the
+  order of `TileType`.
 - Maker enables `PuzzleEditor::enableExplicitLinkEditing`: device source lists
   remain authoritative, including different lists on same-colored devices.
   Connect keeps its starting endpoint selected for source fan-out or device
@@ -2337,12 +2418,13 @@ local edits to the bundled campaign under the save directory.
   board-cursor activation cannot immediately reconnect or reselect.
 - The legacy puzzle editor authors signal-source links by color.
   `PuzzleEditor` keeps a color for every pressure plate, button and lever
-  (`Document::plateColors`) and device; a device is linked to the plates of
+  (`linkColors`) and device; a device is linked to the plates of
   its color (`linkGroups`, `linkedPressurePlates`, compared as 8-bit RGB).
   Editor device records keep empty `pressurePlates`; `linkedDefinition` is
   the single place colors become explicit lists, for saving, drafts and
   `documentToPuzzle`. Loading derives colors from the explicit lists
-  (`colorLinks`), recoloring legacy groups so links survive a save.
+  (`linkColors::groupByColor`), recoloring legacy groups so links survive a
+  save.
   `Puzzle::LinkColor` (`@linkcolor`) stores only the colors of plates that
   drive nothing. Rules, rendering and solution digests use the explicit
   `pressurePlates` lists.
@@ -2352,7 +2434,7 @@ local edits to the bundled campaign under the save directory.
   `updateEditorInteraction` records which one the pointer wants;
   `Application::update` applies it once a frame, before any early return, so
   menus, modals and the fly camera restore the system cursor. While either
-  key is held, `updateEditorToolModifier` owns the pointer outright: it ends
+  key is held, `updateHeldTool` owns the pointer outright: it ends
   any tile, ground or gizmo drag, sets no `hoverCell` (so no preview), and
   nothing else in `updateEditorInteraction` runs.
 - Elevators (`Puzzle::Elevator`, tile `=`) keep their platforms in
@@ -2368,7 +2450,7 @@ local edits to the bundled campaign under the save directory.
   `StateDelta::elevators` carries platform changes by index. The profile
   writes `elevators` only when non-empty. Solution digests hash elevator
   records for boards that use them. Reservations claim the full shaft of a
-  moving platform (`addElevatorReservations`). Presentation animates platforms as
+  moving platform (`addPlatformReservations`). Presentation animates platforms as
   `EntityKind::Elevator` motion tracks; a leg in which a platform moves runs
   longer by its travel time (`config::elevatorSecondsPerLayerPerStep`), riders
   walk first and then ride, and `GameplaySession` takes the longer timeline as
@@ -2385,7 +2467,7 @@ local edits to the bundled campaign under the save directory.
   before. `CharacterAbility::PushAlly` and `PushableAlly` gate nothing now;
   their bits stay for saved grants. A hero another control group's hero
   shoved plays its walk, not the push (`shovedByAnotherHero` in
-  `GameplayPresentation.cpp`); one shoved through a rock in a Knight's line
+  `GameplayPresentationTimeline.cpp`); one shoved through a rock in a Knight's line
   still plays the push.
 - Gameplay outcome audio is transient. `PhysicalAudio` shares contact calculations
   with water rings and landing dust; audio stays enabled when dust is disabled.
@@ -2422,7 +2504,7 @@ local edits to the bundled campaign under the save directory.
   `GameplayPresentation::buildActionFeedbackCues` reads a started action's
   motion tracks and returns `GameplayFeedbackCue`s for the pushes and the
   landings. They ride on the scheduler's in-flight action beside its sound
-  cues, come back from `GameplaySession::takeReadyFeedback` when the action's
+  cues, come back from `GameplaySession::appendReadyFeedback` when the action's
   clock reaches them, leave `GameplayLoop::update` in
   `UpdateResult::feedback`, and `ActionFeedbackEffects` turns each into
   particles. A push raises dust once, where the stone sets off, and only from
@@ -2440,7 +2522,8 @@ local edits to the bundled campaign under the save directory.
   action's timeline missed steps at each of those; the owner saw them missing.
   So `Application::presentFootfalls` hands the tracker every gameplay frame
   once its tiles are built and before its particles are added, in
-  `finishGameplayFrame` and in the Maker's playtest frame. The tracker keeps
+  `Application::addBoardEffects`, which the game's frame and the Maker's
+  playtest frame share. The tracker keeps
   an `AnimationController` of its own and feeds it the frame's tiles, as the
   renderer feeds its own, so both fade from the same clip by the same amount;
   it poses each walking hero's skeleton by the calls the renderer makes
@@ -2499,7 +2582,7 @@ local edits to the bundled campaign under the save directory.
   `PlayerVisual::shovedToward`, the way the hero looks, drawn as an offset
   from its facing. A blocked step is no move, so the state's `facing` and
   the visual's `facingQuarterTurns` stay as they were: what a hero carries
-  turns with those, `carrierFacingOffset` draws the difference between
+  turns with those, `carriedTurnOffset` draws the difference between
   them on its riders, and a recorded solution holds no blocked step to turn
   anything by. Do not make the turn stick by writing either. So a hero
   that carries something turns under it, and the turn is not in a saved
@@ -2852,28 +2935,26 @@ local edits to the bundled campaign under the save directory.
   set layouts live in a shared `VulkanSceneDescriptorLayouts` that the next
   generation of descriptors adopts, and `createRenderResources` leaves the
   active pipelines in place when `VulkanPipelineFactory::builtFrom` says a
-  new factory would be built from the same inputs. A field added to
-  `VulkanPipelineFactory::CreateInfo` must be added to `builtFrom`, and a
-  pipeline must not start to depend on a render target's size.
+  new factory would be built from the same inputs. It compares every field
+  of `VulkanPipelineFactory::CreateInfo`, and a pipeline must not start to
+  depend on a render target's size.
 - Whether a surface is one of the animated energy materials is asked of
   `isEnergyMaterial`, `isEnergyEffect` and `energyMaterialOrStandard` in
   `IsoScenePreparer.hpp`. A new energy effect is added there, not to the
   call sites.
-- Primitive topology is set once per pass, not per quad:
-  `bindScenePassState` sets it for `recordScenePass` and `bindUiPassState`
-  for `recordOverlayRendering`. That holds only while the post-process
-  pipelines, which carry a static topology, are never bound inside one of
-  those passes.
-- The passes in `VulkanSceneRecorder.cpp` are a short function that names
-  the steps and one member function per step. The split of 2026-11-25 moved
-  code without changing a command: captures before and after are
-  pixel-identical. A step that binds its own pipeline or changes depth state
-  in the middle of a pass puts back what the next step expects, as
-  `drawSkyClouds` and `drawModelBatches` do.
-- `VulkanPipelineFactory::create` loads each shader module into a local
-  named after its catalog entry, and the modules are destroyed when `create`
-  returns or throws. Every pipeline accessor returns a valid handle once
-  `create` has returned, so the recorder does not test them.
+- `SceneRecordingSession` records one frame, with a file for each topic
+  (`SceneRecording*.cpp`); `VulkanSceneRecorder` keeps what lasts longer. A
+  pass is a short function that names its steps and one member function per
+  step.
+- A pass of geometry starts with `beginGeometry`, which sets the viewport and
+  the topology once. That holds only while the full-screen pipelines, which
+  carry a static topology, are never bound inside one of those passes. Each
+  step says the whole `DrawState` that it draws with (`setDrawState`), and
+  only what differs from the last one is recorded, so no step has to put
+  back what the next one expects.
+- The pipelines are a table in `VulkanPipelineFactory.cpp`, one row for each
+  `RenderPipeline`. Every one is valid once `create` has returned, so the
+  recorder does not test them.
 - Every one-shot command buffer goes through `beginOneShotCommands` and
   `submitOneShotCommands`. The UI image upload waits on its own fence, not
   on the whole queue.
@@ -2895,8 +2976,8 @@ local edits to the bundled campaign under the save directory.
   **Island Mist** switch. The recorder hangs its box under
   `framedBoardArea(frame)`, the rectangle the camera frames, so in the
   overworld the mist stays with the screen in view instead of filling the
-  air under the whole map. `framedBoardArea` repeats the extent arithmetic of
-  `calculateIsoLayout`; keep the two in step. The mist is recorded in the
+  air under the whole map. `framedBoardArea` and the camera work the framed
+  rectangle out in one place, `framedExtent`. The mist is recorded in the
   `AtmosphereVolumes` GPU phase before the fog of war. The box ends at the
   top height, and the composite leaves alone any surface the camera ray
   reaches before the box, so the mist never changes a pixel of the board
@@ -2920,7 +3001,7 @@ local edits to the bundled campaign under the save directory.
   both; the atmosphere and the fog of war leave them zero.
   `atmosphereDensityAtHeight` is the CPU reference for the falloffs. A
   bounded medium's shape, noise and ambient share reach the shader through
-  the recorder's `AtmosphereVolumeStyle`; the fog of war and the island mist
+  the recorder's `AtmosphereMedium`; the fog of war and the island mist
   each fill one.
 - `atmosphere_composite.frag.glsl` reconstructs the quarter-resolution medium
   from a 3x3 texel neighbourhood with per-axis weights `(1 - f) / 2`, `1 / 2`
@@ -2960,7 +3041,7 @@ local edits to the bundled campaign under the save directory.
   Light** switch. It has no shape, size or drift of its own to set: those
   are the clouds', in `SkyCloudLayer.glsl`.
 - The clouds reach the light through the cloud light map, a 512 by 512
-  `R8G8_UNORM` target that `VulkanCloudLightPass` owns. A texel stands for
+  `R8G8_UNORM` target that `VulkanPostTargets` owns. A texel stands for
   a place on height zero. Its red holds how much of the sky beyond the
   clouds the camera sees through that place: `cloud_light_map.frag.glsl`
   asks `skyCloudOpening`, which multiplies up what each bank leaves along
@@ -3025,7 +3106,7 @@ local edits to the bundled campaign under the save directory.
   held-back one shows a shaft along each cloud's edge. Surfaces take a gap
   whole, and so does the CPU twin, which has no need of the green. The fog
   of war, whose
-  `AtmosphereVolumeStyle` sets `readsAsSurface`, is lit as the ground under
+  `AtmosphereMedium` sets `readsAsSurface`, is lit as the ground under
   it is: the surface strength and no gain. It says so by passing
   `cloudLightGainOfASurface`, zero, where a real gain is never below one.
 - `cloudLightGap(lanes, eye, coordinate)` in `SceneDrawLanes.hpp` is the CPU
@@ -3047,7 +3128,7 @@ local edits to the bundled campaign under the save directory.
   sets its own strengths, so retuning the header does not move it.
 - The fog of war takes no cast shadows. It reads as a cover, and a shadow
   inside it showed as a dark hole beside every cliff and tall object, so
-  `atmosphereConstants` turns the shadow map off for a medium whose style
+  `AtmosphereMedium::constants` turns the shadow map off for a medium whose style
   sets `readsAsSurface`. The island mist and the atmosphere keep theirs.
 - Ice and crystal are blurred solids: the translucent pass draws them and
   writes no depth. `drawBlurredSolidDepth` writes their depth, and no
@@ -3138,8 +3219,9 @@ local edits to the bundled campaign under the save directory.
   emissive map. Change a shape in `tools/make_underwater_decorations.py` and
   rerun it for that style; `tile_decoration_assets` holds the results to
   their size, sway and triangle limits. A new style also needs its label, its
-  color, search words and thumbnail in `ui/MakerUnderwaterPalette.hpp`, and
-  its models in the manifest and in `tools/pbr_art_pass.json`.
+  color, search words and thumbnail in `ui/MakerDecorationPalette.hpp`, which
+  has an entry for every style on land and under water, and its models in the
+  manifest and in `tools/pbr_art_pass.json`.
 - Scenery models (`Scenery<Biome><Name>`, 168 of them, 2026-12-22) are
   free-standing mesh decorations for the regular tiles around a board: trees,
   cottages, ruins, boats, balloons. They have no ground of their own and are
@@ -3211,8 +3293,8 @@ local edits to the bundled campaign under the save directory.
   `appendGateEffect` and `appendPortalVisual`, says whether the light still
   finds it. A new glowing thing lights when it is added there. It has to
   run after everything that glows is in the frame, and the flames come
-  last: `Application::finishGameplayFrame` and the Maker's playtest frame
-  call it after `turretFlames.appendRenderData` and the beams' own, and
+  last: `Application::addBoardEffects`, for the game and for the Maker's
+  playtest, calls it after `turretFlames.appendRenderData` and the beams' own, and
   `RenderFrameBuilder::buildEditor` after the frame is built. The Lighting
   panel's **Effect Lights** switch gates it, and `EffectLightConfig.hpp`
   has each kind's brightness and reach and `effectLightsLimit`.
@@ -3225,7 +3307,7 @@ local edits to the bundled campaign under the save directory.
   turns about the run's own axis to face the camera, and
   `DrawMaterialMode::BeamStream` draws it with `beamStreamColor` in
   `BeamStream.glsl` (`DRAW_MODE_BEAM_STREAM` in `DrawMode.glsl` mirrors the
-  mode, and `writeParticleInstance` packs its lanes). The scene target is
+  mode, and `SceneRecordingSession::writeParticle` packs its lanes). The scene target is
   float and blended by alpha, so that shader keeps its alpha at or below
   one. The sparks, motes and clouds are ordinary textured particles placed
   by the system's clock alone, like the turret's flame, so a paused or
@@ -3305,7 +3387,7 @@ local edits to the bundled campaign under the save directory.
   that could ask for the most is `puzzle32`: a turret's jet burns
   while something stands in its line, and its four turrets would take all
   eight were each firing a long one. The evidence point lights
-  (`appendEvidencePointLights`) run after it and replace every light in
+  (`Application::appendEvidenceFixtures`) run after it and replace every light in
   the frame.
 - The island casts a shadow on the sea of cloud: a soft dark patch on the
   sky's nearest bank, down-sun of the board. The sky is a picture drawn
@@ -3375,7 +3457,7 @@ local edits to the bundled campaign under the save directory.
   `stand_tree()` in the script must keep to the same rule for the far
   copies. The sky gets the first seven islands as spheres for the mist.
   A nearer island is its body, its loose rocks and a draw for each tree; a
-  far one is a single merged model. `VulkanSceneRecorder::drawBackgroundIslands`
+  far one is a single merged model. `SceneRecordingSession::drawBackgroundIslands`
   draws them straight after the sky in the first opaque scene pass, through
   the frame's camera with a depth range fitted to them, and then clears
   depth: the board, ambient occlusion, outlines, fog and every pass that
@@ -3524,7 +3606,7 @@ local edits to the bundled campaign under the save directory.
   the edge and turned down by `pondLip` and `pondLipDrop`; +X out, +Y
   along the edge, +Z up), and `drawBackgroundIslands` draws them after
   the islands and before it clears their depth, with
-  `backgroundIslandWaterfalls`: a blended scene pipeline with no vertex
+  `RenderPipeline::BackgroundIslandWaterfalls`: a blended scene pipeline with no vertex
   input, depth-tested and writing none, six vertices to a particle.
   `background_island_waterfall.vert.glsl` makes each particle from its
   number and the effect clock alone: the sheet stays put and its water is

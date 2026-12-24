@@ -1,92 +1,146 @@
 #include "engine/SolutionRouteDebugUi.hpp"
 
 #include "engine/AnimationCatalog.hpp"
+#include "engine/DebugUiColors.hpp"
+#include "engine/DebugUiWidgets.hpp"
+#include "engine/Lookup.hpp"
 #include "engine/PathText.hpp"
 #include "engine/SolutionRoute.hpp"
 
-#include <algorithm>
-#include <chrono>
-#include <future>
-#include <optional>
-#include <string_view>
-#include <utility>
-#include <vector>
-
-#if SOKOBAN_ENABLE_DEBUG_UI
-#include "engine/DebugUiColors.hpp"
-#include <imgui.h>
 #include <imgui_internal.h>
 #include <imgui_stdlib.h>
-#endif
+
+#include <algorithm>
+#include <chrono>
+#include <exception>
+#include <future>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace sokoban {
 namespace {
 
-#if SOKOBAN_ENABLE_DEBUG_UI
-std::string puzzleLabel(PuzzleId location)
+using debugUi::button;
+using debugUi::Label;
+using debugUi::paragraph;
+
+constexpr const char* tooManyPuzzles = "A route can contain at most 256 puzzles.";
+constexpr const char* saveAsPopup = "Save route as";
+constexpr const char* deletePopup = "Delete saved route";
+
+void help(std::string_view explanation)
 {
-    return "Puzzle " + std::to_string(location.value);
+    debugUi::tooltip(explanation, ImGuiHoveredFlags_AllowWhenDisabled);
 }
 
-bool locationLess(PuzzleId left, PuzzleId right)
-{
-    return left < right;
-}
-
-std::string routeSlug(const std::filesystem::path& file)
-{
-    return pathText(file.stem());
-}
-
-void showHelp(std::string_view text)
-{
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-        ImGui::SetTooltip("%.*s", static_cast<int>(text.size()), text.data());
-    }
-}
-
+// Puts the button that comes next on the same line if it fits there.
 void nextToolbarButton(const char* label)
 {
-    const auto& style = ImGui::GetStyle();
-    const float buttonWidth = ImGui::CalcTextSize(label, nullptr, true).x +
-        style.FramePadding.x * 2.0f;
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const float width = ImGui::CalcTextSize(label, nullptr, true).x + style.FramePadding.x * 2.0f;
     const float contentRight = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
     // Window layout state survives a tooltip drawn after the previous button.
-    const float nextRight = ImGui::GetCurrentWindow()->DC.CursorPosPrevLine.x +
-        style.ItemSpacing.x + buttonWidth;
-    if (nextRight <= contentRight) ImGui::SameLine();
+    const float lineRight = ImGui::GetCurrentWindow()->DC.CursorPosPrevLine.x;
+    if (lineRight + style.ItemSpacing.x + width <= contentRight) ImGui::SameLine();
 }
 
-struct CatalogSnapshot {
-    std::vector<SolutionRouteSource> sources;
-    std::vector<SolutionRouteDocument> routes;
+// A puzzle of the campaign, with the text its line shows.
+struct RoutePuzzle {
+    PuzzleId id;
+    std::string label;
+    std::size_t inputs = 0;
+    bool available = false;
+    // Where its solution is, or why there is none.
+    std::string detail;
 };
-#endif
+
+struct SavedRoute {
+    std::filesystem::path file;
+    // The name of the file, which a route is saved under.
+    std::string slug;
+    std::string label;
+    std::optional<SolutionRoute> route;
+    std::string error;
+};
+
+struct Catalog {
+    std::vector<RoutePuzzle> puzzles;
+    std::vector<SavedRoute> routes;
+};
+
+std::vector<SavedRoute> savedRoutes(const std::filesystem::path& directory)
+{
+    std::vector<SavedRoute> routes;
+    for (SolutionRouteDocument& document : listSolutionRoutes(directory)) {
+        SavedRoute& route = routes.emplace_back(SavedRoute {
+            .file = document.file,
+            .slug = pathText(document.file.stem()),
+            .route = std::move(document.route),
+            .error = std::move(document.error),
+        });
+        route.label = route.route ? route.route->name : route.slug;
+        if (!route.error.empty()) route.label += " (unavailable)";
+    }
+    return routes;
+}
+
+std::vector<RoutePuzzle> campaignPuzzles(const std::filesystem::path& campaignRoot,
+    const std::filesystem::path& solutionsRoot, const AnimationCatalog& animations)
+{
+    std::vector<RoutePuzzle> puzzles;
+    for (SolutionRouteSource& source : scanSolutionRouteSources(campaignRoot, solutionsRoot, &animations)) {
+        const bool available = source.available();
+        puzzles.push_back({
+            .id = source.location,
+            .label = std::move(source.label),
+            .inputs = source.inputs,
+            .available = available,
+            .detail = available ? pathText(source.solutionFile) : std::move(source.error),
+        });
+    }
+    std::ranges::sort(puzzles, {}, &RoutePuzzle::id);
+    return puzzles;
+}
 
 } // namespace
 
 struct SolutionRouteDebugUi::Impl {
-#if SOKOBAN_ENABLE_DEBUG_UI
-    std::filesystem::path campaignRoot;
-    std::filesystem::path solutionsRoot;
-    std::filesystem::path routesRoot;
-    std::vector<SolutionRouteSource> sources;
-    std::vector<SolutionRouteDocument> routes;
-    std::future<CatalogSnapshot> scan;
+    explicit Impl(const std::filesystem::path& campaign)
+        : campaignRoot(campaign)
+        , solutionsRoot(campaign.parent_path() / "solutions")
+        , routesRoot(campaign.parent_path() / "profiling" / "routes")
+        , routesRootText(pathText(routesRoot))
+    {
+    }
+
+    const std::filesystem::path campaignRoot;
+    const std::filesystem::path solutionsRoot;
+    const std::filesystem::path routesRoot;
+    const std::string routesRootText;
+
+    Catalog catalog;
+    std::future<Catalog> scan;
     bool scanned = false;
     bool selectFirstAfterScan = true;
+
     SolutionRoute draft;
     SolutionRoute saved;
+    // Where the draft was loaded from or saved to; both are empty for a new
+    // route.
     std::filesystem::path selectedFile;
+    std::string selectedSlug;
     std::string documentError;
+
     std::string status;
     bool statusError = false;
     std::string saveAsName;
-    std::filesystem::path deleteTarget;
     std::string popupError;
 
     [[nodiscard]] bool dirty() const { return draft != saved; }
     [[nodiscard]] bool scanning() const { return scan.valid(); }
+    [[nodiscard]] bool busy(const Context& context) const { return scanning() || context.runPending; }
 
     void setStatus(std::string text, bool error = false)
     {
@@ -94,43 +148,32 @@ struct SolutionRouteDebugUi::Impl {
         statusError = error;
     }
 
-    void loadDocument(const SolutionRouteDocument& document)
+    void open(const SavedRoute& route)
     {
-        selectedFile = document.file;
-        documentError = document.error;
-        draft = document.route.value_or(SolutionRoute { routeSlug(document.file), {}, 0x534f4b4fU });
+        selectedFile = route.file;
+        selectedSlug = route.slug;
+        documentError = route.error;
+        draft = route.route.value_or(SolutionRoute { .name = route.slug });
         saved = draft;
         selectFirstAfterScan = false;
     }
 
-    void newDocument()
+    void openNew()
     {
-        draft = SolutionRoute {};
-        saved = draft;
+        draft = {};
+        saved = {};
         selectedFile.clear();
+        selectedSlug.clear();
         documentError.clear();
         selectFirstAfterScan = false;
     }
 
-    void beginScan(const Context& context)
+    void beginScan(const AnimationCatalog& animations)
     {
-        if (scanning()) return;
-        const std::optional<AnimationCatalog> animations = context.animations
-            ? std::optional<AnimationCatalog>(*context.animations) : std::nullopt;
-        const auto root = campaignRoot;
-        const auto solutions = solutionsRoot;
-        const auto directory = routesRoot;
         try {
             scan = std::async(std::launch::async,
-                [root, solutions, directory, animations] {
-                    CatalogSnapshot result;
-                    result.sources = scanSolutionRouteSources(root, solutions,
-                        animations ? &*animations : nullptr);
-                    std::ranges::sort(result.sources, [](const auto& left, const auto& right) {
-                        return locationLess(left.location, right.location);
-                    });
-                    result.routes = listSolutionRoutes(directory);
-                    return result;
+                [campaign = campaignRoot, solutions = solutionsRoot, routes = routesRoot, animations] {
+                    return Catalog { campaignPuzzles(campaign, solutions, animations), savedRoutes(routes) };
                 });
             setStatus("Checking campaign solutions...");
         } catch (const std::exception& error) {
@@ -142,245 +185,228 @@ struct SolutionRouteDebugUi::Impl {
     void collectScan()
     {
         if (!scanning() || scan.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+        scanned = true;
         try {
-            auto snapshot = scan.get();
-            sources = std::move(snapshot.sources);
-            routes = std::move(snapshot.routes);
-            scanned = true;
-            if (selectFirstAfterScan && !dirty() && selectedFile.empty() && !routes.empty()) {
-                loadDocument(routes.front());
-            } else if (!selectedFile.empty() && !dirty()) {
-                const auto found = std::ranges::find(routes, selectedFile, &SolutionRouteDocument::file);
-                if (found != routes.end()) {
-                    loadDocument(*found);
-                } else {
-                    newDocument();
+            catalog = scan.get();
+            if (!dirty()) {
+                if (!selectedFile.empty()) {
+                    const SavedRoute* route = findIn(catalog.routes, selectedFile, &SavedRoute::file);
+                    if (route != nullptr) open(*route);
+                    else openNew();
+                } else if (selectFirstAfterScan && !catalog.routes.empty()) {
+                    open(catalog.routes.front());
                 }
             }
-            const auto available = std::ranges::count_if(sources, &SolutionRouteSource::available);
-            setStatus("Checked " + std::to_string(sources.size()) + " puzzles; " +
-                std::to_string(available) + " solutions available.");
+            setStatus("Checked " + std::to_string(catalog.puzzles.size()) + " puzzles; " +
+                std::to_string(availableCount()) + " solutions available.");
         } catch (const std::exception& error) {
-            scanned = true;
             setStatus("Could not refresh routes: " + std::string(error.what()), true);
         }
     }
 
-    [[nodiscard]] const SolutionRouteSource* findSource(PuzzleId location) const
+    [[nodiscard]] std::size_t availableCount() const
     {
-        const auto found = std::ranges::find(sources, location, &SolutionRouteSource::location);
-        return found == sources.end() ? nullptr : &*found;
+        return static_cast<std::size_t>(std::ranges::count(catalog.puzzles, true, &RoutePuzzle::available));
     }
 
-    [[nodiscard]] bool selected(PuzzleId location) const
+    [[nodiscard]] const RoutePuzzle* findPuzzle(PuzzleId id) const
     {
-        return std::ranges::find(draft.puzzles, location) != draft.puzzles.end();
+        return findIn(catalog.puzzles, id, &RoutePuzzle::id);
     }
 
-    void select(PuzzleId location, bool value)
+    // Why the puzzles that were chosen do not make a route, or nothing.
+    [[nodiscard]] Label puzzlesError() const
     {
-        if (value) {
-            if (!selected(location) && draft.puzzles.size() < solutionRouteMaximumPuzzles) {
-                draft.puzzles.push_back(location);
-            }
-        } else {
-            std::erase(draft.puzzles, location);
-        }
-    }
-
-    [[nodiscard]] std::string validationErrorForName(std::string_view name) const
-    {
-        if (!validSolutionRouteSlug(name)) {
-            return "Use 1-64 letters, digits, '-' or '_' for the route name; start with a letter or digit.";
-        }
-        if (draft.puzzles.empty()) return "Select at least one puzzle with an available solution.";
-        if (draft.puzzles.size() > solutionRouteMaximumPuzzles) return "A route can contain at most 256 puzzles.";
-        for (const auto location : draft.puzzles) {
-            const auto* source = findSource(location);
-            if (source == nullptr || !source->available()) {
-                return puzzleLabel(location) + " has no available solution. Remove it or refresh the catalog.";
+        if (draft.puzzles.empty()) return Label("%s", "Select at least one puzzle with an available solution.");
+        if (draft.puzzles.size() > solutionRouteMaximumPuzzles) return Label("%s", tooManyPuzzles);
+        for (const PuzzleId id : draft.puzzles) {
+            const RoutePuzzle* puzzle = findPuzzle(id);
+            if (puzzle == nullptr || !puzzle->available) {
+                return Label("Puzzle %d has no available solution. Remove it or refresh the catalog.", id.value);
             }
         }
         return {};
     }
 
-    [[nodiscard]] std::string validationError() const
+    // Why the draft cannot be saved under a name, or nothing.
+    [[nodiscard]] Label saveError(std::string_view name) const
     {
-        return validationErrorForName(draft.name);
+        return validSolutionRouteSlug(name) ? puzzlesError() : Label("%s",
+            "Use 1-64 letters, digits, '-' or '_' for the route name; start with a letter or digit.");
     }
 
     void refreshLibrary()
     {
         try {
-            routes = listSolutionRoutes(routesRoot);
+            catalog.routes = savedRoutes(routesRoot);
         } catch (const std::exception& error) {
             setStatus(status + " Could not refresh the saved list: " + error.what(), true);
         }
     }
 
-    bool saveDraft(std::string name, bool saveAs)
+    // Saves the draft as `name`, in a new file or over the one that is open. A
+    // name that changed moves the file, unless the old one is to be kept.
+    bool save(const std::string& name, bool keepOld)
     {
-        const auto error = validationErrorForName(name);
-        if (!error.empty()) {
-            setStatus(error, true);
+        if (const Label error = saveError(name); !error.empty()) {
+            setStatus(std::string(error), true);
             return false;
         }
-        auto output = draft;
-        output.name = std::move(name);
-        const auto oldFile = selectedFile;
-        const auto oldSlug = oldFile.empty() ? std::string {} : routeSlug(oldFile);
-        const bool rename = !saveAs && !oldFile.empty() && oldSlug != output.name;
-        const bool overwrite = !saveAs && !oldFile.empty() && !rename;
+        const std::string oldSlug = keepOld ? std::string {} : selectedSlug;
+        const bool overwrite = oldSlug == name;
         try {
-            const auto file = saveSolutionRoute(routesRoot, output.name, output, overwrite);
-            selectedFile = file;
+            SolutionRoute output = draft;
+            output.name = name;
+            selectedFile = saveSolutionRoute(routesRoot, name, output, overwrite);
+            selectedSlug = name;
             draft = std::move(output);
             saved = draft;
             documentError.clear();
-            setStatus("Saved " + draft.name + '.');
-            if (rename) {
-                try {
-                    removeSolutionRoute(routesRoot, oldSlug);
-                } catch (const std::exception& removeError) {
-                    setStatus("Saved " + draft.name + "; the previous route " + oldSlug +
-                        " could not be removed: " + removeError.what(), true);
-                }
-            }
-            refreshLibrary();
-            return true;
-        } catch (const std::exception& saveError) {
-            setStatus("Could not save route: " + std::string(saveError.what()), true);
+            setStatus("Saved " + name + '.');
+        } catch (const std::exception& error) {
+            setStatus("Could not save route: " + std::string(error.what()), true);
             return false;
         }
+        if (!oldSlug.empty() && !overwrite) {
+            try {
+                removeSolutionRoute(routesRoot, oldSlug);
+            } catch (const std::exception& error) {
+                setStatus("Saved " + name + "; the previous route " + oldSlug +
+                    " could not be removed: " + error.what(), true);
+            }
+        }
+        refreshLibrary();
+        return true;
+    }
+
+    bool removeSelected()
+    {
+        try {
+            removeSolutionRoute(routesRoot, selectedSlug);
+        } catch (const std::exception& error) {
+            setStatus("Could not delete route: " + std::string(error.what()), true);
+            return false;
+        }
+        setStatus("Deleted " + selectedSlug + '.');
+        openNew();
+        refreshLibrary();
+        return true;
+    }
+
+    void openPopup(const char* name)
+    {
+        popupError.clear();
+        ImGui::OpenPopup(name);
     }
 
     void drawLibrary(const Context& context)
     {
+        const bool canOpen = !busy(context) && !dirty();
         ImGui::SeparatorText("Saved routes");
-        ImGui::BeginDisabled(scanning() || context.runPending || dirty());
-        if (ImGui::Button("New route")) {
-            newDocument();
+        if (button("New route", canOpen)) {
+            openNew();
             setStatus("New route: choose a name and puzzles.");
         }
-        ImGui::EndDisabled();
-        showHelp("Save or revert changes before opening another route.");
+        help("Save or revert changes before opening another route.");
         nextToolbarButton("Refresh");
-        ImGui::BeginDisabled(scanning() || context.runPending);
-        if (ImGui::Button("Refresh")) beginScan(context);
-        ImGui::EndDisabled();
-        showHelp("Refresh saved routes and campaign solution availability.");
+        if (button("Refresh", !busy(context))) beginScan(context.animations);
+        help("Refresh saved routes and campaign solution availability.");
         if (ImGui::BeginChild("SavedRouteList", { 0.0f, 135.0f }, ImGuiChildFlags_Borders)) {
-            if (routes.empty()) ImGui::TextDisabled("No saved routes. Create one below.");
-            for (const auto& document : routes) {
-                const auto name = document.route ? document.route->name : routeSlug(document.file);
-                const auto label = name + (document.error.empty() ? "" : " (unavailable)");
-                ImGui::PushID(pathText(document.file).c_str());
-                ImGui::BeginDisabled(scanning() || context.runPending || dirty());
-                if (ImGui::Selectable(label.c_str(), selectedFile == document.file)) loadDocument(document);
-                ImGui::EndDisabled();
-                if (!document.error.empty()) showHelp(document.error);
+            if (catalog.routes.empty()) ImGui::TextDisabled("No saved routes. Create one below.");
+            ImGui::BeginDisabled(!canOpen);
+            for (const SavedRoute& route : catalog.routes) {
+                ImGui::PushID(route.slug.c_str());
+                if (ImGui::Selectable(route.label.c_str(), selectedSlug == route.slug)) open(route);
+                if (!route.error.empty()) help(route.error);
                 ImGui::PopID();
             }
+            ImGui::EndDisabled();
         }
         ImGui::EndChild();
         if (dirty()) ImGui::TextDisabled("Save or revert changes before switching routes.");
-        ImGui::TextDisabled("%s", pathText(routesRoot).c_str());
+        debugUi::note(routesRootText);
     }
 
-    void drawDraftActions(const Context& context)
+    void drawDraft(const Context& context)
     {
         ImGui::SeparatorText("Route");
-        ImGui::BeginDisabled(scanning() || context.runPending);
+        ImGui::BeginDisabled(busy(context));
         ImGui::InputText("Name", &draft.name);
         if (ImGui::TreeNode("Playback settings")) {
             ImGui::InputScalar("Random seed", ImGuiDataType_U32, &draft.randomSeed);
             ImGui::TreePop();
         }
-        const auto error = validationError();
-        ImGui::BeginDisabled(!error.empty() || (!dirty() && !selectedFile.empty()));
-        if (ImGui::Button("Save route")) (void)saveDraft(draft.name, false);
-        ImGui::EndDisabled();
+        const Label error = saveError(draft.name);
+        const bool opened = !selectedFile.empty();
+        if (button("Save route", error.empty() && (dirty() || !opened))) save(draft.name, false);
         nextToolbarButton("Save as...");
-        bool puzzlesUsable = !draft.puzzles.empty();
-        for (const auto location : draft.puzzles) {
-            const auto* source = findSource(location);
-            puzzlesUsable = puzzlesUsable && source != nullptr && source->available();
-        }
-        ImGui::BeginDisabled(!puzzlesUsable);
-        if (ImGui::Button("Save as...")) {
+        if (button("Save as...", puzzlesError().empty())) {
             saveAsName = draft.name.empty() ? "new-route" : draft.name + "-copy";
-            popupError.clear();
-            ImGui::OpenPopup("Save route as");
+            openPopup(saveAsPopup);
         }
-        ImGui::EndDisabled();
         nextToolbarButton("Revert changes");
-        ImGui::BeginDisabled(!dirty());
-        if (ImGui::Button("Revert changes")) {
+        if (button("Revert changes", dirty())) {
             draft = saved;
             setStatus("Reverted unsaved changes.");
         }
-        ImGui::EndDisabled();
         nextToolbarButton("Delete...");
-        ImGui::BeginDisabled(selectedFile.empty() || dirty());
-        if (ImGui::Button("Delete...")) {
-            deleteTarget = selectedFile;
-            popupError.clear();
-            ImGui::OpenPopup("Delete saved route");
-        }
+        if (button("Delete...", opened && !dirty())) openPopup(deletePopup);
         ImGui::EndDisabled();
-        ImGui::EndDisabled();
-        if (!error.empty()) ImGui::TextWrapped("%s", error.c_str());
+        if (!error.empty()) paragraph(error);
         if (!documentError.empty()) ImGui::TextWrapped("Saved file: %s", documentError.c_str());
         if (dirty()) {
             ImGui::TextColored(debugUiColors::warning(), "Unsaved changes");
-        } else if (!selectedFile.empty()) {
+        } else if (opened) {
             ImGui::TextDisabled("Saved");
         }
     }
 
-    void drawPuzzleCatalog(const Context& context)
+    void drawPuzzle(const RoutePuzzle& puzzle)
     {
-        ImGui::SeparatorText("Choose puzzles");
-        const auto available = static_cast<std::size_t>(std::ranges::count_if(sources,
-            &SolutionRouteSource::available));
-        ImGui::Text("%zu selected / %zu available / %zu total", draft.puzzles.size(), available, sources.size());
-        ImGui::BeginDisabled(scanning() || context.runPending);
-        ImGui::BeginDisabled(available == 0 || available > solutionRouteMaximumPuzzles);
-        if (ImGui::Button("All available")) {
-            draft.puzzles.clear();
-            for (const auto& source : sources) {
-                if (source.available()) draft.puzzles.push_back(source.location);
-            }
+        bool chosen = contains(draft.puzzles, puzzle.id);
+        const bool full = !chosen && draft.puzzles.size() >= solutionRouteMaximumPuzzles;
+        ImGui::BeginDisabled((!puzzle.available && !chosen) || full);
+        if (ImGui::Checkbox("##Puzzle", &chosen)) {
+            if (chosen) draft.puzzles.push_back(puzzle.id);
+            else std::erase(draft.puzzles, puzzle.id);
         }
         ImGui::EndDisabled();
-        if (available > solutionRouteMaximumPuzzles) showHelp("Choose up to 256 puzzles per route.");
+        ImGui::SameLine();
+        debugUi::text(puzzle.label);
+        ImGui::SameLine();
+        if (puzzle.available) {
+            ImGui::TextDisabled("%zu inputs", puzzle.inputs);
+        } else {
+            ImGui::TextColored(debugUiColors::warning(), "Unavailable");
+        }
+        help(full ? std::string_view(tooManyPuzzles) : puzzle.detail);
+    }
+
+    void drawPuzzles(const Context& context)
+    {
+        const std::size_t available = availableCount();
+        ImGui::SeparatorText("Choose puzzles");
+        ImGui::Text("%zu selected / %zu available / %zu total", draft.puzzles.size(), available,
+            catalog.puzzles.size());
+        ImGui::BeginDisabled(busy(context));
+        if (button("All available", available != 0 && available <= solutionRouteMaximumPuzzles)) {
+            draft.puzzles.clear();
+            for (const RoutePuzzle& puzzle : catalog.puzzles) {
+                if (puzzle.available) draft.puzzles.push_back(puzzle.id);
+            }
+        }
+        if (available > solutionRouteMaximumPuzzles) help("Choose up to 256 puzzles per route.");
         nextToolbarButton("None");
-        ImGui::BeginDisabled(draft.puzzles.empty());
-        if (ImGui::Button("None")) draft.puzzles.clear();
-        ImGui::EndDisabled();
+        if (button("None", !draft.puzzles.empty())) draft.puzzles.clear();
         if (ImGui::BeginChild("RoutePuzzleCatalog", { 0.0f, 270.0f }, ImGuiChildFlags_Borders)) {
-            for (const auto& source : sources) {
-                ImGui::PushID(source.location.value);
-                bool checked = selected(source.location);
-                const bool capacity = draft.puzzles.size() >= solutionRouteMaximumPuzzles && !checked;
-                ImGui::BeginDisabled((!source.available() && !checked) || capacity);
-                const auto label = source.label.empty() ? puzzleLabel(source.location) : source.label;
-                if (ImGui::Checkbox("##Puzzle", &checked)) select(source.location, checked);
-                ImGui::EndDisabled();
-                ImGui::SameLine();
-                ImGui::TextUnformatted(label.c_str());
-                ImGui::SameLine();
-                if (source.available()) {
-                    ImGui::TextDisabled("%zu inputs", source.inputs);
-                    showHelp(pathText(source.solutionFile));
-                } else {
-                    ImGui::TextColored(debugUiColors::warning(), "Unavailable");
-                    showHelp(source.error);
-                }
-                if (capacity) showHelp("A route can contain at most 256 puzzles.");
+            for (const RoutePuzzle& puzzle : catalog.puzzles) {
+                ImGui::PushID(puzzle.id.value);
+                drawPuzzle(puzzle);
                 ImGui::PopID();
             }
-            if (sources.empty()) ImGui::TextDisabled("No campaign puzzles found. Check the catalog status and refresh.");
+            if (catalog.puzzles.empty()) {
+                ImGui::TextDisabled("No campaign puzzles found. Check the catalog status and refresh.");
+            }
         }
         ImGui::EndChild();
         ImGui::EndDisabled();
@@ -388,150 +414,114 @@ struct SolutionRouteDebugUi::Impl {
 
     void drawPlaybackOrder(const Context& context)
     {
+        auto& puzzles = draft.puzzles;
         ImGui::SeparatorText("Playback order");
-        if (draft.puzzles.empty()) ImGui::TextDisabled("Select puzzles above to build a route.");
-        ImGui::BeginDisabled(scanning() || context.runPending);
-        std::optional<std::size_t> remove;
-        std::optional<std::pair<std::size_t, int>> reorder;
-        for (std::size_t index = 0; index < draft.puzzles.size(); ++index) {
+        if (puzzles.empty()) ImGui::TextDisabled("Select puzzles above to build a route.");
+        ImGui::BeginDisabled(busy(context));
+        std::optional<std::size_t> removed;
+        // The later one of two puzzles to swap.
+        std::optional<std::size_t> swapped;
+        for (std::size_t index = 0; index < puzzles.size(); ++index) {
             ImGui::PushID(static_cast<int>(index));
-            ImGui::BeginDisabled(index == 0);
-            const bool moveUp = ImGui::SmallButton("Up");
-            ImGui::EndDisabled();
+            if (debugUi::smallButton("Up", index != 0)) swapped = index;
             nextToolbarButton("Down");
-            ImGui::BeginDisabled(index + 1 == draft.puzzles.size());
-            const bool moveDown = ImGui::SmallButton("Down");
-            ImGui::EndDisabled();
+            if (debugUi::smallButton("Down", index + 1 != puzzles.size())) swapped = index + 1;
             nextToolbarButton("Remove");
-            if (ImGui::SmallButton("Remove")) remove = index;
+            if (ImGui::SmallButton("Remove")) removed = index;
             ImGui::SameLine();
-            const auto* source = findSource(draft.puzzles[index]);
-            const auto label = source && !source->label.empty() ? source->label : puzzleLabel(draft.puzzles[index]);
-            ImGui::Text("%zu. %s%s", index + 1, label.c_str(),
-                source && source->available() ? "" : " (unavailable)");
-            if (moveUp) reorder = std::pair { index, -1 };
-            if (moveDown) reorder = std::pair { index, 1 };
+            const RoutePuzzle* puzzle = findPuzzle(puzzles[index]);
+            ImGui::Text("%zu. %s%s", index + 1,
+                puzzle != nullptr ? puzzle->label.c_str() : Label("Puzzle %d", puzzles[index].value),
+                puzzle != nullptr && puzzle->available ? "" : " (unavailable)");
             ImGui::PopID();
         }
-        if (remove) draft.puzzles.erase(draft.puzzles.begin() + static_cast<std::ptrdiff_t>(*remove));
-        else if (reorder) {
-            const auto [index, direction] = *reorder;
-            const auto next = direction < 0 ? index - 1 : index + 1;
-            std::swap(draft.puzzles[index], draft.puzzles[next]);
+        if (removed) {
+            puzzles.erase(puzzles.begin() + static_cast<std::ptrdiff_t>(*removed));
+        } else if (swapped) {
+            std::swap(puzzles[*swapped - 1], puzzles[*swapped]);
         }
         ImGui::EndDisabled();
     }
 
-    void drawDialogs(const Context& context)
+    // The end of a popup: a button that does what it is for and one that does
+    // not. The popup stays open to show the error if that fails.
+    void drawPopupButtons(const char* label, bool enabled, const auto& act)
     {
-        if (ImGui::BeginPopupModal("Save route as", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        if (!popupError.empty()) paragraph(popupError);
+        if (button(label, enabled)) {
+            if (act()) ImGui::CloseCurrentPopup();
+            else popupError = status;
+        }
+        nextToolbarButton("Cancel");
+        if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+    }
+
+    void drawPopups(const Context& context)
+    {
+        if (ImGui::BeginPopupModal(saveAsPopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
             ImGui::InputText("New name", &saveAsName);
-            const bool valid = validSolutionRouteSlug(saveAsName);
             ImGui::TextDisabled("Letters, digits, '-' and '_'; at most 64 characters.");
-            const auto selectionError = validationErrorForName(saveAsName);
-            if (!selectionError.empty()) ImGui::TextWrapped("%s", selectionError.c_str());
-            if (!popupError.empty()) ImGui::TextWrapped("%s", popupError.c_str());
-            ImGui::BeginDisabled(!valid || !selectionError.empty() || context.runPending || scanning());
-            if (ImGui::Button("Save copy")) {
-                if (saveDraft(saveAsName, true)) ImGui::CloseCurrentPopup();
-                else popupError = status;
-            }
-            ImGui::EndDisabled();
-            nextToolbarButton("Cancel");
-            if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+            const Label error = saveError(saveAsName);
+            if (!error.empty()) paragraph(error);
+            drawPopupButtons("Save copy", error.empty() && !busy(context), [&] { return save(saveAsName, true); });
             ImGui::EndPopup();
         }
-        if (ImGui::BeginPopupModal("Delete saved route", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-            ImGui::Text("Delete saved route '%s'?", routeSlug(deleteTarget).c_str());
-            if (!popupError.empty()) ImGui::TextWrapped("%s", popupError.c_str());
-            ImGui::BeginDisabled(deleteTarget.empty() || context.runPending || scanning());
-            if (ImGui::Button("Delete route")) {
-                try {
-                    const auto slug = routeSlug(deleteTarget);
-                    removeSolutionRoute(routesRoot, slug);
-                    newDocument();
-                    setStatus("Deleted " + slug + '.');
-                    refreshLibrary();
-                    ImGui::CloseCurrentPopup();
-                } catch (const std::exception& error) {
-                    setStatus("Could not delete route: " + std::string(error.what()), true);
-                    popupError = status;
-                }
-            }
-            ImGui::EndDisabled();
-            nextToolbarButton("Cancel");
-            if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+        if (ImGui::BeginPopupModal(deletePopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+            ImGui::Text("Delete saved route '%s'?", selectedSlug.c_str());
+            drawPopupButtons("Delete route", !busy(context), [&] { return removeSelected(); });
             ImGui::EndPopup();
         }
     }
-#endif
+
+    [[nodiscard]] bool drawRun(const Context& context)
+    {
+        ImGui::Separator();
+        const bool pressed = button("Run saved route",
+            !busy(context) && context.runUnavailable.empty() && !dirty() && !selectedFile.empty() &&
+                documentError.empty() && saveError(draft.name).empty());
+        if (dirty()) help("Save the route before running it.");
+        if (!context.runUnavailable.empty()) {
+            help(context.runUnavailable);
+            paragraph(context.runUnavailable);
+        } else if (context.runPending) {
+            ImGui::TextDisabled("Preparing performance run...");
+        }
+        return pressed;
+    }
+
+    void drawStatus() const
+    {
+        if (status.empty()) return;
+        if (statusError) ImGui::PushStyleColor(ImGuiCol_Text, debugUiColors::warning());
+        paragraph(status);
+        if (statusError) ImGui::PopStyleColor();
+    }
 };
 
-SolutionRouteDebugUi::SolutionRouteDebugUi()
-    : impl_(std::make_unique<Impl>())
+SolutionRouteDebugUi::SolutionRouteDebugUi(const std::filesystem::path& campaignRoot)
+    : impl_(std::make_unique<Impl>(campaignRoot))
 {
 }
 
 SolutionRouteDebugUi::~SolutionRouteDebugUi() = default;
 
-void SolutionRouteDebugUi::draw(const Context& context)
+const std::filesystem::path* SolutionRouteDebugUi::draw(const Context& context)
 {
-#if SOKOBAN_ENABLE_DEBUG_UI
     impl_->collectScan();
-    const bool rootsChanged = impl_->campaignRoot != context.campaignRoot ||
-        impl_->solutionsRoot != context.solutionsRoot || impl_->routesRoot != context.routesRoot;
-    if (rootsChanged) {
-        if (impl_->scanning()) {
-            ImGui::TextDisabled("Waiting for the previous catalog refresh...");
-            return;
-        }
-        impl_->campaignRoot = context.campaignRoot;
-        impl_->solutionsRoot = context.solutionsRoot;
-        impl_->routesRoot = context.routesRoot;
-        impl_->sources.clear();
-        impl_->routes.clear();
-        impl_->newDocument();
-        impl_->scanned = false;
-        impl_->selectFirstAfterScan = true;
-    }
-    if (!impl_->scanned && !impl_->scanning()) impl_->beginScan(context);
+    if (!impl_->scanned && !impl_->scanning()) impl_->beginScan(context.animations);
     ImGui::PushID(this);
     ImGui::TextWrapped("Create a saved performance route from campaign solutions. "
         "Run closes this editor and starts an isolated performance run.");
     impl_->drawLibrary(context);
-    impl_->drawDraftActions(context);
-    impl_->drawPuzzleCatalog(context);
+    impl_->drawDraft(context);
+    impl_->drawPuzzles(context);
     impl_->drawPlaybackOrder(context);
-    ImGui::Separator();
-    const bool canRun = !impl_->scanning() && !context.runPending && context.runAvailable && !impl_->dirty() &&
-        !impl_->selectedFile.empty() && impl_->documentError.empty() &&
-        impl_->validationError().empty() && static_cast<bool>(context.run);
-    ImGui::BeginDisabled(!canRun);
-    if (ImGui::Button("Run saved route")) {
-        try {
-            context.run(impl_->selectedFile);
-            impl_->setStatus("Starting isolated performance run...");
-        } catch (const std::exception& error) {
-            impl_->setStatus("Could not start route: " + std::string(error.what()), true);
-        }
-    }
-    ImGui::EndDisabled();
-    if (impl_->dirty()) showHelp("Save the route before running it.");
-    if (!context.runAvailable && !context.status.empty()) showHelp(context.status);
-    if (context.runPending && context.status.empty()) ImGui::TextDisabled("Preparing performance run...");
-    if (!context.status.empty()) ImGui::TextWrapped("%s", context.status.c_str());
-    if (!impl_->status.empty()) {
-        if (impl_->statusError) {
-            ImGui::PushStyleColor(ImGuiCol_Text, debugUiColors::warning());
-        }
-        ImGui::TextWrapped("%s", impl_->status.c_str());
-        if (impl_->statusError) ImGui::PopStyleColor();
-    }
-    impl_->drawDialogs(context);
+    const bool run = impl_->drawRun(context);
+    if (run) impl_->setStatus("Starting isolated performance run...");
+    impl_->drawStatus();
+    impl_->drawPopups(context);
     ImGui::PopID();
-#else
-    (void)context;
-#endif
+    return run ? &impl_->selectedFile : nullptr;
 }
 
 } // namespace sokoban

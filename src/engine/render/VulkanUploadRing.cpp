@@ -102,4 +102,24 @@ void VulkanUploadRing::abandon(Reservation reservation)
     allocator_.abandon(reservation);
 }
 
+bool VulkanUploadRing::finished(const Upload& upload) const
+{
+    if (!upload.submitted || !upload.fence) return false;
+    const VkResult status = vkGetFenceStatus(device_, upload.fence);
+    if (status == VK_NOT_READY) return false;
+    vkCheck(status, "vkGetFenceStatus upload failed");
+    return true;
+}
+
+void VulkanUploadRing::release(Upload& upload, VkCommandPool commandPool)
+{
+    if (upload.staging.valid()) {
+        if (upload.submitted) complete(upload.staging);
+        else abandon(upload.staging);
+    }
+    if (upload.fence) vkDestroyFence(device_, upload.fence, nullptr);
+    if (upload.commandBuffer) vkFreeCommandBuffers(device_, commandPool, 1, &upload.commandBuffer);
+    upload = {};
+}
+
 } // namespace sokoban

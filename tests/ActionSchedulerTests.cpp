@@ -78,9 +78,9 @@ void testIndependentActionsRunTogether()
 
     CHECK(!firstClaims.pressurePlateActivityChanged);
     CHECK(!secondClaims.pressurePlateActivityChanged);
-    CHECK(started(scheduler.tryStart(first, firstClaims)));
+    CHECK(started(scheduler.tryStart({ .plan = first, .reservations = firstClaims })));
     // Nowhere near the first, so it starts while that one is still running.
-    CHECK(started(scheduler.tryStart(second, secondClaims)));
+    CHECK(started(scheduler.tryStart({ .plan = second, .reservations = secondClaims })));
     CHECK(scheduler.inFlight().size() == 2);
     CHECK(!scheduler.idle());
 
@@ -108,11 +108,11 @@ void testButtonPulseLifetimeCannotOverlapOtherWorldSteps()
     ActionPlan pulse { .before = before, .after = before, .durationSeconds = 0.1f };
     pulse.after.activeButtons = { cell(0, 0) };
     const auto [move, claims] = movePlan(before, 0, cell(6, 0), 0.5f);
-    CHECK(started(scheduler.tryStart(move, claims)));
-    CHECK(!started(scheduler.tryStart(pulse, {})));
+    CHECK(started(scheduler.tryStart({ .plan = move, .reservations = claims })));
+    CHECK(!started(scheduler.tryStart({ .plan = pulse })));
     (void)scheduler.advance(0.5f);
-    CHECK(started(scheduler.tryStart(pulse, {})));
-    CHECK(!started(scheduler.tryStart(move, claims)));
+    CHECK(started(scheduler.tryStart({ .plan = pulse })));
+    CHECK(!started(scheduler.tryStart({ .plan = move, .reservations = claims })));
     (void)scheduler.advance(0.1f);
     CHECK(scheduler.state().activeButtons == pulse.after.activeButtons);
     const GameState pressed = scheduler.state();
@@ -120,8 +120,8 @@ void testButtonPulseLifetimeCannotOverlapOtherWorldSteps()
     first.after.activeButtons.clear();
     auto [second, secondClaims] = movePlan(pressed, 1, cell(6, 9), 0.2f);
     second.after.activeButtons.clear();
-    CHECK(started(scheduler.tryStart(first, firstClaims)));
-    CHECK(!started(scheduler.tryStart(second, secondClaims)));
+    CHECK(started(scheduler.tryStart({ .plan = first, .reservations = firstClaims })));
+    CHECK(!started(scheduler.tryStart({ .plan = second, .reservations = secondClaims })));
     (void)scheduler.advance(0.5f);
     CHECK(scheduler.state().activeButtons.empty());
 }
@@ -135,18 +135,18 @@ void testLeverTransitionsSerializeButSteadySignalsAllowConcurrentMovement()
     ActionPlan toggle { .before = before, .after = before, .durationSeconds = 0.1f };
     toggle.after.activeLevers = { cell(0, 0) };
     const auto [move, claims] = movePlan(before, 0, cell(6, 0), 0.5f);
-    CHECK(started(scheduler.tryStart(move, claims)));
-    CHECK(!started(scheduler.tryStart(toggle, {})));
+    CHECK(started(scheduler.tryStart({ .plan = move, .reservations = claims })));
+    CHECK(!started(scheduler.tryStart({ .plan = toggle })));
     (void)scheduler.advance(0.5f);
-    CHECK(started(scheduler.tryStart(toggle, {})));
-    CHECK(!started(scheduler.tryStart(move, claims)));
+    CHECK(started(scheduler.tryStart({ .plan = toggle })));
+    CHECK(!started(scheduler.tryStart({ .plan = move, .reservations = claims })));
     (void)scheduler.advance(0.1f);
     CHECK(scheduler.state().activeLevers == toggle.after.activeLevers);
     const GameState on = scheduler.state();
     const auto [first, firstClaims] = movePlan(on, 0, cell(7, 0), 0.5f);
     const auto [second, secondClaims] = movePlan(on, 1, cell(6, 9), 0.2f);
-    CHECK(started(scheduler.tryStart(first, firstClaims)));
-    CHECK(started(scheduler.tryStart(second, secondClaims)));
+    CHECK(started(scheduler.tryStart({ .plan = first, .reservations = firstClaims })));
+    CHECK(started(scheduler.tryStart({ .plan = second, .reservations = secondClaims })));
     (void)scheduler.advance(0.5f);
     CHECK(scheduler.state().activeLevers == toggle.after.activeLevers);
 }
@@ -161,11 +161,11 @@ void testFloorCollapseExcludesStalePlans()
     const auto [move, claims] = movePlan(before, 0, cell(6, 0), 0.5f);
     ActionScheduler scheduler;
     scheduler.reset(before, 0.1f);
-    CHECK(started(scheduler.tryStart(move, claims)));
-    CHECK(!started(scheduler.tryStart(leave, {})));
+    CHECK(started(scheduler.tryStart({ .plan = move, .reservations = claims })));
+    CHECK(!started(scheduler.tryStart({ .plan = leave })));
     scheduler.reset(before, 0.1f);
-    CHECK(started(scheduler.tryStart(leave, {})));
-    CHECK(!started(scheduler.tryStart(move, claims)));
+    CHECK(started(scheduler.tryStart({ .plan = leave })));
+    CHECK(!started(scheduler.tryStart({ .plan = move, .reservations = claims })));
     (void)scheduler.advance(0.1f);
     CHECK(scheduler.state() == leave.after);
 }
@@ -183,8 +183,8 @@ void testPressurePlateTransitionsSerializeBothAdmissionOrders()
         firstClaims.pressurePlateActivityChanged = transitionFirst;
         secondClaims.pressurePlateActivityChanged = !transitionFirst;
 
-        CHECK(started(scheduler.tryStart(first, firstClaims)));
-        const auto refused = scheduler.tryStart(second, secondClaims);
+        CHECK(started(scheduler.tryStart({ .plan = first, .reservations = firstClaims })));
+        const auto refused = scheduler.tryStart({ .plan = second, .reservations = secondClaims });
         CHECK(!started(refused));
         if (const auto* rejection =
                 std::get_if<ActionScheduler::Rejection>(&refused)) {
@@ -199,7 +199,7 @@ void testPressurePlateTransitionsSerializeBothAdmissionOrders()
         auto [retry, retryClaims] =
             movePlan(scheduler.state(), 1, cell(6, 9), 0.2f);
         retryClaims.pressurePlateActivityChanged = !transitionFirst;
-        CHECK(started(scheduler.tryStart(retry, retryClaims)));
+        CHECK(started(scheduler.tryStart({ .plan = retry, .reservations = retryClaims })));
         (void)scheduler.advance(0.2f);
         CHECK(scheduler.state().movables[0].cell == cell(6, 0));
         CHECK(scheduler.state().movables[1].cell == cell(6, 9));
@@ -216,8 +216,8 @@ void testPressurePlateTransitionExemptsItsOwnCausalGroup()
     auto [second, secondClaims] =
         movePlan(scheduler.state(), 1, cell(6, 9), 0.2f);
     firstClaims.pressurePlateActivityChanged = true;
-    CHECK(started(scheduler.tryStart(first, firstClaims, {}, 17)));
-    CHECK(started(scheduler.tryStart(second, secondClaims, {}, 17)));
+    CHECK(started(scheduler.tryStart({ .plan = first, .reservations = firstClaims }, 17)));
+    CHECK(started(scheduler.tryStart({ .plan = second, .reservations = secondClaims }, 17)));
     CHECK(scheduler.inFlight().size() == 2);
 
     ActionPlan unrelated {
@@ -225,10 +225,10 @@ void testPressurePlateTransitionExemptsItsOwnCausalGroup()
         .after = scheduler.state(),
         .durationSeconds = 0.1f,
     };
-    CHECK(!started(scheduler.tryStart(unrelated, {}, {}, 18)));
+    CHECK(!started(scheduler.tryStart({ .plan = unrelated }, 18)));
     (void)scheduler.advance(0.2f);
     CHECK(scheduler.idle());
-    CHECK(started(scheduler.tryStart(unrelated, {}, {}, 18)));
+    CHECK(started(scheduler.tryStart({ .plan = unrelated }, 18)));
 
     scheduler.reset(twoRocks(), 0.1f);
     CHECK(!scheduler.tryStartAll({
@@ -250,7 +250,7 @@ void testPressurePlateTransitionRejectsAnEntireBatch()
         movePlan(scheduler.state(), 0, cell(6, 0), 0.2f);
     const auto [independent, independentClaims] =
         movePlan(scheduler.state(), 1, cell(6, 9), 0.2f);
-    CHECK(started(scheduler.tryStart(running, runningClaims)));
+    CHECK(started(scheduler.tryStart({ .plan = running, .reservations = runningClaims })));
     ActionPlan transition {
         .before = scheduler.state(),
         .after = scheduler.state(),
@@ -266,7 +266,7 @@ void testPressurePlateTransitionRejectsAnEntireBatch()
     CHECK(scheduler.admissionStats().admitted == 1);
 
     // The acceptable prefix was not admitted and left no claims or IDs behind.
-    const auto admitted = scheduler.tryStart(independent, independentClaims);
+    const auto admitted = scheduler.tryStart({ .plan = independent, .reservations = independentClaims });
     CHECK(started(admitted));
     if (const auto* action = std::get_if<ActionScheduler::Started>(&admitted)) {
         CHECK(action->id == 2);
@@ -285,7 +285,7 @@ void testConflictingActionIsRefused()
 
     const auto [first, firstClaims] =
         movePlan(scheduler.state(), 0, cell(6, 0), 0.5f);
-    CHECK(started(scheduler.tryStart(first, firstClaims)));
+    CHECK(started(scheduler.tryStart({ .plan = first, .reservations = firstClaims })));
 
     // Wants the cell the first action is about to come to rest on.
     ActionPlan intruder;
@@ -297,7 +297,7 @@ void testConflictingActionIsRefused()
     intruderClaims.cells.push_back({
         .cell = cell(6, 0), .firstStep = 0, .lastStep = std::nullopt });
 
-    const auto result = scheduler.tryStart(intruder, intruderClaims);
+    const auto result = scheduler.tryStart({ .plan = intruder, .reservations = intruderClaims });
     CHECK(!started(result));
     if (const auto* rejection =
             std::get_if<ActionScheduler::Rejection>(&result)) {
@@ -316,7 +316,7 @@ void testConflictingActionIsRefused()
     ActionReservations elsewhere;
     elsewhere.cells.push_back({
         .cell = cell(7, 0), .firstStep = 0, .lastStep = std::nullopt });
-    CHECK(started(scheduler.tryStart(intruder, elsewhere)));
+    CHECK(started(scheduler.tryStart({ .plan = intruder, .reservations = elsewhere })));
 }
 
 void testCommitsAreDeltasNotWholeStates()
@@ -335,8 +335,8 @@ void testCommitsAreDeltasNotWholeStates()
     CHECK(first.after.movables[1].cell == cell(5, 9));   // stale by design
     CHECK(second.after.movables[0].cell == cell(5, 0));
 
-    CHECK(started(scheduler.tryStart(first, firstClaims)));
-    CHECK(started(scheduler.tryStart(second, secondClaims)));
+    CHECK(started(scheduler.tryStart({ .plan = first, .reservations = firstClaims })));
+    CHECK(started(scheduler.tryStart({ .plan = second, .reservations = secondClaims })));
 
     const std::vector<ActionScheduler::InFlight> done = scheduler.advance(0.15f);
     CHECK(done.size() == 2);
@@ -356,8 +356,8 @@ void testCompletionOrderIsDeterministic()
             movePlan(scheduler.state(), 0, cell(6, 0), 0.2f);
         const auto [b, bClaims] =
             movePlan(scheduler.state(), 1, cell(6, 9), 0.1f);
-        static_cast<void>(scheduler.tryStart(a, aClaims));
-        static_cast<void>(scheduler.tryStart(b, bClaims));
+        static_cast<void>(scheduler.tryStart({ .plan = a, .reservations = aClaims }));
+        static_cast<void>(scheduler.tryStart({ .plan = b, .reservations = bClaims }));
         return scheduler.advance(0.5f);
     };
     const std::vector<ActionScheduler::InFlight> first = run();
@@ -389,7 +389,7 @@ void testSharedClockPlacesClaims()
     ActionReservations late;
     late.cells.push_back({
         .cell = cell(9, 0), .firstStep = 4, .lastStep = std::nullopt });
-    CHECK(started(scheduler.tryStart(slow, late)));
+    CHECK(started(scheduler.tryStart({ .plan = slow, .reservations = late })));
 
     // Probed with a plan that moves nothing, so that only the claims are under
     // test. Reusing `slow` here would now be refused before the table is ever
@@ -405,12 +405,12 @@ void testSharedClockPlacesClaims()
     ActionReservations nowAndGone;
     nowAndGone.cells.push_back({
         .cell = cell(9, 0), .firstStep = 0, .lastStep = 1 });
-    CHECK(started(scheduler.tryStart(probe, nowAndGone)));
+    CHECK(started(scheduler.tryStart({ .plan = probe, .reservations = nowAndGone })));
 
     // But three steps in, the same claim lands on top of it.
     static_cast<void>(scheduler.advance(0.3f));
     CHECK(scheduler.currentStep() == 3);
-    CHECK(!started(scheduler.tryStart(probe, nowAndGone)));
+    CHECK(!started(scheduler.tryStart({ .plan = probe, .reservations = nowAndGone })));
 }
 
 void testProgressStateAdvancesAtLegBoundaries()
@@ -432,7 +432,7 @@ void testProgressStateAdvancesAtLegBoundaries()
         legs.push_back(std::move(leg));
     }
 
-    CHECK(started(scheduler.tryStart(slide, {}, legs)));
+    CHECK(started(scheduler.tryStart({ .plan = slide, .legs = legs })));
     CHECK(scheduler.stateAtCurrentProgress().movables[0].cell == cell(5, 0));
 
     scheduler.advanceClock(0.09f);
@@ -455,7 +455,7 @@ void testResetClearsEverything()
     scheduler.reset(twoRocks(), 0.1f);
     const auto [plan, claims] =
         movePlan(scheduler.state(), 0, cell(6, 0), 0.5f);
-    CHECK(started(scheduler.tryStart(plan, claims)));
+    CHECK(started(scheduler.tryStart({ .plan = plan, .reservations = claims })));
     static_cast<void>(scheduler.advance(0.2f));
     CHECK(!scheduler.idle());
 
@@ -464,7 +464,7 @@ void testResetClearsEverything()
     CHECK(scheduler.currentStep() == 0);
     CHECK(scheduler.state().movables[0].cell == cell(5, 0));
     // The old action's claims went with it.
-    CHECK(started(scheduler.tryStart(plan, claims)));
+    CHECK(started(scheduler.tryStart({ .plan = plan, .reservations = claims })));
 }
 
 void testVariableLegDurationsDriveProgressAndCues()
@@ -517,7 +517,7 @@ void testZeroDurationActionCompletesImmediately()
     scheduler.reset(twoRocks(), 0.1f);
     const auto [plan, claims] =
         movePlan(scheduler.state(), 0, cell(6, 0), 0.0f);
-    CHECK(started(scheduler.tryStart(plan, claims)));
+    CHECK(started(scheduler.tryStart({ .plan = plan, .reservations = claims })));
     const std::vector<ActionScheduler::InFlight> done = scheduler.advance(0.0f);
     CHECK(done.size() == 1);
     CHECK(scheduler.idle());

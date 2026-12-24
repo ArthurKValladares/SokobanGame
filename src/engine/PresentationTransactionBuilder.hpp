@@ -53,6 +53,9 @@ public:
     [[nodiscard]] ActionPresentationTimeline build() const;
 
 private:
+    // `dependents` counts the intents that led here, to notice a cycle.
+    [[nodiscard]] float startOf(AnimationIntentId id, std::size_t dependents = 0) const;
+
     const AnimationCatalog* catalog_ = nullptr;
     std::vector<ActionMotionTrack> motions_;
     std::vector<ActionAnimationTrack> initialTracks_;

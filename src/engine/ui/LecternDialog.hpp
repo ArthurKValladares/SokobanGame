@@ -52,6 +52,7 @@ private:
         float scale = 1.0f;
         bool error = false;
     };
+    class LineBuilder;
     void rebuildLines(
         UiContext& ui,
         std::string_view text,

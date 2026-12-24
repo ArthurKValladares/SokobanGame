@@ -325,6 +325,8 @@ struct HeroMovementTarget {
     MoveDirection direction);
 [[nodiscard]] GridPosition3 movementTarget(
     GridPosition3 origin, MoveDirection direction, int stepDistance = 1);
+// The way that a directional tile faces, for those that start out facing north.
+[[nodiscard]] std::optional<MoveDirection> tileDirection(TileType tile);
 [[nodiscard]] std::optional<MoveDirection> conveyorDirectionForTile(TileType tile);
 [[nodiscard]] std::optional<MoveDirection> waterStreamDirectionForTile(TileType tile);
 // A stream occupies the water volume immediately below a floating unit.
@@ -342,6 +344,14 @@ struct HeroMovementTarget {
 // values turn counter-clockwise).
 [[nodiscard]] MoveDirection rotateDirection(
     MoveDirection direction, int quarterTurns);
+// Clockwise quarter turns from one direction to the other, 0-3.
+[[nodiscard]] int quarterTurnsBetween(MoveDirection from, MoveDirection to);
+// Quarter turns that make a model look in a direction. Models are built to
+// look Down.
+[[nodiscard]] inline uint32_t facingQuarterTurns(MoveDirection direction)
+{
+    return static_cast<uint32_t>(quarterTurnsBetween(MoveDirection::Down, direction));
+}
 // `quarterTurns` advanced by a signed number of quarter turns, kept in 0-3.
 [[nodiscard]] uint8_t addQuarterTurns(uint8_t quarterTurns, int delta);
 // The direction a live turret movable fires: its authored tile direction
@@ -349,9 +359,6 @@ struct HeroMovementTarget {
 // anything that is not a turret.
 [[nodiscard]] std::optional<MoveDirection> turretDirection(
     const GameState::Movable& movable);
-// A mirror tile turned by `quarterTurns` clockwise quarter turns, keeping its
-// kind (magic or plain); any other tile is returned unchanged.
-[[nodiscard]] TileType rotateMirrorTile(TileType tile, int quarterTurns);
 // Quarter turns rotators have applied to the mirror at `cell` (0 if none).
 [[nodiscard]] uint8_t mirrorQuarterTurnsAt(
     const GameState& state, GridPosition3 cell);
@@ -468,14 +475,14 @@ struct MirrorFaces {
     const Puzzle& puzzle,
     const GameState& state,
     const Puzzle::Gate& gate);
-// True while every pressure plate linked to the rotator has a live occupant.
-// A rotator turns its occupant only on the step this becomes true, so a unit
-// left standing on a pressed plate does not keep the rotator spinning.
 [[nodiscard]] bool isLockPlateEnabled(
     const Puzzle& puzzle, const GameState& state, const Puzzle::LockPlate& plate);
 [[nodiscard]] bool isUnitLocked(
     const Puzzle& puzzle, const GameState& state, GridPosition3 cell);
 
+// True while every pressure plate linked to the rotator has a live occupant.
+// A rotator turns its occupant only on the step this becomes true, so a unit
+// left standing on a pressed plate does not keep the rotator spinning.
 [[nodiscard]] bool isRotatorEngaged(
     const Puzzle& puzzle,
     const GameState& state,
@@ -492,6 +499,8 @@ struct MirrorFaces {
     const Puzzle::Minecart& minecart);
 [[nodiscard]] bool isPistonEngaged(
     const Puzzle& puzzle, const GameState& state, const Puzzle::Piston& piston);
+[[nodiscard]] MoveDirection pistonDirection(
+    const Puzzle& puzzle, const Puzzle::Piston& piston);
 [[nodiscard]] GridPosition3 pistonHeadCell(
     const Puzzle& puzzle, const Puzzle::Piston& piston);
 // An End authored one layer above a movable stays on that original support.
@@ -574,8 +583,9 @@ struct InvalidMirrorPreview {
 // determines which movables to push and which beam emitters to turn.
 [[nodiscard]] std::optional<MirrorActivationPreview> previewActivation(
     const Puzzle& puzzle, const GameState& state);
-// Attempted reflection paths that cannot execute, including blocked incoming
-// sightlines. Uses Activate's switch state and the same portal/chain tracing.
+// Attempted reflection paths that cannot execute. A mirror whose view of the
+// unit is blocked attempts nothing. Uses Activate's switch state and the same
+// portal/chain tracing.
 // Returned geometry is for warning previews only; it never grants activation.
 // Entities retain their source identity and intended destination for red ghosts.
 [[nodiscard]] InvalidMirrorPreview previewInvalidMirrors(

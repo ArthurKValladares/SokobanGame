@@ -35,6 +35,15 @@ struct IsoRenderLayout {
     float farthestDepth = 1.0f;
 };
 
+// Where a projected point is on a target of that many pixels.
+[[nodiscard]] constexpr Vec2 clipToPixels(Vec3 clip, Vec2 extent)
+{
+    return {
+        (clip.x + 1.0f) * 0.5f * extent.x,
+        (1.0f - clip.y) * 0.5f * extent.y,
+    };
+}
+
 // The same transform as projectIsoPointToClip, as a matrix.
 //
 // The two exist together on purpose. The matrix is what the GPU gets, so that
@@ -73,7 +82,7 @@ struct ShadowRenderLayout {
 // The rectangle of the board the camera frames, in world units: the frame's
 // camera extent, panned by its offset and part-way to its transition target,
 // or the whole board when the frame fits the camera to its content.
-// calculateIsoLayout aims the camera at the same rectangle, so something
+// boardCameraPose aims the camera at the same rectangle, so something
 // placed around it follows an overworld pan and a zoom out to the whole map.
 struct FramedBoardArea {
     Vec2 minimum {};
@@ -117,6 +126,12 @@ struct ModelTransformPoints {
     Vec3 xPoint {};
     Vec3 yPoint {};
     Vec3 zPoint {};
+
+    [[nodiscard]] Vec3 place(Vec3 modelPoint) const
+    {
+        return origin + (xPoint - origin) * modelPoint.x +
+            (yPoint - origin) * modelPoint.y + (zPoint - origin) * modelPoint.z;
+    }
 };
 
 enum class PreparedSurfaceMaterial : uint8_t {
@@ -207,12 +222,6 @@ struct PreparedIsoFace {
     // What the GPU draws. World space since C1; the vertex shader applies the
     // camera.
     std::array<Vec3, 4> worldVertices {};
-    // What picking uses: the same corners in normalised device coordinates,
-    // with the view-space w that produced them. Rendering no longer reads
-    // these, but pickGridCell and pickGroundPoint work in screen space and
-    // still do.
-    std::array<Vec3, 4> vertices {};
-    std::array<float, 4> clipW { 1.0f, 1.0f, 1.0f, 1.0f };
     Vec3 normal {};
     Vec4 color {};
     GridPosition3 cell {};
@@ -230,10 +239,6 @@ struct PreparedIsoFace {
     bool rockScratchGround = false;
     std::array<float, 4> groundRimWallCoverage {};
     Vec2 gridSize {};
-    Vec2 worldOrigin {};
-    // First corner's world Z, retained for flat-face overlays. Continuous
-    // ground picking interpolates worldVertices so sloped rim patches work.
-    float worldHeight = 0.0f;
     PreparedSurfaceMaterial material = PreparedSurfaceMaterial::Standard;
     std::array<float, 4> waterOffshore {};
     uint32_t shorelineMask = 0;
@@ -245,6 +250,9 @@ struct PreparedIsoFace {
     // packGroundBodyFlags and the cell's base, for GroundBody faces alone.
     uint32_t groundBodyFlags = 0;
     float groundBodyBase = 0.0f;
+
+    // Where the coordinates across a level face start.
+    [[nodiscard]] constexpr Vec2 worldOrigin() const { return xy(worldVertices[0]); }
 };
 
 struct PreparedParticle {
@@ -287,6 +295,7 @@ struct PreparedRenderable {
         WaterSurface,
         IsoFace,
     };
+    static constexpr std::size_t kindCount = 3;
 
     Kind kind = Kind::Tile;
     std::size_t sourceIndex = 0;
@@ -412,13 +421,13 @@ public:
         pointShadowRangeCulling_ = enabled;
     }
 
-    [[nodiscard]] std::optional<GridPosition3> pickGridCell(
+    [[nodiscard]] static std::optional<GridPosition3> pickGridCell(
         const PreparedRenderScene& scene,
         Vec2 pixelPosition,
         Vec2 outputExtent,
         uint32_t boardWidth,
         uint32_t boardHeight,
-        uint32_t gridPickBorder = 0) const;
+        uint32_t gridPickBorder = 0);
     [[nodiscard]] static std::optional<GridPosition3> pickPortalCell(
         const PreparedRenderScene& scene, Vec2 pixelPosition, Vec2 outputExtent,
         uint32_t boardWidth, uint32_t boardHeight, uint32_t gridPickBorder);
@@ -441,11 +450,19 @@ public:
     // Painting only needs x/y, but an overlay drawn at an assumed height sits
     // visibly off the surface under an isometric projection, and the error
     // grows with distance from the camera.
-    [[nodiscard]] std::optional<Vec3> pickGroundPoint(
+    [[nodiscard]] static std::optional<Vec3> pickGroundPoint(
         const PreparedRenderScene& scene,
         Vec2 pixelPosition,
-        Vec2 outputExtent) const;
+        Vec2 outputExtent);
 
+    // A face as picking sees it: its corners in normalised device
+    // coordinates, with the view-space w that produced them.
+    struct ProjectedFace {
+        std::array<Vec3, 4> corners {};
+        std::array<float, 4> clipW {};
+    };
+    [[nodiscard]] static ProjectedFace projectFace(
+        const PreparedRenderScene& scene, const std::array<Vec3, 4>& vertices);
     [[nodiscard]] static Vec3 projectIsoPoint(
         const IsoRenderLayout& layout,
         Vec2 renderExtent,
@@ -471,41 +488,38 @@ public:
         Vec3 point);
 
 private:
+    // What makes the renderable at one index the same one as last frame.
+    struct RenderableSource {
+        GridPosition3 cell {};
+        RenderModel model = cubeModel;
+        uint64_t id = 0;
+        uint32_t tag = 0;
+        friend bool operator==(const RenderableSource&, const RenderableSource&) = default;
+    };
+
     struct CachedRenderable {
         std::array<Vec3, 8> points {};
         std::size_t pointCount = 0;
-        GridPosition3 semanticCell {};
-        RenderModel model {};
-        uint64_t semanticId = 0;
-        uint32_t semanticTag = 0;
+        RenderableSource source;
         uint64_t identity = 0;
         uint64_t boundsRevision = 0;
         Aabb worldBounds;
     };
 
-    // The water half of the isometric block, which is the only part of it that
-    // records renderables and so the only part that has to be a member. The
-    // tile faces, the authored faces and the depth sort are file-local free
-    // functions in the .cpp.
-    void appendWaterFaces(
-        PreparedRenderScene& scene,
-        const RenderFrameData& frameData,
-        const Frustum& mainSceneFrustum) const;
+    // Records a renderable and returns whether the main scene can see it.
+    // Nothing is culled without a frustum.
+    bool addRenderable(PreparedRenderScene& scene, const Frustum* culledTo,
+        PreparedRenderable::Kind kind, std::size_t sourceIndex,
+        const RenderableSource& source, std::span<const Vec3> points) const;
+    // The one part of the face lists that records renderables, and so the one
+    // that has to be a member.
+    void appendWaterFaces(PreparedRenderScene& scene,
+        const RenderFrameData& frameData, const Frustum* culledTo) const;
 
-    PreparedRenderable reconcileRenderable(
-        PreparedRenderable::Kind kind,
-        std::size_t sourceIndex,
-        std::span<const Vec3> points,
-        GridPosition3 semanticCell,
-        RenderModel model,
-        uint64_t semanticId,
-        uint32_t semanticTag) const;
-    [[nodiscard]] std::vector<CachedRenderable>& cacheFor(
-        PreparedRenderable::Kind kind) const;
-
-    mutable std::vector<CachedRenderable> tileRenderableCache_;
-    mutable std::vector<CachedRenderable> waterRenderableCache_;
-    mutable std::vector<CachedRenderable> isoFaceRenderableCache_;
+    // By PreparedRenderable::Kind.
+    mutable std::array<std::vector<CachedRenderable>, PreparedRenderable::kindCount> renderableCaches_;
+    // isoTileCorners of every tile of the frame being prepared.
+    mutable std::vector<std::array<Vec3, 8>> tileCorners_;
     // Updated before auxiliary tasks start; visible and shadow preparation
     // read the same owning geometry, then copy it into frame-local outputs.
     mutable GroundRimSurfaceCache groundRimSurfaceCache_;

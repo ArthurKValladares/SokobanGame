@@ -1,12 +1,13 @@
 #pragma once
 
+#include "engine/FrameArray.hpp"
 #include "engine/Math.hpp"
 #include "engine/SettingsTypes.hpp"
 #include "engine/Text.hpp"
 #include "engine/ui/UiScroll.hpp"
 #include "engine/ui/UiSound.hpp"
 #include "engine/ui/UiTextEdit.hpp"
-#include "engine/ui/UiTextField.hpp"
+#include "engine/ui/UiTextInput.hpp"
 
 #include <cstdint>
 #include <optional>
@@ -14,7 +15,6 @@
 #include <string>
 #include <string_view>
 #include <variant>
-#include <vector>
 
 namespace sokoban {
 
@@ -237,9 +237,22 @@ struct OptionsMenuReduction {
     std::optional<UiSound> sound;
 };
 
-[[nodiscard]] std::vector<OptionsMenuRow> optionsMenuRows(
+// Whether a page lists input bindings, with a field to search them.
+[[nodiscard]] bool optionsPageHasBindings(OptionsMenuPage page);
+// The action whose bindings a row shows, for the rows that show one.
+[[nodiscard]] std::optional<InputAction> optionsRowAction(OptionsMenuRowId row);
+
+// The rows of the page shown, in `arena` or owned when there is none.
+[[nodiscard]] FrameArray<OptionsMenuRow> optionsMenuRows(
     const OptionsMenuState& state,
-    const UserSettings& settings);
+    const UserSettings& settings,
+    FrameArena* arena = nullptr);
+// The same with another search in place of the state's own.
+[[nodiscard]] FrameArray<OptionsMenuRow> optionsMenuRows(
+    const OptionsMenuState& state,
+    const UserSettings& settings,
+    FrameArena* arena,
+    std::string_view filter);
 
 // Pure menu state/settings transition. It has no UiContext, SDL, renderer, or
 // persistence dependency and returns changed settings as an explicit action.
@@ -311,13 +324,13 @@ public:
         const OptionsMenuState& state,
         Vec2 position,
         bool extendSelection);
-    void blurControlsSearch();
+    void blurControlsSearch() { search_.blur(); }
     [[nodiscard]] bool controlsSearchFocused(
         const OptionsMenuState& state) const;
     [[nodiscard]] UiTextEdit* activeTextEdit(const OptionsMenuState& state);
     [[nodiscard]] std::optional<std::string_view> controlsSearchQuery(
         const OptionsMenuState& state) const;
-    [[nodiscard]] UiRect textCaret() const { return textCaret_; }
+    [[nodiscard]] UiRect textCaret() const { return search_.caret(); }
 
     [[nodiscard]] std::optional<OptionsMenuIntent> draw(
         UiContext& ui,
@@ -330,15 +343,16 @@ public:
 
 private:
     void prepareControlsSearch(const OptionsMenuState& state);
+    // Notes what is shown. Returns whether it differs from the last frame, so
+    // that the selected row has to scroll into view.
+    [[nodiscard]] bool revealSelection(
+        const OptionsMenuState& state,
+        std::optional<OptionsMenuRowId> selected,
+        Vec2 viewport,
+        float uiScale);
 
-    UiTextEdit controlsSearch_ { 128 };
-    UiTextField controlsSearchField_;
+    UiTextInput search_ { 128 };
     std::optional<OptionsMenuPage> searchPage_;
-    UiRect searchBounds_;
-    UiRect textCaret_;
-    float searchTextSize_ = 0.0f;
-    bool searchFocused_ = false;
-    bool searchPressHandled_ = false;
     UiScroll scroll_;
     std::optional<OptionsMenuPage> scrollPage_;
     std::string lastControlsFilter_;

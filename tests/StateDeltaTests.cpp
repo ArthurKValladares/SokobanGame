@@ -81,17 +81,13 @@ void testChangedEntityIdsUseOneCanonicalOrder()
 
     const StateDelta delta = StateDelta::between(before, after);
     CHECK(delta.changedEntityCount() == 3);
-    CHECK(delta.changedEntityIds() == std::vector<EntityId>({ 1, 3, 4 }));
-
-    std::vector<EntityId> appended { 99 };
-    delta.appendChangedEntityIds(appended);
-    CHECK(appended == std::vector<EntityId>({ 99, 1, 3, 4 }));
+    CHECK(StateDelta::changedEntityIds(before, after) == std::vector<EntityId>({ 1, 3, 4 }));
 
     constexpr std::array<EntityId, 2> overlap { 42, 3 };
     constexpr std::array<EntityId, 1> disjoint { 42 };
-    CHECK(delta.changesAny(overlap));
-    CHECK(!delta.changesAny(disjoint));
-    CHECK(!delta.changesAny(std::span<const EntityId> {}));
+    CHECK(StateDelta::changesAny(before, after, overlap));
+    CHECK(!StateDelta::changesAny(before, after, disjoint));
+    CHECK(!StateDelta::changesAny(before, after, std::span<const EntityId> {}));
 }
 
 void testUnrelatedConcurrentChangeSurvives()

@@ -33,7 +33,7 @@ RenderFrameData::Tile groundTileVisual(
     const RenderModel model = manifest.modelForTile(tile);
     RenderFrameData::Tile visual {
         .cell = cell,
-        .position = { static_cast<float>(cell.x), static_cast<float>(cell.y) },
+        .position = toVec2(cell),
         .color = tileColor(tile),
         .baseElevation = static_cast<float>(cell.z),
         .height = 1.0f,

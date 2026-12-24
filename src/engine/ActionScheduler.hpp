@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <optional>
+#include <span>
 #include <variant>
 #include <vector>
 
@@ -27,10 +28,6 @@ namespace sokoban {
 // holds its own clock back so it does not animate early; the caller supplies it
 // rather than deriving it from `steps`, because it knows the actual duration of
 // the action being waited on.
-//
-// At namespace scope rather than nested in `ActionScheduler` because it is a
-// default argument of one of that class's own members, and a nested type is not
-// complete enough to value-initialize there.
 struct ActionDeferral {
     int steps = 0;
     float seconds = 0.0f;
@@ -106,6 +103,14 @@ public:
         // Transient: no save/history format field is introduced.
         bool silentReset = false;
 
+        // A deferred action has not started, so it cannot have finished -
+        // including an instantaneous one, whose duration it would otherwise
+        // already satisfy while still counting up to its start.
+        [[nodiscard]] bool finished() const
+        {
+            return elapsedSeconds >= 0.0f && elapsedSeconds >= plan.durationSeconds;
+        }
+
         // State after the last mechanical leg boundary this action crossed.
         // Deferred and not-yet-one-leg actions still report `plan.before`.
         [[nodiscard]] const GameState& stateAtCurrentProgress() const;
@@ -160,22 +165,13 @@ public:
     void reset(GameState state, float stepDurationSeconds);
 
     // Admits the plan when nothing already running would be disturbed by it.
+    // `causalGroup` is the player action it traces back to; zero means none.
     //
     // The plan is taken as-is: it was computed against the state at this
     // moment, and if it does not conflict then nothing in flight can change any
     // cell it depended on, so its outcome still holds when it finishes.
     [[nodiscard]] std::variant<Started, Rejection> tryStart(
-        const ActionPlan& plan,
-        const ActionReservations& reservations,
-        std::vector<GameState> legs = {},
-        std::size_t causalGroup = 0,
-        ActionDeferral deferral = {},
-        std::vector<plans::TurretShotCue> turretShots = {},
-        std::vector<plans::PlannedAction::PortalCue> portalTransits = {},
-        std::vector<float> legDurationsSeconds = {},
-        std::vector<rules::CrystalChange> crystalChanges = {},
-        std::vector<plans::PlannedAction::PistonCue> pistonChanges = {},
-        std::vector<GridPosition3> pulsedButtons = {});
+        Pending pending, std::size_t causalGroup = 0);
 
     // Admits a whole causal group, or none of it.
     //
@@ -223,6 +219,8 @@ public:
     // Mutable because a presentation timeline is installed after the action has
     // started - `GameplayLoop` builds it from the plan the scheduler accepted.
     [[nodiscard]] InFlight* find(std::size_t id);
+    // The same for every action at once, to deliver the cues each one carries.
+    [[nodiscard]] std::span<InFlight> mutableInFlight() { return inFlight_; }
 
     // Piston travel may outlast the mechanical step that admitted a slide.
     // Delay only consequences that have not begun, keeping their paths held
@@ -245,13 +243,6 @@ public:
     [[nodiscard]] const GameState& projectedStateView() const;
     [[nodiscard]] uint64_t stateRevision() const { return stateRevision_; }
     [[nodiscard]] uint64_t progressGeneration() const { return progressGeneration_; }
-    // Direct replacement, for the paths that do not go through an action at
-    // all: loading a screen, and restoring a save.
-    void setState(GameState state)
-    {
-        state_ = std::move(state);
-        ++stateRevision_;
-    }
     [[nodiscard]] bool idle() const { return inFlight_.empty(); }
     [[nodiscard]] const std::vector<InFlight>& inFlight() const
     {
@@ -284,6 +275,12 @@ private:
     // take over the entities its cause was moving.
     [[nodiscard]] std::optional<Rejection> ownershipConflict(
         const ActionPlan& plan, std::size_t causalGroup) const;
+    // Why this plan cannot start now, if it cannot, counted in the statistics.
+    [[nodiscard]] std::optional<Rejection> refusal(
+        const Pending& pending, std::size_t causalGroup);
+    std::size_t admit(Pending pending, std::size_t causalGroup);
+    // The shared step at which this plan's own step 0 falls.
+    [[nodiscard]] int baseStep(const Pending& pending) const;
 
     GameState state_;
     uint64_t stateRevision_ = 1;

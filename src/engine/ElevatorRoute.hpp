@@ -1,5 +1,7 @@
 #pragma once
 
+#include "engine/Lookup.hpp"
+
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -23,7 +25,7 @@ inline std::string elevatorRouteError(
         if (std::find(stops.begin(), it, *it) != it)
             return "Layer " + std::to_string(*it) + " appears more than once.";
     }
-    if (std::ranges::find(stops, startLayer) == stops.end())
+    if (!contains(stops, startLayer))
         return "Include layer " + std::to_string(startLayer) + ", where the elevator starts.";
     return {};
 }

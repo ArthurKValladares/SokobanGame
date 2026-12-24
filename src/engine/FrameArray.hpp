@@ -5,6 +5,7 @@
 #include <cassert>
 #include <algorithm>
 #include <initializer_list>
+#include <span>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -27,6 +28,16 @@ public:
     FrameArray(FrameArena& arena, std::size_t capacity)
         : storage_(std::in_place_type<ArenaArray<T>>, arena, capacity)
     {
+    }
+
+    // For code that also runs without an arena: with none, an owned list.
+    FrameArray(FrameArena* arena, std::size_t capacity)
+    {
+        if (arena) {
+            storage_.template emplace<ArenaArray<T>>(*arena, capacity);
+        } else {
+            reserve(capacity);
+        }
     }
 
     // Copying an arena-backed array **moves it to the heap**. That is a
@@ -124,24 +135,12 @@ public:
                 vector->begin() + lastOffset);
             return vector->data() + firstOffset;
         }
-        return arenaStorage().erase(first, last);
+        return std::get_if<ArenaArray<T>>(&storage_)->erase(first, last);
     }
 
-    iterator erase(const_iterator position)
-    {
-        return erase(position, position + 1);
-    }
+    iterator erase(const_iterator position) { return erase(position, position + 1); }
 
-    [[nodiscard]] std::size_t size() const noexcept
-    {
-        if (const auto* arena = std::get_if<ArenaArray<T>>(&storage_)) {
-            return arena->size();
-        }
-        if (const auto* values = std::get_if<std::vector<T>>(&storage_)) {
-            return values->size();
-        }
-        return 0;
-    }
+    [[nodiscard]] std::size_t size() const noexcept { return elements().size(); }
 
     [[nodiscard]] std::size_t capacity() const noexcept
     {
@@ -167,41 +166,19 @@ public:
         return 0;
     }
 
-    [[nodiscard]] T* data() noexcept
-    {
-        if (auto* arena = std::get_if<ArenaArray<T>>(&storage_)) {
-            return arena->data();
-        }
-        if (auto* values = std::get_if<std::vector<T>>(&storage_)) {
-            return values->data();
-        }
-        return nullptr;
-    }
-    [[nodiscard]] const T* data() const noexcept
-    {
-        if (const auto* arena = std::get_if<ArenaArray<T>>(&storage_)) {
-            return arena->data();
-        }
-        if (const auto* values = std::get_if<std::vector<T>>(&storage_)) {
-            return values->data();
-        }
-        return nullptr;
-    }
+    [[nodiscard]] T* data() noexcept { return const_cast<T*>(elements().data()); }
+    [[nodiscard]] const T* data() const noexcept { return elements().data(); }
     [[nodiscard]] iterator begin() noexcept { return data(); }
-    [[nodiscard]] iterator end() noexcept { return empty() ? data() : data() + size(); }
+    [[nodiscard]] iterator end() noexcept { return const_cast<T*>(std::as_const(*this).end()); }
     [[nodiscard]] const_iterator begin() const noexcept { return data(); }
-    [[nodiscard]] const_iterator end() const noexcept { return empty() ? data() : data() + size(); }
-    [[nodiscard]] const_iterator cbegin() const noexcept { return begin(); }
-    [[nodiscard]] const_iterator cend() const noexcept { return end(); }
+    [[nodiscard]] const_iterator end() const noexcept
+    {
+        const auto values = elements();
+        return values.data() + values.size();
+    }
 
-    [[nodiscard]] T& operator[](std::size_t index) noexcept
-    {
-        return data()[index];
-    }
-    [[nodiscard]] const T& operator[](std::size_t index) const noexcept
-    {
-        return data()[index];
-    }
+    [[nodiscard]] T& operator[](std::size_t index) noexcept { return data()[index]; }
+    [[nodiscard]] const T& operator[](std::size_t index) const noexcept { return data()[index]; }
     [[nodiscard]] T& front() noexcept { return *begin(); }
     [[nodiscard]] const T& front() const noexcept { return *begin(); }
     [[nodiscard]] T& back() noexcept { return *(end() - 1); }
@@ -227,21 +204,12 @@ private:
         return *std::get_if<std::vector<T>>(&storage_);
     }
 
-    // Constructors and moves preserve an active alternative, and copy
-    // assignment commits only after its potentially throwing work succeeds.
-    // Unlike std::visit/std::get, this access cannot throw bad_variant_access.
-    [[nodiscard]] ArenaArray<T>& arenaStorage() noexcept
+    // Unlike std::visit and std::get, this cannot throw.
+    [[nodiscard]] std::span<const T> elements() const noexcept
     {
-        auto* values = std::get_if<ArenaArray<T>>(&storage_);
-        assert(values != nullptr);
-        return *values;
-    }
-
-    [[nodiscard]] const ArenaArray<T>& arenaStorage() const noexcept
-    {
-        const auto* values = std::get_if<ArenaArray<T>>(&storage_);
-        assert(values != nullptr);
-        return *values;
+        if (const auto* arena = std::get_if<ArenaArray<T>>(&storage_)) return { arena->data(), arena->size() };
+        if (const auto* values = std::get_if<std::vector<T>>(&storage_)) return *values;
+        return {};
     }
 
     std::variant<std::monostate, std::vector<T>, ArenaArray<T>> storage_;

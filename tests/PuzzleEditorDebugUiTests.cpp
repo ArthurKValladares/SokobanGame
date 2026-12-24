@@ -3,6 +3,7 @@
 #include "ScopedTestDirectory.hpp"
 #include "TestHarness.hpp"
 
+#include "engine/AllocationTracker.hpp"
 #include "engine/AssetManifest.hpp"
 #include "engine/DebugUi.hpp"
 #include "engine/EditorTilePalette.hpp"
@@ -14,7 +15,9 @@
 #include <imgui_internal.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <filesystem>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -96,7 +99,7 @@ public:
         callbacks_.tileThumbnail = [this](TileType tile) -> uint64_t {
             ImGuiWindow* window = ImGui::GetCurrentWindow();
             // The adapter requests the thumbnail inside the family's ID
-            // scope, immediately before drawPaintButton adds the tile ID.
+            // scope, immediately before paintButton adds the tile ID.
             if (std::string_view(window->Name) == "Editor regression" && window->IDStack.Size >= 3) {
                 paletteScope_ = window->IDStack[window->IDStack.Size - 2];
             }
@@ -182,7 +185,9 @@ public:
         icons_.clear();
         // Respect collapsed sections while recording their visible text.
         ImGui::LogToBuffer(0);
+        allocationTracker::beginFrame(static_cast<std::uint64_t>(ImGui::GetFrameCount()));
         ui_.draw(editor, overworld_, painter, bindings_, callbacks_, {}, &moodLibrary_, defaultPalette);
+        allocationTracker::endFrame();
         Frame result { .text = context_->LogBuffer.c_str(), .icons = icons_ };
         if (buttonId != 0 && context_->NavId == buttonId && context_->NavIdIsAlive) {
             const ImRect rect = ImGui::WindowRectRelToAbs(targetWindow,
@@ -393,6 +398,36 @@ private:
     std::vector<Icon> icons_;
     ImGuiID paletteScope_ = 0;
 };
+
+void steadyFramesTakeNoMemory()
+{
+    allocationTracker::setWarmup(0);
+    for (const auto tool : { PuzzleEditor::Tool::Tiles, PuzzleEditor::Tool::Decorations,
+             PuzzleEditor::Tool::TileDecorations, PuzzleEditor::Tool::Selectors }) {
+        EditorPanel panel(PuzzleEditor::Tool::Tiles);
+        int x = 0;
+        for (const TileType tile : { TileType::PressurePlate, TileType::Gate, TileType::LecternSouth,
+                 TileType::LockPlate, TileType::PistonNorth, TileType::Elevator }) {
+            panel.editor.setSelectedTile(tile);
+            CHECK(panel.editor.paintCell({ x % 4, x / 4, 0 }));
+            ++x;
+        }
+        panel.editor.setTool(tool);
+        allocationTracker::reset();
+        for (int i = 0; i < 4; ++i) (void)panel.frame();
+        CHECK(allocationTracker::totals().count > 0); // or nothing is counted at all
+        // Twice a second the editor looks for changed files, which does take
+        // memory, so the frames are judged by the best of them.
+        auto fewest = std::numeric_limits<std::uint64_t>::max();
+        for (int i = 0; i < 8 && fewest > 0; ++i) {
+            allocationTracker::reset();
+            (void)panel.frame();
+            fewest = std::min<std::uint64_t>(fewest, allocationTracker::totals().count);
+        }
+        CHECK(fewest == 0);
+        if (fewest != 0) allocationTracker::writeReport(stdout);
+    }
+}
 
 void resumeCampaignIsAvailableFromEditorAndDraft()
 {
@@ -607,8 +642,8 @@ void terrainSectionCollapsesWithWallsAndFences()
     CHECK(panel.shows("Each fence blocks movement in both directions."));
     CHECK(expanded.text.find("Terrain") < expanded.text.find("Randomize Ground"));
     CHECK(expanded.text.find("Randomize Ground") < expanded.text.find("Randomize Walls"));
-    CHECK(expanded.text.find("Miscelaneous") != std::string::npos);
-    CHECK(expanded.text.find("Randomize Walls") < expanded.text.find("Miscelaneous"));
+    CHECK(expanded.text.find("Miscellaneous") != std::string::npos);
+    CHECK(expanded.text.find("Randomize Walls") < expanded.text.find("Miscellaneous"));
     panel.clickPaletteControl("Terrain");
     const auto collapsed = panel.frame();
     CHECK(terrainIconCount(collapsed) == 0);
@@ -733,7 +768,7 @@ void waterTilesSectionOffersLilyPadsAndDirectionalStreams()
     }
 
     // Collapsing this section hides both water brushes without affecting the
-    // terrain or Miscelaneous section, and catches duplicate brush entries.
+    // terrain or Miscellaneous section, and catches duplicate brush entries.
     panel.clickPaletteControl("Water Tiles");
     const auto collapsed = panel.frame();
     CHECK(waterIconCount(collapsed) == 0);
@@ -1248,6 +1283,7 @@ int main()
 {
 #if SOKOBAN_ENABLE_DEBUG_UI
     try {
+        steadyFramesTakeNoMemory();
         resumeCampaignIsAvailableFromEditorAndDraft();
         boardLightingControlsEditTheDraft();
         customMoodPreviewSaveReuseAndCancel();

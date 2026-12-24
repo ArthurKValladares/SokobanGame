@@ -842,37 +842,6 @@ void testInputFrameAllocations()
     }
 }
 
-// Only the owning strings currently used for row IDs and numeric labels.
-// The rows are captured before measurement; this does not build menu rows,
-// layouts, prompts or draw data. Verify every string fits the implementation's
-// initial small-string capacity so the baseline cannot include payload growth.
-void optionsStringBookkeeping(
-    std::span<const sokoban::OptionsMenuRow> rows, std::size_t smallStringCapacity)
-{
-    using namespace sokoban;
-    for (const auto& row : rows) {
-        const std::string controlId = "options.row." + std::to_string(static_cast<int>(row.id));
-        CHECK(controlId.size() <= smallStringCapacity);
-        if (row.kind == OptionsMenuRowKind::Slider) {
-            std::string displayValue;
-            if (row.sliderDisplay == OptionsMenuSliderDisplay::ExposureEv) {
-                const int tenths = static_cast<int>(std::round(row.sliderValue * 10.0f));
-                const int magnitude = std::abs(tenths);
-                const std::string stops = (tenths > 0 ? "+" : (tenths < 0 ? "-" : "")) +
-                    std::to_string(magnitude / 10) + "." +
-                    std::to_string(magnitude % 10);
-                // Exposure suffixes and the custom render-scale percentage
-                // are formatted in stack buffers, without temporary strings.
-                displayValue.assign(stops).append(" EV");
-            } else {
-                displayValue = std::to_string(static_cast<int>(
-                    std::round(row.sliderValue * 100.0f))) + "%";
-            }
-            CHECK(displayValue.size() <= smallStringCapacity);
-        }
-    }
-}
-
 void testMenuFrameAllocations()
 {
     using namespace sokoban;
@@ -881,18 +850,16 @@ void testMenuFrameAllocations()
     UiContext ui(font);
     OptionsMenuView view;
     UserSettings settings;
-    const std::size_t smallStringCapacity = std::string {}.capacity();
     for (const auto page : { OptionsMenuPage::Main, OptionsMenuPage::Graphics,
             OptionsMenuPage::Audio, OptionsMenuPage::Controls,
             OptionsMenuPage::EditorControls, OptionsMenuPage::QuitConfirmation }) {
         OptionsMenuState state { .open = true, .page = page };
-        const auto rows = optionsMenuRows(state, settings);
         checkNoFrameAllocations("options_menu", [&] {
             ui.beginFrame({ 1280.0f, 720.0f }, {}, false, false);
             (void)view.draw(ui, { 1280.0f, 720.0f }, state, settings);
             ui.endFrame();
             CHECK(!ui.frameArena().exhausted());
-        }, [&] { optionsStringBookkeeping(rows, smallStringCapacity); });
+        });
     }
     InputPromptCatalog prompts;
     for (const auto type : { SDL_GAMEPAD_TYPE_UNKNOWN, SDL_GAMEPAD_TYPE_XBOXONE,
@@ -903,22 +870,27 @@ void testMenuFrameAllocations()
         };
         OptionsMenuState state { .open = true, .page = OptionsMenuPage::Controls,
             .controlsBindingDevice = BindingDeviceClass::Gamepad };
-        const auto rows = optionsMenuRows(state, settings);
         checkNoFrameAllocations("controller_binding_menu", [&] {
             ui.beginFrame({ 1280.0f, 720.0f }, {}, false, false);
             (void)view.draw(ui, { 1280.0f, 720.0f }, state, settings, &prompts, &gamepad);
             ui.endFrame();
             CHECK(!ui.frameArena().exhausted());
-        }, [&] { optionsStringBookkeeping(rows, smallStringCapacity); });
+        });
     }
     OptionsMenuState controls { .open = true, .page = OptionsMenuPage::EditorControls };
-    const auto controlRows = optionsMenuRows(controls, settings);
     checkNoFrameAllocations("keyboard_binding_menu", [&] {
         ui.beginFrame({ 1280.0f, 720.0f }, {}, false, false);
         (void)view.draw(ui, { 1280.0f, 720.0f }, controls, settings, &prompts);
         ui.endFrame();
         CHECK(!ui.frameArena().exhausted());
-    }, [&] { optionsStringBookkeeping(controlRows, smallStringCapacity); });
+    });
+    controls.controlsFilter = "a search that is longer than a short string holds";
+    checkNoFrameAllocations("searched_binding_menu", [&] {
+        ui.beginFrame({ 1280.0f, 720.0f }, {}, false, false);
+        (void)view.draw(ui, { 1280.0f, 720.0f }, controls, settings, &prompts);
+        ui.endFrame();
+        CHECK(!ui.frameArena().exhausted());
+    });
     InputBindings bindings = defaultInputBindings();
     bindings.forAction(InputAction::MenuConfirm) = {
         KeyboardBinding { "Keypad Enter", keyModifierAll },
@@ -981,16 +953,11 @@ void testProfilerFrameAllocations()
     for (std::size_t index = 0; index < CpuProfiler::capturedFrameCapacity * 2; ++index) {
         frame();
     }
-    // The two retained hot paths already own their name buffers. Sorting
-    // them only moves strings; checked iterators can allocate a replacement
-    // proxy for the moved-from string, without allocating name storage.
-    std::array<CpuHotPath, 2> sortBaseline {{
-        { .name = "Allocation audit outer frame scope", .exclusiveMilliseconds = 2.0 },
-        { .name = "Allocation audit nested scope", .exclusiveMilliseconds = 1.0 },
-    }};
-    checkNoFrameAllocations("profiler_capture", frame, [&] {
-        std::ranges::sort(sortBaseline, std::greater {}, &CpuHotPath::exclusiveMilliseconds);
-    });
+    checkNoFrameAllocations("profiler_capture", frame);
+    // The profiler window keeps a copy of the frame it shows.
+    CpuProfileFrame shown;
+    checkNoFrameAllocations("profiler_copy_latest_frame", [&] { profiler.copyLatestFrame(shown); });
+    CHECK(shown.events.size() == 2);
     profiler.setEnabled(false);
 }
 

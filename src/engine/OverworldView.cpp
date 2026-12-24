@@ -1,11 +1,11 @@
 #include "engine/OverworldView.hpp"
 
+#include "engine/Lookup.hpp"
 #include "engine/render/FogOfWarConfig.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
-#include <ranges>
 #include <stdexcept>
 
 namespace sokoban {
@@ -75,9 +75,8 @@ void includeNeighborhood(
         return;
     }
     for (const auto& screen : map.screens()) {
-        if (std::abs(screen.slot.x - active->slot.x) <= 1 &&
-            std::abs(screen.slot.y - active->slot.y) <= 1 &&
-            std::ranges::find(result, screen.id) == result.end()) {
+        if (slotsMeet(screen.slot, active->slot) &&
+            !contains(result, screen.id)) {
             result.push_back(screen.id);
         }
     }
@@ -163,9 +162,7 @@ OverworldView calculateOverworldView(
         },
         .overviewCameraExtent = wholeMapExtent(map),
         .overviewProgress = std::clamp(overviewProgress, 0.0f, 1.0f),
-        .visibleScreens = arena
-            ? FrameArray<OverworldScreenId>(*arena, map.screens().size())
-            : FrameArray<OverworldScreenId>(),
+        .visibleScreens = { arena, map.screens().size() },
     };
     includeNeighborhood(view.visibleScreens, map, activeScreen);
     std::ranges::sort(view.visibleScreens);
@@ -234,8 +231,7 @@ void appendOverworldFogVolumes(
         if (screen == nullptr) {
             continue;
         }
-        const bool discovered = std::ranges::find(
-            discoveredScreens, screenId) != discoveredScreens.end();
+        const bool discovered = contains(discoveredScreens, screenId);
         const bool revealing = reveal && reveal->screen == screenId &&
             reveal->progress < 1.0f;
         if (discovered && !revealing) {
@@ -264,8 +260,7 @@ void appendOverworldFogVolumes(
             const float finalRadius = std::sqrt(
                 furthestX * furthestX + furthestY * furthestY) +
                 config::fogOfWarRevealFeather;
-            const float t = std::clamp(reveal->progress, 0.0f, 1.0f);
-            const float eased = t * t * (3.0f - 2.0f * t);
+            const float eased = smoothstep(std::clamp(reveal->progress, 0.0f, 1.0f));
             volume.revealOrigin = reveal->origin;
             volume.revealRadius = lerp(
                 config::fogOfWarInitialRevealRadius,

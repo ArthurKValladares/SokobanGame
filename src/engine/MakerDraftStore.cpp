@@ -3,6 +3,8 @@
 #include "engine/AtomicFile.hpp"
 #include "engine/FileLock.hpp"
 #include "engine/GameplayRoute.hpp"
+#include "engine/JsonValues.hpp"
+#include "engine/Lookup.hpp"
 #include "engine/MakerDraftCodec.hpp"
 #include "engine/PathText.hpp"
 #include "engine/PuzzleImportKey.hpp"
@@ -15,7 +17,6 @@
 #include <charconv>
 #include <fstream>
 #include <iterator>
-#include <limits>
 #include <optional>
 #include <random>
 #include <tuple>
@@ -139,7 +140,7 @@ bool validPuzzleId(std::string_view id)
 
 fs::path stablePuzzlePath(const fs::path& root, std::string_view id)
 {
-    const auto legacy = root / (std::string(oldPrefix) + std::string(id) + std::string(oldSuffix));
+    auto legacy = root / (std::string(oldPrefix) + std::string(id) + std::string(oldSuffix));
     if (fs::exists(fs::symlink_status(legacy))) return legacy;
     auto filename = std::string(puzzlePrefix);
     filename += id;
@@ -288,8 +289,9 @@ std::optional<StablePuzzleHeader> readStablePuzzle(
     std::optional<PuzzleId> soundtrack;
     if (const auto track = header.find("soundtrack"); track != header.end()) {
         if (!track->is_null()) {
-            if (!track->is_number_integer() || *track < 0 || *track > std::numeric_limits<int>::max()) return std::nullopt;
-            soundtrack = PuzzleId{track->get<int>()};
+            const auto puzzle = wholeNumber<int>(*track, 0);
+            if (!puzzle) return std::nullopt;
+            soundtrack = PuzzleId { *puzzle };
         }
     } else {
         soundtrack = legacyDefaultSoundtrack(key);
@@ -377,12 +379,7 @@ nlohmann::json puzzleHeader(const MakerDraftStore::SavedPuzzle& puzzle)
 
 std::string importedBoardFingerprint(const Puzzle::Definition& definition)
 {
-    std::string text;
-    for (const auto& line : Puzzle::serializeDefinition(definition)) {
-        text += line;
-        text += '\n';
-    }
-    return gameplayRouteTextFingerprint(text);
+    return gameplayRouteTextFingerprint(Puzzle::fileText(Puzzle::serializeDefinition(definition)));
 }
 
 void writeSavedPuzzle(
@@ -393,13 +390,8 @@ void writeSavedPuzzle(
     const auto path = stablePuzzlePath(root, puzzle.id);
     (void)regularFileExists(path);
     makerDraftCodec::validateDraftGrid(definition);
-    auto content = puzzleHeader(puzzle).dump();
-    content += '\n';
-    for (const auto& line : Puzzle::serializeDefinition(definition)) {
-        content += line;
-        content += '\n';
-    }
-    atomicFile::write(path, content);
+    atomicFile::write(path, puzzleHeader(puzzle).dump() + '\n' +
+        Puzzle::fileText(Puzzle::serializeDefinition(definition)));
 }
 
 void writePuzzleHeader(const fs::path& output, const fs::path& original, const nlohmann::json& header)
@@ -419,7 +411,7 @@ std::string availablePuzzleName(std::string_view name,
     const std::vector<MakerDraftStore::SavedPuzzle>& puzzles)
 {
     std::string displayName(name);
-    for (unsigned number = 2; std::ranges::find(puzzles, displayName, &MakerDraftStore::SavedPuzzle::name) != puzzles.end(); ++number) {
+    for (unsigned number = 2; contains(puzzles, displayName, &MakerDraftStore::SavedPuzzle::name); ++number) {
         const auto suffix = " (" + std::to_string(number) + ")";
         auto length = std::min(name.size(), MakerDraftStore::maxNameBytes - suffix.size());
         while (length < name.size() && (static_cast<unsigned char>(name[length]) & 0xc0) == 0x80) --length;
@@ -440,7 +432,7 @@ StablePuzzleHeader retiredRecord(const fs::path& root, std::string_view id)
 
 } // namespace
 
-MakerDraftStore::MakerDraftStore(std::filesystem::path root)
+MakerDraftStore::MakerDraftStore(const std::filesystem::path& root)
     : MakerDraftStore(root, root)
 {}
 
@@ -796,13 +788,6 @@ Puzzle::Definition MakerDraftStore::loadById(std::string_view id) const
     }
     makerDraftCodec::validateDraftGrid(definition);
     return definition;
-}
-
-std::optional<MakerDraftStore::DraftVersion> MakerDraftStore::draftVersion(
-    std::string_view name) const
-{
-    const auto puzzle = findPuzzleByName(name);
-    return puzzle ? draftVersionById(puzzle->id) : std::nullopt;
 }
 
 std::optional<MakerDraftStore::DraftVersion> MakerDraftStore::draftVersionById(

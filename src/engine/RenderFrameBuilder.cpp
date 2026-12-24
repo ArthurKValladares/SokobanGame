@@ -3,33 +3,29 @@
 #include "engine/AmbientMotes.hpp"
 #include "engine/AnimationCatalog.hpp"
 #include "engine/Beams.hpp"
-#include "engine/GemVisuals.hpp"
-#include "engine/CliffWallGeometry.hpp"
+#include "engine/Lookup.hpp"
 #include "engine/ControlVisuals.hpp"
 #include "engine/ElevatorVisuals.hpp"
 #include "engine/GateEffect.hpp"
-#include "engine/GroundGeometry.hpp"
-#include "engine/GroundBodyGeometry.hpp"
+#include "engine/GemVisuals.hpp"
 #include "engine/GroundTileGeometry.hpp"
 #include "engine/MinecartGateVisuals.hpp"
 #include "engine/ParticleConfig.hpp"
 #include "engine/PistonVisuals.hpp"
 #include "engine/RenderFrameParts.hpp"
-#include "engine/RotatorVisuals.hpp"
 #include "engine/RobotVisuals.hpp"
+#include "engine/RotatorVisuals.hpp"
 #include "engine/Rules.hpp"
+#include "engine/StateUnits.hpp"
 #include "engine/TileTypes.hpp"
-#include "engine/render/MirrorConfig.hpp"
 #include "engine/render/IsoScenePreparer.hpp"
+#include "engine/render/MirrorConfig.hpp"
 #include "engine/render/RenderAssetRequirements.hpp"
 #include "engine/render/SceneConfig.hpp"
-#include "engine/render/SelectorRenderConfig.hpp"
-#include "engine/render/WaterGeometry.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <memory>
 
 // The gameplay frame.
 //
@@ -44,210 +40,196 @@ using namespace renderFrameParts;
 
 namespace {
 
-uint32_t movableModelQuarterTurns(const GameState::Movable& movable)
+using Input = RenderFrameBuilder::GameplayInput;
+using EntityVisual = GameplayPresentation::EntityVisual;
+using ActorVisual = GameplayPresentation::AnimatedActorVisual;
+using RenderTile = RenderFrameData::Tile;
+
+constexpr float quarterTurnRadians = pi * 0.5f;
+constexpr Vec4 white { 1.0f, 1.0f, 1.0f, 1.0f };
+
+bool cellVisible(const Input& input, GridPosition3 cell)
 {
-    if (const auto direction = rules::robotDirection(movable)) {
-        return facingQuarterTurns(*direction);
-    }
-    if (const auto direction = rules::turretDirection(movable)) {
-        return facingQuarterTurns(*direction);
-    }
-    if (const auto direction = rules::beamEmitterDirection(movable)) {
-        return facingQuarterTurns(*direction);
-    }
-    return (mirrorOrientationQuarterTurns(movable.type).value_or(0) +
-        static_cast<uint32_t>(movable.quarterTurns)) % 4;
+    return !input.visibleCell || input.visibleCell(cell);
 }
 
-float motionProgress(const GameplayPresentation::EntityVisual& motion)
+// A device's link colour, dimmer while nothing engages it.
+Vec4 deviceColor(Vec3 color, bool engaged, float restingBrightness)
+{
+    return toVec4(color * (engaged ? 1.0f : restingBrightness), 1.0f);
+}
+
+const EntityVisual& motionOf(const EntityVisual& visual) { return visual; }
+const EntityVisual& motionOf(const ActorVisual& visual) { return visual.motion; }
+
+// The presentation keeps one visual for each entry of the state's lists, but
+// lags behind while an action adds or removes some.
+template <typename Entry>
+const Entry* entryAt(const std::vector<Entry>& entries, std::size_t index)
+{
+    return index < entries.size() ? &entries[index] : nullptr;
+}
+
+template <typename Visitor>
+void forEachUnitMotion(const GameplayPresentation& presentation, Visitor visit)
+{
+    for (const auto& player : presentation.players()) visit(player.motion);
+    for (const auto& movable : presentation.movables()) visit(movable);
+    for (const auto& enemy : presentation.enemies()) visit(enemy.motion);
+}
+
+// The first hero the player steers.
+std::size_t primaryPlayerIndex(const Input& input)
+{
+    for (std::size_t i = 0; input.activeHeroController != invalidEntityId &&
+         i < input.state.players.size(); ++i) {
+        if (rules::playerControllerId(input.state, i) == input.activeHeroController) return i;
+    }
+    return 0;
+}
+
+float motionProgress(const EntityVisual& motion)
 {
     return motion.moving && motion.animationDuration > 0.0f
         ? std::clamp(motion.animationElapsed / motion.animationDuration, 0.0f, 1.0f)
         : 0.0f;
 }
 
-GridPosition3 motionEndpointCell(const GameplayPresentation::EntityVisual& motion,
-    bool end)
+// How far the furthest of the motions under way has come. There is no single
+// action clock once actions overlap.
+float furthestMotionProgress(const GameplayPresentation& presentation)
 {
-    const Vec3 position = motion.moving
-        ? (end ? motion.animationEnd : motion.animationStart) : motion.renderPosition;
-    return { static_cast<int>(std::lround(position.x)),
-        static_cast<int>(std::lround(position.y)),
-        static_cast<int>(std::lround(position.z)) };
-}
-
-float lilyPadFloatingAmount(const RenderFrameBuilder::GameplayInput& input,
-    std::size_t index)
-{
-    const auto& pad = input.state.movables[index];
-    const auto& visuals = input.presentation.movables();
-    const auto fromCell = index < visuals.size()
-        ? motionEndpointCell(visuals[index], false) : pad.cell;
-    const float before = rules::isUnfilledWater(input.puzzle, input.state, fromCell) ? 1.0f : 0.0f;
-    if (index >= visuals.size() || !visuals[index].moving) return before;
-    const float after = rules::isUnfilledWater(input.puzzle, input.projectedState,
-        motionEndpointCell(visuals[index], true)) ? 1.0f : 0.0f;
-    return before + (after - before) * motionProgress(visuals[index]);
-}
-
-std::optional<std::size_t> supportingLilyPad(
-    const RenderFrameBuilder::GameplayInput& input, GridPosition3 cell, bool end)
-{
-    const auto& state = input.state;
-    const auto& movableVisuals = input.presentation.movables();
-    const auto& enemyVisuals = input.presentation.enemies();
-    const auto& playerVisuals = input.presentation.players();
-    const auto movableCell = [&](std::size_t index) {
-        return index < movableVisuals.size()
-            ? motionEndpointCell(movableVisuals[index], end) : state.movables[index].cell;
-    };
-    // A chained action's committed and projected cells can be many hops away
-    // from the current motion. Find support at this track's endpoints instead.
-    const auto support = lilyPadSupportCellFor(cell, [&](GridPosition3 below) {
-        for (std::size_t index = 0; index < state.movables.size(); ++index) {
-            const auto& movable = state.movables[index];
-            if (!movable.dead && !movable.fallen && movableCell(index) == below)
-                return movable.type;
-        }
-        for (std::size_t index = 0; index < state.enemies.size(); ++index) {
-            const auto& enemy = state.enemies[index];
-            const auto enemyCell = index < enemyVisuals.size()
-                ? motionEndpointCell(enemyVisuals[index].motion, end) : enemy.cell;
-            if (!enemy.dead && !enemy.fallen && enemyCell == below) return TileType::Enemy;
-        }
-        for (std::size_t index = 0; index < state.players.size(); ++index) {
-            const auto& player = state.players[index];
-            const auto playerCell = index < playerVisuals.size()
-                ? motionEndpointCell(playerVisuals[index].motion, end) : player.cell;
-            if (!player.dead && !player.drowned && playerCell == below) return TileType::Player;
-        }
-        return TileType::Air;
+    float progress = 0.0f;
+    forEachUnitMotion(presentation, [&](const EntityVisual& motion) {
+        progress = std::max(progress, motionProgress(motion));
     });
-    if (!support) return std::nullopt;
-    for (std::size_t index = 0; index < state.movables.size(); ++index) {
-        if (state.movables[index].type == TileType::LilyPad && movableCell(index) == *support)
-            return index;
+    return progress;
+}
+
+GridPosition3 motionEndpointCell(const EntityVisual& motion, bool end)
+{
+    return nearestCell(motion.moving
+        ? (end ? motion.animationEnd : motion.animationStart) : motion.renderPosition);
+}
+
+uint32_t movableModelQuarterTurns(const GameState::Movable& movable)
+{
+    for (const auto direction : { rules::robotDirection(movable),
+             rules::turretDirection(movable), rules::beamEmitterDirection(movable) }) {
+        if (direction) return rules::facingQuarterTurns(*direction);
+    }
+    const uint32_t mirrorTurns =
+        tileTypeIsMirror(movable.type) ? *tileTypeQuarterTurns(movable.type) : 0;
+    return (mirrorTurns + movable.quarterTurns) % 4;
+}
+
+// ------------------------------------------------------- Riding on platforms
+
+// The lily pad under `cell` at the start or the end of the motions under way,
+// with nothing between them but more units. A chained action's committed and
+// projected cells can be many hops away from the current motion, so each unit
+// counts where its own motion starts or ends.
+std::optional<std::size_t> supportingLilyPad(const Input& input, GridPosition3 cell, bool end)
+{
+    const auto unitIn = [&](const auto& units, const auto& visuals) {
+        for (std::size_t index = 0; index < units.size(); ++index) {
+            const auto* visual = entryAt(visuals, index);
+            if (rules::isLive(units[index]) &&
+                (visual ? motionEndpointCell(motionOf(*visual), end) : units[index].cell) == cell) {
+                return std::optional { index };
+            }
+        }
+        return std::optional<std::size_t> {};
+    };
+    for (--cell.z; cell.z >= 0; --cell.z) {
+        if (const auto movable = unitIn(input.state.movables, input.presentation.movables())) {
+            if (input.state.movables[*movable].type == TileType::LilyPad) return movable;
+        } else if (!unitIn(input.state.enemies, input.presentation.enemies()) &&
+            !unitIn(input.state.players, input.presentation.players())) {
+            break;
+        }
     }
     return std::nullopt;
 }
 
-float riderElevationOffset(const RenderFrameBuilder::GameplayInput& input,
-    const GameplayPresentation::EntityVisual& motion)
+// One on water, zero on land, and in between while the pad moves between them.
+float lilyPadFloatingAmount(const Input& input, std::size_t index)
 {
-    const auto offsetFor = [&](GridPosition3 supportCell, bool end) {
+    const auto floats = [&](const GameState& state, GridPosition3 cell) {
+        return rules::isUnfilledWater(input.puzzle, state, cell) ? 1.0f : 0.0f;
+    };
+    const auto* visual = entryAt(input.presentation.movables(), index);
+    if (!visual) return floats(input.state, input.state.movables[index].cell);
+    const float before = floats(input.state, motionEndpointCell(*visual, false));
+    if (!visual->moving) return before;
+    return lerp(before, floats(input.projectedState, motionEndpointCell(*visual, true)),
+        motionProgress(*visual));
+}
+
+// How far what a unit stands on lifts it above its cell.
+float riderElevationOffset(const Input& input, const EntityVisual& motion)
+{
+    const auto offsetFor = [&](bool end) {
+        GridPosition3 cell = motionEndpointCell(motion, end);
         // Walking on and off the shallow platform blends the height of its
         // deck. During the ride both motion endpoints share the lift's cell.
         for (const auto& lift : input.presentation.elevators()) {
-            if (motionEndpointCell(lift, end) == supportCell) {
-                return config::elevatorPlatformHeight;
-            }
+            if (motionEndpointCell(lift, end) == cell) return config::elevatorPlatformHeight;
         }
         float offset = 0.0f;
-        while (const auto index = supportingLilyPad(input, supportCell, end)) {
-            if (*index >= input.state.movables.size() ||
-                *index >= input.presentation.movables().size()) break;
-            const Vec3 padPosition = input.presentation.movables()[*index].renderPosition;
-            const float floating = lilyPadFloatingAmount(input, *index);
-            offset += -1.0f + config::lilyPadRideHeight + floating *
-                (-config::waterDepthBelowGround + lilyPadBob({ padPosition.x, padPosition.y },
-                    input.presentation.worldAnimationTimeSeconds()));
-            supportCell = motionEndpointCell(input.presentation.movables()[*index], end);
+        while (const auto index = supportingLilyPad(input, cell, end)) {
+            const auto* pad = entryAt(input.presentation.movables(), *index);
+            if (!pad) break;
+            offset += lilyPadRideOffset(xy(pad->renderPosition),
+                lilyPadFloatingAmount(input, *index), input.presentation.worldAnimationTimeSeconds());
+            cell = motionEndpointCell(*pad, end);
         }
         return offset;
     };
-    const auto startCell = motionEndpointCell(motion, false);
-    const float start = offsetFor(startCell, false);
-    const float end = offsetFor(motionEndpointCell(motion, true), true);
+    const float start = offsetFor(false);
+    const float end = offsetFor(true);
     const float progress = motionProgress(motion);
-    if (motion.moving && std::abs(end - start) > 0.0001f) {
-        // Boarding may step up one logical cell even though the thin leaf is
-        // just below the bank. Blend the actual support heights so the grid's
-        // horizontal-then-vertical track cannot dip the rider under water.
-        const float heightFrom = motion.animationStart.z + start;
-        const float heightTo = motion.animationEnd.z + end;
-        // Boarding can also be a stone's arced hop. Keep only its authored
-        // lift while collapsing the leaf's extra logical layer to its surface.
-        const float arcLift = 4.0f * motion.arcHeight * progress * (1.0f - progress);
-        return heightFrom + (heightTo - heightFrom) * progress -
-            motion.renderPosition.z + arcLift;
+    if (!motion.moving || std::abs(end - start) <= 0.0001f) {
+        return lerp(start, end, progress);
     }
-    return start + (end - start) * progress;
+    // Boarding may step up one logical cell even though the thin leaf is
+    // just below the bank. Blend the actual support heights so the grid's
+    // horizontal-then-vertical track cannot dip the rider under water.
+    // Boarding can also be a stone's arced hop. Keep only its authored
+    // lift while collapsing the leaf's extra logical layer to its surface.
+    const float arcLift = 4.0f * motion.arcHeight * progress * (1.0f - progress);
+    return lerp(motion.animationStart.z + start, motion.animationEnd.z + end, progress) -
+        motion.renderPosition.z + arcLift;
 }
 
-RenderAnimation manifestAnimationForUse(
-    const AssetManifest& manifest,
-    AnimationUse use)
-{
-    switch (use) {
-    case AnimationUse::PlayerIdle:
-    case AnimationUse::EnemyIdle:
-        return manifest.playerIdleAnimation();
-    case AnimationUse::PlayerMove:
-        return manifest.playerMoveAnimation();
-    case AnimationUse::PlayerPush:
-        return manifest.playerPushAnimation();
-    case AnimationUse::PlayerPull:
-        return manifest.playerPullAnimation();
-    case AnimationUse::PlayerDeath:
-        return manifest.playerDeathAnimation();
-    case AnimationUse::PlayerDeadIdle:
-        return manifest.playerDeadIdleAnimation();
-    case AnimationUse::EnemyAttack:
-        return manifest.enemyAttackAnimation();
-    default:
-        return noAnimation;
-    }
-}
+// ----------------------------------------------------------- The static world
 
-struct StaticRenderCell {
-    TileType tile = TileType::Ground;
-    bool showGrid = true;
-    Vec2 size { 1.0f, 1.0f };
-    Vec2 positionOffset {};
-    float baseElevation = 0.0f;
-    float height = 0.0f;
-    uint32_t modelRotationQuarterTurns = 0;
-    // Extra yaw on top of the tile's own orientation, e.g. a mirror part-way
-    // through a rotator's quarter turn.
-    float modelRotationOffsetRadians = 0.0f;
-    std::optional<RenderModel> modelOverride;
-    std::optional<Vec4> colorOverride;
-    float gateOpenness = 0.0f;
-    uint64_t renderableId = 0;
-    float robotDriveTimeSeconds = 0.0f;
-};
-
-void appendControlComponents(
-    RenderFrameData& frame, const RenderFrameBuilder::GameplayInput& input)
+// Buttons, levers and pressure plates are drawn as a fixed housing and the
+// part that moves in it.
+void appendControlComponents(RenderFrameData& frame, const Input& input)
 {
-    constexpr float halfPi = 1.57079632679489661923f;
-    constexpr float leverSwing = 40.0f * halfPi / 90.0f;
+    constexpr float leverSwing = 40.0f * quarterTurnRadians / 90.0f;
     constexpr float buttonPress = 0.024f * 0.7071067811865475244f;
     const std::size_t originalTileCount = frame.tiles.size();
     for (std::size_t index = 0; index < originalTileCount; ++index) {
-        const RenderFrameData::Tile original = frame.tiles[index];
+        const RenderTile original = frame.tiles[index];
         if (original.pickOnly || original.isEditorPreview || original.modelTransform ||
             original.effect != RenderSurfaceEffect::PlateEnergy) {
             continue;
         }
         const auto control = input.puzzle.plateAt(original.cell);
-        if (!control) {
-            continue;
-        }
-        const auto parts = controlModelParts(input.manifest, *control);
+        const auto parts = control ? controlModelParts(input.manifest, *control) : std::nullopt;
         if (!parts) {
             continue;
         }
         const bool lever = tileTypeIsLever(*control);
-        const auto leverOn = lever ? input.manifest.findModelIdByName("LeverOn")
-                                   : std::nullopt;
         const bool combinedPose = original.model == input.manifest.modelForTile(*control) ||
-            (leverOn && original.model == *leverOn);
+            (lever && original.model == input.manifest.findModelIdByName("LeverOn"));
         if (!combinedPose) {
             continue;
         }
-        const float settledActivation = tileTypeIsButton(*control) ? 0.0f
-            : rules::isPressurePlateActive(input.puzzle, input.state, original.cell) ? 1.0f : 0.0f;
+        const float settledActivation = !tileTypeIsButton(*control) &&
+            rules::isPressurePlateActive(input.puzzle, input.state, original.cell) ? 1.0f : 0.0f;
         const float activation = std::clamp(
             input.presentation.controlActivation(original.cell).value_or(settledActivation),
             0.0f, 1.0f);
@@ -260,26 +242,21 @@ void appendControlComponents(
         } else {
             movement.z = -0.30f * activation;
         }
-        const ModelTransformPoints transform = IsoScenePreparer::modelTransformPoints(original);
-        const Vec3 xAxis = subtract(transform.xPoint, transform.origin);
-        const Vec3 yAxis = subtract(transform.yPoint, transform.origin);
-        const Vec3 zAxis = subtract(transform.zPoint, transform.origin);
-        const Vec3 translatedPivot = add(pivot, movement);
-        const Vec3 worldPivot = add(transform.origin,
-            add(add(multiply(xAxis, translatedPivot.x), multiply(yAxis, translatedPivot.y)),
-                multiply(zAxis, translatedPivot.z)));
+        const ModelTransformPoints points = IsoScenePreparer::modelTransformPoints(original);
+        const Vec3 at = pivot + movement;
 
         frame.tiles[index].model = parts->base;
-        RenderFrameData::Tile moving = original;
+        RenderTile moving = original;
         moving.model = parts->moving;
         // The base retains the logical cell's hit box and camera extent.
         // Different component model ids distinguish their retained renderables.
         moving.pickable = false;
         moving.affectsCameraFit = false;
         moving.modelTransform = RenderFrameData::ModelTransform {
-            .translation = worldPivot,
+            .translation = points.origin + ((points.xPoint - points.origin) * at.x +
+                (points.yPoint - points.origin) * at.y + (points.zPoint - points.origin) * at.z),
             .rotationRadians = { 0.0f, lever ? leverSwing * activation : 0.0f,
-                static_cast<float>(original.modelRotationQuarterTurns % 4) * halfPi +
+                static_cast<float>(original.modelRotationQuarterTurns % 4) * quarterTurnRadians +
                     original.modelRotationOffsetRadians },
             .scale = { original.size.x, original.size.y, original.height },
             .pivot = pivot,
@@ -288,174 +265,14 @@ void appendControlComponents(
     }
 }
 
-StaticRenderCell staticRenderCellFor(
-    const Puzzle& puzzle,
-    uint32_t x,
-    uint32_t y,
-    uint32_t z,
-    std::optional<TileType> fallenTile,
-    float surfaceEntityHeight,
-    float surfaceEntitySize,
-    uint32_t playerFacingQuarterTurns)
+void appendCrumblingFloor(RenderFrameData& frame, const Input& input, GridPosition3 cell)
 {
-    const TileType tile = fallenTile.value_or(puzzle.tileAt(x, y, z));
-    const bool surfaceEntity = tileTypeIsSurfaceEntity(tile);
-    const bool edgeControl = tileTypeIsButton(tile) || tileTypeIsLever(tile);
-    const uint32_t edgeControlQuarterTurns = tileTypeIsLever(tile)
-        ? leverOrientationQuarterTurns(tile).value_or(0)
-        : buttonOrientationQuarterTurns(tile).value_or(0);
-    const bool rail = tileTypeIsRail(tile);
-    const bool conveyor = tileTypeIsConveyor(tile);
-    const bool submergedEntity = fallenTile.has_value();
-    const float centeredOffset = (1.0f - surfaceEntitySize) * 0.5f;
-    return {
-        .tile = tile,
-        .showGrid = !tileTypeIsPlayerStart(tile),
-        // Edge controls and their pedestals are authored in
-        // tile coordinates; a unit transform retains that offset and shape.
-        .size = rail || edgeControl
-            ? Vec2 { 1.0f, 1.0f }
-            : surfaceEntity
-            ? Vec2 { surfaceEntitySize, surfaceEntitySize }
-            : Vec2 { 1.0f, 1.0f },
-        .positionOffset = surfaceEntity && !rail && !edgeControl
-            ? Vec2 { centeredOffset, centeredOffset }
-            : Vec2 {},
-        .baseElevation = static_cast<float>(z) -
-            (submergedEntity ? config::sunkenMovableDepthBelowGround : 0.0f),
-        .height = edgeControl
-            ? 1.0f
-            : surfaceEntity
-            ? surfaceEntityHeight
-            : (conveyor
-                    ? config::conveyorTileHeight
-                    : (tileTypeIsSolidBlock(tile) ||
-                              tileTypeOccupiesBoardCell(tile) ||
-                              tileTypeIsMirror(tile) ||
-                              tileTypeIsWardrobe(tile)
-                            ? 1.0f
-                            : 0.0f)),
-        .modelRotationQuarterTurns = edgeControl
-            ? edgeControlQuarterTurns
-            : tileTypeIsPlayerStart(tile)
-            ? playerFacingQuarterTurns
-            : (rules::conveyorDirectionForTile(tile)
-                    ? facingQuarterTurns(*rules::conveyorDirectionForTile(tile))
-                    : rules::robotDirectionForTile(tile)
-                    ? facingQuarterTurns(*rules::robotDirectionForTile(tile))
-                    : rules::beamEmitterDirectionForTile(tile)
-                    ? facingQuarterTurns(*rules::beamEmitterDirectionForTile(tile))
-                    : (rules::turretDirectionForTile(tile)
-                            ? facingQuarterTurns(
-                                  *rules::turretDirectionForTile(tile))
-                            : railOrientationQuarterTurns(tile).value_or(
-                                  mirrorOrientationQuarterTurns(tile).value_or(
-                                      lecternOrientationQuarterTurns(tile).value_or(0))))),
-    };
-}
-
-struct MirrorRenderSegment {
-    Vec3 from {};
-    Vec3 to {};
-    float opacity = 1.0f;
-};
-
-Vec3 toRenderPoint(GridPosition3 point, GridPosition edge = {})
-{
-    return {
-        static_cast<float>(point.x) + static_cast<float>(edge.x) * 0.5f,
-        static_cast<float>(point.y) + static_cast<float>(edge.y) * 0.5f,
-        static_cast<float>(point.z),
-    };
-}
-
-Vec3 interpolate(Vec3 from, Vec3 to, float amount)
-{
-    return {
-        from.x + (to.x - from.x) * amount,
-        from.y + (to.y - from.y) * amount,
-        from.z + (to.z - from.z) * amount,
-    };
-}
-
-void appendMirrorBeamRibbons(
-    RenderFrameData& frame,
-    const MirrorRenderSegment& segment,
-    float width,
-    Vec4 color)
-{
-    const Vec2 from {
-        segment.from.x + 0.5f,
-        segment.from.y + 0.5f,
-    };
-    const Vec2 to {
-        segment.to.x + 0.5f,
-        segment.to.y + 0.5f,
-    };
-    const Vec2 delta { to.x - from.x, to.y - from.y };
-    const float length = std::sqrt(delta.x * delta.x + delta.y * delta.y);
-    if (length <= 0.0001f) {
-        return;
-    }
-
-    const Vec2 perpendicular {
-        -delta.y / length * width * 0.5f,
-        delta.x / length * width * 0.5f,
-    };
-    const float fromHeight = segment.from.z + config::mirrorBeamElevation;
-    const float toHeight = segment.to.z + config::mirrorBeamElevation;
-    auto appendFace = [&](std::array<Vec3, 4> vertices) {
-        frame.isoFaces.push_back({
-            .vertices = vertices,
-            .color = color,
-            .effect = RenderSurfaceEffect::MirrorEnergy,
-            .translucent = true,
-            .castsShadows = false,
-        });
-    };
-    // Crossed, uncapped ribbons leave room for the shader's feathered wisps
-    // without the bright end walls of a translucent box. Every ribbon's U
-    // axis runs from source to destination and V runs across its full width.
-    // Keep each leg as one quad so the flowing pattern has no internal seams.
-    appendFace({
-        Vec3 { from.x - perpendicular.x, from.y - perpendicular.y, fromHeight },
-        Vec3 { to.x - perpendicular.x, to.y - perpendicular.y, toHeight },
-        Vec3 { to.x + perpendicular.x, to.y + perpendicular.y, toHeight },
-        Vec3 { from.x + perpendicular.x, from.y + perpendicular.y, fromHeight },
-    });
-    const float halfHeight = width * 0.5f;
-    appendFace({
-        Vec3 { from.x, from.y, fromHeight - halfHeight },
-        Vec3 { to.x, to.y, toHeight - halfHeight },
-        Vec3 { to.x, to.y, toHeight + halfHeight },
-        Vec3 { from.x, from.y, fromHeight + halfHeight },
-    });
-}
-
-bool sameUndirectedSegment(
-    const MirrorRenderSegment& left,
-    const MirrorRenderSegment& right)
-{
-    auto samePoint = [](Vec3 first, Vec3 second) {
-        return std::abs(first.x - second.x) < 0.0001f &&
-            std::abs(first.y - second.y) < 0.0001f &&
-            std::abs(first.z - second.z) < 0.0001f;
-    };
-    return (samePoint(left.from, right.from) &&
-               samePoint(left.to, right.to)) ||
-        (samePoint(left.from, right.to) &&
-            samePoint(left.to, right.from));
-}
-
-void appendCrumblingFloor(RenderFrameData& frame,
-    const RenderFrameBuilder::GameplayInput& input, GridPosition3 position)
-{
-    const auto age = input.presentation.floorBreakAge(position);
+    const auto age = input.presentation.floorBreakAge(cell);
     if (age ? *age >= GameplayPresentation::floorBreakDuration
-            : rules::liveTileAt(input.puzzle, input.state, position) != TileType::CrumblingFloor) {
+            : rules::liveTileAt(input.puzzle, input.state, cell) != TileType::CrumblingFloor) {
         return;
     }
-    auto slab = tileVisual(TileType::CrumblingFloor, position, input.manifest, input.settings);
+    auto slab = tileVisual(TileType::CrumblingFloor, cell, input.manifest, input.settings);
     if (age && *age > 0.0f) {
         // Only falling slabs need a skin. Both views use the same mesh so
         // the shards separate precisely along the intact tile's cracks.
@@ -463,7 +280,7 @@ void appendCrumblingFloor(RenderFrameData& frame,
         if (!shards) return;
         slab.model = *shards;
         slab.animation = input.manifest.animationIdByName("FloorCrumble");
-        slab.animationInstanceId = authoredAnimationInstance(TileType::CrumblingFloor, position);
+        slab.animationInstanceId = authoredAnimationInstance(TileType::CrumblingFloor, cell);
         slab.animationTimeSeconds = *age;
         slab.animationLoops = false;
         slab.animationCrossfades = false;
@@ -473,721 +290,135 @@ void appendCrumblingFloor(RenderFrameData& frame,
     frame.tiles.push_back(slab);
 }
 
-template <typename CellAt>
-void appendStaticTiles(
-    RenderFrameData& frame,
-    const RenderFrameBuilder::GameplayInput& input,
-    CellAt cellAt)
+void appendMinecartGate(RenderFrameData& frame, const Input& input, GridPosition3 cell)
 {
-    const auto& puzzle = input.puzzle;
-    const auto& manifest = input.manifest;
-    for (uint32_t z = 0; z < puzzle.depth(); ++z) {
-        for (uint32_t y = 0; y < puzzle.height(); ++y) {
-            for (uint32_t x = 0; x < puzzle.width(); ++x) {
-                const StaticRenderCell cell = cellAt(x, y, z);
-                if (cell.tile == TileType::CrumblingFloor) {
-                    appendCrumblingFloor(frame, input,
-                        { static_cast<int>(x), static_cast<int>(y), static_cast<int>(z) });
-                    continue;
-                }
-                if (cell.tile == TileType::MinecartGate) {
-                    const GridPosition3 position {
-                        static_cast<int>(x), static_cast<int>(y), static_cast<int>(z),
-                    };
-                    appendMinecartGateVisual(frame, position,
-                        puzzle.plateAt(position).value_or(TileType::Air),
-                        cell.gateOpenness, 1.0f, false, puzzle.tileRotationQuarterTurns(position));
-                    continue;
-                }
-                if (cell.tile == TileType::Air ||
-                    cell.tile == TileType::Ladder ||
-                    tileTypeIsWater(cell.tile) ||
-                    tileTypeIsGate(cell.tile) ||
-                    tileTypeIsRotator(cell.tile) ||
-                    tileTypeIsLockPlate(cell.tile) ||
-                    tileTypeIsPiston(cell.tile) ||
-                    cell.tile == TileType::GemReceiver ||
-                    tileTypeIsPowerup(cell.tile) ||
-                    tileTypeIsElevator(cell.tile) ||
-                    tileTypeIsMinecart(cell.tile)) {
-                    // Gates, rotators and moving platforms are drawn by
-                    // their own passes.
-                    continue;
-                }
-                const RenderModel model = cell.modelOverride.value_or(
-                    manifest.modelForTile(cell.tile));
-                RenderFrameData::Tile renderTile {
-                    .cell = {
-                        static_cast<int>(x),
-                        static_cast<int>(y),
-                        static_cast<int>(z),
-                    },
-                    .position = {
-                        static_cast<float>(x) + cell.positionOffset.x,
-                        static_cast<float>(y) + cell.positionOffset.y,
-                    },
-                    .size = cell.size,
-                    .color = cell.colorOverride.value_or(
-                        tileTypeIsPlayerStart(cell.tile)
-                            ? Vec4 { 1.0f, 1.0f, 1.0f, 1.0f }
-                            : tileColor(cell.tile)),
-                    .baseElevation = cell.baseElevation,
-                    .height = cell.height,
-                    .showGrid = cell.showGrid,
-                    .affectsCameraFit =
-                        tileTypeAffectsCameraFit(cell.tile),
-                    .interactionOutline = tileTypeHasInteractionOutline(cell.tile),
-                    .model = model,
-                    .renderableId = cell.renderableId,
-                    .modelRotationQuarterTurns = cell.modelRotationQuarterTurns,
-                    .modelRotationOffsetRadians =
-                        cell.modelRotationOffsetRadians +
-                        (tileTypeIsMirror(cell.tile)
-                                ? config::mirrorModelRotationOffsetRadians
-                                : 0.0f),
-                    // Procedural ground tops blend grass/rock through the
-                    // splat map; modelled tiles keep their own materials.
-                    .effect = tileTypeHasSplatTop(cell.tile)
-                        ? RenderSurfaceEffect::GroundSplat
-                        : (cell.tile == TileType::PressurePlate ||
-                              tileTypeIsButton(cell.tile) || tileTypeIsLever(cell.tile) ||
-                              cell.tile == TileType::End)
-                        ? RenderSurfaceEffect::PlateEnergy
-                        : RenderSurfaceEffect::Standard,
-                    .groundRockVariant = groundRockVariantFor(cell.tile),
-                    .groundModule = tileTypeIsGround(cell.tile) && !model.isCube() &&
-                        authoredGroundTileVariant(manifest.model(model)).has_value(),
-                    .cliffWall = tileTypeIsCliffWall(cell.tile),
-                    .cliffWallVariant = cliffWallVariantFor(cell.tile),
-                    .joinedWall = joinedWallFor(cell.tile),
-                    .joinedWallVariant = joinedWallVariantFor(cell.tile),
-                    .groundTop = tileTypeHasSplatTop(cell.tile),
-                };
-                if (tileTypeIsRobot(cell.tile)) {
-                    renderTile.animation = robotDriveAnimation(manifest);
-                    renderTile.animationInstanceId = cell.renderableId != 0
-                        ? cell.renderableId : authoredAnimationInstance(cell.tile, renderTile.cell);
-                    renderTile.animationCrossfades = false;
-                    renderTile.animationTimeSeconds = cell.robotDriveTimeSeconds;
-                }
-                applyTileScale(renderTile, input.settings.tileScale(cell.tile));
-                if (tileTypeIsPortal(cell.tile)) {
-                    appendPortalVisual(
-                        frame,
-                        renderTile,
-                        cell.tile,
-                        input.presentation.worldAnimationTimeSeconds(),
-                        manifest.findTextureIdByName(
-                            config::turretGlowTextureName));
-                } else {
-                    frame.tiles.push_back(renderTile);
-                }
-            }
-        }
+    float openness = 0.0f;
+    for (std::size_t index = 0; index < input.state.minecarts.size(); ++index) {
+        const auto* cart = entryAt(input.presentation.minecarts(), index);
+        openness = std::max(openness, cart
+            ? minecartGateOpenness(cell, cart->renderPosition,
+                  cart->animationStart, cart->animationEnd, cart->moving)
+            : minecartGateOpenness(cell, toVec3(input.state.minecarts[index].cell), {}, {}, false));
     }
+    appendMinecartGateVisual(frame, cell, input.puzzle.plateAt(cell).value_or(TileType::Air),
+        openness, 1.0f, false, input.puzzle.tileRotationQuarterTurns(cell));
 }
 
-// Extracts the yaw from a rotation that is known to be about z only, which
-// is what actor facing is. Not valid for a general orientation.
-float yawRadians(Quat orientation)
+// A sunken movable has become part of the ground.
+RenderTile sunkenMovableTile(const Input& input, std::size_t index)
 {
-    return 2.0f * std::atan2(orientation.z, orientation.w);
+    const GameState::Movable& movable = input.state.movables[index];
+    auto tile = tileVisual(movable.type, movable.cell, input.manifest, input.settings);
+    tile.color = tileColor(movable.type);
+    tile.baseElevation -= config::sunkenMovableDepthBelowGround;
+    tile.blurBehind = false;
+    tile.facetedInteractionOutline = false;
+    tile.renderableId = rules::idAt(input.state.movables, index);
+    tile.modelRotationQuarterTurns = movableModelQuarterTurns(movable);
+    if (tileTypeIsRobot(movable.type)) {
+        const auto* visual = entryAt(input.presentation.movables(), index);
+        tile.animationInstanceId = tile.renderableId;
+        tile.animationTimeSeconds = visual ? visual->robotDriveTimeSeconds : 0.0f;
+    }
+    return tile;
 }
 
-// How far the in-flight actions have progressed, eased. There is no single
-// action clock once actions overlap, so this follows the furthest-along
-// moving entity for rotator turns.
-float inFlightActionProgress(const RenderFrameBuilder::GameplayInput& input)
+// Devices with moving parts, water and ladders have passes of their own.
+bool drawnByStaticPass(TileType tile)
 {
-    float actionProgress = 0.0f;
-    const auto includeProgress = [&](const GameplayPresentation::EntityVisual& visual) {
-        if (visual.moving && visual.animationDuration > 0.0f) {
-            actionProgress = std::max(
-                actionProgress,
-                std::clamp(
-                    visual.animationElapsed / visual.animationDuration,
-                    0.0f,
-                    1.0f));
-        }
-    };
-    for (const GameplayPresentation::PlayerVisual& player :
-         input.presentation.players()) {
-        includeProgress(player.motion);
-    }
-    for (const GameplayPresentation::EntityVisual& movable :
-         input.presentation.movables()) {
-        includeProgress(movable);
-    }
-    for (const GameplayPresentation::EnemyVisual& enemy :
-         input.presentation.enemies()) {
-        includeProgress(enemy.motion);
-    }
-    return actionProgress * actionProgress * (3.0f - 2.0f * actionProgress);
+    return tile != TileType::Air && tile != TileType::Ladder &&
+        tile != TileType::GemReceiver && !tileTypeIsWater(tile) &&
+        !tileTypeIsGate(tile) && !tileTypeIsRotator(tile) && !tileTypeIsLockPlate(tile) &&
+        !tileTypeIsPiston(tile) && !tileTypeIsPowerup(tile) &&
+        !tileTypeIsElevator(tile) && !tileTypeIsMinecart(tile);
 }
 
-// Signed clockwise quarter turns from `from` to `to`: -1, 0, 1 or 2.
-int quarterTurnDelta(uint8_t from, uint8_t to)
+void appendStaticCell(RenderFrameData& frame, const Input& input, GridPosition3 cell)
 {
-    const int delta = ((static_cast<int>(to) - static_cast<int>(from)) % 4 + 4) % 4;
-    return delta == 3 ? -1 : delta;
-}
-
-template <typename Entity>
-int quarterTurnDeltaAt(
-    const std::vector<Entity>& committed,
-    const std::vector<Entity>& projected,
-    std::size_t index)
-{
-    if (index >= committed.size() || index >= projected.size()) {
-        return 0;
-    }
-    return quarterTurnDelta(
-        committed[index].quarterTurns, projected[index].quarterTurns);
-}
-
-// The quarter turns an in-flight action is applying to whatever will stand on
-// `cell` once it commits. Zero when nothing there is being turned.
-int quarterTurnsInFlightAt(
-    const RenderFrameBuilder::GameplayInput& input,
-    GridPosition3 cell)
-{
-    const GameState& committed = input.state;
-    const GameState& projected = input.projectedState;
-    for (std::size_t i = 0; i < projected.players.size(); ++i) {
-        if (projected.players[i].cell == cell && !projected.players[i].dead) {
-            if (const int delta = quarterTurnDeltaAt(
-                    committed.players, projected.players, i)) {
-                return delta;
-            }
+    const GameState& state = input.state;
+    if (const auto* sunken = rules::fallenMovableAt(state, cell)) {
+        const auto index = static_cast<std::size_t>(sunken - state.movables.data());
+        const auto* visual = entryAt(input.presentation.movables(), index);
+        if (!visual || !visual->moving) {
+            frame.tiles.push_back(sunkenMovableTile(input, index));
+            return;
         }
     }
-    for (std::size_t i = 0; i < projected.movables.size(); ++i) {
-        const GameState::Movable& movable = projected.movables[i];
-        if (movable.cell == cell && !movable.fallen && !movable.dead) {
-            if (const int delta = quarterTurnDeltaAt(
-                    committed.movables, projected.movables, i)) {
-                return delta;
-            }
+    const TileType type = input.puzzle.tileAt(cell);
+    if (!drawnByStaticPass(type)) {
+        return;
+    }
+    if (type == TileType::CrumblingFloor) {
+        appendCrumblingFloor(frame, input, cell);
+        return;
+    }
+    if (type == TileType::MinecartGate) {
+        appendMinecartGate(frame, input, cell);
+        return;
+    }
+    if (type == TileType::End && rules::endSupportMovableIndex(input.puzzle, cell)) {
+        // Goals authored on a movable's top follow that support in a later
+        // pass instead of leaving a copy in the grid.
+        return;
+    }
+    RenderTile tile = tileVisual(type, cell, input.manifest, input.settings);
+    if (tileTypeIsLever(type) && contains(state.activeLevers, cell)) {
+        tile.model = input.manifest.findModelIdByName("LeverOn").value_or(tile.model);
+    }
+    if (tileTypeIsSignalSource(type)) {
+        if (const auto linkColor = input.puzzle.pressurePlateLinkColor(cell)) {
+            tile.color = deviceColor(*linkColor,
+                rules::isPressurePlateActive(input.puzzle, state, cell), 0.42f);
         }
     }
-    for (std::size_t i = 0; i < projected.enemies.size(); ++i) {
-        const GameState::Enemy& enemy = projected.enemies[i];
-        if (enemy.cell == cell && !enemy.fallen && !enemy.dead) {
-            if (const int delta = quarterTurnDeltaAt(
-                    committed.enemies, projected.enemies, i)) {
-                return delta;
-            }
-        }
+    if (tileTypeIsPortal(type)) {
+        const Puzzle::Portal* portal = input.puzzle.portalAt(cell);
+        tile.color = deviceColor(portal ? portal->color : Vec3 { 0.64f, 0.30f, 1.0f },
+            input.puzzle.portalExit(cell).has_value(), 0.35f);
+        appendPortalVisual(frame, tile, type, input.presentation.worldAnimationTimeSeconds(),
+            input.manifest.findTextureIdByName(config::turretGlowTextureName));
+        return;
     }
-    return quarterTurnDelta(
-        rules::mirrorQuarterTurnsAt(committed, cell),
-        rules::mirrorQuarterTurnsAt(projected, cell));
-}
-
-uint64_t actorAnimationInstance(EntityTarget target)
-{
-    return target.id;
-}
-
-uint64_t mirrorGhostAnimationInstance(std::size_t resultPlayerIndex)
-{
-    return (uint64_t { 1 } << 62) |
-        (static_cast<uint64_t>(resultPlayerIndex) + 1);
-}
-
-std::size_t primaryPlayerIndex(
-    const RenderFrameBuilder::GameplayInput& input)
-{
-    if (input.activeHeroController != invalidEntityId) {
-        for (std::size_t i = 0; i < input.state.players.size(); ++i) {
-            if (rules::playerControllerId(input.state, i) ==
-                input.activeHeroController) {
-                return i;
-            }
-        }
-    }
-    return 0;
-}
-
-RenderFrameData initializeGameplayFrame(
-    const RenderFrameBuilder::GameplayInput& input,
-    FrameArena* arena = nullptr)
-{
-    const std::size_t primaryIndex = primaryPlayerIndex(input);
-    const auto& primaryPlayerVisual =
-        input.presentation.players().at(primaryIndex);
-    RenderFrameData frame = arena != nullptr
-        ? RenderFrameData(*arena)
-        : RenderFrameData {};
-    frame.viewMode = RenderViewMode::Isometric3D;
-    const CameraAngles angles = input.puzzle.cameraAngles().value_or(CameraAngles {});
-    frame.cameraPitchDegrees = input.cameraPitchDegrees.value_or(angles.pitchDegrees);
-    frame.cameraYawDegrees = input.cameraYawDegrees.value_or(angles.yawDegrees);
-    frame.lighting = input.settings.renderLighting(
-        input.overworldLighting ? input.overworldLighting : input.puzzle.lighting(), input.moodLibrary);
-    applyLevelBackground(
-        frame,
-        input.overworldLevelType.value_or(input.puzzle.levelType()),
-        input.overworldIslandBiome.value_or(input.puzzle.islandBiome()),
-        input.worldGridBackgroundIslands
-            ? std::nullopt
-            : std::optional<std::span<const BackgroundIsland>> { input.puzzle.backgroundIslands() },
-        input.manifest);
-    frame.gridOverlay = input.settings.renderGridOverlay();
-    frame.outputTransform = input.settings.renderOutputTransform();
-    frame.waterRendering = input.settings.renderWater(
-        input.overworldWaterLook ? input.overworldWaterLook : input.puzzle.waterLook());
-    frame.boardWidth = input.puzzle.width();
-    frame.boardHeight = input.puzzle.height();
-    frame.boardDepth = input.puzzle.depth();
-    const std::optional<RenderFrameData::CameraExtent> gameplayExtent =
-        gameplayExtentForTiles(
-        input.puzzle.width(),
-        input.puzzle.height(),
-        input.puzzle.depth(),
-        [&](uint32_t x, uint32_t y, uint32_t z) {
-            return input.puzzle.authoredTileAt(x, y, z);
-        });
-    std::optional<RenderFrameData::CameraExtent> authoredGameplayExtent =
-        gameplayExtent;
-    for (const Puzzle::PlayerStart& player : input.puzzle.playerStarts()) {
-        includeCameraCell(authoredGameplayExtent, player.position);
-    }
-    for (const Puzzle::MovableTile& movable : input.puzzle.movableTiles()) {
-        includeCameraCell(authoredGameplayExtent, movable.position);
-    }
-    for (GridPosition3 enemy : input.puzzle.enemyStarts()) {
-        includeCameraCell(authoredGameplayExtent, enemy);
-    }
-    for (const auto& fence : input.puzzle.fences()) {
-        includeCameraCell(authoredGameplayExtent, fence.cell);
-    }
-    for (const auto& elevator : input.puzzle.elevators()) {
-        for (int z : elevator.levels) {
-            includeCameraCell(authoredGameplayExtent, { elevator.cell.x, elevator.cell.y, z });
-        }
-    }
-    if (input.puzzle.zoom()) {
-        authoredGameplayExtent = RenderFrameBuilder::cameraExtent(*input.puzzle.zoom());
-    }
-    frame.waterGridBounds = waterGridBoundsFor(authoredGameplayExtent);
-    frame.cameraExtent = authoredGameplayExtent.value_or(
-        RenderFrameData::CameraExtent {});
-    if (input.cameraExtent) {
-        frame.cameraExtent = input.cameraExtent;
-    }
-    frame.cameraExtentTransitionTarget =
-        input.cameraExtentTransitionTarget;
-    frame.cameraExtentTransitionProgress =
-        input.cameraExtentTransitionProgress;
-    frame.cameraOffset = input.cameraOffset;
-    frame.groundSplat = groundSplatTextures(input.manifest,
-        input.useNumberedGroundMaps ? input.puzzleId : std::nullopt);
-    frame.groundRockSideTexture = input.manifest.findTextureIdByName(groundRockSideTextureName);
-    for (const RenderFrameBuilder::GameplayInput::GroundSplatRegion& source :
-         input.groundSplatRegions) {
-        if (frame.groundSplatRegionCount >=
-            RenderFrameData::groundSplatRegionCapacity) {
-            break;
-        }
-        frame.groundSplatRegions[frame.groundSplatRegionCount++] = {
-            .origin = source.origin,
-            .width = source.width,
-            .height = source.height,
-            .textures = groundSplatTexturesForOverworldScreen(
-                [&input](std::string_view name) {
-                    return input.manifest.findTextureIdByName(name);
-                },
-                source.screenId, input.useNumberedGroundMaps),
-        };
-    }
-    frame.waterAnimationTimeSeconds =
-        input.presentation.worldAnimationTimeSeconds();
-    frame.effectAnimationTimeSeconds =
-        input.presentation.worldAnimationTimeSeconds();
-    frame.animationTransitionTimeSeconds =
-        input.presentation.animationTransitionTimeSeconds();
-    frame.playerPosition = {
-        primaryPlayerVisual.motion.renderPosition.x,
-        primaryPlayerVisual.motion.renderPosition.y,
-    };
-    return frame;
-}
-
-void appendSelectors(
-    RenderFrameData& frame,
-    const RenderFrameBuilder::GameplayInput& input)
-{
-    for (const Puzzle::PuzzleSelector& selector : input.puzzle.selectors()) {
-        if (input.visibleCell && !input.visibleCell(selector.cell)) {
-            continue;
-        }
-        appendSelector(
-            frame,
-            selector,
-            input.manifest,
-            input.selectorState,
-            false,
-            false,
-            input.selectorInstanceState ? input.selectorInstanceState(selector) : std::nullopt);
-    }
-}
-
-// Resolve water boundaries against the full board, even for a partial view.
-void appendGameplayWaterAndShorelines(
-    RenderFrameData& frame,
-    const RenderFrameBuilder::GameplayInput& input,
-    const GameState& state)
-{
-    auto boardTileAt = [&](GridPosition3 position) {
-        if (!input.puzzle.inBounds(position)) {
-            return TileType::Air;
-        }
-        const auto tile = input.puzzle.tileAt(static_cast<uint32_t>(position.x),
-            static_cast<uint32_t>(position.y), static_cast<uint32_t>(position.z));
-        // Only spent slabs alter the static shoreline. Keep the authored
-        // water and ladder queries independent of moving platform positions.
-        return tile == TileType::CrumblingFloor
-            ? rules::liveTileAt(input.puzzle, state, position) : tile;
-    };
-    auto gameplayShorelineAt = [&](GridPosition3 position) {
-        if (!input.puzzle.inBounds(position)) {
-            return false;
-        }
-        const TileType tile = boardTileAt(position);
-        return tileTypeIsSolidBlock(tile);
-    };
-    // Filled water still surrounds the sunken object. It blocks gameplay
-    // currents, so use still water when resolving visible stream connections.
-    auto surfaceTileAt = [&](GridPosition3 position) {
-        const TileType tile = boardTileAt(position);
-        if (tileTypeIsWaterStream(tile) &&
-            !rules::isUnfilledWater(input.puzzle, state,
-                { position.x, position.y, position.z + 1 })) {
-            return TileType::Water;
-        }
-        return tile;
-    };
-    for (uint32_t z = 0; z < input.puzzle.depth(); ++z) {
-        for (uint32_t y = 0; y < input.puzzle.height(); ++y) {
-            for (uint32_t x = 0; x < input.puzzle.width(); ++x) {
-                const GridPosition3 waterCell {
-                    static_cast<int>(x),
-                    static_cast<int>(y),
-                    static_cast<int>(z),
-                };
-                if ((!input.visibleCell || input.visibleCell(waterCell)) &&
-                    tileTypeIsWater(boardTileAt(waterCell))) {
-                    appendWaterCellSurface(
-                        frame,
-                        waterCell,
-                        false,
-                        shorelineMaskForWaterCell(
-                            waterCell,
-                            gameplayShorelineAt),
-                        true,
-                        waterStreamFlowForCell(waterCell, surfaceTileAt),
-                        streamBoundaryMaskForWaterCell(waterCell,
-                            surfaceTileAt(waterCell), surfaceTileAt));
-                }
-            }
-        }
-    }
-    for (auto& water : frame.waterSurfaces) {
-        appendWaterCellEdges(frame, water, [&](GridPosition3 adjacent) {
-            if (!input.puzzle.inBounds(adjacent) &&
-                input.puzzle.waterLayer() == static_cast<uint32_t>(adjacent.z)) {
-                return TileType::Water;
-            }
-            return boardTileAt(adjacent);
-        });
-    }
-    if (input.puzzle.waterLayer() && !input.visibleCell) {
-        appendUnboundedWaterExterior(
-            frame,
-            input.puzzle.width(),
-            input.puzzle.height(),
-            *input.puzzle.waterLayer(),
-            false,
-            gameplayShorelineAt);
-    }
-    setWaterOffshoreDistances(frame, gameplayShorelineAt);
-
-    for (uint32_t z = 0; z < input.puzzle.depth(); ++z) {
-        for (uint32_t y = 0; y < input.puzzle.height(); ++y) {
-            for (uint32_t x = 0; x < input.puzzle.width(); ++x) {
-                const GridPosition3 cell {
-                    static_cast<int>(x),
-                    static_cast<int>(y),
-                    static_cast<int>(z),
-                };
-                if (input.visibleCell && !input.visibleCell(cell)) {
-                    continue;
-                }
-                appendLadderSegmentsForCell(
-                    frame,
-                    cell,
-                    boardTileAt,
-                    input.manifest);
-            }
-        }
-    }
+    frame.tiles.push_back(tile);
 }
 
 // Units standing on a plate leave it in the board grid, where the static pass
 // draws it. Carts and minecart gates retain their covered rail in metadata,
-// so it is drawn here. Rotators draw from their records.
-void appendCoveredStaticSurfaces(
-    RenderFrameData& frame,
-    const RenderFrameBuilder::GameplayInput& input)
+// so it is drawn here.
+void appendCoveredRails(RenderFrameData& frame, const Input& input)
 {
     for (const Puzzle::Plate& plate : input.puzzle.coveredPlates()) {
-        const GridPosition3 cell = plate.cell;
-        const bool edgeControl = tileTypeIsButton(plate.tile) || tileTypeIsLever(plate.tile);
-        const uint32_t edgeControlQuarterTurns = tileTypeIsLever(plate.tile)
-            ? leverOrientationQuarterTurns(plate.tile).value_or(0)
-            : buttonOrientationQuarterTurns(plate.tile).value_or(0);
-        const float size = tileTypeIsRail(plate.tile) || edgeControl
-            ? 1.0f
-            : input.settings.geometry.surfaceEntityWidthDepth;
-        const float offset = (1.0f - size) * 0.5f;
-        const TileType occupant = input.puzzle.tileAt(
-            static_cast<uint32_t>(cell.x),
-            static_cast<uint32_t>(cell.y),
-            static_cast<uint32_t>(cell.z));
-        if (tileTypeIsRotator(plate.tile) || tileTypeIsLockPlate(plate.tile) ||
-            plate.tile == TileType::GemReceiver ||
-            (input.visibleCell && !input.visibleCell(cell)) ||
-            (!tileTypeIsMinecart(occupant) && occupant != TileType::MinecartGate)) {
-            continue;
-        }
-        Vec4 color = tileColor(plate.tile);
-        if (tileTypeIsSignalSource(plate.tile)) {
-            if (const std::optional<Vec3> linkColor =
-                    input.puzzle.pressurePlateLinkColor(cell)) {
-                // A cart holds pressure plates down, but buttons glow fully
-                // only during a pulse, just as they do in the static pass.
-                const float strength = rules::isPressurePlateActive(
-                    input.puzzle, input.state, cell) ? 1.0f : 0.42f;
-                color = { linkColor->x * strength, linkColor->y * strength,
-                    linkColor->z * strength, 1.0f };
-            }
-        }
-        RenderFrameData::Tile renderTile {
-            .cell = cell,
-            .position = {
-                static_cast<float>(cell.x) + offset,
-                static_cast<float>(cell.y) + offset,
-            },
-            .size = { size, size },
-            .color = color,
-            .baseElevation = static_cast<float>(cell.z),
-            .height = edgeControl ? 1.0f : input.settings.geometry.surfaceEntityHeight,
-            .interactionOutline = tileTypeHasInteractionOutline(plate.tile),
-            .model = tileTypeIsLever(plate.tile) &&
-                    std::ranges::find(input.state.activeLevers, cell) != input.state.activeLevers.end()
-                ? input.manifest.findModelIdByName("LeverOn").value_or(
-                      input.manifest.modelForTile(plate.tile))
-                : input.manifest.modelForTile(plate.tile),
-            .modelRotationQuarterTurns =
-                edgeControl ? edgeControlQuarterTurns
-                            : railOrientationQuarterTurns(plate.tile).value_or(0),
-            .effect = (plate.tile == TileType::PressurePlate || edgeControl ||
-                          plate.tile == TileType::End)
-                ? RenderSurfaceEffect::PlateEnergy
-                : RenderSurfaceEffect::Standard,
-        };
-        applyTileScale(renderTile, input.settings.tileScale(plate.tile));
-        if (tileTypeIsPortal(plate.tile)) {
-            if (const auto* portal = input.puzzle.portalAt(cell)) {
-                renderTile.color = {
-                    portal->color.x, portal->color.y, portal->color.z, 1.0f
-                };
-            }
-            appendPortalVisual(
-                frame,
-                renderTile,
-                plate.tile,
-                input.presentation.worldAnimationTimeSeconds(),
-                input.manifest.findTextureIdByName(
-                    config::turretGlowTextureName));
-        } else {
-            frame.tiles.push_back(renderTile);
+        const TileType occupant = input.puzzle.authoredTileAt(plate.cell);
+        if ((tileTypeIsMinecart(occupant) || occupant == TileType::MinecartGate) &&
+            cellVisible(input, plate.cell)) {
+            frame.tiles.push_back(tileVisual(plate.tile, plate.cell, input.manifest, input.settings));
         }
     }
 }
 
-void appendElevatorLandingMarks(RenderFrameData& frame,
-    const RenderFrameBuilder::GameplayInput& input, const Puzzle::Elevator& elevator,
-    float platformHeight)
+void appendWardrobes(RenderFrameData& frame, const Input& input)
 {
-    const GridPosition3 cell = elevator.cell;
-    // Mark the empty landing with four open corners. Keep the shaft
-    // transparent so a player on the lower stop remains visible.
-    for (int z : elevator.levels) {
-        const GridPosition3 stop { cell.x, cell.y, z };
-        if (std::abs(platformHeight - static_cast<float>(z)) < config::elevatorPlatformHeight ||
-            (input.visibleCell && !input.visibleCell(stop))) continue;
-        constexpr float length = 0.22f, width = 0.05f;
-        for (int corner = 0; corner < 4; ++corner) {
-            for (Vec2 size : { Vec2 { length, width }, Vec2 { width, length - width } }) {
-                const float insetY = size.x == width ? width : 0.0f;
-                RenderFrameData::Tile mark;
-                mark.cell = stop;
-                mark.position = {
-                    static_cast<float>(cell.x) + ((corner & 1) ? 1.0f - size.x : 0.0f),
-                    static_cast<float>(cell.y) + ((corner & 2) ? 1.0f - size.y - insetY : insetY),
-                };
-                mark.size = size;
-                mark.color = { elevator.color.x, elevator.color.y, elevator.color.z, 1.0f };
-                mark.baseElevation = static_cast<float>(z);
-                mark.height = 0.035f;
-                mark.showGrid = false;
-                mark.pickable = false;
-                mark.affectsCameraFit = false;
-                frame.tiles.push_back(mark);
-            }
+    for (const GameState::Wardrobe& wardrobe : input.state.wardrobes) {
+        if (cellVisible(input, wardrobe.cell)) {
+            appendWardrobeMarker(frame, wardrobe.cell, wardrobe.character, input.manifest,
+                input.animations, AnimationUse::PlayerIdle,
+                input.presentation.worldAnimationTimeSeconds());
         }
     }
 }
 
-void appendGameplayWorld(
-    RenderFrameData& frame,
-    const RenderFrameBuilder::GameplayInput& input)
+void appendPowerups(RenderFrameData& frame, const Input& input)
 {
-    const GameState& state = input.state;
-    const auto& primaryPlayerVisual =
-        input.presentation.players().at(primaryPlayerIndex(input));
-    const auto& movableVisuals = input.presentation.movables();
-
-    frame.tiles.reserve(
-        static_cast<std::size_t>(input.puzzle.width()) *
-        input.puzzle.height() *
-        input.puzzle.depth());
-    auto fallenMovableIsMoving =
-        [&state, &movableVisuals](const GameState::Movable* movable) {
-            const auto index =
-                static_cast<std::size_t>(movable - state.movables.data());
-            return index < movableVisuals.size() && movableVisuals[index].moving;
-        };
-    auto staticCellAt =
-        [&](uint32_t x, uint32_t y, uint32_t z) {
-            const GridPosition3 position {
-                static_cast<int>(x),
-                static_cast<int>(y),
-                static_cast<int>(z),
-            };
-            if (input.visibleCell && !input.visibleCell(position)) {
-                return StaticRenderCell { .tile = TileType::Air };
-            }
-            if (const GameState::Movable* fallenMovable =
-                    rules::fallenMovableAt(state, position)) {
-                if (!fallenMovableIsMoving(fallenMovable)) {
-                    return StaticRenderCell {
-                        .tile = fallenMovable->type,
-                        .showGrid = true,
-                        .baseElevation = static_cast<float>(position.z) -
-                            config::sunkenMovableDepthBelowGround,
-                        .height = 1.0f,
-                        .modelRotationQuarterTurns = movableModelQuarterTurns(*fallenMovable),
-                        .renderableId = resolvedEntityId(EntityKind::Movable, fallenMovable->id,
-                            static_cast<std::size_t>(fallenMovable - state.movables.data())),
-                        .robotDriveTimeSeconds = static_cast<std::size_t>(fallenMovable - state.movables.data()) < movableVisuals.size()
-                            ? movableVisuals[static_cast<std::size_t>(fallenMovable - state.movables.data())].robotDriveTimeSeconds : 0.0f,
-                    };
-                }
-            }
-
-            StaticRenderCell cell = staticRenderCellFor(
-                input.puzzle,
-                x,
-                y,
-                z,
-                std::nullopt,
-                input.settings.geometry.surfaceEntityHeight,
-                input.settings.geometry.surfaceEntityWidthDepth,
-                primaryPlayerVisual.facingQuarterTurns);
-            if (cell.tile == TileType::End &&
-                rules::endSupportMovableIndex(input.puzzle, position)) {
-                // Goals authored on a movable's top follow that support in
-                // the pass below instead of leaving a copy in the grid.
-                return StaticRenderCell { .tile = TileType::Air };
-            }
-            if (tileTypeIsLever(cell.tile) &&
-                std::ranges::find(state.activeLevers, position) != state.activeLevers.end()) {
-                cell.modelOverride = input.manifest.findModelIdByName("LeverOn");
-            }
-            if (cell.tile == TileType::MinecartGate) {
-                const auto& visuals = input.presentation.minecarts();
-                for (std::size_t index = 0; index < state.minecarts.size(); ++index) {
-                    const auto& cart = state.minecarts[index];
-                    const Vec3 cartPosition {
-                        static_cast<float>(cart.cell.x),
-                        static_cast<float>(cart.cell.y),
-                        static_cast<float>(cart.cell.z),
-                    };
-                    const float open = index < visuals.size()
-                        ? minecartGateOpenness(position, visuals[index].renderPosition,
-                              visuals[index].animationStart, visuals[index].animationEnd,
-                              visuals[index].moving)
-                        : minecartGateOpenness(position, cartPosition, {}, {}, false);
-                    cell.gateOpenness = std::max(cell.gateOpenness, open);
-                }
-            }
-            if (tileTypeIsPortal(cell.tile)) {
-                const Puzzle::Portal* portal = input.puzzle.portalAt(position);
-                const Vec3 color =
-                    portal ? portal->color : Vec3 { 0.64f, 0.30f, 1.0f };
-                const float strength =
-                    input.puzzle.portalExit(position) ? 1.0f : 0.35f;
-                cell.colorOverride = Vec4 { color.x * strength,
-                                            color.y * strength,
-                                            color.z * strength,
-                                            1.0f };
-            }
-            if (tileTypeIsSignalSource(cell.tile)) {
-                if (const std::optional<Vec3> linkColor =
-                        input.puzzle.pressurePlateLinkColor(position)) {
-                    const float strength = rules::isPressurePlateActive(
-                        input.puzzle, state, position) ? 1.0f : 0.42f;
-                    cell.colorOverride = Vec4 {
-                        linkColor->x * strength,
-                        linkColor->y * strength,
-                        linkColor->z * strength,
-                        1.0f,
-                    };
-                }
-            }
-            return cell;
-        };
-    appendStaticTiles(frame, input, staticCellAt);
-    for (const GameState::Wardrobe& wardrobe : state.wardrobes) {
-        if (input.visibleCell && !input.visibleCell(wardrobe.cell)) {
-            continue;
-        }
-        appendWardrobeMarker(
-            frame,
-            wardrobe.cell,
-            wardrobe.character,
-            input.manifest,
-            animationFor(
-                input.animations,
-                AnimationUse::PlayerIdle,
-                input.manifest.playerIdleAnimation()),
-            animationTimeFor(
-                input.animations,
-                AnimationUse::PlayerIdle,
-                input.presentation.worldAnimationTimeSeconds()));
-    }
-    appendCoveredStaticSurfaces(frame, input);
     const auto glow = input.manifest.findTextureIdByName("ParticleGlow");
-    const float powerupTime = input.presentation.worldAnimationTimeSeconds();
+    const float time = input.presentation.worldAnimationTimeSeconds();
     for (const auto& powerup : input.puzzle.powerups()) {
-        if (std::ranges::find(state.collectedPowerups, powerup.cell) != state.collectedPowerups.end() ||
-            (input.visibleCell && !input.visibleCell(powerup.cell))) continue;
+        if (contains(input.state.collectedPowerups, powerup.cell) ||
+            !cellVisible(input, powerup.cell)) {
+            continue;
+        }
         auto item = tileVisual(powerup.type, powerup.cell, input.manifest, input.settings);
         applyAuthoredTileRotation(item, input.puzzle.tileRotationQuarterTurns(powerup.cell));
-        item.color = { 1, 1, 1, 1 };
+        item.color = white;
         item.showGrid = false;
         frame.tiles.push_back(item);
         if (glow.isNone()) continue;
@@ -1195,8 +426,8 @@ void appendGameplayWorld(
         // ground without covering its blade or leather backing.
         for (int spark = 0; spark < 10; ++spark) {
             const float seed = static_cast<float>(spark);
-            const float age = std::fmod(powerupTime * 0.55f + seed * 0.618034f, 1.0f);
-            const float angle = seed * 2.399963f + powerupTime * 0.3f;
+            const float age = std::fmod(time * 0.55f + seed * 0.618034f, 1.0f);
+            const float angle = seed * 2.399963f + time * 0.3f;
             const float radius = 0.22f + seed * 0.018f;
             frame.particles.push_back({
                 .position = { static_cast<float>(powerup.cell.x) + 0.5f + std::cos(angle) * radius,
@@ -1209,254 +440,292 @@ void appendGameplayWorld(
             });
         }
     }
-    // Receivers keep their authored open frame and claw heights instead of
-    // compressing into a pressure-plate pad. Every receiver is drawn once,
-    // including the ones retained underneath a movable in @plate metadata.
+}
+
+// Receivers keep their authored open frame and claw heights instead of
+// compressing into a pressure-plate pad. Every receiver is drawn once,
+// including the ones retained underneath a movable in @plate metadata.
+void appendGemReceivers(RenderFrameData& frame, const Input& input)
+{
     for (const GridPosition3 cell : input.puzzle.gemReceivers()) {
-        if (input.visibleCell && !input.visibleCell(cell)) continue;
-        auto receiver = tileVisual(TileType::GemReceiver, cell,
-            input.manifest, input.settings);
+        if (!cellVisible(input, cell)) continue;
+        auto receiver = tileVisual(TileType::GemReceiver, cell, input.manifest, input.settings);
         const float activation = input.presentation.controlActivation(cell).value_or(
-            rules::isGemReceiverActive(input.puzzle, state, cell) ? 1.0f : 0.0f);
+            rules::isGemReceiverActive(input.puzzle, input.state, cell) ? 1.0f : 0.0f);
         receiver.model = gemReceiverModel(input.manifest, activation >= 0.5f);
         frame.tiles.push_back(receiver);
     }
-    appendDecorations(
-        frame,
-        input.puzzle.decorations(),
-        input.manifest,
-        std::nullopt,
-        std::nullopt,
-        DecorationPickFilter::None,
-        input.visibleCell);
-    appendSelectors(frame, input);
+}
 
+void appendSelectors(RenderFrameData& frame, const Input& input)
+{
+    for (const Puzzle::PuzzleSelector& selector : input.puzzle.selectors()) {
+        if (!cellVisible(input, selector.cell)) continue;
+        appendSelector(frame, selector, input.manifest, input.selectorState, false, false,
+            input.selectorInstanceState ? input.selectorInstanceState(selector) : std::nullopt);
+    }
+}
+
+void appendGates(RenderFrameData& frame, const Input& input)
+{
     for (const Puzzle::Gate& gate : input.puzzle.gates()) {
-        if (input.visibleCell && !input.visibleCell(gate.cell)) {
-            continue;
-        }
+        if (!cellVisible(input, gate.cell)) continue;
         // The projected state includes deferred slides before they start.
         // Hold the committed pose until the gate's own track takes over.
         const float openness = input.presentation.controlActivation(gate.cell).value_or(
-            rules::isGateOpen(input.puzzle, state, gate) ? 1.0f : 0.0f);
-        appendGateEffect(
-            frame,
-            gate,
-            input.manifest,
-            1.0f - openness,
+            rules::isGateOpen(input.puzzle, input.state, gate) ? 1.0f : 0.0f);
+        appendGateEffect(frame, gate, input.manifest, 1.0f - openness,
             input.presentation.worldAnimationTimeSeconds());
     }
+}
 
-    const float smoothProgress = inFlightActionProgress(input);
+void appendPistons(RenderFrameData& frame, const Input& input)
+{
     for (std::size_t index = 0; index < input.puzzle.pistons().size(); ++index) {
         const auto& piston = input.puzzle.pistons()[index];
-        if (input.visibleCell && !input.visibleCell(piston.cell) &&
-            !input.visibleCell(rules::pistonHeadCell(input.puzzle, piston))) {
+        if (!cellVisible(input, piston.cell) &&
+            !cellVisible(input, rules::pistonHeadCell(input.puzzle, piston))) {
             continue;
         }
-        const TileType tile = input.puzzle.tileAt(
-            static_cast<uint32_t>(piston.cell.x),
-            static_cast<uint32_t>(piston.cell.y),
-            static_cast<uint32_t>(piston.cell.z));
+        const auto* settled = entryAt(input.state.pistons, index);
         const float extension = input.presentation.controlActivation(piston.cell).value_or(
-            index < state.pistons.size() && state.pistons[index].extended ? 1.0f : 0.0f);
-        const float brightness = rules::isPistonEngaged(input.puzzle, state, piston)
-            ? 1.0f : 0.72f;
-        appendPistonVisual(frame, piston.cell, tile,
-            { piston.color.x * brightness, piston.color.y * brightness,
-              piston.color.z * brightness, 1.0f },
+            settled && settled->extended ? 1.0f : 0.0f);
+        appendPistonVisual(frame, piston.cell, input.puzzle.tileAt(piston.cell),
+            deviceColor(piston.color, rules::isPistonEngaged(input.puzzle, input.state, piston), 0.72f),
             extension, input.manifest);
     }
-    for (const Puzzle::Rotator& rotator : input.puzzle.rotators()) {
-        if (input.visibleCell && !input.visibleCell(rotator.cell)) {
-            continue;
+}
+
+// Signed clockwise quarter turns from `from` to `to`: -1, 0, 1 or 2.
+int quarterTurnDelta(uint8_t from, uint8_t to)
+{
+    const int delta = ((static_cast<int>(to) - static_cast<int>(from)) % 4 + 4) % 4;
+    return delta == 3 ? -1 : delta;
+}
+
+template <typename Unit>
+int quarterTurnDeltaAt(const std::vector<Unit>& committed,
+    const std::vector<Unit>& projected, std::size_t index)
+{
+    return index < committed.size() && index < projected.size()
+        ? quarterTurnDelta(committed[index].quarterTurns, projected[index].quarterTurns) : 0;
+}
+
+// The quarter turns an in-flight action is applying to whatever will stand on
+// `cell` once it commits. Zero when nothing there is being turned.
+int quarterTurnsInFlightAt(const Input& input, GridPosition3 cell)
+{
+    const GameState& committed = input.state;
+    const GameState& projected = input.projectedState;
+    int turns = 0;
+    const auto turnUnits = [&](const auto& before, const auto& after) {
+        for (std::size_t i = 0; i < after.size() && turns == 0; ++i) {
+            if (after[i].cell == cell && rules::isLive(after[i])) {
+                turns = quarterTurnDeltaAt(before, after, i);
+            }
         }
-        const TileType tile = input.puzzle.tileAt(
-            static_cast<uint32_t>(rotator.cell.x),
-            static_cast<uint32_t>(rotator.cell.y),
-            static_cast<uint32_t>(rotator.cell.z));
-        const float brightness =
-            rules::isRotatorEngaged(input.puzzle, state, rotator)
-            ? 1.0f
-            : config::rotatorIdleBrightness;
+    };
+    turnUnits(committed.players, projected.players);
+    turnUnits(committed.movables, projected.movables);
+    turnUnits(committed.enemies, projected.enemies);
+    return turns != 0 ? turns
+        : quarterTurnDelta(rules::mirrorQuarterTurnsAt(committed, cell),
+              rules::mirrorQuarterTurnsAt(projected, cell));
+}
+
+void appendRotatorsAndLockPlates(RenderFrameData& frame, const Input& input)
+{
+    const float turnProgress = smoothstep(furthestMotionProgress(input.presentation));
+    for (const Puzzle::Rotator& rotator : input.puzzle.rotators()) {
+        if (!cellVisible(input, rotator.cell)) continue;
         // The gear spins with whatever the in-flight action is turning on
         // it. Twelve teeth make a quarter turn end on the same silhouette.
         const int turning = quarterTurnsInFlightAt(input, rotator.cell);
-        appendRotatorPlate(
-            frame,
-            rotator.cell,
-            tile,
-            Vec4 {
-                rotator.color.x * brightness,
-                rotator.color.y * brightness,
-                rotator.color.z * brightness,
-                1.0f,
-            },
-            static_cast<float>(turning) * (pi * 0.5f) * smoothProgress,
-            input.manifest);
+        appendRotatorPlate(frame, rotator.cell, input.puzzle.tileAt(rotator.cell),
+            deviceColor(rotator.color, rules::isRotatorEngaged(input.puzzle, input.state, rotator),
+                config::rotatorIdleBrightness),
+            static_cast<float>(turning) * quarterTurnRadians * turnProgress, input.manifest);
     }
-
     for (const auto& plate : input.puzzle.lockPlates()) {
-        if (input.visibleCell && !input.visibleCell(plate.cell)) {
-            continue;
-        }
-        const float brightness = rules::isLockPlateEnabled(input.puzzle, state, plate)
-            ? 1.0f : 0.45f;
+        if (!cellVisible(input, plate.cell)) continue;
         frame.tiles.push_back(rotatorPlateTile(plate.cell,
-            { plate.color.x * brightness, plate.color.y * brightness,
-              plate.color.z * brightness, 1.0f },
+            deviceColor(plate.color, rules::isLockPlateEnabled(input.puzzle, input.state, plate), 0.45f),
             input.manifest.modelForTile(TileType::LockPlate)));
     }
+}
 
-    // Platforms draw where the presentation has them, so they travel with
-    // their riders. The authored cell in the board grid was skipped above.
-    const auto& elevatorVisuals = input.presentation.elevators();
-    for (std::size_t index = 0; index < input.puzzle.elevators().size(); ++index) {
-        const Puzzle::Elevator& elevator = input.puzzle.elevators()[index];
-        const GridPosition3 cell =
-            rules::elevatorPlatformCell(input.puzzle, state, index);
-        const Vec3 position = index < elevatorVisuals.size()
-            ? elevatorVisuals[index].renderPosition
-            : Vec3 {
-                  static_cast<float>(cell.x),
-                  static_cast<float>(cell.y),
-                  static_cast<float>(cell.z),
-              };
-        const GridPosition3 drawnCell {
-            cell.x,
-            cell.y,
-            static_cast<int>(std::lround(position.z)),
-        };
-        appendElevatorLandingMarks(frame, input, elevator, position.z);
-        if (input.visibleCell && !input.visibleCell(drawnCell)) {
+// Marks the empty landings of an elevator with four open corners. The shaft
+// stays transparent so that a player on the lower stop remains visible.
+void appendElevatorLandingMarks(RenderFrameData& frame, const Input& input,
+    const Puzzle::Elevator& elevator, float platformHeight)
+{
+    constexpr float length = 0.22f;
+    constexpr float width = 0.05f;
+    for (const int z : elevator.levels) {
+        const GridPosition3 stop { elevator.cell.x, elevator.cell.y, z };
+        if (std::abs(platformHeight - static_cast<float>(z)) < config::elevatorPlatformHeight ||
+            !cellVisible(input, stop)) {
             continue;
         }
-        const float brightness =
-            rules::isElevatorEngaged(input.puzzle, state, elevator)
-            ? 1.0f
-            : config::elevatorIdleBrightness;
-        RenderFrameData::Tile platform = elevatorPlatformTile(
-            drawnCell,
-            position,
+        for (int corner = 0; corner < 4; ++corner) {
+            for (const Vec2 size : { Vec2 { length, width }, Vec2 { width, length - width } }) {
+                const float insetY = size.x == width ? width : 0.0f;
+                frame.tiles.push_back({
+                    .cell = stop,
+                    .position = {
+                        static_cast<float>(stop.x) + ((corner & 1) ? 1.0f - size.x : 0.0f),
+                        static_cast<float>(stop.y) + ((corner & 2) ? 1.0f - size.y - insetY : insetY),
+                    },
+                    .size = size,
+                    .color = toVec4(elevator.color, 1.0f),
+                    .baseElevation = static_cast<float>(z),
+                    .height = 0.035f,
+                    .pickable = false,
+                    .showGrid = false,
+                    .affectsCameraFit = false,
+                });
+            }
+        }
+    }
+}
+
+// Platforms draw where the presentation has them, so they travel with their
+// riders. The static pass leaves out the cells they were authored in.
+void appendElevators(RenderFrameData& frame, const Input& input)
+{
+    for (std::size_t index = 0; index < input.puzzle.elevators().size(); ++index) {
+        const Puzzle::Elevator& elevator = input.puzzle.elevators()[index];
+        const GridPosition3 cell = rules::elevatorPlatformCell(input.puzzle, input.state, index);
+        const auto* visual = entryAt(input.presentation.elevators(), index);
+        const Vec3 position = visual ? visual->renderPosition : toVec3(cell);
+        const GridPosition3 drawnCell { cell.x, cell.y, static_cast<int>(std::lround(position.z)) };
+        appendElevatorLandingMarks(frame, input, elevator, position.z);
+        if (!cellVisible(input, drawnCell)) continue;
+        const float brightness = rules::isElevatorEngaged(input.puzzle, input.state, elevator)
+            ? 1.0f : config::elevatorIdleBrightness;
+        // Never scaled: the deck must match the rider offset at every scale.
+        RenderTile platform = elevatorPlatformTile(drawnCell, position,
             elevatorPlatformColor(elevator.color, brightness),
             input.manifest.modelForTile(TileType::Elevator));
-        platform.renderableId =
-            resolvedEntityId(EntityKind::Elevator, invalidEntityId, index);
+        platform.renderableId = resolvedEntityId(EntityKind::Elevator, invalidEntityId, index);
         applyAuthoredTileRotation(platform, input.puzzle.tileRotationQuarterTurns(elevator.cell));
-        // The deck must match the rider offset at every scale.
         frame.tiles.push_back(platform);
     }
+}
 
-    const auto& minecartVisuals = input.presentation.minecarts();
+void appendMinecarts(RenderFrameData& frame, const Input& input)
+{
     for (std::size_t index = 0; index < input.puzzle.minecarts().size(); ++index) {
         const Puzzle::Minecart& minecart = input.puzzle.minecarts()[index];
-        const GridPosition3 cell =
-            rules::minecartPlatformCell(input.puzzle, state, index);
-        const Vec3 position = index < minecartVisuals.size()
-            ? minecartVisuals[index].renderPosition
-            : Vec3 {
-                  static_cast<float>(cell.x),
-                  static_cast<float>(cell.y),
-                  static_cast<float>(cell.z),
-              };
+        const GridPosition3 cell = rules::minecartPlatformCell(input.puzzle, input.state, index);
+        const auto* visual = entryAt(input.presentation.minecarts(), index);
+        const Vec3 position = visual ? visual->renderPosition : toVec3(cell);
         const GridPosition3 drawnCell {
             static_cast<int>(std::lround(position.x)),
             static_cast<int>(std::lround(position.y)),
             cell.z,
         };
-        if (input.visibleCell && !input.visibleCell(drawnCell)) {
-            continue;
-        }
-        TileType rail = input.puzzle.tileAt(
-            static_cast<uint32_t>(cell.x),
-            static_cast<uint32_t>(cell.y),
-            static_cast<uint32_t>(cell.z));
-        if (tileTypeIsMinecart(rail) || rail == TileType::MinecartGate) {
+        if (!cellVisible(input, drawnCell)) continue;
+        // The cart lies along its rail, or along its way while it moves.
+        TileType rail = input.puzzle.tileAt(cell);
+        if (visual && visual->moving) {
+            const Vec3 way = visual->animationEnd - visual->animationStart;
+            rail = std::abs(way.x) >= std::abs(way.y)
+                ? TileType::RailStraightEastWest : TileType::RailStraightNorthSouth;
+        } else if (tileTypeIsMinecart(rail) || rail == TileType::MinecartGate) {
             rail = input.puzzle.plateAt(cell).value_or(TileType::Air);
         }
-        if (index < minecartVisuals.size() && minecartVisuals[index].moving) {
-            const Vec3 direction =
-                minecartVisuals[index].animationEnd -
-                minecartVisuals[index].animationStart;
-            rail = std::abs(direction.x) >= std::abs(direction.y)
-                ? TileType::RailStraightEastWest
-                : TileType::RailStraightNorthSouth;
-        }
-        const float brightness =
-            rules::isMinecartEngaged(input.puzzle, state, minecart)
-            ? 1.0f
-            : 0.82f;
-        RenderFrameData::Tile cartTile {
+        RenderTile cart {
             .cell = drawnCell,
-            .position = { position.x, position.y },
-            .size = { 1.0f, 1.0f },
-            .color = {
-                minecart.color.x * brightness,
-                minecart.color.y * brightness,
-                minecart.color.z * brightness,
-                1.0f,
-            },
+            .position = xy(position),
+            .color = deviceColor(minecart.color,
+                rules::isMinecartEngaged(input.puzzle, input.state, minecart), 0.82f),
             .baseElevation = position.z,
             .height = 1.0f,
             .showGrid = false,
             .interactionOutline = true,
             .model = input.manifest.modelForTile(TileType::Minecart),
-            .modelRotationQuarterTurns =
-                railOrientationQuarterTurns(rail).value_or(0),
+            .renderableId = resolvedEntityId(EntityKind::Minecart, invalidEntityId, index),
+            .modelRotationQuarterTurns = tileTypeQuarterTurns(rail).value_or(0),
         };
-        cartTile.renderableId = resolvedEntityId(
-            EntityKind::Minecart, invalidEntityId, index);
-        applyAuthoredTileRotation(cartTile, input.puzzle.tileRotationQuarterTurns(minecart.cell));
-        frame.tiles.push_back(cartTile);
+        applyAuthoredTileRotation(cart, input.puzzle.tileRotationQuarterTurns(minecart.cell));
+        frame.tiles.push_back(cart);
     }
-
-    appendGameplayWaterAndShorelines(frame, input, state);
 }
 
-void appendBardAuraFace(
-    RenderFrameData& frame,
-    Vec2 minimum,
-    Vec2 maximum,
-    float elevation,
-    Vec4 color)
+// Water and ladders depend on their neighbours, which count even where only a
+// part of the board is visible.
+void appendWaterAndLadders(RenderFrameData& frame, const Input& input)
 {
-    frame.isoFaces.push_back({
-        .vertices = {
-            Vec3 { minimum.x, minimum.y, elevation },
-            Vec3 { maximum.x, minimum.y, elevation },
-            Vec3 { maximum.x, maximum.y, elevation },
-            Vec3 { minimum.x, maximum.y, elevation },
-        },
-        .normal = { 0.0f, 0.0f, 1.0f },
-        .color = color,
-        .translucent = true,
-        .castsShadows = false,
-    });
-}
-
-void appendBardWallRect(
-    RenderFrameData& frame,
-    Vec3 origin,
-    Vec3 tangent,
-    Vec3 normal,
-    float alongMinimum,
-    float alongMaximum,
-    float heightMinimum,
-    float heightMaximum,
-    float outwardOffset,
-    Vec4 color)
-{
-    const auto point = [&](float along, float height) {
-        return origin + tangent * along + normal * outwardOffset +
-            Vec3 { 0.0f, 0.0f, height };
+    const Puzzle& puzzle = input.puzzle;
+    const auto boardTileAt = [&](GridPosition3 cell) {
+        // Only spent slabs alter the static shoreline. Keep the authored
+        // water and ladder queries independent of moving platform positions.
+        const TileType tile = puzzle.tileAt(cell);
+        return tile == TileType::CrumblingFloor
+            ? rules::liveTileAt(puzzle, input.state, cell) : tile;
     };
+    const auto shorelineAt = [&](GridPosition3 cell) {
+        return tileTypeIsSolidBlock(boardTileAt(cell));
+    };
+    // Filled water still surrounds the sunken object. It blocks gameplay
+    // currents, so use still water when resolving visible stream connections.
+    const auto surfaceTileAt = [&](GridPosition3 cell) {
+        const TileType tile = boardTileAt(cell);
+        return tileTypeIsWaterStream(tile) &&
+                !rules::isUnfilledWater(puzzle, input.state, { cell.x, cell.y, cell.z + 1 })
+            ? TileType::Water : tile;
+    };
+    puzzle.forEachCell([&](GridPosition3 cell) {
+        const TileType tile = boardTileAt(cell);
+        if (tileTypeIsWater(tile) && cellVisible(input, cell)) {
+            appendWaterCell(frame, cell, shorelineAt, surfaceTileAt);
+        } else if (tile == TileType::Ladder && cellVisible(input, cell)) {
+            appendLadderSegmentsForCell(frame, cell, boardTileAt, input.manifest);
+        }
+    });
+    for (auto& water : frame.waterSurfaces) {
+        appendWaterCellEdges(frame, water, [&](GridPosition3 adjacent) {
+            return !puzzle.inBounds(adjacent) &&
+                    puzzle.waterLayer() == static_cast<uint32_t>(adjacent.z)
+                ? TileType::Water : boardTileAt(adjacent);
+        });
+    }
+    if (puzzle.waterLayer() && !input.visibleCell) {
+        appendUnboundedWaterExterior(
+            frame, puzzle.width(), puzzle.height(), *puzzle.waterLayer(), shorelineAt);
+    }
+    setWaterOffshoreDistances(frame, shorelineAt);
+}
+
+void appendWorld(RenderFrameData& frame, const Input& input)
+{
+    frame.tiles.reserve(static_cast<std::size_t>(input.puzzle.width()) *
+        input.puzzle.height() * input.puzzle.depth());
+    input.puzzle.forEachCell([&](GridPosition3 cell) {
+        if (cellVisible(input, cell)) appendStaticCell(frame, input, cell);
+    });
+    appendWardrobes(frame, input);
+    appendCoveredRails(frame, input);
+    appendPowerups(frame, input);
+    appendGemReceivers(frame, input);
+    appendDecorations(frame, input.puzzle.decorations(), input.manifest,
+        { .visibleCell = &input.visibleCell });
+    appendSelectors(frame, input);
+    appendGates(frame, input);
+    appendPistons(frame, input);
+    appendRotatorsAndLockPlates(frame, input);
+    appendElevators(frame, input);
+    appendMinecarts(frame, input);
+    appendWaterAndLadders(frame, input);
+}
+
+// ------------------------------------------------------------ Hero auras
+
+void appendGlowQuad(RenderFrameData& frame, std::array<Vec3, 4> vertices, Vec3 normal, Vec4 color)
+{
     frame.isoFaces.push_back({
-        .vertices = {
-            point(alongMinimum, heightMinimum),
-            point(alongMaximum, heightMinimum),
-            point(alongMaximum, heightMaximum),
-            point(alongMinimum, heightMaximum),
-        },
+        .vertices = vertices,
         .normal = normal,
         .color = color,
         .translucent = true,
@@ -1464,169 +733,89 @@ void appendBardWallRect(
     });
 }
 
-void appendBardWallNote(
-    RenderFrameData& frame,
-    Vec3 origin,
-    Vec3 tangent,
-    Vec3 normal,
-    float along,
-    float height,
-    Vec4 color)
+// One side of the square a bard's music fills. Points on it are measured along
+// the ground from `origin`, and up from it.
+struct BardWall {
+    static constexpr float length = 5.0f;
+
+    Vec3 origin {};
+    Vec3 along {};
+    Vec3 normal {};
+};
+
+void appendBardWallRect(RenderFrameData& frame, const BardWall& wall,
+    Vec2 minimum, Vec2 maximum, float outwardOffset, Vec4 color)
 {
+    const auto point = [&](float along, float height) {
+        return wall.origin + wall.along * along + wall.normal * outwardOffset +
+            Vec3 { 0.0f, 0.0f, height };
+    };
+    appendGlowQuad(frame,
+        { point(minimum.x, minimum.y), point(maximum.x, minimum.y),
+            point(maximum.x, maximum.y), point(minimum.x, maximum.y) },
+        wall.normal, color);
+}
+
+void appendBardWallNote(RenderFrameData& frame, const BardWall& wall, Vec2 at)
+{
+    constexpr Vec4 color { 1.0f, 0.72f, 1.0f, 0.72f };
     constexpr float headHalfWidth = 0.09f;
     constexpr float headHalfHeight = 0.065f;
-    constexpr float stemHalfWidth = 0.022f;
+    constexpr float stemWidth = 0.022f * 2.0f;
     constexpr float stemHeight = 0.28f;
     constexpr float flagWidth = 0.14f;
     constexpr float flagHeight = 0.045f;
-    constexpr float noteOffset = 0.012f;
-    appendBardWallRect(
-        frame,
-        origin,
-        tangent,
-        normal,
-        along - headHalfWidth,
-        along + headHalfWidth,
-        height - headHalfHeight,
-        height + headHalfHeight,
-        noteOffset,
-        color);
-    appendBardWallRect(
-        frame,
-        origin,
-        tangent,
-        normal,
-        along + headHalfWidth - stemHalfWidth * 2.0f,
-        along + headHalfWidth,
-        height,
-        height + stemHeight,
-        noteOffset,
-        color);
-    appendBardWallRect(
-        frame,
-        origin,
-        tangent,
-        normal,
-        along + headHalfWidth - stemHalfWidth * 2.0f,
-        along + headHalfWidth + flagWidth,
-        height + stemHeight - flagHeight,
-        height + stemHeight,
-        noteOffset,
-        color);
+    constexpr float outward = 0.012f;
+    const float right = at.x + headHalfWidth;
+    const float top = at.y + stemHeight;
+    appendBardWallRect(frame, wall, { at.x - headHalfWidth, at.y - headHalfHeight },
+        { right, at.y + headHalfHeight }, outward, color);
+    appendBardWallRect(frame, wall, { right - stemWidth, at.y }, { right, top }, outward, color);
+    appendBardWallRect(frame, wall, { right - stemWidth, top - flagHeight },
+        { right + flagWidth, top }, outward, color);
 }
 
-void appendBardMusicSheetWall(
-    RenderFrameData& frame,
-    Vec3 origin,
-    Vec3 tangent,
-    Vec3 normal,
-    float animationTimeSeconds,
-    std::size_t wallIndex)
+// A sheet of music: five staff lines with two notes bobbing on them.
+void appendBardMusicSheet(RenderFrameData& frame, const BardWall& wall,
+    std::size_t wallIndex, float time, float pulse)
 {
-    const float pulse = 0.5f + 0.5f * std::sin(animationTimeSeconds * 2.4f);
-    appendBardWallRect(
-        frame,
-        origin,
-        tangent,
-        normal,
-        0.0f,
-        5.0f,
-        -1.0f,
-        1.0f,
-        0.0f,
-        { 0.68f, 0.22f, 0.92f, 0.035f + pulse * 0.015f });
-
-    constexpr std::array<float, 5> staffHeights {
-        -0.60f,
-        -0.30f,
-        0.0f,
-        0.30f,
-        0.60f,
-    };
     constexpr float staffHalfWidth = 0.012f;
-    const Vec4 staffColor {
-        0.96f, 0.60f, 1.0f, 0.38f + pulse * 0.12f,
-    };
-    for (const float height : staffHeights) {
-        appendBardWallRect(
-            frame,
-            origin,
-            tangent,
-            normal,
-            0.0f,
-            5.0f,
-            height - staffHalfWidth,
-            height + staffHalfWidth,
-            0.006f,
-            staffColor);
+    appendBardWallRect(frame, wall, { 0.0f, -1.0f }, { BardWall::length, 1.0f }, 0.0f,
+        { 0.68f, 0.22f, 0.92f, 0.035f + pulse * 0.015f });
+    for (const float height : { -0.60f, -0.30f, 0.0f, 0.30f, 0.60f }) {
+        appendBardWallRect(frame, wall, { 0.0f, height - staffHalfWidth },
+            { BardWall::length, height + staffHalfWidth }, 0.006f,
+            { 0.96f, 0.60f, 1.0f, 0.38f + pulse * 0.12f });
     }
-
-    constexpr std::array<float, 2> notePositions {
-        1.25f,
-        3.75f,
-    };
-    for (std::size_t noteIndex = 0;
-         noteIndex < notePositions.size();
-         ++noteIndex) {
-        const float phase = static_cast<float>(wallIndex * 2 + noteIndex);
-        const float bob = 0.055f * std::sin(
-            animationTimeSeconds * 2.8f + phase * 0.9f);
-        const float height = (noteIndex == 0 ? -0.30f : 0.30f) + bob;
-        appendBardWallNote(
-            frame,
-            origin,
-            tangent,
-            normal,
-            notePositions[noteIndex],
-            height,
-            { 1.0f, 0.72f, 1.0f, 0.72f });
+    constexpr std::array<Vec2, 2> notes {{ { 1.25f, -0.30f }, { 3.75f, 0.30f } }};
+    for (std::size_t index = 0; index < notes.size(); ++index) {
+        const float phase = static_cast<float>(wallIndex * notes.size() + index);
+        const float bob = 0.055f * std::sin(time * 2.8f + phase * 0.9f);
+        appendBardWallNote(frame, wall, { notes[index].x, notes[index].y + bob });
     }
 }
 
-void appendBardAura(
-    RenderFrameData& frame,
-    Vec3 bardPosition,
-    float animationTimeSeconds)
+void appendBardAura(RenderFrameData& frame, Vec3 bardPosition, float time)
 {
-    const float left = bardPosition.x - 2.0f;
-    const float top = bardPosition.y - 2.0f;
-    const float right = bardPosition.x + 3.0f;
-    const float bottom = bardPosition.y + 3.0f;
+    const float pulse = 0.5f + 0.5f * std::sin(time * 2.4f);
     const float elevation = bardPosition.z + 0.025f;
-    const float pulse = 0.5f + 0.5f * std::sin(animationTimeSeconds * 2.4f);
-    appendBardAuraFace(
-        frame,
-        { left, top },
-        { right, bottom },
-        elevation,
+    const Vec2 minimum { bardPosition.x - 2.0f, bardPosition.y - 2.0f };
+    const Vec2 maximum { bardPosition.x + 3.0f, bardPosition.y + 3.0f };
+    // In the order of cornerOffsets, so that the wall on side i starts at
+    // corner i and runs toward side i + 1.
+    const std::array<Vec3, 4> corners {{
+        { minimum.x, minimum.y, elevation }, { maximum.x, minimum.y, elevation },
+        { maximum.x, maximum.y, elevation }, { minimum.x, maximum.y, elevation },
+    }};
+    appendGlowQuad(frame, corners, { 0.0f, 0.0f, 1.0f },
         { 0.68f, 0.22f, 0.92f, 0.075f + pulse * 0.025f });
-
-    const std::array<Vec3, 4> origins {
-        Vec3 { left, top, elevation },
-        Vec3 { right, top, elevation },
-        Vec3 { right, bottom, elevation },
-        Vec3 { left, bottom, elevation },
+    const auto direction = [](std::size_t side) {
+        const Vec2 offset = toVec2(sideOffsets[side % sideOffsets.size()]);
+        return Vec3 { offset.x, offset.y, 0.0f };
     };
-    const std::array<Vec3, 4> tangents {
-        Vec3 { 1.0f, 0.0f, 0.0f },
-        Vec3 { 0.0f, 1.0f, 0.0f },
-        Vec3 { -1.0f, 0.0f, 0.0f },
-        Vec3 { 0.0f, -1.0f, 0.0f },
-    };
-    const std::array<Vec3, 4> normals {
-        Vec3 { 0.0f, -1.0f, 0.0f },
-        Vec3 { 1.0f, 0.0f, 0.0f },
-        Vec3 { 0.0f, 1.0f, 0.0f },
-        Vec3 { -1.0f, 0.0f, 0.0f },
-    };
-    for (std::size_t wallIndex = 0; wallIndex < origins.size(); ++wallIndex) {
-        appendBardMusicSheetWall(
-            frame,
-            origins[wallIndex],
-            tangents[wallIndex],
-            normals[wallIndex],
-            animationTimeSeconds,
-            wallIndex);
+    for (std::size_t side = 0; side < corners.size(); ++side) {
+        appendBardMusicSheet(frame, { corners[side], direction(side + 1), direction(side) },
+            side, time, pulse);
     }
 }
 
@@ -1640,13 +829,15 @@ void appendClericImmunity(
         return;
     }
     const Vec3 center { position.x + 0.5f, position.y + 0.5f, position.z + 0.06f };
+    const auto aroundCenter = [&](float angle, float radius, float height) {
+        return Vec3 { center.x + std::cos(angle) * radius,
+            center.y + std::sin(angle) * radius, center.z + height };
+    };
     const float phase = time * 2.1f + static_cast<float>(playerIndex) * 1.7f;
     for (int i = 0; i < 80; ++i) {
         const float angle = static_cast<float>(i) * (2.0f * pi / 80.0f);
-        const float radius = 0.43f + 0.018f * std::sin(phase + angle * 5.0f);
         frame.particles.push_back({
-            .position = { center.x + std::cos(angle) * radius,
-                          center.y + std::sin(angle) * radius, center.z },
+            .position = aroundCenter(angle, 0.43f + 0.018f * std::sin(phase + angle * 5.0f), 0.0f),
             .size = { 0.24f, 0.24f },
             .color = { 1.0f, 0.68f, 0.06f, 0.45f },
             .emissiveStrength = 2.4f,
@@ -1656,379 +847,301 @@ void appendClericImmunity(
     for (int i = 0; i < 18; ++i) {
         const float seed = static_cast<float>(i);
         const float age = std::fmod(time * (0.72f + seed * 0.013f) + seed * 0.618034f, 1.0f);
-        const float angle = seed * 2.399963f + phase * 0.35f;
-        const float radius = 0.30f + 0.16f * std::sin(seed * 1.73f);
-        const float opacity = std::sin(age * pi);
         frame.particles.push_back({
-            .position = { center.x + std::cos(angle) * radius,
-                          center.y + std::sin(angle) * radius,
-                          center.z + age * 0.65f },
+            .position = aroundCenter(seed * 2.399963f + phase * 0.35f,
+                0.30f + 0.16f * std::sin(seed * 1.73f), age * 0.65f),
             .size = { 0.055f, 0.12f },
             .billboardAlignment = { 0.0f, 0.0f, 1.0f },
-            .color = { 1.0f, 0.88f, 0.22f, opacity * 0.85f },
+            .color = { 1.0f, 0.88f, 0.22f, std::sin(age * pi) * 0.85f },
             .emissiveStrength = 3.0f,
             .texture = glow,
         });
     }
 }
 
+// A mark for every hero a Cleric keeps from being attacked right now. Empty
+// when there is no Cleric.
+FrameArray<char> clericProtection(const Input& input, FrameArena* arena)
+{
+    FrameArray<char> marks;
+    const auto& heroes = input.state.players;
+    if (std::ranges::any_of(heroes, [&](const GameState::Player& hero) {
+            return !hero.dead &&
+                hero.abilities(input.puzzle.character()).has(CharacterAbility::ProtectionAura);
+        })) {
+        const std::size_t count = heroes.size();
+        marks = FrameArray<char>(arena, 2 * count);
+        while (marks.size() < 2 * count && marks.push_back(0)) { }
+        if (marks.size() == 2 * count) {
+            const std::span buffer(marks.data(), marks.size());
+            rules::clericGravityProtection(
+                input.puzzle, input.state, buffer.first(count), buffer.last(count));
+        }
+    }
+    return marks;
+}
+
+// ------------------------------------------------------------ Moving units
+
+// Extracts the yaw from a rotation that is known to be about z only, which
+// is what actor facing is. Not valid for a general orientation.
+float yawRadians(Quat orientation)
+{
+    return 2.0f * std::atan2(orientation.z, orientation.w);
+}
+
 // A payload keeps its height relative to the same hero throughout a carry.
 // Walk down through carried heroes to find the root that determines the turn.
-std::optional<std::size_t> movingCarrier(
-    const RenderFrameBuilder::GameplayInput& input, GridPosition3 from, GridPosition3 to)
+std::optional<std::size_t> movingCarrier(const Input& input, GridPosition3 from, GridPosition3 to)
 {
-    auto before = rules::carryingPlayer(input.puzzle, input.state, from);
+    const auto& heroes = input.state.players;
+    const auto& projectedHeroes = input.projectedState.players;
+    const auto before = rules::carryingPlayer(input.puzzle, input.state, from);
     auto after = rules::carryingPlayer(input.puzzle, input.projectedState, to);
     if (!before || !after ||
-        resolvedEntityId(EntityKind::Player, input.state.players[*before].id, *before) !=
-            resolvedEntityId(EntityKind::Player, input.projectedState.players[*after].id, *after) ||
-        from.z - input.state.players[*before].cell.z !=
-            to.z - input.projectedState.players[*after].cell.z) {
+        rules::idAt(heroes, *before) != rules::idAt(projectedHeroes, *after) ||
+        from.z - heroes[*before].cell.z != to.z - projectedHeroes[*after].cell.z) {
         return std::nullopt;
     }
     while (const auto lower = rules::carryingPlayer(
-               input.puzzle, input.projectedState, input.projectedState.players[*after].cell)) {
+               input.puzzle, input.projectedState, projectedHeroes[*after].cell)) {
         after = lower;
     }
     return after;
 }
 
-float carrierFacingOffset(
-    const RenderFrameBuilder::GameplayInput& input, std::size_t carrier, float turnProgress)
+// How far the hero under a carried unit is still turned from where it will
+// face. No value for a unit that nobody carries.
+template <typename Unit>
+std::optional<float> carriedTurnOffset(const Input& input, GridPosition3 cell,
+    const Unit* projected, float turnProgress)
 {
-    const auto& after = input.projectedState.players[carrier];
-    const auto id = resolvedEntityId(EntityKind::Player, after.id, carrier);
+    const auto carrier = projected ? movingCarrier(input, cell, projected->cell) : std::nullopt;
+    if (!carrier) return std::nullopt;
+    const auto& after = input.projectedState.players[*carrier];
+    const EntityId id = rules::idAt(input.projectedState.players, *carrier);
     const auto& visuals = input.presentation.players();
     const auto visual = std::ranges::find_if(visuals, [&](const auto& candidate) {
         return candidate.motion.target.id == id;
     });
     if (visual == visuals.end()) return 0.0f;
-    const auto before = std::ranges::find_if(input.state.players, [&](const auto& hero) {
-        const auto index = static_cast<std::size_t>(&hero - input.state.players.data());
-        return resolvedEntityId(EntityKind::Player, hero.id, index) == id;
-    });
-    const float turn = before == input.state.players.end() ? 0.0f
-        : static_cast<float>(quarterTurnDelta(before->quarterTurns, after.quarterTurns));
+    const auto* before = rules::findUnit(input.state.players, id, *carrier);
+    const float turn = before
+        ? static_cast<float>(quarterTurnDelta(before->quarterTurns, after.quarterTurns)) : 0.0f;
     const float visibleFacing = static_cast<float>(visual->facingQuarterTurns) - turn * (1.0f - turnProgress);
-    const float settledFacing = static_cast<float>(facingQuarterTurns(rules::playerFacing(after)));
-    return std::remainder(visibleFacing - settledFacing, 4.0f) * (pi * 0.5f);
+    const float settledFacing = static_cast<float>(rules::facingQuarterTurns(rules::playerFacing(after)));
+    return std::remainder(visibleFacing - settledFacing, 4.0f) * quarterTurnRadians;
 }
 
-void appendGameplayEntities(
-    RenderFrameData& frame,
-    const RenderFrameBuilder::GameplayInput& input,
-    FrameArena* arena)
+// A hero or an enemy, with the clip it plays.
+RenderTile actorTile(const Input& input, GridPosition3 cell, const ActorVisual& visual, RenderModel model)
 {
-    const GameState& state = input.state;
-    const auto& playerVisuals = input.presentation.players();
-    const auto& movableVisuals = input.presentation.movables();
-    const std::size_t primaryIndex = primaryPlayerIndex(input);
-    const EntityId activeController =
-        rules::playerControllerId(state, primaryIndex);
-    // Rotator turns interpolate between the committed and projected states.
-    const float turnProgress = inFlightActionProgress(input);
-    const float quarterTurnRadians = pi * 0.5f;
-    std::unique_ptr<char[]> ownedProtection;
-    std::span<char> clericProtection;
-    if (std::ranges::any_of(state.players, [&](const auto& player) {
-            return !player.dead && player.abilities(input.puzzle.character())
-                .has(CharacterAbility::ProtectionAura);
-        })) {
-        const std::size_t count = state.players.size();
-        if (arena == nullptr) {
-            ownedProtection = std::make_unique_for_overwrite<char[]>(2 * count);
-        }
-        char* const storage = arena != nullptr
-            ? arena->allocateUninitialized<char>(2 * count) : ownedProtection.get();
-        if (storage != nullptr) {
-            const std::span buffer(storage, 2 * count);
-            clericProtection = buffer.first(count);
-            rules::clericGravityProtection(input.puzzle, state,
-                clericProtection, buffer.last(count));
-        }
-    }
+    const EntityVisual& motion = visual.motion;
+    const AnimationUse fallback = visual.animationFallbackUse.value_or(visual.animationUse);
+    RenderTile tile {
+        .cell = cell,
+        .position = xy(motion.renderPosition),
+        .color = white,
+        .baseElevation = motion.renderPosition.z,
+        .height = 1.0f,
+        .showGrid = false,
+        .affectsCameraFit = false,
+        .interactionOutline = true,
+        .model = model,
+        .animationFallback = visual.animationFallbackUse
+            ? animationFor(input.animations, input.manifest, fallback) : noAnimation,
+        .animationInstanceId = motion.target.id,
+        .renderableId = motion.target.id,
+        .animationLoops = visual.animationLoops,
+        .animationCrossfades = visual.animationCrossfades,
+        .animationFallbackTimeSeconds =
+            animationTimeFor(input.animations, fallback, visual.clipTimeSeconds),
+    };
+    playAnimation(tile, input.animations, input.manifest, visual.animationUse, visual.clipTimeSeconds);
+    return tile;
+}
 
-    for (std::size_t playerIndex = 0;
-         playerIndex < state.players.size() &&
-         playerIndex < playerVisuals.size();
-         ++playerIndex) {
-        const GameState::Player& player = state.players[playerIndex];
-        const GameplayPresentation::PlayerVisual& visual = playerVisuals[playerIndex];
-        if ((input.visibleCell && !input.visibleCell(player.cell)) ||
-            (player.dead && !player.drowned && !visual.motion.moving &&
-                visual.motion.renderPosition.z < 0.0f)) {
+// Scales a unit's tile and stands it on what carries it.
+void placeUnit(RenderTile& tile, const Input& input, TileType type, const EntityVisual& motion)
+{
+    applyTileScale(tile, input.settings.tileScale(type));
+    tile.baseElevation += riderElevationOffset(input, motion);
+}
+
+void appendHeroes(RenderFrameData& frame, const Input& input, float turnProgress, FrameArena* arena)
+{
+    const auto& heroes = input.state.players;
+    const auto& visuals = input.presentation.players();
+    const float time = input.presentation.worldAnimationTimeSeconds();
+    const std::size_t primaryIndex = primaryPlayerIndex(input);
+    const EntityId activeController = rules::playerControllerId(input.state, primaryIndex);
+    const FrameArray<char> clericProtected = clericProtection(input, arena);
+
+    for (std::size_t index = 0; index < std::min(heroes.size(), visuals.size()); ++index) {
+        const GameState::Player& hero = heroes[index];
+        const GameplayPresentation::PlayerVisual& visual = visuals[index];
+        const EntityVisual& motion = visual.motion;
+        const bool fellOutOfTheWorld = hero.dead && !hero.drowned && !motion.moving &&
+            motion.renderPosition.z < 0.0f;
+        if (fellOutOfTheWorld || !cellVisible(input, hero.cell)) {
             continue;
         }
-        const auto carrier = playerIndex < input.projectedState.players.size()
-            ? movingCarrier(input, state.players[playerIndex].cell,
-                input.projectedState.players[playerIndex].cell) : std::nullopt;
-        const AnimationUse animationUse = visual.animationUse;
-        RenderAnimation animation = animationFor(
-            input.animations,
-            animationUse,
-            manifestAnimationForUse(input.manifest, animationUse));
-        const AnimationUse fallbackUse =
-            visual.animationFallbackUse.value_or(animationUse);
-        const RenderAnimation fallback = visual.animationFallbackUse
-            ? animationFor(
-                  input.animations,
-                  fallbackUse,
-                  manifestAnimationForUse(input.manifest, fallbackUse))
-            : noAnimation;
+        if (!clericProtected.empty() && clericProtected[index]) {
+            appendClericImmunity(frame, motion.renderPosition,
+                input.manifest.findTextureIdByName("ParticleGlow"), time, index);
+        }
+        if (!hero.dead && hero.abilities(input.puzzle.character()).has(CharacterAbility::MovementAura)) {
+            appendBardAura(frame, motion.renderPosition, time);
+        }
 
-        const bool primary = playerIndex == primaryIndex;
-        const bool controlled = rules::playerControllerId(state, playerIndex) ==
-            activeController;
-        if (!clericProtection.empty() && clericProtection[playerIndex]) {
-            appendClericImmunity(frame, visual.motion.renderPosition,
-                input.manifest.findTextureIdByName("ParticleGlow"),
-                input.presentation.worldAnimationTimeSeconds(), playerIndex);
+        RenderTile tile = actorTile(input, hero.cell, visual,
+            input.manifest.characterModel(hero.character.value_or(input.puzzle.character())));
+        if (rules::playerControllerId(input.state, index) != activeController) {
+            tile.color = { 0.72f, 0.72f, 0.72f, 1.0f };
         }
-        if (!state.players[playerIndex].dead &&
-            state.players[playerIndex].abilities(input.puzzle.character())
-                .has(CharacterAbility::MovementAura)) {
-            appendBardAura(
-                frame,
-                visual.motion.renderPosition,
-                input.presentation.worldAnimationTimeSeconds());
-        }
+        tile.isPrimaryPlayer = index == primaryIndex;
+        tile.modelRotationQuarterTurns = visual.facingQuarterTurns;
+        // The presentation already faces the hero where a rotator is turning
+        // it; unwind that until the action has played out.
+        const auto carried = carriedTurnOffset(
+            input, hero.cell, entryAt(input.projectedState.players, index), turnProgress);
+        const auto& cast = motion.activatedTurn;
+        const float unfinishedTurn = cast.quarterTurns
+            ? -static_cast<float>(cast.quarterTurns) * quarterTurnRadians * (1.0f - cast.progress)
+            : carried ? *carried
+            : -static_cast<float>(quarterTurnDeltaAt(heroes, input.projectedState.players, index)) *
+                quarterTurnRadians * (1.0f - turnProgress);
         // A hero that walked into something leans toward it for a moment,
         // and stands turned to it until it next does something.
-        const Vec2 bump = input.presentation.stepBumpOffset(visual.motion.target.id);
-        const float bumpTurn =
-            input.presentation.shoveFacingOffsetRadians(visual.motion.target.id);
-        const auto& cast = visual.motion.activatedTurn;
-        RenderFrameData::Tile playerTile {
-            .cell = state.players[playerIndex].cell,
-            .position = {
-                visual.motion.renderPosition.x + bump.x,
-                visual.motion.renderPosition.y + bump.y,
-            },
-            .color = controlled
-                ? Vec4 { 1.0f, 1.0f, 1.0f, 1.0f }
-                : Vec4 { 0.72f, 0.72f, 0.72f, 1.0f },
-            .baseElevation = visual.motion.renderPosition.z,
-            .height = 1.0f,
-            .showGrid = false,
-            .affectsCameraFit = false,
-            .interactionOutline = true,
-            .isPrimaryPlayer = primary,
-            .model = input.manifest.characterModel(
-                state.players[playerIndex].character.value_or(
-                    input.puzzle.character())),
-            .animation = animation,
-            .animationFallback = fallback,
-            .animationInstanceId = actorAnimationInstance(visual.motion.target),
-            .renderableId = visual.motion.target.id,
-            .animationLoops = visual.animationLoops,
-            .animationCrossfades = visual.animationCrossfades,
-            .animationTimeSeconds = animationTimeFor(
-                input.animations, animationUse, visual.clipTimeSeconds),
-            .animationFallbackTimeSeconds = animationTimeFor(
-                input.animations, fallbackUse, visual.clipTimeSeconds),
-            // The presentation already faces the hero where a rotator is
-            // turning it; unwind that until the action has played out.
-            .modelRotationQuarterTurns = visual.facingQuarterTurns,
-            .modelRotationOffsetRadians = bumpTurn +
-                (cast.quarterTurns ? -static_cast<float>(cast.quarterTurns) *
-                    quarterTurnRadians * (1.0f - cast.progress)
-                    : carrier ? carrierFacingOffset(input, *carrier, turnProgress)
-                    : -static_cast<float>(quarterTurnDeltaAt(
-                          state.players, input.projectedState.players, playerIndex)) *
-                          quarterTurnRadians * (1.0f - turnProgress)),
-        };
-        applyTileScale(
-            playerTile,
-            input.settings.tileScale(TileType::Player));
-        playerTile.baseElevation += riderElevationOffset(input, visual.motion);
-        frame.tiles.push_back(playerTile);
-    }
-
-    const auto& enemyVisuals = input.presentation.enemies();
-    for (std::size_t enemyIndex = 0;
-         enemyIndex < state.enemies.size() && enemyIndex < enemyVisuals.size();
-         ++enemyIndex) {
-        const GameState::Enemy& enemy = state.enemies[enemyIndex];
-        const GameplayPresentation::EnemyVisual& visual = enemyVisuals[enemyIndex];
-        const auto carrier = enemyIndex < input.projectedState.enemies.size()
-            ? movingCarrier(input, enemy.cell, input.projectedState.enemies[enemyIndex].cell)
-            : std::nullopt;
-        float carriedYaw = yawRadians(visual.orientation);
-        if (carrier) {
-            carriedYaw = static_cast<float>(input.projectedState.enemies[enemyIndex].quarterTurns) *
-                quarterTurnRadians + carrierFacingOffset(input, *carrier, turnProgress);
-        }
-        const bool returningFromVoid = enemy.dead && !enemy.fallen && enemy.cell.z == 0 &&
-            input.moving && enemyIndex < input.projectedState.enemies.size() &&
-            !input.projectedState.enemies[enemyIndex].dead &&
-            !rules::minecartPlatformAt(input.puzzle, state, enemy.cell);
-        if ((enemy.dead && !returningFromVoid) || (enemy.fallen && !visual.motion.moving)) {
-            continue;
-        }
-        if (input.visibleCell && !input.visibleCell(enemy.cell)) {
-            continue;
-        }
-        RenderFrameData::Tile enemyTile {
-            .cell = enemy.cell,
-            .position = {
-                visual.motion.renderPosition.x,
-                visual.motion.renderPosition.y,
-            },
-            .color = { 1.0f, 1.0f, 1.0f, 1.0f },
-            .baseElevation = visual.motion.renderPosition.z,
-            .height = 1.0f,
-            .showGrid = false,
-            .affectsCameraFit = false,
-            .interactionOutline = true,
-            .model = input.manifest.enemyModel(),
-            .animation = animationFor(
-                input.animations,
-                visual.animationUse,
-                manifestAnimationForUse(input.manifest, visual.animationUse)),
-            .animationFallback = visual.animationFallbackUse
-                ? animationFor(
-                      input.animations,
-                      *visual.animationFallbackUse,
-                      manifestAnimationForUse(
-                          input.manifest,
-                          *visual.animationFallbackUse))
-                : noAnimation,
-            .animationInstanceId = actorAnimationInstance(visual.motion.target),
-            .renderableId = visual.motion.target.id,
-            .animationLoops = visual.animationLoops,
-            .animationCrossfades = visual.animationCrossfades,
-            .animationTimeSeconds = animationTimeFor(
-                input.animations,
-                visual.animationUse,
-                visual.clipTimeSeconds),
-            .animationFallbackTimeSeconds = animationTimeFor(
-                input.animations,
-                visual.animationFallbackUse.value_or(visual.animationUse),
-                visual.clipTimeSeconds),
-            .modelRotationOffsetRadians = carriedYaw,
-        };
-        applyTileScale(enemyTile, input.settings.tileScale(TileType::Enemy));
-        enemyTile.baseElevation += riderElevationOffset(input, visual.motion);
-        frame.tiles.push_back(enemyTile);
-    }
-
-    for (std::size_t movableIndex = 0;
-         movableIndex < state.movables.size() &&
-         movableIndex < movableVisuals.size();
-         ++movableIndex) {
-        const GameState::Movable& movable = state.movables[movableIndex];
-        const auto carrier = movableIndex < input.projectedState.movables.size()
-            ? movingCarrier(input, movable.cell, input.projectedState.movables[movableIndex].cell)
-            : std::nullopt;
-        const GameplayPresentation::EntityVisual& visual =
-            movableVisuals[movableIndex];
-        const bool movingOutOfWater =
-            input.moving &&
-            movableIndex < input.projectedState.movables.size() &&
-            movable.fallen &&
-            !input.projectedState.movables[movableIndex].fallen;
-        const bool reviving =
-            input.moving && movable.dead && movable.type != TileType::Gem &&
-            movableIndex < input.projectedState.movables.size() &&
-            !input.projectedState.movables[movableIndex].dead;
-        if (movable.dead && !reviving) {
-            continue;
-        }
-        if (movable.fallen && !visual.moving && !movingOutOfWater) {
-            continue;
-        }
-        const bool projectedVisible =
-            movableIndex < input.projectedState.movables.size() &&
-            (!input.visibleCell || input.visibleCell(
-                input.projectedState.movables[movableIndex].cell));
-        if (input.visibleCell && !input.visibleCell(movable.cell) &&
-            !projectedVisible) {
-            continue;
-        }
-
-        Vec4 color = tileTypeIsTurret(movable.type) || tileTypeIsRobot(movable.type) ||
-                tileTypeIsBeamEmitter(movable.type)
-            ? Vec4 { 1.0f, 1.0f, 1.0f, 1.0f }
-            : tileColor(movable.type);
-        if (movable.type == TileType::Ice) {
-            color.w = config::iceTintAlpha;
-        }
-        const Vec2 turretRecoil = tileTypeIsTurret(movable.type)
-            ? input.presentation.turretRecoilOffset(visual.target.id)
-            : Vec2 {};
-        // Only the Rotator powerup and rotator plates turn continuously.
-        // Portal turns belong to the instant of crossing, not the whole slide.
-        const auto& cast = visual.activatedTurn;
-        const bool turnedByRotator = cast.quarterTurns || (!carrier &&
-            movableIndex < input.projectedState.movables.size() &&
-            tileTypeIsRotator(
-                input.puzzle
-                    .plateAt(input.projectedState.movables[movableIndex].cell)
-                    .value_or(TileType::Air)));
-        const int animatedQuarterTurns = cast.quarterTurns ? cast.quarterTurns : turnedByRotator
-            ? quarterTurnDeltaAt(
-                  state.movables, input.projectedState.movables, movableIndex)
-            : 0;
-        const GameState::Movable& headingMovable =
-            (tileTypeIsRobot(movable.type) || carrier) && input.moving && !turnedByRotator &&
-                    movableIndex < input.projectedState.movables.size()
-                ? input.projectedState.movables[movableIndex]
-                : movable;
-        RenderFrameData::Tile movableTile {
-            .cell = movable.cell,
-            .position = {
-                visual.renderPosition.x + turretRecoil.x,
-                visual.renderPosition.y + turretRecoil.y,
-            },
-            .color = color,
-            .baseElevation = visual.renderPosition.z,
-            .height = 1.0f,
-            .blurBehind = movable.type == TileType::Ice || tileTypeIsCrystal(movable.type),
-            .affectsCameraFit = false,
-            .interactionOutline = tileTypeHasInteractionOutline(movable.type),
-            .facetedInteractionOutline = tileTypeIsCrystal(movable.type),
-            .model = tileTypeIsBeamEmitter(movable.type)
-                ? beamEmitterModel(input.manifest, movable.type,
-                      rules::gemReceiversFilled(input.puzzle, state))
-                : input.manifest.modelForTile(movable.type),
-            .animation = tileTypeIsRobot(movable.type)
-                ? robotDriveAnimation(input.manifest) : noAnimation,
-            .animationInstanceId = tileTypeIsRobot(movable.type)
-                ? actorAnimationInstance(visual.target) : uint64_t { 0 },
-            .renderableId = visual.target.id,
-            .animationCrossfades = !tileTypeIsRobot(movable.type),
-            .animationTimeSeconds = tileTypeIsRobot(movable.type)
-                ? visual.robotDriveTimeSeconds : 0.0f,
-            // Robots' leading lamps follow their current patrol direction.
-            // Turrets likewise face their live firing direction.
-            .modelRotationQuarterTurns = movableModelQuarterTurns(headingMovable),
-            .modelRotationOffsetRadians =
-                (tileTypeIsMirror(movable.type)
-                        ? config::mirrorModelRotationOffsetRadians : 0.0f) +
-                (carrier && !cast.quarterTurns ? carrierFacingOffset(input, *carrier, turnProgress) : 0.0f) +
-                static_cast<float>(animatedQuarterTurns) *
-                quarterTurnRadians * (cast.quarterTurns ? cast.progress : turnProgress),
-        };
-        applyTileScale(
-            movableTile,
-            input.settings.tileScale(movable.type));
-        if (movable.type == TileType::LilyPad) {
-            applyLilyPadVisual(movableTile, input.presentation.worldAnimationTimeSeconds(),
-                lilyPadFloatingAmount(input, movableIndex));
-        }
-        movableTile.baseElevation += riderElevationOffset(input, visual);
-        if (const std::optional<Vec3> linkColor =
-                input.puzzle.movableLinkColor(movableIndex)) {
-            appendLinkedObjectAura(frame, movableTile, *linkColor);
-        }
-        frame.tiles.push_back(movableTile);
+        tile.position += input.presentation.stepBumpOffset(motion.target.id);
+        tile.modelRotationOffsetRadians =
+            input.presentation.shoveFacingOffsetRadians(motion.target.id) + unfinishedTurn;
+        placeUnit(tile, input, TileType::Player, motion);
+        frame.tiles.push_back(tile);
     }
 }
 
-void appendAttachedEnds(
-    RenderFrameData& frame, const RenderFrameBuilder::GameplayInput& input)
+void appendEnemies(RenderFrameData& frame, const Input& input, float turnProgress)
 {
-    for (const auto authoredEnd : input.puzzle.ends()) {
+    const auto& enemies = input.state.enemies;
+    const auto& visuals = input.presentation.enemies();
+    for (std::size_t index = 0; index < std::min(enemies.size(), visuals.size()); ++index) {
+        const GameState::Enemy& enemy = enemies[index];
+        const GameState::Enemy* const projected = entryAt(input.projectedState.enemies, index);
+        const GameplayPresentation::EnemyVisual& visual = visuals[index];
+        const bool returningFromVoid = enemy.dead && !enemy.fallen && enemy.cell.z == 0 &&
+            input.moving && projected && !projected->dead &&
+            !rules::minecartPlatformAt(input.puzzle, input.state, enemy.cell);
+        if ((enemy.dead && !returningFromVoid) || (enemy.fallen && !visual.motion.moving) ||
+            !cellVisible(input, enemy.cell)) {
+            continue;
+        }
+        RenderTile tile = actorTile(input, enemy.cell, visual, input.manifest.enemyModel());
+        const auto carried = carriedTurnOffset(input, enemy.cell, projected, turnProgress);
+        tile.modelRotationOffsetRadians = carried
+            ? static_cast<float>(projected->quarterTurns) * quarterTurnRadians + *carried
+            : yawRadians(visual.orientation);
+        placeUnit(tile, input, TileType::Enemy, visual.motion);
+        frame.tiles.push_back(tile);
+    }
+}
+
+void appendMovables(RenderFrameData& frame, const Input& input, float turnProgress)
+{
+    const auto& movables = input.state.movables;
+    const auto& visuals = input.presentation.movables();
+    for (std::size_t index = 0; index < std::min(movables.size(), visuals.size()); ++index) {
+        const GameState::Movable& movable = movables[index];
+        const GameState::Movable* const projected = entryAt(input.projectedState.movables, index);
+        const EntityVisual& visual = visuals[index];
+        const bool leavingWater = input.moving && projected && movable.fallen && !projected->fallen;
+        const bool reviving = input.moving && projected && movable.dead && !projected->dead &&
+            movable.type != TileType::Gem;
+        if ((movable.dead && !reviving) || (movable.fallen && !visual.moving && !leavingWater) ||
+            (!cellVisible(input, movable.cell) &&
+                !(projected && cellVisible(input, projected->cell)))) {
+            continue;
+        }
+
+        const bool robot = tileTypeIsRobot(movable.type);
+        const bool turret = tileTypeIsTurret(movable.type);
+        const bool emitter = tileTypeIsBeamEmitter(movable.type);
+        const bool crystal = tileTypeIsCrystal(movable.type);
+        const bool ice = movable.type == TileType::Ice;
+        RenderTile tile {
+            .cell = movable.cell,
+            .position = xy(visual.renderPosition),
+            .color = turret || robot || emitter ? white : tileColor(movable.type),
+            .baseElevation = visual.renderPosition.z,
+            .height = 1.0f,
+            .blurBehind = ice || crystal,
+            .affectsCameraFit = false,
+            .interactionOutline = tileTypeHasInteractionOutline(movable.type),
+            .facetedInteractionOutline = crystal,
+            .model = emitter
+                ? beamEmitterModel(input.manifest, movable.type,
+                      rules::gemReceiversFilled(input.puzzle, input.state))
+                : input.manifest.modelForTile(movable.type),
+            .renderableId = visual.target.id,
+        };
+        if (ice) {
+            tile.color.w = config::iceTintAlpha;
+        }
+        if (turret) {
+            tile.position += input.presentation.turretRecoilOffset(visual.target.id);
+        }
+        if (robot) {
+            tile.animation = robotDriveAnimation(input.manifest);
+            tile.animationInstanceId = visual.target.id;
+            tile.animationCrossfades = false;
+            tile.animationTimeSeconds = visual.robotDriveTimeSeconds;
+        }
+
+        // Only the Rotator powerup and rotator plates turn continuously.
+        // Portal turns belong to the instant of crossing, not the whole slide.
+        const auto carried = carriedTurnOffset(input, movable.cell, projected, turnProgress);
+        const auto& cast = visual.activatedTurn;
+        const bool onRotator = !carried && projected && tileTypeIsRotator(
+            input.puzzle.plateAt(projected->cell).value_or(TileType::Air));
+        const bool turning = cast.quarterTurns || onRotator;
+        const int turns = cast.quarterTurns ? cast.quarterTurns
+            : onRotator ? quarterTurnDeltaAt(movables, input.projectedState.movables, index) : 0;
+        // Robots' leading lamps follow their current patrol direction.
+        // Turrets likewise face their live firing direction.
+        tile.modelRotationQuarterTurns = movableModelQuarterTurns(
+            (robot || carried) && input.moving && !turning && projected ? *projected : movable);
+        tile.modelRotationOffsetRadians =
+            (tileTypeIsMirror(movable.type) ? config::mirrorModelRotationOffsetRadians : 0.0f) +
+            (cast.quarterTurns ? 0.0f : carried.value_or(0.0f)) +
+            static_cast<float>(turns) * quarterTurnRadians *
+                (cast.quarterTurns ? cast.progress : turnProgress);
+
+        applyTileScale(tile, input.settings.tileScale(movable.type));
+        if (movable.type == TileType::LilyPad) {
+            applyLilyPadVisual(tile, input.presentation.worldAnimationTimeSeconds(),
+                lilyPadFloatingAmount(input, index));
+        }
+        tile.baseElevation += riderElevationOffset(input, visual);
+        if (const std::optional<Vec3> linkColor = input.puzzle.movableLinkColor(index)) {
+            appendLinkedObjectAura(frame, tile, *linkColor);
+        }
+        frame.tiles.push_back(tile);
+    }
+}
+
+void appendUnits(RenderFrameData& frame, const Input& input, FrameArena* arena)
+{
+    // Rotator turns interpolate between the committed and projected states.
+    const float turnProgress = smoothstep(furthestMotionProgress(input.presentation));
+    appendHeroes(frame, input, turnProgress, arena);
+    appendEnemies(frame, input, turnProgress);
+    appendMovables(frame, input, turnProgress);
+}
+
+// Goals authored on top of a movable ride on it.
+void appendAttachedEnds(RenderFrameData& frame, const Input& input)
+{
+    for (const GridPosition3 authoredEnd : input.puzzle.ends()) {
         const auto support = rules::endSupportMovableIndex(input.puzzle, authoredEnd);
         if (!support || *support >= input.state.movables.size()) continue;
         auto cell = rules::endCell(input.puzzle, input.state, authoredEnd);
@@ -2037,9 +1150,8 @@ void appendAttachedEnds(
             cell = rules::endCell(input.puzzle, input.projectedState, authoredEnd);
         }
         if (!cell) continue;
-        const auto id = resolvedEntityId(EntityKind::Movable,
-            input.state.movables[*support].id, *support);
-        const auto carrier = std::ranges::find_if(frame.tiles, [&](const auto& tile) {
+        const EntityId id = rules::idAt(input.state.movables, *support);
+        const auto carrier = std::ranges::find_if(frame.tiles, [&](const RenderTile& tile) {
             return tile.renderableId == id && !tile.pickOnly;
         });
         if (carrier == frame.tiles.end()) continue;
@@ -2055,698 +1167,559 @@ void appendAttachedEnds(
     }
 }
 
-// Shared state for building one previewed mirror entity's beam segments and
-// destination ghost.
-struct MirrorEntityPreviewContext {
-    const rules::MirrorEntityPreview& entity;
-    const rules::MirrorEntityPreview* matchingEndEntity = nullptr;
-    const GameplayPresentation::PlayerVisual* previewPlayer = nullptr;
-    const GameplayPresentation::EnemyVisual* previewEnemy = nullptr;
-    const GameplayPresentation::EntityVisual* visual = nullptr;
-    float progress = 0.0f;
-    bool animatePreview = false;
-    float previewOpacity = 1.0f;
+// -------------------------------------------------------- The mirror preview
+//
+// Where the magic mirrors would take everything they reflect, as beams and
+// ghosts. While an action runs, a reflection that survives it slides along
+// with its unit, and one that does not fades away.
+
+using MirrorEntity = rules::MirrorEntityPreview;
+
+struct MirrorBeam {
+    Vec3 from {};
+    Vec3 to {};
+    float opacity = 1.0f;
 };
 
-// The beam segments this entity contributes, in the order the renderer wants
-// them.
-void appendMirrorEntitySegments(
-    const MirrorEntityPreviewContext& preview,
-    FrameArray<MirrorRenderSegment>& entitySegments,
-    FrameArray<MirrorRenderSegment>& beamSegments)
+Vec3 toRenderPoint(GridPosition3 point, GridPosition edge)
 {
-    const rules::MirrorEntityPreview& entity = preview.entity;
-    const rules::MirrorEntityPreview* matchingEndEntity =
-        preview.matchingEndEntity;
-    const GameplayPresentation::EntityVisual* visual = preview.visual;
-    const float progress = preview.progress;
-    const bool animatePreview = preview.animatePreview;
-    const float previewOpacity = preview.previewOpacity;
-    for (std::size_t segmentIndex = 0;
-         segmentIndex < entity.beamSegments.size();
-         ++segmentIndex) {
-        MirrorRenderSegment segment {
-            .from = toRenderPoint(
-                entity.beamSegments[segmentIndex].from,
-                entity.beamSegments[segmentIndex].fromEdge),
-            .to = toRenderPoint(
-                entity.beamSegments[segmentIndex].to,
-                entity.beamSegments[segmentIndex].toEdge),
-            .opacity = previewOpacity,
-        };
-        if (animatePreview) {
-            segment.from = interpolate(
-                segment.from,
-                toRenderPoint(
-                    matchingEndEntity->beamSegments[segmentIndex].from,
-                    matchingEndEntity->beamSegments[segmentIndex].fromEdge),
-                progress);
-            segment.to = interpolate(
-                segment.to,
-                toRenderPoint(
-                    matchingEndEntity->beamSegments[segmentIndex].to,
-                    matchingEndEntity->beamSegments[segmentIndex].toEdge),
-                progress);
-        }
-        entitySegments.push_back(segment);
-    }
-    if (animatePreview && !entitySegments.empty()) {
-        entitySegments.front().from = visual->renderPosition;
-    }
-    for (const MirrorRenderSegment& segment : entitySegments) {
-        const auto existing = std::ranges::find_if(
-            beamSegments,
-            [&](const MirrorRenderSegment& candidate) {
-                return sameUndirectedSegment(
-                    candidate, segment);
-            });
-        if (existing == beamSegments.end()) {
-            beamSegments.push_back(segment);
-        } else {
-            existing->opacity = std::max(
-                existing->opacity, segment.opacity);
-        }
+    const Vec2 onEdge = toVec2(point) + toVec2(edge) * 0.5f;
+    return { onEdge.x, onEdge.y, static_cast<float>(point.z) };
+}
+
+MirrorBeam toRenderBeam(const rules::MirrorBeamSegment& segment)
+{
+    return { toRenderPoint(segment.from, segment.fromEdge), toRenderPoint(segment.to, segment.toEdge) };
+}
+
+// The same stretch in either direction.
+bool samePath(const MirrorBeam& left, const MirrorBeam& right)
+{
+    const auto samePoint = [](Vec3 a, Vec3 b) {
+        return std::abs(a.x - b.x) < 0.0001f && std::abs(a.y - b.y) < 0.0001f &&
+            std::abs(a.z - b.z) < 0.0001f;
+    };
+    return (samePoint(left.from, right.from) && samePoint(left.to, right.to)) ||
+        (samePoint(left.from, right.to) && samePoint(left.to, right.from));
+}
+
+bool anyFollows(std::span<const rules::MirrorBeamSegment> segments, const MirrorBeam& beam)
+{
+    return std::ranges::any_of(segments, [&](const auto& segment) {
+        return samePath(beam, toRenderBeam(segment));
+    });
+}
+
+// Keeps each stretch once, at its strongest.
+void addBeam(FrameArray<MirrorBeam>& beams, const MirrorBeam& beam)
+{
+    const auto known = std::ranges::find_if(
+        beams, [&](const MirrorBeam& other) { return samePath(other, beam); });
+    if (known == beams.end()) {
+        beams.push_back(beam);
+    } else {
+        known->opacity = std::max(known->opacity, beam.opacity);
     }
 }
 
-// The translucent ghost tile showing where the entity ends up.
-void appendMirrorGhostTile(
-    RenderFrameData& frame,
-    const RenderFrameBuilder::GameplayInput& input,
-    const GameState& state,
-    const GameState& resultState,
-    const GameState* endResultState,
-    const MirrorEntityPreviewContext& preview,
-    Vec4 ghostColor = config::mirrorGhostColor)
+void appendMirrorBeamRibbons(RenderFrameData& frame, const MirrorBeam& beam, float width, Vec4 color)
 {
-    const rules::MirrorEntityPreview& entity = preview.entity;
-    const rules::MirrorEntityPreview* matchingEndEntity =
-        preview.matchingEndEntity;
-    const GameplayPresentation::PlayerVisual* previewPlayer =
-        preview.previewPlayer;
-    const GameplayPresentation::EnemyVisual* previewEnemy =
-        preview.previewEnemy;
-    const float progress = preview.progress;
-    const bool animatePreview = preview.animatePreview;
-    const float previewOpacity = preview.previewOpacity;
-    auto ghostRenderPosition =
-        [](const rules::MirrorEntityPreview& ghost) {
-            Vec3 result = toRenderPoint(ghost.destination);
-            if (ghost.fallen) {
-                result.z -= ghost.player
-                    ? config::drownedPlayerDepthBelowGround
-                    : config::sunkenMovableDepthBelowGround;
-            }
-            return result;
-        };
-    Vec3 ghostPosition = ghostRenderPosition(entity);
-    bool ghostFallen = entity.fallen;
-    GridPosition3 ghostCell = entity.destination;
-    if (animatePreview) {
-        ghostPosition = interpolate(
-            ghostPosition,
-            ghostRenderPosition(*matchingEndEntity),
-            progress);
-        if (progress >= 0.5f) {
-            ghostFallen = matchingEndEntity->fallen;
-            ghostCell = matchingEndEntity->destination;
-        }
+    const Vec2 center { 0.5f, 0.5f };
+    const Vec2 from = xy(beam.from) + center;
+    const Vec2 to = xy(beam.to) + center;
+    const Vec2 delta = to - from;
+    const float length = std::sqrt(delta.x * delta.x + delta.y * delta.y);
+    if (length <= 0.0001f) {
+        return;
     }
-    RenderFrameData::Tile ghost {
-        .cell = ghostCell,
-        .position = {
-            ghostPosition.x,
-            ghostPosition.y,
-        },
-        .color = {
-            ghostColor.x,
-            ghostColor.y,
-            ghostColor.z,
-            ghostColor.w * previewOpacity,
-        },
-        .baseElevation = ghostPosition.z,
+    color.w *= beam.opacity;
+    const Vec2 side { -delta.y / length * width * 0.5f, delta.x / length * width * 0.5f };
+    const float fromHeight = beam.from.z + config::mirrorBeamElevation;
+    const float toHeight = beam.to.z + config::mirrorBeamElevation;
+    const float halfHeight = width * 0.5f;
+    const auto appendFace = [&](std::array<Vec3, 4> vertices) {
+        frame.isoFaces.push_back({
+            .vertices = vertices,
+            .color = color,
+            .effect = RenderSurfaceEffect::MirrorEnergy,
+            .translucent = true,
+            .castsShadows = false,
+        });
+    };
+    // Crossed, uncapped ribbons leave room for the shader's feathered wisps
+    // without the bright end walls of a translucent box. Every ribbon's U
+    // axis runs from source to destination and V runs across its full width.
+    // Keep each leg as one quad so the flowing pattern has no internal seams.
+    appendFace({
+        Vec3 { from.x - side.x, from.y - side.y, fromHeight },
+        Vec3 { to.x - side.x, to.y - side.y, toHeight },
+        Vec3 { to.x + side.x, to.y + side.y, toHeight },
+        Vec3 { from.x + side.x, from.y + side.y, fromHeight },
+    });
+    appendFace({
+        Vec3 { from.x, from.y, fromHeight - halfHeight },
+        Vec3 { to.x, to.y, toHeight - halfHeight },
+        Vec3 { to.x, to.y, toHeight + halfHeight },
+        Vec3 { from.x, from.y, fromHeight + halfHeight },
+    });
+}
+
+void appendMirrorBeams(RenderFrameData& frame, const FrameArray<MirrorBeam>& beams, Vec4 halo, Vec4 core)
+{
+    for (const MirrorBeam& beam : beams) {
+        appendMirrorBeamRibbons(frame, beam, config::mirrorBeamHaloWidth, halo);
+        appendMirrorBeamRibbons(frame, beam, config::mirrorBeamCoreWidth, core);
+    }
+}
+
+// The opacity of a reflection the action under way takes apart.
+float fadingOpacity(float progress)
+{
+    return 1.0f - smoothstep(std::clamp(
+        progress / std::max(config::mirrorPreviewExitFadeProgress, 0.0001f), 0.0f, 1.0f));
+}
+
+uint64_t mirrorGhostAnimationInstance(std::size_t ghost)
+{
+    return (uint64_t { 1 } << 62) | (static_cast<uint64_t>(ghost) + 1);
+}
+
+// One reflection with what is on screen of the unit it reflects.
+struct MirrorPreview {
+    const MirrorEntity& entity;
+    // The same reflection once the action under way has finished.
+    const MirrorEntity* after = nullptr;
+    const GameplayPresentation::PlayerVisual* player = nullptr;
+    const GameplayPresentation::EnemyVisual* enemy = nullptr;
+    const EntityVisual* motion = nullptr;
+    float progress = 0.0f;
+    float opacity = 1.0f;
+    // Slides from `entity` to `after`.
+    bool follows = false;
+};
+
+MirrorPreview previewOf(const Input& input, const MirrorEntity& entity, std::span<const MirrorEntity> afterAction)
+{
+    MirrorPreview preview { .entity = entity };
+    const auto after = std::ranges::find_if(afterAction, [&](const MirrorEntity& candidate) {
+        return candidate.player == entity.player && candidate.enemy == entity.enemy &&
+            candidate.reflectionIndex == entity.reflectionIndex &&
+            (entity.player ? candidate.playerIndex == entity.playerIndex
+                : entity.enemy ? candidate.enemyIndex == entity.enemyIndex
+                               : candidate.movableIndex == entity.movableIndex);
+    });
+    if (after != afterAction.end()) preview.after = &*after;
+    if (entity.player) {
+        preview.player = entryAt(input.presentation.players(), entity.playerIndex);
+        if (preview.player) preview.motion = &preview.player->motion;
+    } else if (entity.enemy) {
+        preview.enemy = entryAt(input.presentation.enemies(), entity.enemyIndex);
+        if (preview.enemy) preview.motion = &preview.enemy->motion;
+    } else {
+        preview.motion = entryAt(input.presentation.movables(), entity.movableIndex);
+    }
+    return preview;
+}
+
+// The translucent ghost where a reflection ends up. `result` is the board the
+// ghost stands on, and `resultAfter` the one it slides to.
+void appendMirrorGhost(RenderFrameData& frame, const Input& input, const MirrorPreview& preview,
+    const GameState& result, const GameState* resultAfter, Vec4 color)
+{
+    const GameState& state = input.state;
+    const MirrorEntity& entity = preview.entity;
+    const TileType type = entity.player ? TileType::Player
+        : entity.enemy ? TileType::Enemy : state.movables[entity.movableIndex].type;
+    const auto positionOf = [](const MirrorEntity& ghost) {
+        Vec3 position = toVec3(ghost.destination);
+        if (ghost.fallen) {
+            position.z -= ghost.player
+                ? config::drownedPlayerDepthBelowGround : config::sunkenMovableDepthBelowGround;
+        }
+        return position;
+    };
+    const Vec3 position = preview.follows
+        ? lerp(positionOf(entity), positionOf(*preview.after), preview.progress) : positionOf(entity);
+    const MirrorEntity& nearest =
+        preview.follows && preview.progress >= 0.5f ? *preview.after : entity;
+    color.w *= preview.opacity;
+    RenderTile ghost {
+        .cell = nearest.destination,
+        .position = xy(position),
+        .color = color,
+        .baseElevation = position.z,
         .height = 1.0f,
         .showGrid = false,
         .affectsCameraFit = false,
-        .interactionOutline = false,
-        .model = entity.player
-            ? input.manifest.characterModel(
-                  state.players[entity.playerIndex].character.value_or(
-                      input.puzzle.character()))
-            : (entity.enemy
-                    ? input.manifest.enemyModel()
-                    : input.manifest.modelForTile(
-                          state.movables[entity.movableIndex].type)),
-        .animation = entity.player
-            ? (ghostFallen
-                    ? animationFor(
-                          input.animations,
-                          AnimationUse::MirrorPreviewPlayerDeadIdle,
-                          input.manifest.playerDeadIdleAnimation())
-                    : animationFor(
-                          input.animations,
-                          AnimationUse::MirrorPreviewPlayerIdle,
-                          input.manifest.playerIdleAnimation()))
-            : (entity.enemy
-                    ? animationFor(
-                          input.animations,
-                          AnimationUse::EnemyIdle,
-                          input.manifest.playerIdleAnimation())
-                    : noAnimation),
-        .animationInstanceId = entity.player
-            ? mirrorGhostAnimationInstance(
-                  entity.resultPlayerIndex)
-            : (entity.enemy
-                    ? mirrorGhostAnimationInstance(
-                          state.players.size() + entity.enemyIndex)
-                    : uint64_t { 0 }),
-        .animationLoops = true,
-        .animationTimeSeconds = previewPlayer
-            ? animationTimeFor(
-                  input.animations,
-                  ghostFallen
-                      ? AnimationUse::MirrorPreviewPlayerDeadIdle
-                      : AnimationUse::MirrorPreviewPlayerIdle,
-                  previewPlayer->clipTimeSeconds)
-            : (previewEnemy
-                    ? animationTimeFor(
-                          input.animations,
-                          AnimationUse::EnemyIdle,
-                          previewEnemy->clipTimeSeconds)
-                    : 0.0f),
-        .modelRotationQuarterTurns = entity.player
-            ? (previewPlayer
-                    ? previewPlayer->facingQuarterTurns
-                    : 0U)
-            : entity.enemy ? 0U
-            : movableModelQuarterTurns(state.movables[entity.movableIndex]),
-        .modelRotationOffsetRadians = previewEnemy
-            ? yawRadians(previewEnemy->orientation)
-            : 0.0f,
         .effect = RenderSurfaceEffect::MirrorEnergy,
     };
-    if (!entity.player && !entity.enemy &&
-        tileTypeIsRobot(state.movables[entity.movableIndex].type)) {
-        ghost.animation = robotDriveAnimation(input.manifest);
-        ghost.animationInstanceId = mirrorGhostAnimationInstance(
-            state.players.size() + state.enemies.size() + entity.movableIndex);
-        ghost.animationCrossfades = false;
-        ghost.animationTimeSeconds = preview.visual ? preview.visual->robotDriveTimeSeconds : 0.0f;
+    if (entity.player) {
+        ghost.model = input.manifest.characterModel(
+            state.players[entity.playerIndex].character.value_or(input.puzzle.character()));
+        ghost.animationInstanceId = mirrorGhostAnimationInstance(entity.resultPlayerIndex);
+        ghost.modelRotationQuarterTurns = preview.player ? preview.player->facingQuarterTurns : 0U;
+        playAnimation(ghost, input.animations, input.manifest,
+            nearest.fallen ? AnimationUse::MirrorPreviewPlayerDeadIdle : AnimationUse::MirrorPreviewPlayerIdle,
+            preview.player ? preview.player->clipTimeSeconds : 0.0f);
+    } else if (entity.enemy) {
+        ghost.model = input.manifest.enemyModel();
+        ghost.animationInstanceId = mirrorGhostAnimationInstance(state.players.size() + entity.enemyIndex);
+        ghost.modelRotationOffsetRadians = preview.enemy ? yawRadians(preview.enemy->orientation) : 0.0f;
+        playAnimation(ghost, input.animations, input.manifest, AnimationUse::EnemyIdle,
+            preview.enemy ? preview.enemy->clipTimeSeconds : 0.0f);
+    } else {
+        ghost.model = input.manifest.modelForTile(type);
+        ghost.modelRotationQuarterTurns = movableModelQuarterTurns(state.movables[entity.movableIndex]);
+        if (tileTypeIsRobot(type)) {
+            ghost.animation = robotDriveAnimation(input.manifest);
+            ghost.animationInstanceId = mirrorGhostAnimationInstance(
+                state.players.size() + state.enemies.size() + entity.movableIndex);
+            ghost.animationCrossfades = false;
+            ghost.animationTimeSeconds = preview.motion ? preview.motion->robotDriveTimeSeconds : 0.0f;
+        }
     }
-    applyTileScale(
-        ghost,
-        input.settings.tileScale(
-            entity.player
-                ? TileType::Player
-                : (entity.enemy
-                        ? TileType::Enemy
-                        : state.movables[entity.movableIndex].type)));
-    const TileType ghostType = entity.player ? TileType::Player : entity.enemy
-        ? TileType::Enemy : state.movables[entity.movableIndex].type;
-    const auto supportPose = [&](const GameState& result, GridPosition3 destination) {
-        auto pose = ghost;
+    applyTileScale(ghost, input.settings.tileScale(type));
+
+    // A ghost over a lily pad floats with it, and a reflected pad floats itself.
+    const auto supportedPose = [&](const GameState& board, GridPosition3 destination) {
+        RenderTile pose = ghost;
         pose.cell = destination;
-        pose.position = { static_cast<float>(destination.x), static_cast<float>(destination.y) };
+        pose.position = toVec2(destination);
         pose.baseElevation = 0.0f;
-        const auto tileAt = [&](GridPosition3 cell) {
-            if (const auto* movable = rules::movableAt(result, cell)) return movable->type;
-            if (rules::enemyAt(result, cell)) return TileType::Enemy;
-            if (std::ranges::any_of(result.players, [&](const auto& player) {
-                    return !player.dead && !player.drowned && player.cell == cell;
-                })) return TileType::Player;
+        applyEditorLilyPadSupport(pose, type, [&](GridPosition3 cell) {
+            if (const auto unit = rules::liveUnitAt(board, cell)) {
+                return unit->kind == EntityKind::Player ? TileType::Player
+                    : unit->kind == EntityKind::Enemy ? TileType::Enemy : board.movables[unit->index].type;
+            }
             if (!input.puzzle.inBounds(cell)) return TileType::Air;
-            const TileType tile = input.puzzle.tileAt(static_cast<uint32_t>(cell.x),
-                static_cast<uint32_t>(cell.y), static_cast<uint32_t>(cell.z));
+            const TileType tile = input.puzzle.tileAt(cell);
             // A filled water cell presents a dry support surface.
-            return tileTypeIsWater(tile) && !rules::isUnfilledWater(input.puzzle, result,
-                { cell.x, cell.y, cell.z + 1 }) ? TileType::Ground : tile;
-        };
-        applyEditorLilyPadSupport(pose, ghostType, tileAt,
-            input.presentation.worldAnimationTimeSeconds());
+            return tileTypeIsWater(tile) &&
+                    !rules::isUnfilledWater(input.puzzle, board, { cell.x, cell.y, cell.z + 1 })
+                ? TileType::Ground : tile;
+        }, input.presentation.worldAnimationTimeSeconds());
         return pose;
     };
-    const auto fromPose = supportPose(resultState, entity.destination);
-    const auto toPose = animatePreview && endResultState
-        ? supportPose(*endResultState, matchingEndEntity->destination) : fromPose;
-    ghost.baseElevation += fromPose.baseElevation +
-        (toPose.baseElevation - fromPose.baseElevation) * progress;
-    ghost.modelRotationOffsetRadians = fromPose.modelRotationOffsetRadians +
-        (toPose.modelRotationOffsetRadians - fromPose.modelRotationOffsetRadians) * progress;
-    ghost.pickHeight = fromPose.pickHeight;
+    const RenderTile from = supportedPose(result, entity.destination);
+    const RenderTile to = preview.follows && resultAfter
+        ? supportedPose(*resultAfter, preview.after->destination) : from;
+    ghost.baseElevation += lerp(from.baseElevation, to.baseElevation, preview.progress);
+    ghost.modelRotationOffsetRadians =
+        lerp(from.modelRotationOffsetRadians, to.modelRotationOffsetRadians, preview.progress);
+    ghost.pickHeight = from.pickHeight;
     frame.tiles.push_back(ghost);
 }
 
-void appendInvalidMirrorPreview(
-    RenderFrameData& frame,
-    const RenderFrameBuilder::GameplayInput& input,
-    const rules::MirrorActivationPreview* validPreview,
-    FrameArena* arena)
+// The mirrors an entity meets, which are where every other segment ends, stay
+// the same through the action.
+bool meetsSameMirrors(const MirrorPreview& preview)
 {
-    std::optional<rules::InvalidMirrorPreview> owned;
-    std::span<const rules::MirrorBeamSegment> beams = input.invalidMirrorBeams;
-    std::span<const rules::MirrorEntityPreview> entities = input.invalidMirrorEntities;
-    if (!input.cachedActivationPreviews) {
-        owned.emplace(rules::previewInvalidMirrors(input.puzzle, input.state));
-        beams = owned->beamSegments;
-        entities = owned->entities;
+    if (!preview.after) return false;
+    const auto& from = preview.entity.beamSegments;
+    const auto& to = preview.after->beamSegments;
+    if (from.size() != to.size()) return false;
+    for (std::size_t i = 0; i < from.size(); i += 2) {
+        if (from[i].to != to[i].to) return false;
     }
-    if (beams.empty() && entities.empty()) {
+    return true;
+}
+
+// Whether the unit still stands between where it set out and the first mirror
+// it looks into.
+bool onIncomingSightline(const MirrorPreview& preview)
+{
+    constexpr float tolerance = 0.0001f;
+    if (!preview.motion || preview.entity.beamSegments.empty()) return false;
+    const auto& sight = preview.entity.beamSegments.front();
+    const Vec3 position = preview.motion->renderPosition;
+    if (std::abs(position.z - static_cast<float>(sight.from.z)) > tolerance) return false;
+    const Vec2 start = toVec2(sight.from);
+    const Vec2 mirror = toVec2(sight.to);
+    return sight.from.x == sight.to.x
+        ? std::abs(position.x - start.x) < tolerance &&
+            (start.y - mirror.y) * (position.y - mirror.y) >= 0.0f
+        : std::abs(position.y - start.y) < tolerance &&
+            (start.x - mirror.x) * (position.x - mirror.x) >= 0.0f;
+}
+
+// What Activate would do now.
+void appendValidMirrorPreview(RenderFrameData& frame, const Input& input,
+    const rules::MirrorActivationPreview& activation,
+    const rules::MirrorActivationPreview* activationAfter, FrameArena* arena)
+{
+    std::size_t beamCount = 0;
+    for (const MirrorEntity& entity : activation.entities) {
+        beamCount += entity.beamSegments.size();
+    }
+    FrameArray<MirrorBeam> beams(arena, beamCount);
+    for (const MirrorEntity& entity : activation.entities) {
+        MirrorPreview preview = previewOf(input, entity,
+            activationAfter ? std::span<const MirrorEntity>(activationAfter->entities)
+                            : std::span<const MirrorEntity>());
+        const EntityVisual* const motion = preview.motion;
+        preview.progress = motion && motion->animationDuration > 0.0001f
+            ? std::clamp(motion->animationElapsed / motion->animationDuration, 0.0f, 1.0f) : 0.0f;
+        preview.follows = meetsSameMirrors(preview) && onIncomingSightline(preview);
+        preview.opacity = input.moving && !preview.follows ? fadingOpacity(preview.progress) : 1.0f;
+        if (preview.opacity <= 0.001f) {
+            continue;
+        }
+        for (std::size_t index = 0; index < entity.beamSegments.size(); ++index) {
+            MirrorBeam beam = toRenderBeam(entity.beamSegments[index]);
+            beam.opacity = preview.opacity;
+            if (preview.follows) {
+                const MirrorBeam after = toRenderBeam(preview.after->beamSegments[index]);
+                beam.from = index == 0 ? motion->renderPosition
+                                       : lerp(beam.from, after.from, preview.progress);
+                beam.to = lerp(beam.to, after.to, preview.progress);
+            }
+            addBeam(beams, beam);
+        }
+        // Several incoming beams may reunite at one surviving clone.
+        // Draw its ghost once while retaining every reflection beam.
+        const bool drawn = entity.player &&
+            std::ranges::any_of(frame.tiles, [&](const RenderTile& tile) {
+                return tile.effect == RenderSurfaceEffect::MirrorEnergy &&
+                    tile.animationInstanceId == mirrorGhostAnimationInstance(entity.resultPlayerIndex);
+            });
+        if (!drawn) {
+            appendMirrorGhost(frame, input, preview, activation.after,
+                activationAfter ? &activationAfter->after : nullptr, config::mirrorGhostColor);
+        }
+    }
+    appendMirrorBeams(frame, beams, config::mirrorBeamHaloColor, config::mirrorBeamCoreColor);
+}
+
+// The route of a refused reflection only moves at its two ends.
+bool keepsRoute(const MirrorPreview& preview)
+{
+    if (!preview.after) return false;
+    const auto& from = preview.entity.beamSegments;
+    const auto& to = preview.after->beamSegments;
+    if (from.empty() || from.size() != to.size()) return false;
+    for (std::size_t i = 0; i < from.size(); ++i) {
+        if ((i > 0 && from[i].from != to[i].from) ||
+            (i + 1 < from.size() && from[i].to != to[i].to) ||
+            from[i].fromEdge != to[i].fromEdge || from[i].toEdge != to[i].toEdge) {
+            return false;
+        }
+    }
+    return true;
+}
+
+struct InvalidMirrors {
+    std::span<const rules::MirrorBeamSegment> beams;
+    std::span<const MirrorEntity> entities;
+};
+
+// The reflections a mirror refuses, in warning colours.
+void appendInvalidMirrorPreview(RenderFrameData& frame, const Input& input,
+    const InvalidMirrors& refused, const InvalidMirrors& refusedAfter,
+    const rules::MirrorActivationPreview* activation, FrameArena* arena)
+{
+    if (refused.beams.empty() && refused.entities.empty()) {
         return;
     }
-    std::optional<rules::InvalidMirrorPreview> ownedEnd;
-    std::span<const rules::MirrorBeamSegment> endBeams;
-    std::span<const rules::MirrorEntityPreview> endEntities;
-    if (input.cachedActivationPreviews) {
-        endBeams = input.projectedInvalidMirrorBeams;
-        endEntities = input.projectedInvalidMirrorEntities;
-    } else if (input.moving && !rules::anyPlayerDead(input.projectedState)) {
-        ownedEnd.emplace(rules::previewInvalidMirrors(input.puzzle, input.projectedState));
-        endBeams = ownedEnd->beamSegments;
-        endEntities = ownedEnd->entities;
-    }
-    float progress = 0.0f;
-    if (input.moving) {
-        for (const auto& player : input.presentation.players()) {
-            progress = std::max(progress, motionProgress(player.motion));
-        }
-        for (const auto& movable : input.presentation.movables()) {
-            progress = std::max(progress, motionProgress(movable));
-        }
-        for (const auto& enemy : input.presentation.enemies()) {
-            progress = std::max(progress, motionProgress(enemy.motion));
-        }
-    }
-    const float fadeProgress = std::clamp(progress /
-        std::max(config::mirrorPreviewExitFadeProgress, 0.0001f), 0.0f, 1.0f);
-    const float exitOpacity = 1.0f - fadeProgress * fadeProgress * (3.0f - 2.0f * fadeProgress);
-    FrameArray<MirrorRenderSegment> segments = arena
-        ? FrameArray<MirrorRenderSegment>(*arena, beams.size())
-        : FrameArray<MirrorRenderSegment>();
-    for (const auto& beam : beams) {
-        MirrorRenderSegment segment {
-            .from = toRenderPoint(beam.from, beam.fromEdge),
-            .to = toRenderPoint(beam.to, beam.toEdge),
-        };
+    const float progress = input.moving ? furthestMotionProgress(input.presentation) : 0.0f;
+    const float exitOpacity = fadingOpacity(progress);
+    FrameArray<MirrorBeam> beams(arena, refused.beams.size());
+    for (const auto& segment : refused.beams) {
+        MirrorBeam beam = toRenderBeam(segment);
         // A blocked alternative can share the beginning of an executable
         // chain. Preserve blue on that shared, valid portion of the path.
-        if (validPreview && std::ranges::any_of(validPreview->entities, [&](const auto& entity) {
-                return std::ranges::any_of(entity.beamSegments, [&](const auto& valid) {
-                    return sameUndirectedSegment(segment, {
-                        .from = toRenderPoint(valid.from, valid.fromEdge),
-                        .to = toRenderPoint(valid.to, valid.toEdge),
-                    });
-                });
+        if (activation && std::ranges::any_of(activation->entities, [&](const MirrorEntity& entity) {
+                return anyFollows(entity.beamSegments, beam);
             })) {
             continue;
         }
-        if (input.moving && std::ranges::none_of(endBeams, [&](const auto& end) {
-                return sameUndirectedSegment(segment, {
-                    .from = toRenderPoint(end.from, end.fromEdge),
-                    .to = toRenderPoint(end.to, end.toEdge),
-                });
-            })) {
-            segment.opacity = exitOpacity;
+        if (input.moving && !anyFollows(refusedAfter.beams, beam)) {
+            beam.opacity = exitOpacity;
         }
-        if (segment.opacity <= 0.001f ||
-            std::ranges::any_of(segments, [&](const auto& existing) {
-                return sameUndirectedSegment(existing, segment);
-            })) {
-            continue;
+        if (beam.opacity > 0.001f) {
+            addBeam(beams, beam);
         }
-        segments.push_back(segment);
     }
-    for (const auto& segment : segments) {
-        Vec4 halo = config::mirrorInvalidBeamHaloColor;
-        Vec4 core = config::mirrorInvalidBeamCoreColor;
-        halo.w *= segment.opacity;
-        core.w *= segment.opacity;
-        appendMirrorBeamRibbons(frame, segment, config::mirrorBeamHaloWidth, halo);
-        appendMirrorBeamRibbons(frame, segment, config::mirrorBeamCoreWidth, core);
-    }
-    for (const auto& entity : entities) {
-        const auto match = std::ranges::find_if(endEntities, [&](const auto& candidate) {
-            return candidate.player == entity.player && candidate.enemy == entity.enemy &&
-                candidate.reflectionIndex == entity.reflectionIndex &&
-                (entity.player ? candidate.playerIndex == entity.playerIndex
-                    : entity.enemy ? candidate.enemyIndex == entity.enemyIndex
-                                   : candidate.movableIndex == entity.movableIndex);
-        });
-        const auto* endEntity = match != endEntities.end() ? &*match : nullptr;
-        // Only called once both entities are known to have the same number
-        // of segments.
-        const auto segmentsFollowSamePath = [&] {
-            for (std::size_t i = 0; i < entity.beamSegments.size(); ++i) {
-                const auto& from = entity.beamSegments[i];
-                const auto& to = endEntity->beamSegments[i];
-                if ((i > 0 && from.from != to.from) ||
-                    (i + 1 < entity.beamSegments.size() && from.to != to.to) ||
-                    from.fromEdge != to.fromEdge || from.toEdge != to.toEdge) {
-                    return false;
-                }
-            }
-            return true;
-        };
-        const bool samePath = endEntity &&
-            endEntity->beamSegments.size() == entity.beamSegments.size() &&
-            !entity.beamSegments.empty() &&
-            segmentsFollowSamePath();
-        const auto* player = entity.player &&
-                entity.playerIndex < input.presentation.players().size()
-            ? &input.presentation.players()[entity.playerIndex] : nullptr;
-        const auto* enemy = entity.enemy &&
-                entity.enemyIndex < input.presentation.enemies().size()
-            ? &input.presentation.enemies()[entity.enemyIndex] : nullptr;
-        const auto* visual = entity.player ? (player ? &player->motion : nullptr)
-            : entity.enemy ? (enemy ? &enemy->motion : nullptr)
-            : entity.movableIndex < input.presentation.movables().size()
-                ? &input.presentation.movables()[entity.movableIndex] : nullptr;
-        const float opacity = input.moving && !samePath ? exitOpacity : 1.0f;
-        if (opacity <= 0.001f) {
-            continue;
-        }
-        const MirrorEntityPreviewContext preview {
-            entity, endEntity, player, enemy, visual,
-            visual ? motionProgress(*visual) : progress,
-            samePath, opacity,
-        };
-        appendMirrorGhostTile(frame, input, input.state, input.state, nullptr,
-            preview, config::mirrorInvalidGhostColor);
-    }
-}
-
-void appendMirrorPreview(
-    RenderFrameData& frame,
-    const RenderFrameBuilder::GameplayInput& input,
-    FrameArena* arena = nullptr)
-{
-    const GameState& state = input.state;
-    const auto& playerVisuals = input.presentation.players();
-    const auto& movableVisuals = input.presentation.movables();
-    const auto& enemyVisuals = input.presentation.enemies();
-
-    if (!rules::anyPlayerDead(state)) {
-        std::optional<rules::MirrorActivationPreview> ownedPreview;
-        std::optional<rules::MirrorActivationPreview> ownedEndPreview;
-        if (!input.cachedActivationPreviews) {
-            ownedPreview = rules::previewActivation(input.puzzle, state);
-        }
-        const rules::MirrorActivationPreview* mirrorPreview = input.cachedActivationPreviews
-            ? input.activationPreview : (ownedPreview ? &*ownedPreview : nullptr);
-        const rules::MirrorActivationPreview* actionEndPreview = nullptr;
-        if (input.moving &&
-            !rules::anyPlayerDead(input.projectedState)) {
-            if (input.cachedActivationPreviews) {
-                actionEndPreview = input.projectedActivationPreview;
-            } else {
-                ownedEndPreview = rules::previewActivation(input.puzzle, input.projectedState);
-                actionEndPreview = ownedEndPreview ? &*ownedEndPreview : nullptr;
-            }
-        }
-        if (mirrorPreview) {
-            std::size_t beamCount = 0;
-            for (const auto& entity : mirrorPreview->entities) {
-                beamCount += entity.beamSegments.size();
-            }
-            FrameArray<MirrorRenderSegment> beamSegments = arena
-                ? FrameArray<MirrorRenderSegment>(*arena, beamCount)
-                : FrameArray<MirrorRenderSegment>();
-            for (const rules::MirrorEntityPreview& entity :
-                 mirrorPreview->entities) {
-                const rules::MirrorEntityPreview* matchingEndEntity = nullptr;
-                if (actionEndPreview) {
-                    const auto match = std::ranges::find_if(
-                        actionEndPreview->entities,
-                        [&](const rules::MirrorEntityPreview& candidate) {
-                            return candidate.player == entity.player &&
-                                candidate.enemy == entity.enemy &&
-                                (entity.player
-                                    ? candidate.playerIndex ==
-                                            entity.playerIndex &&
-                                        candidate.reflectionIndex ==
-                                            entity.reflectionIndex
-                                    : (entity.enemy
-                                            ? candidate.enemyIndex ==
-                                                  entity.enemyIndex
-                                            : candidate.movableIndex ==
-                                                  entity.movableIndex));
-                        });
-                    if (match != actionEndPreview->entities.end()) {
-                        matchingEndEntity = &*match;
-                    }
-                }
-                const bool hasMatchingEndEntity =
-                    matchingEndEntity != nullptr;
-
-                const GameplayPresentation::PlayerVisual* previewPlayer =
-                    entity.player && entity.playerIndex < playerVisuals.size()
-                    ? &playerVisuals[entity.playerIndex]
-                    : nullptr;
-                const GameplayPresentation::EnemyVisual* previewEnemy =
-                    entity.enemy && entity.enemyIndex < enemyVisuals.size()
-                    ? &enemyVisuals[entity.enemyIndex]
-                    : nullptr;
-                const GameplayPresentation::EntityVisual* visual =
-                    entity.player
-                    ? (previewPlayer ? &previewPlayer->motion : nullptr)
-                    : (entity.enemy
-                            ? (previewEnemy ? &previewEnemy->motion : nullptr)
-                            : (entity.movableIndex < movableVisuals.size()
-                                    ? &movableVisuals[entity.movableIndex]
-                                    : nullptr));
-                const float progress =
-                    visual && visual->animationDuration > 0.0001f
-                    ? std::clamp(
-                          visual->animationElapsed /
-                              visual->animationDuration,
-                          0.0f,
-                          1.0f)
-                    : 0.0f;
-
-                FrameArray<MirrorRenderSegment> entitySegments = arena
-                    ? FrameArray<MirrorRenderSegment>(*arena, entity.beamSegments.size())
-                    : FrameArray<MirrorRenderSegment>();
-                entitySegments.reserve(entity.beamSegments.size());
-                const bool sameMirrorPath =
-                    hasMatchingEndEntity &&
-                    matchingEndEntity->beamSegments.size() ==
-                        entity.beamSegments.size() &&
-                    [&] {
-                        for (std::size_t segmentIndex = 0;
-                             segmentIndex < entity.beamSegments.size();
-                             segmentIndex += 2) {
-                            if (!(entity.beamSegments[segmentIndex].to ==
-                                    matchingEndEntity
-                                        ->beamSegments[segmentIndex].to)) {
-                                return false;
-                            }
-                        }
-                        return true;
-                    }();
-                const bool visualOnIncomingSightline =
-                    visual && !entity.beamSegments.empty() &&
-                    [&] {
-                        const GridPosition3 start =
-                            entity.beamSegments.front().from;
-                        const GridPosition3 mirror =
-                            entity.beamSegments.front().to;
-                        const Vec3 position = visual->renderPosition;
-                        if (std::abs(
-                                position.z -
-                                static_cast<float>(start.z)) > 0.0001f) {
-                            return false;
-                        }
-                        if (start.x == mirror.x) {
-                            const float mirrorToStart =
-                                static_cast<float>(start.y - mirror.y);
-                            const float mirrorToPosition =
-                                position.y - static_cast<float>(mirror.y);
-                            return std::abs(
-                                       position.x -
-                                       static_cast<float>(start.x)) <
-                                    0.0001f &&
-                                mirrorToStart * mirrorToPosition >= 0.0f;
-                        }
-                        const float mirrorToStart =
-                            static_cast<float>(start.x - mirror.x);
-                        const float mirrorToPosition =
-                            position.x - static_cast<float>(mirror.x);
-                        return std::abs(
-                                   position.y -
-                                   static_cast<float>(start.y)) <
-                                0.0001f &&
-                            mirrorToStart * mirrorToPosition >= 0.0f;
-                    }();
-                const bool animatePreview =
-                    sameMirrorPath && visualOnIncomingSightline;
-                float previewOpacity = 1.0f;
-                if (input.moving && !animatePreview) {
-                    const float fadeProgress = std::clamp(
-                        progress /
-                            std::max(
-                                config::mirrorPreviewExitFadeProgress,
-                                0.0001f),
-                        0.0f,
-                        1.0f);
-                    const float smoothFade =
-                        fadeProgress * fadeProgress *
-                        (3.0f - 2.0f * fadeProgress);
-                    previewOpacity = 1.0f - smoothFade;
-                }
-                if (previewOpacity <= 0.001f) {
-                    continue;
-                }
-                const MirrorEntityPreviewContext preview {
-                    entity,
-                    matchingEndEntity,
-                    previewPlayer,
-                    previewEnemy,
-                    visual,
-                    progress,
-                    animatePreview,
-                    previewOpacity,
-                };
-                appendMirrorEntitySegments(
-                    preview, entitySegments, beamSegments);
-                // Several incoming beams may reunite at one surviving clone.
-                // Draw its ghost once while retaining every reflection beam.
-                const bool ghostAlreadyDrawn = entity.player &&
-                    std::ranges::any_of(frame.tiles, [&](const auto& tile) {
-                        return tile.effect == RenderSurfaceEffect::MirrorEnergy &&
-                            tile.animationInstanceId ==
-                                mirrorGhostAnimationInstance(entity.resultPlayerIndex);
-                    });
-                if (!ghostAlreadyDrawn) {
-                    appendMirrorGhostTile(frame, input, state, mirrorPreview->after,
-                        actionEndPreview ? &actionEndPreview->after : nullptr, preview);
-                }
-            }
-
-            for (const MirrorRenderSegment& segment : beamSegments) {
-                Vec4 haloColor = config::mirrorBeamHaloColor;
-                haloColor.w *= segment.opacity;
-                appendMirrorBeamRibbons(
-                    frame,
-                    segment,
-                    config::mirrorBeamHaloWidth,
-                    haloColor);
-                Vec4 coreColor = config::mirrorBeamCoreColor;
-                coreColor.w *= segment.opacity;
-                appendMirrorBeamRibbons(
-                    frame,
-                    segment,
-                    config::mirrorBeamCoreWidth,
-                    coreColor);
-            }
-        }
-        appendInvalidMirrorPreview(frame, input, mirrorPreview, arena);
-    }
-}
-
-void applyScrollingMaterials(
-    RenderFrameData& frame,
-    const RenderFrameBuilder::GameplayInput& input)
-{
-    for (RenderFrameData::Tile& tile : frame.tiles) {
-        if (tile.groundModule && tile.cell.z > 0) {
-            const GridPosition3 below { tile.cell.x, tile.cell.y, tile.cell.z - 1 };
-            if (input.puzzle.inBounds(below)) {
-                // Visibility never changes whether native rock may extend
-                // into the lower cell. Thin surfaces and water leave it free.
-                const TileType support = input.puzzle.tileAt(
-                    static_cast<uint32_t>(below.x), static_cast<uint32_t>(below.y), static_cast<uint32_t>(below.z));
-                // Ice belongs to live movable state, never its authored cell.
-                tile.groundModuleSupported = support != TileType::Ice && groundTileBottomSupport(support);
-                if (const auto* movable = rules::movableAt(input.state, below)) {
-                    tile.groundModuleSupported = tile.groundModuleSupported || movable->type == TileType::Ice;
-                }
-            }
-        }
-        if (tile.effect == RenderSurfaceEffect::GroundSplat) {
-            bool composed = false;
-            for (const auto& region : input.groundSplatRegions) {
-                if (tile.cell.x >= region.origin.x && tile.cell.y >= region.origin.y &&
-                    tile.cell.x < region.origin.x + static_cast<int>(region.width) &&
-                    tile.cell.y < region.origin.y + static_cast<int>(region.height)) {
-                    if (region.definition) {
-                        applyGroundSplat(frame, tile, input.manifest,
-                            region.definition->groundSplats, region.definition->groundPaint, region.origin);
-                    }
-                    composed = true;
-                    break;
-                }
-            }
-            if (!composed) {
-                applyGroundSplat(frame, tile, input.manifest, input.puzzle.groundSplats(), input.puzzle.groundPaint());
-            }
-        }
-        if (!tile.model.isCube() &&
-            input.manifest.model(tile.model).hasScrollingMaterial()) {
-            tile.beltScrollOffset = input.conveyorBeltScrollOffset;
+    appendMirrorBeams(frame, beams, config::mirrorInvalidBeamHaloColor, config::mirrorInvalidBeamCoreColor);
+    for (const MirrorEntity& entity : refused.entities) {
+        MirrorPreview preview = previewOf(input, entity, refusedAfter.entities);
+        preview.progress = preview.motion ? motionProgress(*preview.motion) : progress;
+        preview.follows = keepsRoute(preview);
+        preview.opacity = input.moving && !preview.follows ? exitOpacity : 1.0f;
+        if (preview.opacity > 0.001f) {
+            appendMirrorGhost(frame, input, preview, input.state, nullptr, config::mirrorInvalidGhostColor);
         }
     }
 }
 
-void applyGameplayAuthoredRotations(RenderFrameData& frame, const Puzzle& puzzle)
+void appendMirrorPreview(RenderFrameData& frame, const Input& input, FrameArena* arena)
 {
-    for (auto& tile : frame.tiles) {
+    if (rules::anyPlayerDead(input.state)) {
+        return;
+    }
+    const bool hasAfter = input.moving && !rules::anyPlayerDead(input.projectedState);
+    const auto append = [&](const rules::MirrorActivationPreview* activation,
+                            const rules::MirrorActivationPreview* activationAfter,
+                            const InvalidMirrors& refused, const InvalidMirrors& refusedAfter) {
+        if (activation) {
+            appendValidMirrorPreview(
+                frame, input, *activation, hasAfter ? activationAfter : nullptr, arena);
+        }
+        appendInvalidMirrorPreview(frame, input, refused, refusedAfter, activation, arena);
+    };
+    if (input.cachedActivationPreviews) {
+        append(input.activationPreview, input.projectedActivationPreview,
+            { input.invalidMirrorBeams, input.invalidMirrorEntities },
+            { input.projectedInvalidMirrorBeams, input.projectedInvalidMirrorEntities });
+        return;
+    }
+    const auto activation = rules::previewActivation(input.puzzle, input.state);
+    const auto refused = rules::previewInvalidMirrors(input.puzzle, input.state);
+    std::optional<rules::MirrorActivationPreview> activationAfter;
+    rules::InvalidMirrorPreview refusedAfter;
+    if (hasAfter) {
+        activationAfter = rules::previewActivation(input.puzzle, input.projectedState);
+        refusedAfter = rules::previewInvalidMirrors(input.puzzle, input.projectedState);
+    }
+    append(activation ? &*activation : nullptr, activationAfter ? &*activationAfter : nullptr,
+        { refused.beamSegments, refused.entities },
+        { refusedAfter.beamSegments, refusedAfter.entities });
+}
+
+// ------------------------------------------------------- Finishing the frame
+
+void paintGround(RenderFrameData& frame, const Input& input)
+{
+    GroundPainter painter(frame, input.manifest);
+    for (RenderTile& tile : frame.tiles) {
+        if (tile.effect != RenderSurfaceEffect::GroundSplat) continue;
+        const auto region = std::ranges::find_if(input.groundSplatRegions,
+            [&](const auto& candidate) { return candidate.contains(tile.cell); });
+        if (region == input.groundSplatRegions.end()) {
+            painter.paint(tile, { input.puzzle.groundSplats(), input.puzzle.groundPaint() });
+        } else if (region->definition) {
+            painter.paint(tile,
+                { region->definition->groundSplats, region->definition->groundPaint, region->origin });
+        }
+    }
+}
+
+// Whether a unit, a cart or a gate was authored in `cell`, wherever it is now.
+bool authoredOnTop(const Puzzle& puzzle, GridPosition3 cell)
+{
+    const TileType authored = puzzle.authoredTileAt(cell);
+    // The static grid retains a covered plate where a unit was authored.
+    return tileTypeIsPlate(authored)
+        ? contains(puzzle.movableTiles(), cell, &Puzzle::MovableTile::position) ||
+            contains(puzzle.playerStarts(), cell, &Puzzle::PlayerStart::position) ||
+            contains(puzzle.enemyStarts(), cell) ||
+            contains(puzzle.minecarts(), cell, &Puzzle::Minecart::cell)
+        : tileTypeIsMovableObject(authored) || tileTypeIsPlayerStart(authored) ||
+            authored == TileType::Enemy || tileTypeIsMinecart(authored) ||
+            authored == TileType::MinecartGate;
+}
+
+void applyAuthoredRotations(RenderFrameData& frame, const Puzzle& puzzle)
+{
+    for (RenderTile& tile : frame.tiles) {
         // Actors carry their authored orientation in GameState, so it follows
         // them when they move. Decorations have their own complete transform.
         if (tile.renderableId != 0 || tile.modelTransform || !puzzle.inBounds(tile.cell)) continue;
         const uint32_t turns = puzzle.tileRotationQuarterTurns(tile.cell);
-        if (turns == 0) continue;
-        const TileType authored = puzzle.authoredTileAt(
-            static_cast<uint32_t>(tile.cell.x), static_cast<uint32_t>(tile.cell.y),
-            static_cast<uint32_t>(tile.cell.z));
-        // The static grid retains a covered plate where a unit was authored.
-        // A rotation at that cell belongs to the unit, even after it moves.
-        if (tileTypeIsPlate(authored) &&
-            (std::ranges::find(puzzle.movableTiles(), tile.cell, &Puzzle::MovableTile::position) != puzzle.movableTiles().end() ||
-                std::ranges::find(puzzle.playerStarts(), tile.cell, &Puzzle::PlayerStart::position) != puzzle.playerStarts().end() ||
-                std::ranges::find(puzzle.enemyStarts(), tile.cell) != puzzle.enemyStarts().end() ||
-                std::ranges::find(puzzle.minecarts(), tile.cell, &Puzzle::Minecart::cell) != puzzle.minecarts().end())) continue;
-        if (tileTypeIsMovableObject(authored) || tileTypeIsPlayerStart(authored) ||
-            authored == TileType::Enemy || tileTypeIsMinecart(authored) ||
-            authored == TileType::MinecartGate) continue;
-        applyAuthoredTileRotation(tile, turns);
+        // A rotation belongs to what was authored on top, even after it moves.
+        if (turns != 0 && !authoredOnTop(puzzle, tile.cell)) {
+            applyAuthoredTileRotation(tile, turns);
+        }
     }
 }
 
-RenderFrameData buildGameplayFrame(const RenderFrameBuilder::GameplayInput& input, FrameArena* arena)
+RenderFrameData initializeFrame(const Input& input, FrameArena* arena)
 {
-    RenderFrameData frame = initializeGameplayFrame(input, arena);
-    appendGameplayWorld(frame, input);
-    applyGameplayAuthoredRotations(frame, input.puzzle);
-    // An edge has its own direction, independent of a rotated tile in the cell.
-    for (const auto& fence : input.puzzle.fences()) {
-        if (input.visibleCell && !input.visibleCell(fence.cell)) continue;
-        frame.tiles.push_back(tileVisual(fence.tile, fence.cell, input.manifest, input.settings));
+    const Puzzle& puzzle = input.puzzle;
+    const float time = input.presentation.worldAnimationTimeSeconds();
+    RenderFrameData frame = arena ? RenderFrameData(*arena) : RenderFrameData {};
+    frame.viewMode = RenderViewMode::Isometric3D;
+    const CameraAngles angles = puzzle.cameraAngles().value_or(CameraAngles {});
+    frame.cameraPitchDegrees = input.cameraPitchDegrees.value_or(angles.pitchDegrees);
+    frame.cameraYawDegrees = input.cameraYawDegrees.value_or(angles.yawDegrees);
+    frame.lighting = input.settings.renderLighting(
+        input.overworldLighting ? input.overworldLighting : puzzle.lighting(), input.moodLibrary);
+    applyLevelBackground(frame,
+        input.overworldLevelType.value_or(puzzle.levelType()),
+        input.overworldIslandBiome.value_or(puzzle.islandBiome()),
+        input.worldGridBackgroundIslands
+            ? std::nullopt
+            : std::optional<std::span<const BackgroundIsland>> { puzzle.backgroundIslands() },
+        input.manifest);
+    frame.gridOverlay = input.settings.renderGridOverlay();
+    frame.outputTransform = input.settings.renderOutputTransform();
+    frame.waterRendering = input.settings.renderWater(
+        input.overworldWaterLook ? input.overworldWaterLook : puzzle.waterLook());
+    frame.boardWidth = puzzle.width();
+    frame.boardHeight = puzzle.height();
+    frame.boardDepth = puzzle.depth();
+
+    const auto extent = RenderFrameBuilder::cameraExtent(puzzle.framedBox());
+    frame.waterGridBounds = waterGridBoundsFor(extent);
+    frame.cameraExtent = input.cameraExtent.value_or(extent);
+    frame.cameraExtentTransitionTarget = input.cameraExtentTransitionTarget;
+    frame.cameraExtentTransitionProgress = input.cameraExtentTransitionProgress;
+    frame.cameraOffset = input.cameraOffset;
+
+    frame.groundSplat = groundSplatTextures(input.manifest,
+        input.useNumberedGroundMaps ? input.puzzleId : std::nullopt);
+    frame.groundRockSideTexture = input.manifest.findTextureIdByName(groundRockSideTextureName);
+    for (const auto& region : input.groundSplatRegions.first(std::min<std::size_t>(
+             input.groundSplatRegions.size(), RenderFrameData::groundSplatRegionCapacity))) {
+        frame.groundSplatRegions[frame.groundSplatRegionCount++] = {
+            .origin = region.origin,
+            .width = region.width,
+            .height = region.height,
+            .textures = overworldGroundSplatTextures(
+                input.manifest, region.screenId, input.useNumberedGroundMaps),
+        };
     }
-    appendGameplayEntities(frame, input, arena);
+
+    frame.waterAnimationTimeSeconds = time;
+    frame.effectAnimationTimeSeconds = time;
+    frame.animationTransitionTimeSeconds = input.presentation.animationTransitionTimeSeconds();
+    frame.playerPosition =
+        xy(input.presentation.players().at(primaryPlayerIndex(input)).motion.renderPosition);
+    return frame;
+}
+
+RenderFrameData buildGameplayFrame(const Input& input, FrameArena* arena)
+{
+    const Puzzle& puzzle = input.puzzle;
+    RenderFrameData frame = initializeFrame(input, arena);
+    appendWorld(frame, input);
+    applyAuthoredRotations(frame, puzzle);
+    // An edge has its own direction, independent of a rotated tile in the cell.
+    for (const auto& fence : puzzle.fences()) {
+        if (cellVisible(input, fence.cell)) {
+            frame.tiles.push_back(tileVisual(fence.tile, fence.cell, input.manifest, input.settings));
+        }
+    }
+    appendUnits(frame, input, arena);
     appendAttachedEnds(frame, input);
     input.presentation.appendWaterRippleRenderData(frame);
     input.presentation.appendRockScratchRenderData(frame);
     appendMirrorPreview(frame, input, arena);
     appendControlComponents(frame, input);
-    applyScrollingMaterials(frame, input);
+    markSupportedGround(frame, [&](GridPosition3 cell) {
+        if (!puzzle.inBounds(cell)) return false;
+        // Thin surfaces and water leave the lower cell free. Ice belongs to
+        // live movable state, never its authored cell.
+        const TileType support = puzzle.tileAt(cell);
+        const auto* movable = rules::movableAt(input.state, cell);
+        return (support != TileType::Ice && groundTileBottomSupport(support)) ||
+            (movable && movable->type == TileType::Ice);
+    });
+    paintGround(frame, input);
+    scrollBelts(frame, input.manifest, input.conveyorBeltScrollOffset);
     if (input.ambientLife) {
         appendAmbientLife(frame, input.manifest, input.settings);
     }
-    const std::span tiles(frame.tiles.data(), frame.tiles.size());
-    processGroundBodyGeometry(tiles, arena);
-    processCliffWallGeometry(tiles, input.manifest, arena);
-    processJoinedWallGeometry(tiles, input.manifest, arena);
-    processGroundTileGeometry(tiles, input.manifest, arena);
-    if (input.settings.geometry.processGroundGeometry) {
-        processGroundGeometry(tiles, input.manifest, arena, input.groundGeometryCache);
-        if (input.settings.geometry.smoothGroundRim) {
-            frame.requestedGroundRimWidth = input.settings.geometry.groundRimWidth;
-            frame.requestedGroundRimDepth = input.settings.geometry.groundRimDepth;
-            for (auto& tile : frame.tiles) if (tile.groundGeometryEligible) {
-                tile.groundRimWidth = frame.requestedGroundRimWidth;
-                tile.groundRimDepth = frame.requestedGroundRimDepth;
-            }
-        }
-    }
+    processFrameGround(frame, input.manifest, input.settings, arena, input.groundGeometryCache);
     return frame;
 }
 

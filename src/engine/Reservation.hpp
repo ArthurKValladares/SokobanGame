@@ -37,7 +37,7 @@ struct ActionReservations {
 namespace plans {
 
 // Everything the action claims, derived from the cells its entities pass
-// through on each leg.
+// through on each leg. A plan without legs is one leg to its `after`.
 [[nodiscard]] ActionReservations reservationsFor(const PlannedAction& planned);
 
 } // namespace plans
@@ -62,7 +62,7 @@ public:
     // `causalGroup` is the player action it traces back to; zero means none.
     void admit(
         std::size_t actionId,
-        const ActionReservations& reservations,
+        ActionReservations reservations,
         int baseStep,
         std::size_t causalGroup = 0);
     void release(std::size_t actionId);

@@ -3,7 +3,7 @@
 #include "engine/ui/UiDialog.hpp"
 #include "engine/ui/UiScroll.hpp"
 #include "engine/ui/UiTextEdit.hpp"
-#include "engine/ui/UiTextField.hpp"
+#include "engine/ui/UiTextInput.hpp"
 
 #include <array>
 #include <functional>
@@ -81,13 +81,10 @@ public:
     void open(std::string_view initialChoice = {});
     void resetResults();
     void focusSearch();
-    void blurSearch();
-    [[nodiscard]] bool searchFocused() const { return searchFocused_; }
-    [[nodiscard]] UiTextEdit* activeTextEdit()
-    {
-        return searchFocused_ ? &searchEdit_ : nullptr;
-    }
-    [[nodiscard]] UiRect caret() const { return caret_; }
+    void blurSearch() { search_.blur(); }
+    [[nodiscard]] bool searchFocused() const { return search_.focused(); }
+    [[nodiscard]] UiTextEdit* activeTextEdit() { return search_.activeEdit(); }
+    [[nodiscard]] UiRect caret() const { return search_.caret(); }
     [[nodiscard]] bool handleSearchPress(
         UiContext& ui,
         Vec2 position,
@@ -99,12 +96,20 @@ public:
         const UiSearchPickerInput& input);
 
 private:
-    UiTextField searchField_;
-    UiTextEdit searchEdit_ { 128 };
+    struct Frame;
+
+    void chooseFirstTab(const UiSearchPickerOptions& options, std::string_view initial);
+    void updateSelection(Frame& frame, std::string_view initial);
+    void revealSelection();
+    [[nodiscard]] UiNavigation navigate(Frame& frame);
+    void resolveControls(Frame& frame, UiNavigation navigation);
+    [[nodiscard]] bool doubleClickedChoice(const Frame& frame);
+    void drawRow(const Frame& frame, std::size_t row) const;
+    void drawControls(const Frame& frame) const;
+    [[nodiscard]] UiSearchPickerResult activate(const Frame& frame, bool doubleClicked);
+
+    UiTextInput search_ { 128 };
     UiScroll scroll_;
-    UiRect searchBounds_;
-    UiRect caret_;
-    float searchTextSize_ = 0.0f;
     UiControlId focus_ = 0;
     std::size_t selection_ = 0;
     std::size_t tab_ = 0;
@@ -112,8 +117,6 @@ private:
     std::string initialChoice_;
     std::string lastClickedChoice_;
     bool initializeSelection_ = true;
-    bool searchFocused_ = false;
-    bool searchPressHandled_ = false;
 };
 
 } // namespace sokoban

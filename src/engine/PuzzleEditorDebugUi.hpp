@@ -1,19 +1,19 @@
 #pragma once
 
 #include "engine/DecorationMeshCatalog.hpp"
-#include "engine/PuzzleEditor.hpp"
-#include "engine/OverworldMapEditor.hpp"
+#include "engine/FrameArena.hpp"
 #include "engine/InputBindings.hpp"
-#include "engine/TileTypes.hpp"
+#include "engine/OverworldMapEditor.hpp"
+#include "engine/PuzzleEditor.hpp"
 #include "engine/SplatPainter.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 namespace sokoban {
@@ -75,58 +75,6 @@ public:
     [[nodiscard]] bool showDebugView() const { return showDebugView_; }
 
 private:
-    void drawBoardLighting(PuzzleEditor& editor, const BoardLighting& defaults,
-        MoodLibrary* library, const LightingPalette& defaultPalette);
-    void drawMoodEditor(PuzzleEditor& editor, MoodLibrary& library);
-    void drawGroundPaintTab(PuzzleEditor& editor, SplatPainter& painter, const Callbacks& callbacks);
-    void drawTilePalette(
-        PuzzleEditor& editor,
-        const InputBindings& bindings,
-        const Callbacks& callbacks);
-    // The sections of the tile palette that keep a selection of their own.
-    // Defined only in builds with the developer tools.
-    void drawLinkGroups(PuzzleEditor& editor);
-    void drawGateSettings(PuzzleEditor& editor);
-    void drawLecternSettings(PuzzleEditor& editor);
-    void drawLockPlateSettings(PuzzleEditor& editor);
-    void drawPistonSettings(PuzzleEditor& editor);
-    void drawElevatorSettings(PuzzleEditor& editor);
-    void drawMinecartSettings(PuzzleEditor& editor);
-    // The two halves of the decoration palette: the mesh library, and the
-    // inspector for whichever decoration is selected.
-    void drawDecorationMeshLibrary(
-        PuzzleEditor& editor, const Callbacks& callbacks);
-    void drawSelectedDecorationInspector(PuzzleEditor& editor);
-    void drawDecorationPalette(
-        PuzzleEditor& editor,
-        const Callbacks& callbacks);
-    void drawTileDecorationPalette(
-        PuzzleEditor& editor, const InputBindings& bindings, const Callbacks& callbacks);
-    void drawPlacedDecorations(PuzzleEditor& editor, bool tileDecorations);
-    void drawSelectorPalette(PuzzleEditor& editor);
-    void drawFileBrowser(
-        PuzzleEditor& editor,
-        OverworldMapEditor& overworldEditor);
-    // The three parts of the overworld tab that are not the map canvas.
-    void drawOverworldToolbar(OverworldMapEditor& overworldEditor);
-    void drawSelectedOverworldScreen(
-        PuzzleEditor& editor, OverworldMapEditor& overworldEditor);
-    void drawOverworldDeletionsAndStatus(
-        OverworldMapEditor& overworldEditor);
-    void drawOverworldTab(
-        PuzzleEditor& editor,
-        OverworldMapEditor& overworldEditor);
-    void drawActivePuzzlesTab(PuzzleEditor& editor);
-    void drawDeletedPuzzlesTab(PuzzleEditor& editor);
-    void drawRenamePopup(PuzzleEditor& editor);
-    void drawDeletePuzzleConfirmation(PuzzleEditor& editor);
-    void drawPermanentDeleteConfirmation(PuzzleEditor& editor);
-
-    std::string filePathBuffer_;
-    std::string browserRootBuffer_;
-    std::string decorationFilter_;
-    std::string decorationRegistrationStatus_;
-    std::string groundPaintActionStatus_;
     struct MoodDraft {
         uint64_t documentIdentity;
         std::optional<BoardLighting> original;
@@ -135,29 +83,104 @@ private:
         std::string status;
         int lastDrawFrame = -1;
     };
+    struct PuzzleDialog {
+        enum class Action : uint8_t { Rename, Delete, DeleteForever };
+
+        Action action;
+        PuzzleEditor::PuzzleFile puzzle;
+        std::string name; // The one typed so far.
+    };
+
+    // The keys an action has, for this frame.
+    [[nodiscard]] std::string_view keysFor(const InputBindings& bindings, InputAction action);
+
+    void drawDocument(PuzzleEditor& editor, const OverworldMapEditor& overworldEditor,
+        const InputBindings& bindings, const Callbacks& callbacks);
+    void drawBoardSize(PuzzleEditor& editor);
+    void drawCamera(PuzzleEditor& editor);
+    void drawLayers(PuzzleEditor& editor);
+    void drawTools(PuzzleEditor& editor, const InputBindings& bindings, const Callbacks& callbacks);
+    void drawEditingHelp(const InputBindings& bindings);
+
+    // PuzzleEditorDebugUiLighting.cpp
+    void drawBoardLighting(PuzzleEditor& editor, const BoardLighting& defaults,
+        MoodLibrary* library, const LightingPalette& defaultPalette);
+    void drawMoodEditor(PuzzleEditor& editor, MoodLibrary& library);
+
+    // PuzzleEditorDebugUiGround.cpp
+    void drawGroundPaint(PuzzleEditor& editor, SplatPainter& painter, const Callbacks& callbacks);
+    void drawGroundSplat(PuzzleEditor& editor, SplatPainter& painter, const Callbacks& callbacks);
+    void drawGroundSplatFields(PuzzleEditor& editor, SplatPainter& painter, const Callbacks& callbacks);
+    void drawMaskPainting(const PuzzleEditor& editor, SplatPainter& painter);
+
+    // PuzzleEditorDebugUiTiles.cpp
+    void drawTilePalette(PuzzleEditor& editor, const InputBindings& bindings, const Callbacks& callbacks);
+
+    // PuzzleEditorDebugUiDevices.cpp
+    void drawLinks(PuzzleEditor& editor, const InputBindings& bindings);
+    void drawLinkGroups(PuzzleEditor& editor);
+    void drawDevices(PuzzleEditor& editor);
+    void drawGates(PuzzleEditor& editor);
+    void drawLecterns(PuzzleEditor& editor);
+    void drawLockPlates(PuzzleEditor& editor);
+    void drawPistons(const PuzzleEditor& editor);
+    void drawElevators(PuzzleEditor& editor);
+    void drawMinecarts(PuzzleEditor& editor);
+
+    // PuzzleEditorDebugUiDecorations.cpp
+    void drawDecorationPalette(PuzzleEditor& editor, const Callbacks& callbacks);
+    void drawMeshLibrary(PuzzleEditor& editor, const Callbacks& callbacks);
+    void drawTileDecorationPalette(
+        PuzzleEditor& editor, const InputBindings& bindings, const Callbacks& callbacks);
+    void drawPlacedDecorations(PuzzleEditor& editor, bool tileDecorations);
+    void drawDecorationInspector(PuzzleEditor& editor, const Puzzle::Decoration& selected);
+    void drawSelectorPalette(PuzzleEditor& editor);
+
+    // PuzzleEditorDebugUiFiles.cpp
+    void drawFileBrowser(PuzzleEditor& editor, OverworldMapEditor& overworldEditor);
+    void drawActivePuzzles(PuzzleEditor& editor);
+    void drawDeletedPuzzles(PuzzleEditor& editor);
+    void drawPuzzleDialog(PuzzleEditor& editor);
+    void drawOverworld(PuzzleEditor& editor, OverworldMapEditor& map);
+    void drawOverworldMap(PuzzleEditor& editor, OverworldMapEditor& map);
+    void drawScreenCard(PuzzleEditor& editor, OverworldMapEditor& map,
+        const OverworldMapEditor::ScreenSummary& screen, Vec2 position);
+    void drawSelectedScreen(PuzzleEditor& editor, OverworldMapEditor& map);
+    void drawDeletedScreens(OverworldMapEditor& map);
+    void openScreen(PuzzleEditor& editor, OverworldScreenId id, const std::filesystem::path& path);
+
+    // Text for one frame, such as the names of keys.
+    FrameArena frameText_ { "Editor window text", 16 * 1024 };
+    // Kept only so that writing them again every frame takes no memory.
+    std::string labelText_;
+    std::string lecternText_;
+    Puzzle::GroundSplat editedSplat_;
+    Puzzle::Decoration editedDecoration_;
+    std::vector<OverworldMapEditor::ScreenSummary> screenCards_;
+
+    std::string filePathBuffer_;
+    std::string browserRootBuffer_;
+    std::string decorationFilter_;
+    std::string decorationRegistrationStatus_;
+    std::string groundPaintActionStatus_;
     std::optional<MoodDraft> moodDraft_;
     std::optional<PuzzleEditor::Tool> selectedToolTab_;
     // The link group (by color) the Links section recolors.
     std::optional<Vec3> selectedLinkGroup_;
-    std::optional<std::size_t> selectedLecternIndex_;
-    std::optional<std::size_t> selectedGateIndex_;
-    std::optional<std::size_t> selectedLockPlateIndex_;
-    std::optional<std::size_t> selectedElevatorIndex_;
-    std::optional<std::size_t> selectedMinecartIndex_;
+    // The device that each settings section shows.
+    std::size_t selectedGate_ = 0;
+    std::size_t selectedLectern_ = 0;
+    std::size_t selectedLockPlate_ = 0;
+    std::size_t selectedElevator_ = 0;
+    std::size_t selectedMinecart_ = 0;
     int requestedWidth_ = 12;
     int requestedHeight_ = 8;
-    std::optional<PuzzleEditor::PuzzleFile> pendingRenamePuzzle_;
-    std::string renameBuffer_;
-    std::optional<PuzzleEditor::PuzzleFile> pendingDeletePuzzle_;
-    std::filesystem::path pendingPermanentDeletePath_;
+    std::optional<PuzzleDialog> puzzleDialog_;
     std::filesystem::path overworldEditorRoot_;
-    int overworldMoveSlot_[2] { 0, 0 };
-    int overworldRestoreSlot_[2] { 0, 0 };
+    OverworldSlot overworldMoveSlot_;
+    OverworldSlot overworldRestoreSlot_;
     bool showDebugView_ = false;
     bool decorationScaleAxesLocked_ = false;
-    bool renamePopupOpen_ = false;
-    bool deletePuzzleConfirmationOpen_ = false;
-    bool permanentDeleteConfirmationOpen_ = false;
 };
 
 } // namespace sokoban

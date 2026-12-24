@@ -85,18 +85,16 @@ void testCampaignCountsOnlySelectorTargets()
 void testSelectorInteractionRequiresAllLivingPlayersTogether()
 {
     TEST("selectorInteractionRequiresAllLivingPlayersTogether");
-    const Puzzle puzzleBoard = Puzzle::loadFromLayers(
-        {
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({
+        .layers = {
             { "..." },
             { "C  " },
         },
-        "selector interaction",
-        std::nullopt,
-        {},
-        {
+        .selectors = {
             { .id = 1, .cell = { 0, 0, 1 }, .target = PuzzleId { 5 } },
             { .id = 2, .cell = { 1, 0, 1 }, .target = PuzzleId { 77 } },
-        });
+        },
+    }, "selector interaction");
 
     GameState state;
     CHECK(CampaignSession::selectorForInteraction(puzzleBoard, state) == nullptr);
@@ -149,15 +147,15 @@ void testAuthoredOrderAppliesToIndividualFlags()
 void testSelectorWorksDuringAnUnrelatedPatrol()
 {
     TEST("selectorWorksDuringAnUnrelatedPatrol");
-    const Puzzle puzzleBoard = Puzzle::loadFromLayers(
-        { { ".......", ".......", "......." },
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({
+        .layers = { { ".......", ".......", "......." },
             { " }     ", "       ", " C     " } },
-        "selector with robot patrol", std::nullopt, {},
-        {
+        .selectors = {
             { 1, { 1, 2, 1 }, PuzzleId { 13 } },
             { 2, { 2, 2, 1 }, PuzzleId { 5 } },
             { 3, { 3, 2, 1 }, PuzzleId { 77 } },
-        });
+        },
+    }, "selector with robot patrol");
 
     GameplaySession gameplay;
     gameplay.reset(puzzleBoard);
@@ -199,9 +197,10 @@ void testSelectorWorksDuringAnUnrelatedPatrol()
 void testSelectorWaitsForPartyMotion()
 {
     TEST("selectorWaitsForPartyMotion");
-    const Puzzle conveyor = Puzzle::loadFromLayers(
-        { { "..." }, { "C> " } }, "selector on conveyor", std::nullopt, {},
-        { { 1, { 1, 0, 1 }, PuzzleId { 5 } } });
+    const Puzzle conveyor = Puzzle::loadFromDefinition({
+        .layers = { { "..." }, { "C> " } },
+        .selectors = { { 1, { 1, 0, 1 }, PuzzleId { 5 } } },
+    }, "selector on conveyor");
     GameplaySession gameplay;
     gameplay.reset(conveyor);
     gameplay.queueMove(MoveDirection::Right);
@@ -369,12 +368,13 @@ void testIndependentCompletionAndAllTargets()
 void testAdjacentSelectorsReturnToEntryFlag()
 {
     TEST("adjacentSelectorsReturnToEntryFlag");
-    const Puzzle map = Puzzle::loadFromLayers(
-        { { ".." }, { "C " } }, "adjacent selectors", std::nullopt, {},
-        {
+    const Puzzle map = Puzzle::loadFromDefinition({
+        .layers = { { ".." }, { "C " } },
+        .selectors = {
             { 1, { 0, 0, 1 }, PuzzleId { 20 } },
             { 2, { 1, 0, 1 }, PuzzleId { 21 } },
-        });
+        },
+    }, "adjacent selectors");
     CampaignSession campaign;
     campaign.setPuzzleIds({ { 20 }, { 21 } });
     campaign.setOverworldSelectors(map.selectors());
@@ -387,7 +387,7 @@ void testAdjacentSelectorsReturnToEntryFlag()
     CHECK(campaign.inOverworld());
     CHECK(profile.puzzleCompleted({ 20 }));
     CHECK(!profile.puzzleCompleted({ 21 }));
-    const auto saved = decodePlayerProfile(profile.serialize()).profile;
+    const auto saved = decodePlayerProfile(profile.serialize());
     CHECK(campaign.prepareWorldLoad(saved).snapshot == entry);
 }
 

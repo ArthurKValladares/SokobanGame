@@ -3,7 +3,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <functional>
 #include <stdexcept>
 
 namespace sokoban {
@@ -83,6 +82,22 @@ bool PresentationTransactionBuilder::startAfterEvent(
     return true;
 }
 
+float PresentationTransactionBuilder::startOf(AnimationIntentId id, std::size_t dependents) const
+{
+    if (dependents == animationIntents_.size()) {
+        throw std::runtime_error("presentation animation dependencies contain a cycle");
+    }
+    const AnimationIntent& intent = animationIntents_[id];
+    if (!intent.startsAfter) return intent.earliestStartSeconds;
+    const AnimationIntentId sourceId = intent.startsAfter->source;
+    const float sourceStart = startOf(sourceId, dependents + 1);
+    const AnimationUse sourceUse = animationIntents_[sourceId].use;
+    const float speed = catalog_ ? catalog_->effectiveSpeed(sourceUse) : 0.0f;
+    const float eventTime = speed > 0.0f
+        ? catalog_->eventSourceTime(sourceUse, intent.startsAfter->eventId) / speed : 0.0f;
+    return std::max(intent.earliestStartSeconds, sourceStart + eventTime);
+}
+
 ActionPresentationTimeline PresentationTransactionBuilder::build() const
 {
     ActionPresentationTimeline result {
@@ -94,44 +109,6 @@ ActionPresentationTimeline PresentationTransactionBuilder::build() const
             result.durationSeconds,
             motion.startSeconds + motion.durationSeconds);
     }
-
-    std::vector<float> starts(animationIntents_.size(), 0.0f);
-    std::vector<uint8_t> visits(animationIntents_.size(), 0);
-    std::function<float(AnimationIntentId)> resolveStart =
-        [&](AnimationIntentId id) -> float {
-        if (id >= animationIntents_.size()) {
-            throw std::runtime_error("presentation dependency references an unknown intent");
-        }
-        if (visits[id] == 2) {
-            return starts[id];
-        }
-        if (visits[id] == 1) {
-            throw std::runtime_error("presentation animation dependencies contain a cycle");
-        }
-        visits[id] = 1;
-        const AnimationIntent& intent = animationIntents_[id];
-        float start = intent.earliestStartSeconds;
-        if (intent.startsAfter) {
-            const float sourceStart = resolveStart(intent.startsAfter->source);
-            const AnimationIntent& source =
-                animationIntents_.at(intent.startsAfter->source);
-            float eventTime = 0.0f;
-            if (catalog_ != nullptr) {
-                const float speed = catalog_->effectiveSpeed(source.use);
-                if (speed > 0.0f) {
-                    eventTime = catalog_->eventSourceTime(
-                        source.use,
-                        intent.startsAfter->eventId) / speed;
-                }
-            }
-            start = std::max(
-                start,
-                sourceStart + eventTime);
-        }
-        starts[id] = start;
-        visits[id] = 2;
-        return start;
-    };
 
     for (AnimationIntentId id = 0; id < animationIntents_.size(); ++id) {
         const AnimationIntent& intent = animationIntents_[id];
@@ -154,7 +131,7 @@ ActionPresentationTimeline PresentationTransactionBuilder::build() const
             });
             track = &result.animations.back();
         }
-        const float start = resolveStart(id);
+        const float start = startOf(id);
         track->segments.push_back({
             .use = intent.use,
             .completionUse = intent.completionUse,

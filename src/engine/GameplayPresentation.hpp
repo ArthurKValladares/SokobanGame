@@ -1,7 +1,6 @@
 #pragma once
 
-#include <span>
-
+#include "engine/ActionLegs.hpp"
 #include "engine/GameplayFeedback.hpp"
 #include "engine/GameplaySession.hpp"
 #include "engine/Math.hpp"
@@ -10,6 +9,7 @@
 #include <array>
 #include <cstddef>
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace sokoban {
@@ -52,6 +52,9 @@ public:
         // continuations inherit the phase reached by their cause.
         float robotDriveTimeSeconds = 0.0f;
         std::vector<RobotDriveSample> robotDriveSamples;
+
+        // Puts the visual at rest.
+        void settleAt(Vec3 position);
     };
 
     struct AnimatedActorVisual {
@@ -87,6 +90,12 @@ public:
                 clipTimeSeconds = timeSeconds;
             }
         }
+
+        // Plays `use` from this point of its clip.
+        void show(AnimationUse use, float timeSeconds,
+            std::optional<AnimationUse> fallback = std::nullopt, bool loops = true);
+        // Goes on with a resting animation from where its clock stopped.
+        void rest(AnimationUse use);
     };
 
     struct PlayerVisual : AnimatedActorVisual {
@@ -132,14 +141,9 @@ public:
     void scheduleWaterEntries(
         const Puzzle& puzzle,
         const GameplaySession::Action& action,
-        const std::vector<GameState>& legs,
-        float mechanicalDurationSeconds,
-        float elapsedSeconds = 0.0f,
-        float activationStepSeconds = config::stepDurationSeconds,
-        std::span<const plans::PlannedAction::PistonCue> pistonChanges = {});
+        std::span<const ActionLeg> legs,
+        float elapsedSeconds = 0.0f);
     void advanceWaterRipples(float dt);
-    // Pending contacts follow the recorded hops, so long routes retain their
-    // first impacts even when later contacts exceed the GPU's live budget.
     void scheduleRoundRockSkips(
         const Puzzle& puzzle, const GameplaySession::Action& action,
         float elapsedSeconds = 0.0f);
@@ -185,15 +189,13 @@ public:
         std::span<const GridPosition3> pulsedButtons = {}) const;
     [[nodiscard]] float reverseDuration(
         const GameplaySession::Action& action) const;
+    // `legs` are those of actionLegs() for this action.
     [[nodiscard]] std::vector<GameplaySoundCue> buildActionSoundCues(
         const Puzzle& puzzle,
         const GameplaySession::Action& action,
-        const std::vector<GameState>& legs,
-        const std::vector<plans::PlannedAction::PortalCue>& portals,
-        float mechanicalDurationSeconds,
-        float activationStepSeconds = config::stepDurationSeconds,
+        std::span<const ActionLeg> legs,
+        std::span<const plans::PlannedAction::PortalCue> portals,
         std::span<const plans::TurretShotCue> shots = {},
-        std::span<const plans::PlannedAction::PistonCue> pistonChanges = {},
         std::span<const GridPosition3> pulsedButtons = {}) const;
     // The action's physical moments, read off its motion timeline: a stone
     // shoved off its spot by a hero, and a unit that dropped coming down on
@@ -267,8 +269,8 @@ public:
     {
         return wrappedClockSeconds(animationTransitionTimeSeconds_);
     }
-    [[nodiscard]] float cameraPitchDegrees() const { return cameraPitchDegrees_; }
-    [[nodiscard]] float cameraYawDegrees() const { return cameraYawDegrees_; }
+    [[nodiscard]] float cameraPitchDegrees() const { return cameraPitch_.degrees; }
+    [[nodiscard]] float cameraYawDegrees() const { return cameraYaw_.degrees; }
     [[nodiscard]] const std::vector<PlayerVisual>& players() const { return players_; }
     [[nodiscard]] const std::vector<EntityVisual>& movables() const { return movables_; }
     [[nodiscard]] const std::vector<EnemyVisual>& enemies() const { return enemies_; }
@@ -276,6 +278,12 @@ public:
     // cell, interpolated while an action carries it between stops.
     [[nodiscard]] const std::vector<EntityVisual>& elevators() const { return elevators_; }
     [[nodiscard]] const std::vector<EntityVisual>& minecarts() const { return minecarts_; }
+    // The visual of one unit or platform, or null. The visuals are in the
+    // order of the state they were last matched to, so the place of the unit
+    // in a state is a good place to look first: `expected`.
+    [[nodiscard]] const EntityVisual* visualOf(EntityTarget target, std::size_t expected = 0) const;
+    [[nodiscard]] const PlayerVisual* heroVisual(EntityId id, std::size_t expected = 0) const;
+    [[nodiscard]] const EnemyVisual* enemyVisual(EntityId id, std::size_t expected = 0) const;
     // Missing samples use the settled gameplay state. Buttons rest released
     // even while their logical signal remains active through a world step.
     [[nodiscard]] std::optional<float> controlActivation(GridPosition3 cell) const;
@@ -287,8 +295,6 @@ private:
         float untilCommit;
         float playbackRate;
     };
-    void scheduleFloorBreaks(const GameplaySession::Action& action, float elapsedSeconds);
-    std::vector<FloorBreak> floorBreaks_;
 
     struct ControlVisual {
         GridPosition3 cell {};
@@ -320,23 +326,46 @@ private:
         std::optional<GridPosition3> teleportDestination;
     };
 
+    // One angle of the camera, easing toward its latest target.
+    struct CameraAngle {
+        float degrees = 0.0f;
+        float start = 0.0f;
+        float target = 0.0f;
+        float elapsedSeconds = 0.0f;
+
+        // An angle that `wraps` turns the short way round.
+        void moveTo(float newTarget, float dt, float transitionSeconds, bool wraps);
+    };
+
+    [[nodiscard]] PlayerVisual* hero(EntityId id);
+    [[nodiscard]] EnemyVisual* enemy(EntityId id);
+    [[nodiscard]] AnimatedActorVisual* actor(EntityTarget target);
+    [[nodiscard]] EntityVisual* motion(EntityTarget target);
+
+    // The parts of beginAction.
+    void scheduleFloorBreaks(const GameplaySession::Action& action, float elapsedSeconds);
+    void releaseShoves(const GameplaySession::Action& action);
+    void startRobotTreads(const GameplaySession::Action& action, const GameState& worldState);
+    void faceHeroes(const GameplaySession::Action& action);
+    void turnEnemies(const GameplaySession::Action& action);
+
+    // The parts of seekAction. `sourceTime` is a time of the timeline, which
+    // undo plays backwards.
+    void seekTurns(const GameplaySession::Action& action, float progress);
+    void seekControls(const ActionPresentationTimeline& timeline, float sourceTime);
+    void seekMotions(const ActionPresentationTimeline& timeline, float sourceTime, bool reversed);
+    void seekAnimations(const ActionPresentationTimeline& timeline, float sourceTime, bool reversed);
+
+    void scheduleRipple(RenderFrameData::WaterRipple ripple);
+    void scratchAlong(const Puzzle& puzzle, const ActionMotionTrack& track, float elapsedSeconds);
+    void retainScratch(const RenderFrameData::RockScratch& scratch);
+    void startStepBump(const Puzzle& puzzle, const GameState& state, const BlockedStepReport& report,
+        std::size_t index, std::vector<GameplayFeedbackCue>& cues);
     // Shows each shoving hero its push animation, or stands it down once
     // the shove is over.
     void applyStepBumpAnimations();
     // Ends a hero's bump before its time.
     void endStepBump(EntityId playerId);
-    static void setImmediatePosition(EntityVisual& visual, Vec3 target);
-    [[nodiscard]] EntityVisual* findMotionVisual(EntityTarget target);
-    [[nodiscard]] AnimatedActorVisual* findAnimatedVisual(EntityTarget target);
-    [[nodiscard]] ActionPresentationTimeline buildActionPresentationLeg(
-        const GameplaySession::Action& action,
-        const Puzzle* puzzle,
-        const std::vector<rules::PortalTransit>* transits,
-        bool buttonPulse,
-        float activationStepSeconds,
-        std::span<const rules::CrystalChange> crystalChanges = {},
-        std::span<const rules::PistonChange> pistonChanges = {},
-        std::span<const GridPosition3> pulsedButtons = {}) const;
 
     std::vector<PlayerVisual> players_;
     std::vector<EntityVisual> movables_;
@@ -350,13 +379,11 @@ private:
     // direction may bump again.
     std::vector<EntityId> stepBumpArmed_;
     std::vector<BlockedStepReport> pendingBlockedSteps_;
-    std::array<RenderFrameData::WaterRipple,
-        RenderFrameData::waterRippleCapacity> waterRipples_ {};
-    std::size_t waterRippleCount_ = 0;
-    std::vector<RenderFrameData::WaterRipple> roundRockRipples_;
-    std::array<RenderFrameData::RockScratch,
-        RenderFrameData::rockScratchCapacity> rockScratches_ {};
-    std::size_t rockScratchCount_ = 0;
+    std::vector<FloorBreak> floorBreaks_;
+    // Both include contacts that an action has yet to reach, whose age is
+    // negative. The scratches run from the first deposited to the last.
+    std::vector<RenderFrameData::WaterRipple> waterRipples_;
+    std::vector<RenderFrameData::RockScratch> rockScratches_;
     std::uint8_t nextRockScratchPattern_ = 0;
     const AnimationCatalog* animationCatalog_ = nullptr;
     // Where a reversed action's timeline is sampled from. The only piece of
@@ -369,14 +396,17 @@ private:
     [[nodiscard]] static float wrappedClockSeconds(double clockSeconds);
     double worldAnimationTimeSeconds_ = 0.0;
     double animationTransitionTimeSeconds_ = 0.0;
-    float cameraPitchDegrees_ = 0.0f;
-    float cameraPitchStartDegrees_ = 0.0f;
-    float cameraPitchTargetDegrees_ = 0.0f;
-    float cameraPitchTransitionElapsed_ = 0.0f;
-    float cameraYawDegrees_ = 0.0f;
-    float cameraYawStartDegrees_ = 0.0f;
-    float cameraYawTargetDegrees_ = 0.0f;
-    float cameraYawTransitionElapsed_ = 0.0f;
+    CameraAngle cameraPitch_;
+    CameraAngle cameraYaw_;
 };
+
+// Where a unit is drawn, or its cell when no presentation shows it. The place
+// is the corner of the tile the unit fills.
+[[nodiscard]] inline Vec3 shownPosition(const GameplayPresentation* presentation,
+    EntityTarget target, GridPosition3 cell, std::size_t expected = 0)
+{
+    const auto* visual = presentation ? presentation->visualOf(target, expected) : nullptr;
+    return visual ? visual->renderPosition : toVec3(cell);
+}
 
 } // namespace sokoban

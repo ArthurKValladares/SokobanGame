@@ -1,5 +1,9 @@
 #include "engine/PhysicalAudio.hpp"
 
+#include "engine/Lookup.hpp"
+#include "engine/MotionTracks.hpp"
+#include "engine/SoundCues.hpp"
+#include "engine/StateUnits.hpp"
 #include "engine/TileTypes.hpp"
 #include "engine/render/WaterGeometry.hpp"
 
@@ -9,204 +13,137 @@
 namespace sokoban {
 namespace {
 
-constexpr float epsilon = 0.0001f;
-
-template <EntityKind kind, typename Entity>
-EntityTarget targetOf(const Entity& entity, std::size_t index)
-{
-    return { kind, resolvedEntityId(kind, entity.id, index) };
-}
-
-const GameState::Movable* movableOf(const GameState& state, EntityTarget target)
-{
-    for (std::size_t index = 0; index < state.movables.size(); ++index) {
-        if (targetOf<EntityKind::Movable>(state.movables[index], index) ==
-            target)
-            return &state.movables[index];
-    }
-    return nullptr;
-}
-
-SoundMaterial materialOf(const GameState::Movable& movable)
-{
-    if (movable.type == TileType::Gem || movable.type == TileType::Crystal ||
-        movable.type == TileType::SkippingCrystal)
-        return SoundMaterial::Crystal;
-    if (tileTypeIsStone(movable.type)) return SoundMaterial::Stone;
-    if (movable.type == TileType::Ice) return SoundMaterial::Ice;
-    if (tileTypeIsRobot(movable.type) || tileTypeIsTurret(movable.type) ||
-        tileTypeIsBeamEmitter(movable.type))
-        return SoundMaterial::Metal;
-    return SoundMaterial::Wood;
-}
-
 GameplaySound impactSound(SoundMaterial material)
 {
     switch (material) {
-    case SoundMaterial::Metal:
-        return GameplaySound::MetalImpact;
-    case SoundMaterial::Wood:
-        return GameplaySound::WoodImpact;
-    case SoundMaterial::Ice:
-        return GameplaySound::IceImpact;
-    default:
-        return GameplaySound::StoneImpact;
+    case SoundMaterial::Metal: return GameplaySound::MetalImpact;
+    case SoundMaterial::Wood: return GameplaySound::WoodImpact;
+    case SoundMaterial::Ice: return GameplaySound::IceImpact;
+    default: return GameplaySound::StoneImpact;
     }
+}
+
+bool overWater(const Puzzle& puzzle, GridPosition3 cell)
+{
+    return tileTypeIsWater(puzzle.supportingTileAt(cell).value_or(TileType::Air));
+}
+
+bool onGround(const Puzzle& puzzle, Vec3 position)
+{
+    const auto support = puzzle.supportingTileAt(nearestCell(position));
+    return std::abs(position.z - std::round(position.z)) < trackEpsilon &&
+        support && tileTypeIsGround(*support);
+}
+
+float horizontalDistance(Vec3 travel) { return std::abs(travel.x) + std::abs(travel.y); }
+
+template <rules::Unit T>
+bool isSunk(const T& unit)
+{
+    if constexpr (requires { unit.drowned; }) return unit.drowned;
+    else return unit.fallen;
+}
+
+// When, during `leg`, a unit that ends up under the water of `cell` reaches
+// its surface, and how far above that cell it came from.
+struct Plunge {
+    float seconds = 0.0f;
+    float drop = 0.0f;
+};
+
+Plunge plungeInto(GridPosition3 cell, float surface, EntityTarget target,
+    const ActionLeg& leg, std::span<const ActionMotionTrack> motions)
+{
+    const auto feet = toVec3(cell);
+    Plunge plunge { .seconds = leg.endSeconds };
+    for (const ActionMotionTrack& track : motions) {
+        if (track.teleport || track.target != target ||
+            track.startSeconds + trackEpsilon < leg.startSeconds ||
+            endOf(track) > leg.endSeconds + trackEpsilon ||
+            horizontalDistance(track.to - feet) > trackEpsilon ||
+            track.to.z > surface + trackEpsilon) {
+            continue;
+        }
+        // Grid motion crosses the horizontal distance before descending. A
+        // block disturbs water as its leading half enters the cell; a drop
+        // waits until it reaches the surface's actual height.
+        const float across = horizontalDistance(track.to - track.from);
+        const bool slidesIn = target.kind == EntityKind::Movable &&
+            across > trackEpsilon && track.from.z <= feet.z + trackEpsilon;
+        const float reached = slidesIn
+            ? std::max(across - 0.5f, 0.0f)
+            : across + std::max(track.from.z - surface, 0.0f);
+        const float distance = gridDistance(track.from, track.to);
+        plunge.seconds = track.startSeconds + track.durationSeconds *
+            (distance > trackEpsilon ? std::clamp(reached / distance, 0.0f, 1.0f) : 0.0f);
+        plunge.drop = std::max(track.from.z - feet.z, 0.0f);
+    }
+    return plunge;
 }
 
 } // namespace
 
 std::vector<WaterContact> waterEntryContacts(
-    const Puzzle& puzzle,
-    const ActionPlan& action,
-    const std::vector<GameState>& legs,
-    float mechanicalDurationSeconds,
-    float activationStepSeconds,
-    std::span<const plans::PlannedAction::PistonCue> pistonChanges)
+    const Puzzle& puzzle, const ActionPlan& action, std::span<const ActionLeg> legs)
 {
     std::vector<WaterContact> contacts;
     if (action.reversed) return contacts;
-    const auto legEnds = physicalActionLegEnds(
-        puzzle, action, legs, mechanicalDurationSeconds, activationStepSeconds, pistonChanges);
-    float legStart = 0.0f;
-    for (std::size_t leg = 0; leg < legEnds.size(); ++leg) {
-        const GameState& before = leg == 0 ? action.before : legs[leg - 1];
-        const GameState& after = legs.empty() ? action.after : legs[leg];
-        const float legEnd = legEnds[leg];
-        const auto schedule = [&](EntityTarget target, GridPosition3 cell) {
-            if (!tileTypeIsWater(
-                    puzzle.supportingTileAt(cell).value_or(TileType::Air)))
-                return;
-            const float elevation =
-                static_cast<float>(cell.z) - config::waterDepthBelowGround;
-            float contactSeconds = legEnd;
-            float drop = 0.0f;
-            // This is also the ripple's contact: grid motion crosses the
-            // horizontal distance before descending through the water surface.
-            for (const ActionMotionTrack& track : action.presentation.motions) {
-                if (track.teleport || track.target != target ||
-                    track.startSeconds + epsilon < legStart ||
-                    track.startSeconds > legEnd + epsilon ||
-                    track.startSeconds + track.durationSeconds >
-                        legEnd + epsilon ||
-                    std::abs(track.to.x - static_cast<float>(cell.x)) >
-                        epsilon ||
-                    std::abs(track.to.y - static_cast<float>(cell.y)) >
-                        epsilon ||
-                    track.to.z > elevation + epsilon)
-                    continue;
-                const Vec3 delta = track.to - track.from;
-                const float distance = std::abs(delta.x) + std::abs(delta.y) + std::abs(delta.z);
-                const float horizontalDistance =
-                    std::abs(track.to.x - track.from.x) +
-                    std::abs(track.to.y - track.from.y);
-                const bool enteringAcrossSurface =
-                    target.kind == EntityKind::Movable &&
-                    horizontalDistance > epsilon &&
-                    track.from.z <= static_cast<float>(cell.z) + epsilon;
-                // A block disturbs water as its leading half enters the cell;
-                // a drop waits until it reaches the surface's actual height.
-                const float contactDistance = enteringAcrossSurface
-                    ? std::max(horizontalDistance - 0.5f, 0.0f)
-                    : horizontalDistance +
-                        std::max(track.from.z - elevation, 0.0f);
-                const float fraction = distance > epsilon
-                    ? std::clamp(contactDistance / distance, 0.0f, 1.0f)
-                    : 0.0f;
-                contactSeconds =
-                    track.startSeconds + track.durationSeconds * fraction;
-                drop =
-                    std::max(track.from.z - static_cast<float>(cell.z), 0.0f);
-            }
-            const auto* movable = target.kind == EntityKind::Movable
-                ? movableOf(after, target)
-                : nullptr;
-            const bool heavy = movable && movable->type != TileType::LilyPad;
-            const float weight = heavy ? 1.0f : movable ? 0.5f : 0.75f;
-            contacts.push_back({
-                .position = { static_cast<float>(cell.x) + 0.5f,
-                              static_cast<float>(cell.y) + 0.5f,
-                              elevation },
-                .target = target,
-                .triggerSeconds = contactSeconds,
-                .heavy = heavy,
-                .intensity =
-                    weight * std::clamp(0.8f + 0.1f * drop, 0.0f, 1.0f),
-            });
-        };
-        const auto entries = [&](const auto& from,
-                                 const auto& to,
-                                 auto entityTarget,
-                                 auto submerged) {
-            for (std::size_t index = 0; index < to.size(); ++index) {
-                if (!submerged(to[index])) continue;
-                const EntityTarget target = entityTarget(to[index], index);
-                bool wasSubmerged = false;
-                if (index < from.size() &&
-                    entityTarget(from[index], index) == target) {
-                    wasSubmerged = submerged(from[index]);
-                } else {
-                    for (std::size_t prior = 0; prior < from.size(); ++prior) {
-                        if (entityTarget(from[prior], prior) == target) {
-                            wasSubmerged = submerged(from[prior]);
-                            break;
-                        }
-                    }
+    for (const ActionLeg& leg : legs) {
+        const auto addEntries = [&](const auto& before, const auto& after) {
+            for (std::size_t index = 0; index < after.size(); ++index) {
+                const auto& unit = after[index];
+                if (!isSunk(unit) || !overWater(puzzle, unit.cell)) continue;
+                const EntityTarget target = rules::targetAt(after, index);
+                const auto* previous = rules::findUnit(before, target.id, index);
+                if (previous && isSunk(*previous)) continue;
+                const float surface = static_cast<float>(unit.cell.z) - config::waterDepthBelowGround;
+                const Plunge plunge =
+                    plungeInto(unit.cell, surface, target, leg, action.presentation.motions);
+                float weight = 0.75f;
+                bool heavy = false;
+                if constexpr (requires { unit.type; }) {
+                    heavy = unit.type != TileType::LilyPad;
+                    weight = heavy ? 1.0f : 0.5f;
                 }
-                if (!wasSubmerged) schedule(target, to[index].cell);
+                contacts.push_back({
+                    .position = { static_cast<float>(unit.cell.x) + 0.5f,
+                        static_cast<float>(unit.cell.y) + 0.5f, surface },
+                    .target = target,
+                    .triggerSeconds = plunge.seconds,
+                    .heavy = heavy,
+                    .intensity = weight * std::clamp(0.8f + 0.1f * plunge.drop, 0.0f, 1.0f),
+                });
             }
         };
-        entries(
-            before.players,
-            after.players,
-            targetOf<EntityKind::Player, GameState::Player>,
-            [](const auto& player) { return player.drowned; });
-        entries(
-            before.movables,
-            after.movables,
-            targetOf<EntityKind::Movable, GameState::Movable>,
-            [](const auto& movable) { return movable.fallen; });
-        entries(
-            before.enemies,
-            after.enemies,
-            targetOf<EntityKind::Enemy, GameState::Enemy>,
-            [](const auto& enemy) { return enemy.fallen; });
-        legStart = legEnd;
+        addEntries(leg.before.players, leg.after.players);
+        addEntries(leg.before.movables, leg.after.movables);
+        addEntries(leg.before.enemies, leg.after.enemies);
     }
     return contacts;
 }
 
-std::vector<WaterContact> waterSkipContacts(
-    const Puzzle& puzzle,
-    const ActionPlan& action)
+std::vector<WaterContact> waterSkipContacts(const Puzzle& puzzle, const ActionPlan& action)
 {
     std::vector<WaterContact> contacts;
     if (action.reversed) return contacts;
     for (const auto& track : action.presentation.motions) {
-        if (track.teleport || track.arcHeight <= 0.0f ||
-            track.target.kind != EntityKind::Movable ||
-            track.durationSeconds <= 0.0f)
+        if (track.teleport || track.arcHeight <= 0.0f || track.durationSeconds <= 0.0f ||
+            track.target.kind != EntityKind::Movable) {
             continue;
-        const auto* rock = movableOf(action.before, track.target);
+        }
+        const auto* rock = rules::findUnit(action.before.movables, track.target.id);
         if (!rock || !tileTypeIsSkippingStone(rock->type)) continue;
-        const GridPosition3 cell {
-            static_cast<int>(std::lround(track.to.x)),
-            static_cast<int>(std::lround(track.to.y)),
-            static_cast<int>(std::lround(track.to.z)),
-        };
+        const GridPosition3 cell = nearestCell(track.to);
         // Portal mouths and mounted landings do not strike exposed water.
         if (std::abs(track.to.x - static_cast<float>(cell.x)) > 0.001f ||
-            std::abs(track.to.y - static_cast<float>(cell.y)) > 0.001f ||
-            !tileTypeIsWater(
-                puzzle.supportingTileAt(cell).value_or(TileType::Air)))
+            std::abs(track.to.y - static_cast<float>(cell.y)) > 0.001f || !overWater(puzzle, cell)) {
             continue;
+        }
         contacts.push_back({
-            .position = { track.to.x + 0.5f,
-                          track.to.y + 0.5f,
-                          static_cast<float>(cell.z) -
-                              config::waterDepthBelowGround },
+            .position = { track.to.x + 0.5f, track.to.y + 0.5f,
+                static_cast<float>(cell.z) - config::waterDepthBelowGround },
             .target = track.target,
-            .triggerSeconds = track.startSeconds + track.durationSeconds,
+            .triggerSeconds = endOf(track),
             .skip = true,
             .intensity = 0.75f,
         });
@@ -214,87 +151,37 @@ std::vector<WaterContact> waterSkipContacts(
     return contacts;
 }
 
-std::vector<GameplayFeedbackCue> physicalFeedbackCues(
-    const Puzzle& puzzle,
-    const ActionPlan& action)
+std::vector<GameplayFeedbackCue> physicalFeedbackCues(const Puzzle& puzzle, const ActionPlan& action)
 {
     std::vector<GameplayFeedbackCue> cues;
-    if (action.reversed) {
-        return cues;
-    }
-    const auto& motions = action.presentation.motions;
-    // A rider's track is its platform's, moved over: the same times and the
-    // same travel. That is what tells being carried down from dropping.
-    const auto carried = [&](const ActionMotionTrack& track) {
-        return std::ranges::any_of(
-            motions, [&](const ActionMotionTrack& carrier) {
-                const Vec3 offset = track.from - carrier.from;
-                return carrier.target != track.target &&
-                    std::abs(offset.x) < epsilon &&
-                    std::abs(offset.y) < epsilon &&
-                    (std::abs(offset.z - 1.0f) < epsilon ||
-                     (carrier.target.kind == EntityKind::Minecart &&
-                      std::abs(offset.z) < epsilon)) &&
-                    std::abs(carrier.startSeconds - track.startSeconds) <
-                    epsilon &&
-                    std::abs(carrier.durationSeconds - track.durationSeconds) <
-                    epsilon &&
-                    length(
-                        (carrier.to - carrier.from) - (track.to - track.from)) <
-                    epsilon;
-            });
-    };
-    const auto onGround = [&](Vec3 position) {
-        const GridPosition3 cell {
-            static_cast<int>(std::lround(position.x)),
-            static_cast<int>(std::lround(position.y)),
-            static_cast<int>(std::lround(position.z)),
-        };
-        const auto support = puzzle.supportingTileAt(cell);
-        return std::abs(position.z - std::round(position.z)) < epsilon &&
-            support && tileTypeIsGround(*support);
-    };
+    if (action.reversed) return cues;
+    const std::span<const ActionMotionTrack> motions = action.presentation.motions;
     for (std::size_t index = 0; index < motions.size(); ++index) {
         const ActionMotionTrack& track = motions[index];
-        if (track.teleport || track.durationSeconds <= epsilon ||
-            (track.target.kind != EntityKind::Player &&
-             track.target.kind != EntityKind::Movable &&
-             track.target.kind != EntityKind::Enemy)) {
+        const EntityKind kind = track.target.kind;
+        if (track.teleport || track.durationSeconds <= trackEpsilon ||
+            (kind != EntityKind::Player && kind != EntityKind::Movable && kind != EntityKind::Enemy)) {
             continue;
         }
-        const GameState::Movable* movable =
-            track.target.kind == EntityKind::Movable
-            ? movableOf(action.before, track.target)
-            : nullptr;
-        if (track.target.kind == EntityKind::Movable &&
-            (movable == nullptr || movable->dead)) {
-            continue;
-        }
+        const auto* movable = kind == EntityKind::Movable
+            ? rules::findUnit(action.before.movables, track.target.id) : nullptr;
+        if (kind == EntityKind::Movable && (!movable || movable->dead)) continue;
+        const bool stone = movable && tileTypeIsStone(movable->type);
         const Vec3 travel = track.to - track.from;
-        const float along = std::abs(travel.x) + std::abs(travel.y);
-        const Vec2 heading = along > epsilon
-            ? Vec2 { travel.x / along, travel.y / along }
-            : Vec2 {};
+        const float along = horizontalDistance(travel);
+        const Vec2 heading = along > trackEpsilon
+            ? Vec2 { travel.x / along, travel.y / along } : Vec2 {};
 
         // A stone a hero shoves or drags grinds the ground it leaves. Only
         // where it sets off: the scratches follow it the rest of the way.
-        const bool axisAligned =
-            (std::abs(travel.x) > epsilon) != (std::abs(travel.y) > epsilon);
-        const bool firstOfItsUnit = std::ranges::none_of(
-            motions.begin(),
-            motions.begin() + static_cast<std::ptrdiff_t>(index),
-            [&](const ActionMotionTrack& earlier) {
-                return earlier.target == track.target;
-            });
-        if ((action.playerPushing || action.playerPulling) &&
-            movable != nullptr && tileTypeIsStone(movable->type) &&
-            !movable->fallen && axisAligned && travel.z <= epsilon &&
-            firstOfItsUnit && onGround(track.from)) {
+        const bool alongOneAxis =
+            (std::abs(travel.x) > trackEpsilon) != (std::abs(travel.y) > trackEpsilon);
+        if ((action.playerPushing || action.playerPulling) && stone && !movable->fallen &&
+            alongOneAxis && travel.z <= trackEpsilon && onGround(puzzle, track.from) &&
+            !contains(motions.first(index), track.target, &ActionMotionTrack::target)) {
             cues.push_back({
                 .kind = GameplayFeedback::PushOff,
-                .position = { track.from.x + 0.5f,
-                              track.from.y + 0.5f,
-                              track.from.z },
+                .position = track.from + tileCentre,
                 .direction = heading,
                 .triggerSeconds = track.startSeconds,
                 .entity = track.target,
@@ -305,31 +192,16 @@ std::vector<GameplayFeedbackCue> physicalFeedbackCues(
         // lower than it began ends with the unit coming down. One that ends
         // sunk in water or below the board came down on no ground, and a
         // hero who ends on a ladder climbed down it.
-        const float drop = track.from.z - track.to.z;
-        const GridPosition3 arrival {
-            static_cast<int>(std::lround(track.to.x)),
-            static_cast<int>(std::lround(track.to.y)),
-            static_cast<int>(std::lround(track.to.z)),
-        };
-        const bool climbedDown = puzzle.inBounds(arrival) &&
-            puzzle.tileAt(
-                static_cast<uint32_t>(arrival.x),
-                static_cast<uint32_t>(arrival.y),
-                static_cast<uint32_t>(arrival.z)) == TileType::Ladder;
-        if (drop > 0.5f && track.to.z > -epsilon && onGround(track.to) &&
-            !climbedDown && !carried(track)) {
-            const float weight = movable == nullptr ? 0.55f
-                : tileTypeIsStone(movable->type)    ? 1.0f
-                                                    : 0.8f;
+        const float drop = -travel.z;
+        if (drop > 0.5f && track.to.z > -trackEpsilon && onGround(puzzle, track.to) &&
+            puzzle.tileAt(nearestCell(track.to)) != TileType::Ladder && !carried(track, motions)) {
+            const float weight = !movable ? 0.55f : stone ? 1.0f : 0.8f;
             cues.push_back({
                 .kind = GameplayFeedback::Landing,
-                .position = { track.to.x + 0.5f,
-                              track.to.y + 0.5f,
-                              track.to.z },
+                .position = track.to + tileCentre,
                 .direction = heading,
-                .strength =
-                    weight * std::clamp(0.55f + 0.225f * drop, 0.0f, 1.0f),
-                .triggerSeconds = track.startSeconds + track.durationSeconds,
+                .strength = weight * std::clamp(0.55f + 0.225f * drop, 0.0f, 1.0f),
+                .triggerSeconds = endOf(track),
                 .entity = track.target,
             });
         }
@@ -337,14 +209,8 @@ std::vector<GameplayFeedbackCue> physicalFeedbackCues(
     return cues;
 }
 
-void appendPhysicalSoundCues(
-    std::vector<GameplaySoundCue>& cues,
-    const Puzzle& puzzle,
-    const ActionPlan& action,
-    const std::vector<GameState>& legs,
-    float mechanicalDurationSeconds,
-    float activationStepSeconds,
-    std::span<const plans::PlannedAction::PistonCue> pistonChanges)
+void appendPhysicalSoundCues(std::vector<GameplaySoundCue>& cues,
+    const Puzzle& puzzle, const ActionPlan& action, std::span<const ActionLeg> legs)
 {
     if (action.reversed) return;
     const auto appendWater = [&](const WaterContact& contact) {
@@ -353,36 +219,25 @@ void appendPhysicalSoundCues(
                 : contact.heavy ? GameplaySound::WaterSplashHeavy : GameplaySound::WaterSplashLight,
             .triggerSeconds = contact.triggerSeconds,
             .source = {
-                .position = contact.position - Vec3 { 0.5f, 0.5f, 0.0f },
+                .position = contact.position - tileCentre,
                 .entity = contact.target,
                 .material = SoundMaterial::Water,
                 .intensity = contact.intensity,
             },
         });
     };
-    for (const auto& contact : waterEntryContacts(
-             puzzle,
-             action,
-             legs,
-             mechanicalDurationSeconds,
-             activationStepSeconds,
-             pistonChanges))
-        appendWater(contact);
-    for (const auto& contact : waterSkipContacts(puzzle, action))
-        appendWater(contact);
+    std::ranges::for_each(waterEntryContacts(puzzle, action, legs), appendWater);
+    std::ranges::for_each(waterSkipContacts(puzzle, action), appendWater);
     for (const auto& contact : physicalFeedbackCues(puzzle, action)) {
-        if (contact.kind != GameplayFeedback::Landing || !contact.entity)
-            continue;
+        if (contact.kind != GameplayFeedback::Landing) continue;
         const auto* movable = contact.entity->kind == EntityKind::Movable
-            ? movableOf(action.before, *contact.entity)
-            : nullptr;
-        const SoundMaterial material =
-            movable ? materialOf(*movable) : SoundMaterial::Stone;
+            ? rules::findUnit(action.before.movables, contact.entity->id) : nullptr;
+        const SoundMaterial material = movable ? soundMaterialOf(movable->type) : SoundMaterial::Stone;
         cues.push_back({
             .sound = movable ? impactSound(material) : GameplaySound::HeroLanding,
             .triggerSeconds = contact.triggerSeconds,
             .source = {
-                .position = contact.position - Vec3 { 0.5f, 0.5f, 0.0f },
+                .position = contact.position - tileCentre,
                 .entity = contact.entity,
                 .material = material,
                 .intensity = contact.strength,

@@ -6,6 +6,7 @@
 #include "engine/GameplayPresentation.hpp"
 #include "engine/ParticleConfig.hpp"
 #include "engine/Profiler.hpp"
+#include "engine/StateUnits.hpp"
 #include "engine/TileTypes.hpp"
 #include "engine/TurretRayTrace.hpp"
 #include "engine/render/IsoScenePreparer.hpp"
@@ -16,13 +17,6 @@
 
 namespace sokoban {
 namespace {
-
-Vec3 rayPoint(GridPosition3 cell, GridPosition edge, float elevation)
-{
-    return { static_cast<float>(cell.x) + 0.5f + static_cast<float>(edge.x) * 0.5f,
-        static_cast<float>(cell.y) + 0.5f + static_cast<float>(edge.y) * 0.5f,
-        static_cast<float>(cell.z) + elevation };
-}
 
 Vec3 muzzlePosition(const RenderFrameData& frame, EntityId turret,
     GridPosition3 origin, MoveDirection direction,
@@ -44,7 +38,7 @@ Vec3 muzzlePosition(const RenderFrameData& frame, EntityId turret,
     // volley have no rendered model to attach to.
     if (fallbackPosition) return *fallbackPosition;
     const auto offset = rules::directionOffset(direction);
-    Vec3 muzzle = rayPoint(origin, {}, config::turretMuzzleElevation);
+    Vec3 muzzle = cellPoint(origin, {}, config::turretMuzzleElevation);
     muzzle.x += static_cast<float>(offset.x) * config::turretMuzzleForwardOffset;
     muzzle.y += static_cast<float>(offset.y) * config::turretMuzzleForwardOffset;
     return muzzle;
@@ -54,8 +48,8 @@ std::pair<Vec3, Vec3> segmentPoints(const rules::TurretRaySegment& segment,
     Vec3 muzzle, float elevation, bool first, bool last,
     std::optional<Vec3> impactPosition = std::nullopt)
 {
-    const Vec3 from = first ? muzzle : rayPoint(segment.from, segment.fromEdge, elevation);
-    Vec3 to = rayPoint(segment.to, segment.toEdge, elevation);
+    const Vec3 from = first ? muzzle : cellPoint(segment.from, segment.fromEdge, elevation);
+    Vec3 to = cellPoint(segment.to, segment.toEdge, elevation);
     if (last && segment.toEdge == GridPosition {}) {
         to.z = static_cast<float>(segment.to.z) + config::turretTargetElevation;
     }
@@ -63,28 +57,6 @@ std::pair<Vec3, Vec3> segmentPoints(const rules::TurretRaySegment& segment,
         to = *impactPosition;
     }
     return { from, to };
-}
-
-Vec3 entityPosition(const GameplayPresentation* presentation, EntityTarget target,
-    GridPosition3 cell)
-{
-    if (presentation) {
-        if (target.kind == EntityKind::Movable) {
-            for (const auto& visual : presentation->movables()) {
-                if (visual.target == target) return visual.renderPosition;
-            }
-        } else if (target.kind == EntityKind::Player) {
-            for (const auto& visual : presentation->players()) {
-                if (visual.motion.target == target) return visual.motion.renderPosition;
-            }
-        } else if (target.kind == EntityKind::Enemy) {
-            for (const auto& visual : presentation->enemies()) {
-                if (visual.motion.target == target) return visual.motion.renderPosition;
-            }
-        }
-    }
-    return { static_cast<float>(cell.x), static_cast<float>(cell.y),
-        static_cast<float>(cell.z) };
 }
 
 struct FlameBlocker {
@@ -249,46 +221,33 @@ void TurretFlameSystem::update(const Puzzle& puzzle, const GameState& state, flo
         maximumX = std::max(maximumX, x);
         maximumY = std::max(maximumY, y);
     };
-    const auto addBlocker = [&](EntityTarget target, GridPosition3 cell, float radius,
-                                bool organic) {
-        const Vec3 position = entityPosition(presentation, target, cell);
-        const Vec3 center = position + Vec3 { 0.5f, 0.5f, config::turretTargetElevation };
-        blockers.push_back({ target, cell, center, radius, organic });
-        includeInRayBounds(cell.x, cell.y);
-        includeInRayBounds(static_cast<int>(std::floor(center.x - radius)),
-            static_cast<int>(std::floor(center.y - radius)));
-        includeInRayBounds(static_cast<int>(std::floor(center.x + radius)),
-            static_cast<int>(std::floor(center.y + radius)));
+    const auto addBlockers = [&](const auto& units, float radius, const auto& isOrganic) {
+        for (std::size_t index = 0; index < units.size(); ++index) {
+            if (!rules::isLive(units[index])) continue;
+            const EntityTarget target = rules::targetAt(units, index);
+            const GridPosition3 cell = units[index].cell;
+            const Vec3 center = shownPosition(presentation, target, cell, index) +
+                Vec3 { 0.5f, 0.5f, config::turretTargetElevation };
+            blockers.push_back({ target, cell, center, radius, isOrganic(units[index]) });
+            includeInRayBounds(cell.x, cell.y);
+            includeInRayBounds(static_cast<int>(std::floor(center.x - radius)),
+                static_cast<int>(std::floor(center.y - radius)));
+            includeInRayBounds(static_cast<int>(std::floor(center.x + radius)),
+                static_cast<int>(std::floor(center.y + radius)));
+        }
     };
-    for (std::size_t index = 0; index < state.movables.size(); ++index) {
-        const auto& movable = state.movables[index];
-        if (!movable.dead && !movable.fallen) {
-            addBlocker({ EntityKind::Movable,
-                resolvedEntityId(EntityKind::Movable, movable.id, index) }, movable.cell, 0.42f,
-                tileTypeIsOrganic(movable.type));
-        }
-    }
-    for (std::size_t index = 0; index < state.players.size(); ++index) {
-        const auto& player = state.players[index];
-        if (!player.dead && !player.drowned) {
-            addBlocker({ EntityKind::Player,
-                resolvedEntityId(EntityKind::Player, player.id, index) }, player.cell, 0.32f, true);
-        }
-    }
-    for (std::size_t index = 0; index < state.enemies.size(); ++index) {
-        const auto& enemy = state.enemies[index];
-        if (!enemy.dead && !enemy.fallen) {
-            addBlocker({ EntityKind::Enemy,
-                resolvedEntityId(EntityKind::Enemy, enemy.id, index) }, enemy.cell, 0.34f, true);
-        }
-    }
+    const auto always = [](const auto&) { return true; };
+    addBlockers(state.movables, 0.42f,
+        [](const GameState::Movable& movable) { return tileTypeIsOrganic(movable.type); });
+    addBlockers(state.players, 0.32f, always);
+    addBlockers(state.enemies, 0.34f, always);
     for (std::size_t turretIndex = 0; turretIndex < state.movables.size(); ++turretIndex) {
         const auto& turret = state.movables[turretIndex];
         const auto direction = rules::turretDirection(turret);
-        if (!direction || turret.dead || turret.fallen) {
+        if (!direction || !rules::isLive(turret)) {
             continue;
         }
-        const EntityId turretId = resolvedEntityId(EntityKind::Movable, turret.id, turretIndex);
+        const EntityId turretId = rules::idAt(state.movables, turretIndex);
         auto found = std::ranges::find(streams_, turretId, &Stream::turret);
         const bool heldTargetAlive = found != streams_.end() && found->impactTarget &&
             std::ranges::any_of(blockers, [&](const auto& blocker) {
@@ -301,11 +260,9 @@ void TurretFlameSystem::update(const Puzzle& puzzle, const GameState& state, flo
             found->visible = true;
             continue;
         }
-        const Vec3 source = entityPosition(presentation,
-            { EntityKind::Movable, turretId }, turret.cell);
-        const GridPosition3 origin { static_cast<int>(std::floor(source.x + 0.5f)),
-            static_cast<int>(std::floor(source.y + 0.5f)),
-            static_cast<int>(std::floor(source.z + 0.5f)) };
+        const Vec3 source = shownPosition(presentation,
+            { EntityKind::Movable, turretId }, turret.cell, turretIndex);
+        const GridPosition3 origin = nearestCell(source);
         // Open sky is traversable. Once a ray leaves the board and every
         // live rendered blocker, it cannot find another target or portal.
         const int rayMinimumX = std::min(minimumX, origin.x);

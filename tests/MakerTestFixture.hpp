@@ -185,7 +185,7 @@ struct FakeHost final : MakerHost {
         const auto renamed = renameInLibrary(id, name);
         maker->campaignRenamed(renamed.id, renamed.name);
     }
-    bool textInputFocused() override
+    bool textInputFocused() const override
     {
         return maker->editing() && maker->textFocused();
     }

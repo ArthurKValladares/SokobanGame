@@ -1,11 +1,12 @@
 #pragma once
 
+#include "engine/GameplayLoop.hpp"
 #include "engine/PuzzleId.hpp"
-#include "engine/Solution.hpp"
 
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <iosfwd>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -84,6 +85,9 @@ struct SolutionRoutePlan {
     std::size_t frameCount = 0;
 };
 
+// The part of a state fingerprint that recorded gameplay routes share: the
+// lectern being read and the actions still running.
+void writeActionsInFlight(std::ostream& state, const GameplaySession& session);
 // Both compiler and renderer call this after GameplayLoop::update. Includes
 // committed/projected state and scheduler clocks, rather than only final cells.
 [[nodiscard]] std::string solutionRouteStateFingerprint(const GameplaySession& session);

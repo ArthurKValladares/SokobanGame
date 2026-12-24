@@ -1,4 +1,5 @@
 #include "engine/AssetManifest.hpp"
+#include "engine/JsonValues.hpp"
 #include "engine/TileTypes.hpp"
 #include "engine/render/GroundSplatNames.hpp"
 #include "engine/PuzzleId.hpp"
@@ -11,8 +12,8 @@
 #include <cmath>
 #include <cstddef>
 #include <fstream>
+#include <numeric>
 #include <initializer_list>
-#include <limits>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -166,23 +167,9 @@ uint32_t optionalUint(
     if (it == object.end()) {
         return fallback;
     }
-    if (!it->is_number_integer()) {
-        fail(context, "property '" + std::string(key) + "' must be a non-negative integer");
-    }
-
-    if (it->is_number_unsigned()) {
-        const uint64_t value = it->get<uint64_t>();
-        if (value > std::numeric_limits<uint32_t>::max()) {
-            fail(context, "property '" + std::string(key) + "' is out of range");
-        }
-        return static_cast<uint32_t>(value);
-    }
-
-    const int64_t value = it->get<int64_t>();
-    if (value < 0 || value > static_cast<int64_t>(std::numeric_limits<uint32_t>::max())) {
-        fail(context, "property '" + std::string(key) + "' must be a non-negative integer");
-    }
-    return static_cast<uint32_t>(value);
+    const auto value = wholeNumber<uint32_t>(*it);
+    if (!value) fail(context, "property '" + std::string(key) + "' must be a non-negative integer in range");
+    return *value;
 }
 
 int requiredNonNegativeInt(
@@ -190,24 +177,9 @@ int requiredNonNegativeInt(
     std::string_view key,
     std::string_view context)
 {
-    const Json& value = requiredProperty(object, key, context);
-    if (!value.is_number_integer()) {
-        fail(context, "property '" + std::string(key) + "' must be a non-negative integer");
-    }
-
-    if (value.is_number_unsigned()) {
-        const uint64_t integer = value.get<uint64_t>();
-        if (integer > static_cast<uint64_t>(std::numeric_limits<int>::max())) {
-            fail(context, "property '" + std::string(key) + "' is out of range");
-        }
-        return static_cast<int>(integer);
-    }
-
-    const int64_t integer = value.get<int64_t>();
-    if (integer < 0 || integer > std::numeric_limits<int>::max()) {
-        fail(context, "property '" + std::string(key) + "' must be a non-negative integer");
-    }
-    return static_cast<int>(integer);
+    const auto value = wholeNumber<int>(requiredProperty(object, key, context), 0);
+    if (!value) fail(context, "property '" + std::string(key) + "' must be a non-negative integer in range");
+    return *value;
 }
 
 std::optional<TileType> tileTypeByName(std::string_view name)
@@ -601,30 +573,59 @@ uint64_t AssetManifest::textDigest(std::string_view text)
     return digest;
 }
 
+namespace {
+
+template <typename Item>
+auto nameAt(const std::vector<Item>& items)
+{
+    return [&items](uint32_t position) -> std::string_view { return items[position].name; };
+}
+
+template <typename Item>
+std::optional<uint32_t> positionOf(
+    const std::vector<Item>& items, const std::vector<uint32_t>& byName, std::string_view name)
+{
+    const auto found = std::ranges::lower_bound(byName, name, {}, nameAt(items));
+    return found != byName.end() && items[*found].name == name
+        ? std::optional { *found } : std::nullopt;
+}
+
+template <typename Item>
+void appendNamed(std::vector<Item>& items, std::vector<uint32_t>& byName, Item item)
+{
+    const auto position = static_cast<uint32_t>(items.size());
+    items.push_back(std::move(item));
+    byName.insert(std::ranges::lower_bound(byName, items.back().name, {}, nameAt(items)), position);
+}
+
+// Sorts a list's positions by name. No two entries may share one.
+template <typename Item>
+std::vector<uint32_t> indexNames(const std::vector<Item>& items, const char* kind)
+{
+    std::vector<uint32_t> byName(items.size());
+    std::iota(byName.begin(), byName.end(), 0U);
+    std::ranges::sort(byName, {}, nameAt(items));
+    const auto duplicate = std::ranges::adjacent_find(byName, {}, nameAt(items));
+    if (duplicate != byName.end()) {
+        throw std::runtime_error(
+            std::string("asset manifest: duplicate ") + kind + " '" + items[*duplicate].name + "'");
+    }
+    return byName;
+}
+
+} // namespace
+
 void AssetManifest::validateAndResolve()
 {
-    const auto duplicate = [](const auto& items, const auto& name) {
-        std::size_t count = 0;
-        for (const auto& item : items) {
-            count += item.name == name ? 1 : 0;
-        }
-        return count > 1;
-    };
+    texturesByName_ = indexNames(textures_, "texture");
+    modelsByName_ = indexNames(models_, "model");
+    animationsByName_ = indexNames(animations_, "animation");
+    static_cast<void>(indexNames(sounds_, "sound set"));
 
-    for (const Texture& texture : textures_) {
-        if (duplicate(textures_, texture.name)) {
-            throw std::runtime_error("asset manifest: duplicate texture '" + texture.name + "'");
-        }
-    }
     for (Model& model : models_) {
-        if (duplicate(models_, model.name)) {
-            throw std::runtime_error("asset manifest: duplicate model '" + model.name + "'");
-        }
         const auto resolveTexture = [&](std::string_view name) {
-            for (std::size_t i = 0; i < textures_.size(); ++i) {
-                if (textures_[i].name == name) {
-                    return static_cast<uint32_t>(i);
-                }
+            if (const auto position = positionOf(textures_, texturesByName_, name)) {
+                return *position;
             }
             throw std::runtime_error(
                 "asset manifest: model '" + model.name +
@@ -665,10 +666,6 @@ void AssetManifest::validateAndResolve()
     }
 
     for (const Animation& animation : animations_) {
-        if (duplicate(animations_, animation.name)) {
-            throw std::runtime_error(
-                "asset manifest: duplicate animation '" + animation.name + "'");
-        }
         RenderAnimation* role = nullptr;
         if (animation.role == "player-idle") {
             role = &playerIdle_;
@@ -725,12 +722,6 @@ void AssetManifest::validateAndResolve()
         }
     }
 
-    for (const SoundSet& set : sounds_) {
-        if (duplicate(sounds_, set.name)) {
-            throw std::runtime_error("asset manifest: duplicate sound set '" + set.name + "'");
-        }
-    }
-
     for (const MusicTrack& track : music_) {
         std::size_t count = 0;
         for (const MusicTrack& other : music_) {
@@ -753,18 +744,23 @@ RenderModel AssetManifest::modelIdByName(std::string_view name) const
     throw std::runtime_error("asset manifest: unknown model '" + std::string(name) + "'");
 }
 
+RenderAnimation AssetManifest::findAnimationIdByName(std::string_view name) const
+{
+    const auto position = positionOf(animations_, animationsByName_, name);
+    return position ? RenderAnimation { *position + 1 } : noAnimation;
+}
+
 RenderAnimation AssetManifest::animationIdByName(std::string_view name) const
 {
-    auto animation = std::ranges::find(animations_, name, &Animation::name);
-    if (animation == animations_.end() && (name == "DruidPull" || name == "ThiefPull")) {
+    RenderAnimation animation = findAnimationIdByName(name);
+    if (animation.isNone() && (name == "DruidPull" || name == "ThiefPull")) {
         // Catalogs can be authored separately from the manifest that names the clip.
-        const auto alias = name == "DruidPull" ? "ThiefPull" : "DruidPull";
-        animation = std::ranges::find(animations_, alias, &Animation::name);
+        animation = findAnimationIdByName(name == "DruidPull" ? "ThiefPull" : "DruidPull");
     }
-    if (animation != animations_.end()) {
-        return RenderAnimation { static_cast<uint32_t>(animation - animations_.begin() + 1) };
+    if (animation.isNone()) {
+        throw std::runtime_error("asset manifest: unknown animation '" + std::string(name) + "'");
     }
-    throw std::runtime_error("asset manifest: unknown animation '" + std::string(name) + "'");
+    return animation;
 }
 
 const AssetManifest::Model& AssetManifest::model(RenderModel id) const
@@ -802,20 +798,15 @@ RenderTexture AssetManifest::addTexture(Texture texture)
     if (!findTextureIdByName(texture.name).isNone()) {
         return noTexture;
     }
-    textures_.push_back(std::move(texture));
+    appendNamed(textures_, texturesByName_, std::move(texture));
     return RenderTexture { static_cast<uint32_t>(textures_.size()) };
 }
 
 RenderModel AssetManifest::addModel(Model model)
 {
     if (model.name.empty() || model.path.empty() || model.playerRole || model.enemyRole ||
-        model.geometry != ModelGeometry::Static) {
+        model.geometry != ModelGeometry::Static || positionOf(models_, modelsByName_, model.name)) {
         return cubeModel;
-    }
-    for (const Model& existing : models_) {
-        if (existing.name == model.name) {
-            return cubeModel;
-        }
     }
     if (model.materialMode == ModelMaterialMode::SingleTexture) {
         const RenderTexture texture =
@@ -836,7 +827,7 @@ RenderModel AssetManifest::addModel(Model model)
             return cubeModel;
         }
     }
-    models_.push_back(std::move(model));
+    appendNamed(models_, modelsByName_, std::move(model));
     return RenderModel { static_cast<uint32_t>(models_.size()) };
 }
 
@@ -852,10 +843,9 @@ RenderTexture AssetManifest::textureIdByName(std::string_view name) const
 
 std::optional<RenderModel> AssetManifest::findModelIdByName(std::string_view name) const
 {
-    auto find = [&](std::string_view key) -> std::optional<RenderModel> {
-        const auto model = std::ranges::find(models_, key, &Model::name);
-        if (model == models_.end()) return std::nullopt;
-        return RenderModel { static_cast<uint32_t>(model - models_.begin() + 1) };
+    const auto find = [&](std::string_view key) -> std::optional<RenderModel> {
+        const auto position = positionOf(models_, modelsByName_, key);
+        return position ? std::optional { RenderModel { *position + 1 } } : std::nullopt;
     };
     if (const auto model = find(name)) return model;
     // Older decorations and asset manifests use the previous selector model names.
@@ -870,10 +860,8 @@ std::optional<RenderModel> AssetManifest::findModelIdByName(std::string_view nam
 
 RenderTexture AssetManifest::findTextureIdByName(std::string_view name) const
 {
-    for (std::size_t i = 0; i < textures_.size(); ++i) {
-        if (textures_[i].name == name) {
-            return RenderTexture { static_cast<uint32_t>(i + 1) };
-        }
+    if (const auto position = positionOf(textures_, texturesByName_, name)) {
+        return RenderTexture { *position + 1 };
     }
     // Drafts made before flat puzzle IDs can still name the old numbered mask.
     if (name.starts_with(groundSplatMapTextureName)) {

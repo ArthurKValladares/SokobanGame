@@ -1,9 +1,8 @@
 #pragma once
 
 #include <filesystem>
-#include <functional>
 #include <memory>
-#include <string>
+#include <string_view>
 
 namespace sokoban {
 
@@ -14,23 +13,21 @@ class AnimationCatalog;
 // a route is deferred by Application until its current UI frame has ended.
 class SolutionRouteDebugUi {
 public:
-    struct Context {
-        std::filesystem::path campaignRoot;
-        std::filesystem::path solutionsRoot;
-        std::filesystem::path routesRoot;
-        const AnimationCatalog* animations = nullptr;
-        std::function<void(std::filesystem::path)> run;
-        bool runPending = false;
-        bool runAvailable = true;
-        std::string status;
-    };
-
-    SolutionRouteDebugUi();
+    // The solutions and the saved routes are kept beside the campaign.
+    explicit SolutionRouteDebugUi(const std::filesystem::path& campaignRoot);
     ~SolutionRouteDebugUi();
     SolutionRouteDebugUi(const SolutionRouteDebugUi&) = delete;
     SolutionRouteDebugUi& operator=(const SolutionRouteDebugUi&) = delete;
 
-    void draw(const Context& context);
+    struct Context {
+        const AnimationCatalog& animations;
+        // A route was asked for and has not started yet.
+        bool runPending = false;
+        // Why no route can be run now, or nothing.
+        std::string_view runUnavailable;
+    };
+    // Returns the file of the route to run, if that was asked for.
+    [[nodiscard]] const std::filesystem::path* draw(const Context& context);
 
 private:
     struct Impl;

@@ -1,10 +1,12 @@
 #pragma once
 
+#include "engine/EvidenceScenarios.hpp"
 #include "engine/InputRouter.hpp"
 
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -32,6 +34,10 @@ struct GameplayRouteInput {
 // Rejects unknown bits. This deliberately reconstructs only the documented
 // gameplay/view surface: shell, pointer, Maker and editor inputs remain empty.
 [[nodiscard]] InputRouter::Frame unpackGameplayRouteInput(GameplayRouteInput input);
+
+// Presses the scripted keys held on a frame counted from zero, as if the
+// player had. A key is newly pressed on its move's first frame.
+void pressScriptedKeys(std::span<const EvidenceMove> moves, uint64_t frame, GameplayLoop::InputFrame& keys);
 
 struct GameplayRouteFrame {
     // Recorded wall-clock simulation delta BEFORE simulation-speed scaling.

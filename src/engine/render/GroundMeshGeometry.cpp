@@ -2,7 +2,6 @@
 
 #include "engine/Geometry.hpp"
 
-#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <string_view>

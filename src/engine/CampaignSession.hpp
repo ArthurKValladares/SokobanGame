@@ -106,14 +106,6 @@ public:
     {
         return activeOverworldScreen_;
     }
-    [[nodiscard]] OverworldScreenId overworldStartScreen() const
-    {
-        return overworldStartScreen_;
-    }
-    [[nodiscard]] uint64_t overworldFingerprint() const
-    {
-        return overworldFingerprint_;
-    }
 
     [[nodiscard]] bool inOverworld() const { return inOverworld_; }
     [[nodiscard]] PuzzleId currentPuzzle() const { return current_; }

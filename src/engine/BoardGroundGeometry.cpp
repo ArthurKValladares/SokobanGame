@@ -49,19 +49,10 @@ private:
 template <typename Function>
 void forEachAuthoredGround(const Puzzle& puzzle, Function&& function)
 {
-    // The order is canonical and independent of actor/material iteration.
-    for (uint32_t z = 0; z < puzzle.depth(); ++z) {
-        for (uint32_t y = 0; y < puzzle.height(); ++y) {
-            for (uint32_t x = 0; x < puzzle.width(); ++x) {
-                const TileType type = puzzle.authoredTileAt(x, y, z);
-                if (tileTypeIsGround(type)) {
-                    function(type, GridPosition3 {
-                        static_cast<int>(x), static_cast<int>(y), static_cast<int>(z),
-                    });
-                }
-            }
-        }
-    }
+    puzzle.forEachCell([&](GridPosition3 cell) {
+        const TileType type = puzzle.authoredTileAt(cell);
+        if (tileTypeIsGround(type)) function(type, cell);
+    });
 }
 
 void fingerprintModel(GroundFingerprint& hash, RenderModel model,

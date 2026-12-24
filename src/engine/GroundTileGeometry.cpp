@@ -1,7 +1,8 @@
 #include "engine/GroundTileGeometry.hpp"
 
+#include "engine/TileModuleGeometry.hpp"
+
 #include <algorithm>
-#include <limits>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -31,16 +32,6 @@ constexpr std::array<std::string_view, 4> modelPathRoots {
 };
 constexpr std::array<std::string_view, 6> pathShapes { "island", "end", "strip", "corner", "edge", "interior" };
 
-std::optional<GridPosition3> offsetCell(GridPosition3 cell, int x, int y, int z)
-{
-    const auto safe = [](int value, int offset) {
-        return !((offset < 0 && value == std::numeric_limits<int>::min()) ||
-            (offset > 0 && value == std::numeric_limits<int>::max()));
-    };
-    if (!safe(cell.x, x) || !safe(cell.y, y) || !safe(cell.z, z)) return std::nullopt;
-    return GridPosition3 { cell.x + x, cell.y + y, cell.z + z };
-}
-
 std::optional<std::size_t> occupiedIndex(GridPosition3 cell, std::span<const GridPosition3> occupied)
 {
     const auto found = std::lower_bound(occupied.begin(), occupied.end(), cell, tileModuleCellLess);
@@ -52,7 +43,7 @@ bool touchesUpperGround(GridPosition3 cell, std::span<const GridPosition3> occup
 {
     for (int y = -1; y <= 1; ++y) {
         for (int x = -1; x <= 1; ++x) {
-            const auto upper = offsetCell(cell, x, y, 1);
+            const auto upper = offsetCell(cell, { x, y }, 1);
             if (upper && occupiedIndex(*upper, occupied)) return true;
         }
     }
@@ -61,16 +52,34 @@ bool touchesUpperGround(GridPosition3 cell, std::span<const GridPosition3> occup
 
 bool compatibleGround(const RenderFrameData::Tile& tile)
 {
-    return tile.groundModule && !tile.pickOnly && !tile.blurBehind &&
+    return tile.groundModule && tileFillsCell(tile) &&
         (tile.color.w == 1.0f || tile.isEditorPreview) && tile.groundTop &&
         (tile.effect == RenderSurfaceEffect::GroundSplat || tile.effect == RenderSurfaceEffect::Standard) &&
-        !tile.modelTransform && tile.modelRotationOffsetRadians == 0.0f &&
+        tile.modelRotationOffsetRadians == 0.0f &&
         tile.animation.isNone() && tile.animationFallback.isNone() &&
-        tile.animationInstanceId == 0 && tile.renderableId == 0 &&
-        tile.size == Vec2 { 1.0f, 1.0f } && tile.height == 1.0f &&
-        tile.position == Vec2 { static_cast<float>(tile.cell.x), static_cast<float>(tile.cell.y) } &&
-        (tile.isEditorPreview || tile.baseElevation == static_cast<float>(tile.cell.z));
+        tile.animationInstanceId == 0 && tile.renderableId == 0;
 }
+
+// The manifest's native bodies, each looked up when a tile first selects it.
+class GroundTileModels {
+public:
+    explicit GroundTileModels(const AssetManifest& manifest) : manifest_(manifest) {}
+
+    std::optional<RenderModel> find(std::size_t shape, uint32_t variant, bool square, bool bottom)
+    {
+        auto& model = models_[(bottom ? 2 : 0) + (square ? 1 : 0)][shape][variant];
+        if (!model) {
+            const auto named = manifest_.findModelIdByName(groundTileModelName(shape, variant, square, bottom));
+            model = named && authoredGroundTileVariant(manifest_.model(*named)) == variant ? *named : cubeModel;
+        }
+        return model->isCube() ? std::nullopt : model;
+    }
+
+private:
+    const AssetManifest& manifest_;
+    // A cube stands for a body the manifest lacks.
+    std::array<std::array<std::array<std::optional<RenderModel>, groundRockVariantCount>, 6>, 4> models_ {};
+};
 
 } // namespace
 
@@ -195,10 +204,9 @@ void processGroundTileGeometry(std::span<RenderFrameData::Tile> tiles, const Ass
     };
     // A square cap and chamfered cap disagree at the endpoints of a shared
     // exposed rim. Keep the profile consistent across each same-layer cohort.
-    constexpr std::array<GridPosition, 2> forwardOffsets {{ { 1, 0 }, { 0, 1 } }};
     for (std::size_t index = 0; index < occupied.size(); ++index) {
-        for (const auto offset : forwardOffsets) {
-            const auto cell = offsetCell(occupied[index], offset.x, offset.y, 0);
+        for (const auto offset : { GridPosition { 1, 0 }, GridPosition { 0, 1 } }) {
+            const auto cell = offsetCell(occupied[index], offset);
             const auto neighbor = cell ? occupiedIndex(*cell, occupied) : std::nullopt;
             if (neighbor) parents[rootFor(*neighbor)] = rootFor(index);
         }
@@ -211,39 +219,27 @@ void processGroundTileGeometry(std::span<RenderFrameData::Tile> tiles, const Ass
         // A preview joins a neighboring cohort for its own appearance, while
         // emitted tiles retain the geometry selected without that preview.
         if (touchesUpperGround(cell, occupied)) return true;
-        constexpr std::array<GridPosition, 4> offsets {{ { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 } }};
-        for (const auto offset : offsets) {
-            const auto position = offsetCell(cell, offset.x, offset.y, 0);
+        for (const auto offset : sideOffsets) {
+            const auto position = offsetCell(cell, offset);
             const auto neighbor = position ? occupiedIndex(*position, occupied) : std::nullopt;
             if (neighbor && squareCohorts[rootFor(*neighbor)] != 0) return true;
         }
         return false;
     };
-    using ProfileModels = std::array<std::array<std::optional<RenderModel>, groundRockVariantCount>, 6>;
-    std::array<ProfileModels, 4> models;
-    for (std::size_t profile = 0; profile < models.size(); ++profile) {
-        for (std::size_t shape = 0; shape < models[profile].size(); ++shape) {
-            for (uint32_t variant = 0; variant < groundRockVariantCount; ++variant) {
-                const auto model = manifest.findModelIdByName(groundTileModelName(shape, variant, (profile & 1) != 0, profile >= 2));
-                if (model && authoredGroundTileVariant(manifest.model(*model)) == variant) models[profile][shape][variant] = model;
-            }
-        }
-    }
+    GroundTileModels models(manifest);
     for (auto& tile : tiles) {
         if (!tile.groundModule) continue;
         const uint32_t variant = tile.groundRockVariant % static_cast<uint32_t>(groundRockVariantCount);
-        const uint8_t exposed = compatibleGround(tile) ? tileModuleExposedSides(tile.cell, occupied) : groundAllSides;
-        const uint8_t concave = compatibleGround(tile) ? tileModuleConcaveCorners(tile.cell, exposed, occupied) : 0;
-        const bool square = compatibleGround(tile) && isSquare(tile.cell);
-        const auto lower = offsetCell(tile.cell, 0, 0, -1);
-        const bool bottom = occupancyComplete && compatibleGround(tile) && !tile.groundModuleSupported &&
+        const bool joins = compatibleGround(tile);
+        const uint8_t exposed = joins ? tileModuleExposedSides(tile.cell, occupied) : groundAllSides;
+        const uint8_t concave = joins ? tileModuleConcaveCorners(tile.cell, exposed, occupied) : 0;
+        const bool square = joins && isSquare(tile.cell);
+        const auto lower = offsetCell(tile.cell, {}, -1);
+        const bool bottom = occupancyComplete && joins && !tile.groundModuleSupported &&
             !(lower && occupiedIndex(*lower, occupied));
-        const auto& regularModels = models[square ? 1 : 0];
-        const auto& bottomModels = models[(square ? 1 : 0) + 2];
         const auto selected = tileModuleForMask(exposed, tile.authoredRotationQuarterTurns);
-        const auto regularModel = regularModels[selected.shapeIndex][variant];
-        const auto bottomModel = bottom ? bottomModels[selected.shapeIndex][variant] : std::nullopt;
-        if (const auto model = bottomModel ? bottomModel : regularModel) {
+        const auto bottomModel = bottom ? models.find(selected.shapeIndex, variant, square, true) : std::nullopt;
+        if (const auto model = bottomModel ? bottomModel : models.find(selected.shapeIndex, variant, square, false)) {
             tile.model = *model;
             tile.modelRotationQuarterTurns = selected.quarterTurns;
             tile.groundModuleSideMask = exposed;
@@ -253,7 +249,8 @@ void processGroundTileGeometry(std::span<RenderFrameData::Tile> tiles, const Ass
         } else {
             // A partial manifest fails open to its complete standalone model.
             // If that source is also custom, retain its square legacy cap.
-            tile.model = regularModels[0][variant].value_or(models[0][0][variant].value_or(tile.model));
+            tile.model = models.find(0, variant, square, false)
+                .value_or(models.find(0, variant, false, false).value_or(tile.model));
             tile.modelRotationQuarterTurns = tile.authoredRotationQuarterTurns & 3;
             tile.groundModuleSideMask = groundAllSides;
             tile.groundModuleConcaveCorners = 0;

@@ -3,6 +3,7 @@
 
 #include "engine/Log.hpp"
 #include "engine/Profiler.hpp"
+#include "engine/Stopwatch.hpp"
 #include "engine/render/VulkanDebugUtils.hpp"
 
 #include <SDL3/SDL.h>
@@ -30,7 +31,7 @@ std::string cpuDescription()
     int registers[4] {};
     __cpuid(registers, static_cast<int>(0x80000000U));
     if (static_cast<unsigned int>(registers[0]) >= 0x80000004U) {
-        for (unsigned int i = 0; i < 3; ++i) {
+        for (std::size_t i = 0; i < 3; ++i) {
             __cpuid(registers, static_cast<int>(0x80000002U + i));
             std::memcpy(brand.data() + i * 16, registers, 16);
         }
@@ -95,21 +96,21 @@ void Application::servicePerformanceSession(uint64_t nextFrameId)
         { "requested_vsync", video.vsync ? "true" : "false" },
         { "frame_rate_limit", std::to_string(video.frameRateLimit) },
         { "analysis_budget_source", video.frameRateLimit > 0 ? "frame_rate_limit" : "60_hz_reference" },
-        { "simulation", solutionRoutePlan_ ? "solution_frames_v1" : routeReplay_ ? "route_recorded_delta_v1" : evidenceOutputDirectory_.empty() ? "ordinary_wall_clock"
-            : evidenceAnimate_ ? "evidence_fixed_60_hz" : "evidence_frozen" },
+        { "simulation", solutionRoutePlan_ ? "solution_frames_v1" : options_.routeReplay ? "route_recorded_delta_v1" : options_.evidenceOutputDirectory.empty() ? "ordinary_wall_clock"
+            : options_.evidenceAnimate ? "evidence_fixed_60_hz" : "evidence_frozen" },
         { "memory_sampling", "at most 4 Hz; frame_id identifies the sampling boundary" },
         { "cpu_instrumentation_at_start", CpuProfiler::instance().enabled() ? "enabled" : "disabled" },
         { "cpu_capture_paused_at_start", CpuProfiler::instance().paused() ? "true" : "false" },
     };
-    if (routeReplay_) {
+    if (options_.routeReplay) {
         metadata.fields.insert(metadata.fields.end(), {
             { "route_mode", "replay" },
             { "route_id", routeIdentity_ },
-            { "route_content_fingerprint", routeReplay_->contentFingerprint },
-            { "route_initial_state_fingerprint", routeReplay_->initialStateFingerprint },
-            { "route_settings_fingerprint", routeReplay_->settingsFingerprint },
+            { "route_content_fingerprint", options_.routeReplay->contentFingerprint },
+            { "route_initial_state_fingerprint", options_.routeReplay->initialStateFingerprint },
+            { "route_settings_fingerprint", options_.routeReplay->settingsFingerprint },
             { "route_timing_policy", "recorded_delta_v1" },
-            { "route_expected_frames", std::to_string(routeReplay_->frames.size()) },
+            { "route_expected_frames", std::to_string(options_.routeReplay->frames.size()) },
             { "route_asset_policy", "normal_streaming_v1" },
         });
     } else if (solutionRoutePlan_) {
@@ -119,20 +120,20 @@ void Application::servicePerformanceSession(uint64_t nextFrameId)
             { "route_content_fingerprint", solutionRoutePlan_->contentFingerprint },
             { "route_initial_state_fingerprint", routeActualState_ },
             { "route_settings_fingerprint", gameplayRouteTextFingerprint(
-                playerProfile_.settingsOnly().serializeForSave(ProfileSections::SettingsOnly)) },
+                playerProfile_.settingsOnly().serialize(ProfileSections::SettingsOnly)) },
             { "route_timing_policy", std::string(solutionRoutePlaybackPolicy) },
             { "route_expected_frames", std::to_string(solutionRoutePlan_->frameCount) },
             { "route_asset_policy", "normal_streaming_v1" },
             { "route_solutions_fingerprint", solutionRoutePlan_->solutionsFingerprint },
             { "route_solution_count", std::to_string(solutionRoutePlan_->segments.size()) },
             { "route_name", solutionRoutePlan_->route.name },
-            { "route_definition", std::filesystem::absolute(solutionRoutePath_).string() },
-            { "route_settings_source", solutionRouteUsesEditorSettings_ ? "editor_snapshot" : "defaults" },
+            { "route_definition", std::filesystem::absolute(options_.solutionRoute).string() },
+            { "route_settings_source", options_.solutionRouteSettings ? "editor_snapshot" : "defaults" },
         });
     }
     std::ostringstream commandLine;
     commandLine.imbue(std::locale::classic());
-    for (const auto& argument : sessionLaunchArguments_) {
+    for (const auto& argument : options_.launchArguments) {
         if (commandLine.tellp() > 0) commandLine << ' ';
         commandLine << std::quoted(argument);
     }
@@ -156,6 +157,11 @@ void Application::servicePerformanceSession(uint64_t nextFrameId)
     log::info(log::Category::Application) << performanceSessionMessage_;
 }
 
+double Application::performanceSessionSeconds(std::chrono::steady_clock::time_point at) const
+{
+    return std::chrono::duration<double>(at - performanceSessionStarted_).count();
+}
+
 void Application::collectPerformanceGpuFrames()
 {
     for (const auto& sample : renderer_.completedGpuFrames()) {
@@ -176,7 +182,7 @@ void Application::stopPerformanceSession(bool complete) noexcept
         complete = complete && renderer_.droppedGpuFrameSamples() == 0;
         (void)performanceSession_.recordEvent(performanceLastFrame_, "capture_end",
             "gpu_sample_queue_dropped=" + std::to_string(renderer_.droppedGpuFrameSamples()),
-            std::chrono::duration<double>(std::chrono::steady_clock::now() - performanceSessionStarted_).count());
+            performanceSessionSeconds());
     } catch (const std::exception& error) {
         performanceSessionFailed_ = true;
         complete = false;
@@ -258,8 +264,7 @@ void Application::recordPerformanceFrame(SessionFrame frame)
     if (performanceMemorySampled_ == std::chrono::steady_clock::time_point {} ||
         collectionStart - performanceMemorySampled_ >= std::chrono::milliseconds(250)) {
         performanceMemorySampled_ = collectionStart;
-        const double sampleElapsed = std::chrono::duration<double>(
-            collectionStart - performanceSessionStarted_).count();
+        const double sampleElapsed = performanceSessionSeconds(collectionStart);
         (void)performanceSession_.recordMemory({ frame.frameId, sampleElapsed, renderer_.renderStats() });
         const auto loading = renderer_.assetLoadingStats();
         std::ostringstream detail;
@@ -275,8 +280,7 @@ void Application::recordPerformanceFrame(SessionFrame frame)
     }
     // Collection time before the frame enqueue; included in the next frame's
     // start-to-start interval, excluded from application work and pacing.
-    frame.recorderMilliseconds += std::chrono::duration<double, std::milli>(
-        std::chrono::steady_clock::now() - collectionStart).count();
+    frame.recorderMilliseconds += elapsedMilliseconds(collectionStart);
     (void)performanceSession_.recordFrame(frame);
 }
 
@@ -294,7 +298,7 @@ void Application::drawPerformanceSessionControls()
         if (ImGui::Button("Add marker (F9)")) performanceMarkerRequested_ = true;
         const auto status = performanceSession_.status();
         ImGui::Text("%.1f s, %llu frames written, %llu records dropped",
-            std::chrono::duration<double>(std::chrono::steady_clock::now() - performanceSessionStarted_).count(),
+            performanceSessionSeconds(),
             static_cast<unsigned long long>(status.frames.written),
             static_cast<unsigned long long>(status.frames.dropped + status.gpuFrames.dropped +
                 status.events.dropped + status.memorySamples.dropped));

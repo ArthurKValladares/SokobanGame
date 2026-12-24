@@ -16,9 +16,6 @@
 #include "engine/render/RuntimeTextureCatalog.hpp"
 #include "engine/render/VulkanDeviceContext.hpp"
 #include "engine/render/VulkanDiagnostics.hpp"
-#include "engine/render/VulkanAtmospherePass.hpp"
-#include "engine/render/VulkanCloudLightPass.hpp"
-#include "engine/render/VulkanBloomPass.hpp"
 #include "engine/render/VulkanGpuProfiler.hpp"
 #include "engine/render/VulkanGroundChunkCache.hpp"
 #include "engine/render/VulkanModelResources.hpp"
@@ -28,7 +25,7 @@
 #include "engine/render/VulkanWaterCellCache.hpp"
 #include "engine/render/VulkanSceneDescriptors.hpp"
 #include "engine/render/VulkanShadowPass.hpp"
-#include "engine/render/VulkanSsaoPass.hpp"
+#include "engine/render/VulkanPostTargets.hpp"
 #include "engine/render/VulkanSwapchainResources.hpp"
 #include "engine/render/VulkanThumbnailPass.hpp"
 #include "engine/render/VulkanUiResources.hpp"
@@ -119,7 +116,7 @@ public:
 
     private:
         friend class VulkanRenderer;
-        std::shared_ptr<const PreparedFrameScratch> scratch;
+        std::shared_ptr<PreparedFrameScratch> scratch;
         uint64_t generation = 0;
     };
 
@@ -192,34 +189,26 @@ public:
     // Palette focus alone should not swallow a brush shortcut before the
     // first viewport click. Active widgets and popups still own input.
     [[nodiscard]] bool allowsViewportShortcuts() const;
+    // Picks answer for a pointer in window pixels, through the developer
+    // workspace's picture of the game if that is showing. With a viewport,
+    // the game fills that part of the window instead.
     [[nodiscard]] std::optional<GridPosition3> pickIsoGridCell(
-        const PreparedFrame& frame,
-        Vec2 pixelPosition) const;
-    [[nodiscard]] std::optional<GridPosition3> pickIsoGridCell(
-        const PreparedFrame& frame,
-        Vec2 pixelPosition,
-        UiRect nativeViewport) const;
+        const PreparedFrame& frame, Vec2 pixel, std::optional<UiRect> viewport = {}) const;
     [[nodiscard]] std::optional<GridPosition3> pickIsoGridCellOnPlane(
-        const PreparedFrame& frame, Vec2 pixelPosition, UiRect nativeViewport, int layer) const;
+        const PreparedFrame& frame, Vec2 pixel, UiRect viewport, int layer) const;
     // The Connect tool can click apertures on visible neighboring screens
     // without treating their other terrain as active-screen hit targets.
     [[nodiscard]] std::optional<GridPosition3> pickIsoPortalCell(
-        const PreparedFrame& frame, Vec2 pixelPosition, UiRect nativeViewport) const;
+        const PreparedFrame& frame, Vec2 pixel, UiRect viewport) const;
     // Continuous world-tile position on splattable ground, for brush painting.
     // Z is the surface's world height, so overlays can sit on it.
     [[nodiscard]] std::optional<Vec3> pickIsoGroundPoint(
-        const PreparedFrame& frame,
-        Vec2 pixelPosition) const;
-    [[nodiscard]] std::optional<Vec3> pickIsoGroundPoint(
-        const PreparedFrame& frame, Vec2 pixelPosition, UiRect nativeViewport) const;
+        const PreparedFrame& frame, Vec2 pixel, std::optional<UiRect> viewport = {}) const;
     // Selects editor decorations using their transformed mesh bounds.
     // The frame tags only editor decoration models, so gameplay models are
     // never accidentally selectable through this path.
     [[nodiscard]] std::optional<std::size_t> pickDecoration(
-        const PreparedFrame& frame,
-        Vec2 pixelPosition) const;
-    [[nodiscard]] std::optional<std::size_t> pickDecoration(
-        const PreparedFrame& frame, Vec2 pixelPosition, UiRect nativeViewport) const;
+        const PreparedFrame& frame, Vec2 pixel, std::optional<UiRect> viewport = {}) const;
     // Uploads freshly painted pixels over a resident texture.
     bool updateTexture(RenderTexture texture, const ImageData& image);
     // Picks up textures appended to the manifest after startup.
@@ -357,6 +346,10 @@ private:
     [[nodiscard]] MemoryStatsSample sampleMemoryStats() const;
     [[nodiscard]] RenderStats collectFrameStats() const;
     static void populateMemoryStats(RenderStats& stats, const MemoryStatsSample& sample);
+    void addWorkloadStats(RenderStats& stats, const PreparedFrameScratch& prepared) const;
+    void addPresentationStats(RenderStats& stats) const;
+    template <typename Read>
+    void readCpuTimings(RenderStats& stats, Read read) const;
 
     struct FrameResources {
         VkCommandBuffer commandBuffer = VK_NULL_HANDLE;
@@ -364,10 +357,20 @@ private:
         VkFence inFlight = VK_NULL_HANDLE;
     };
 
+    // drawFrame's steps, in order.
+    void drawPreparedFrame(
+        PreparedFrameScratch& prepared, const UiDrawData& uiDrawData,
+        bool developerWorkspaceVisible, uint64_t applicationFrameId);
+    void requestFrameAssets(
+        const PreparedFrameScratch& prepared, const UiDrawData& uiDrawData);
     // Retire, publish and re-sync the descriptor heap. Between the fence wait
     // and image acquisition; touches no swapchain state.
-    void runAssetMaintenance(
-        const PreparedFrameScratch& prepared, const RenderFrameData& frameData);
+    void runAssetMaintenance(const PreparedFrameScratch& prepared);
+    void updateGroundGeometry(PreparedFrameScratch& prepared, std::size_t uiDrawCount);
+    [[nodiscard]] std::optional<uint32_t> acquireSwapchainImage(const FrameResources& frame);
+    void recordFrame(
+        const PreparedFrameScratch& prepared, const FrameResources& frame, uint32_t imageIndex,
+        const UiDrawData& uiDrawData, bool developerWorkspaceVisible);
     // Logs how long each stretch of asset streaming took, once it ends.
     void trackAssetStreaming(
         const VulkanModelResources::LoadingStats& stats);
@@ -381,25 +384,26 @@ private:
         // Fence-owned publication can change rim support after preparation.
         // The renderer updates caps/bodies together before recording, retaining
         // the lease/generation for picking that final rendered frame.
-        mutable RenderFrameData frameData;
-        mutable PreparedRenderScene scene;
-        mutable std::optional<RenderFrameData> previewFrameData;
-        mutable std::optional<PreparedRenderScene> previewScene;
-        mutable bool groundRimBudgetFallback = false;
+        RenderFrameData frameData;
+        PreparedRenderScene scene;
+        std::optional<RenderFrameData> previewFrameData;
+        std::optional<PreparedRenderScene> previewScene;
+        bool groundRimBudgetFallback = false;
         uint64_t generation = 0;
     };
 
+    void prepareScenes(PreparedFrameScratch& prepared);
+    void prepareMainScene(PreparedFrameScratch& prepared, TaskSystem* tasks = nullptr);
+    void preparePreviewScene(PreparedFrameScratch& prepared);
     void applyGroundRimBudgetFallback(
-        const PreparedFrameScratch& prepared, std::size_t uiDrawCount);
+        PreparedFrameScratch& prepared, std::size_t uiDrawCount);
     bool resolveGroundChunks(RenderFrameData& frame, bool publish = false);
 
     struct RenderResourceSet {
         std::shared_ptr<VulkanSwapchainResources> swapchain;
         // Sized by the swapchain's images. Retired after their presents finish.
         SwapchainPresentSemaphores presentSemaphores;
-        std::unique_ptr<VulkanSsaoPass> ssaoPass;
-        std::unique_ptr<VulkanAtmospherePass> atmospherePass;
-        std::unique_ptr<VulkanBloomPass> bloomPass;
+        VulkanPostTargets postTargets;
         std::unique_ptr<VulkanWaterCellCache> waterCellCache;
         std::unique_ptr<VulkanSceneDescriptors> sceneDescriptors;
         std::unique_ptr<VulkanPipelineFactory> pipelines;
@@ -417,25 +421,18 @@ private:
         VkImageLayout displayLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     };
 
-    // The preamble every pick shares: an isometric frame, a non-zero output
-    // extent, and a pointer that maps inside the game viewport. Returns the
-    // mapped position together with the extent it was mapped against, because
-    // each caller needs both, and nullopt for any of the three refusals.
-    struct PickTarget {
+    // Where a pointer is in the picture of the game, and the size that picture
+    // has, in the same pixels. Nothing when the frame is not isometric, or the
+    // pointer is not over it.
+    struct PickPoint {
         Vec2 position {};
-        VkExtent2D extent {};
+        Vec2 extent {};
     };
-    [[nodiscard]] std::optional<PickTarget> pickTargetFor(
-        const PreparedFrameScratch& prepared,
-        Vec2 pixelPosition) const;
-    [[nodiscard]] std::optional<std::size_t> pickDecoration(
-        const PreparedFrameScratch& prepared, Vec2 position, Vec2 extent) const;
-    [[nodiscard]] std::optional<GridPosition3> pickGridCell(
-        const PreparedFrameScratch& prepared,
-        Vec2 pixelPosition,
-        Vec2 extent) const;
+    [[nodiscard]] std::optional<PickPoint> pickPointFor(
+        const PreparedFrameScratch& prepared, Vec2 pixel,
+        const std::optional<UiRect>& viewport) const;
 
-    [[nodiscard]] const PreparedFrameScratch& resolvePreparedFrame(
+    [[nodiscard]] PreparedFrameScratch& resolvePreparedFrame(
         const PreparedFrame& frame) const;
     [[nodiscard]] VulkanSceneDescriptors::Resources descriptorResources(
         const RenderResourceSet& resources) const;
@@ -463,6 +460,7 @@ private:
         uint64_t generation) const;
     void createFrameResources();
     void initializeDebugUi();
+    void finishDebugUiFrame();
     void shutdownDebugUi();
     void registerGameViewportTexture(RenderResourceSet& resources);
     void releaseGameViewportTexture(RenderResourceSet& resources);
@@ -472,6 +470,15 @@ private:
     // the count matter, and from the startup task that builds model
     // resources, which begins only after the device exists.
     std::size_t joinTextureCatalog();
+    // In microseconds.
+    struct StartupTimes {
+        std::int64_t shadowResources = 0;
+        std::int64_t uiResources = 0;
+        std::int64_t textureCatalogWait = 0;
+        std::int64_t modelResources = 0;
+    };
+    [[nodiscard]] StartupTimes createStartupResources(
+        const AssetManifest& manifest, const FontAtlas& uiFont, AssetLoadingBudget assetLoadingBudget);
     void logRenderConfiguration() const;
     void reportFatalFailure(VulkanFailure failure) noexcept;
     [[nodiscard]] VkSampleCountFlagBits sampleCountForMode(AntiAliasingMode mode) const;
@@ -490,7 +497,7 @@ private:
     VkFormat depthFormat_ = VK_FORMAT_D32_SFLOAT;
     VkFormat shadowFormat_ = VK_FORMAT_D32_SFLOAT;
     VulkanShadowPass shadowPass_;
-    VulkanCloudLightPass cloudLightPass_;
+    VulkanColorTarget cloudLightMap_;
     VulkanThumbnailPass thumbnailPass_;
     VulkanUiResources uiResources_;
 

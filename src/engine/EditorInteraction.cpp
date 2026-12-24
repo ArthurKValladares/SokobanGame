@@ -3,88 +3,69 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <numbers>
 
 namespace sokoban {
 namespace {
 
-constexpr int brushSegments = 48;
-constexpr int brushRings = 12;
 constexpr float brushPreviewAlpha = 0.72f;
 
-Vec3 addScaled(Vec3 origin, Vec3 axis, float amount)
+constexpr std::array<Vec3, 3> axisDirections {
+    Vec3 { 1.0f, 0.0f, 0.0f },
+    Vec3 { 0.0f, 1.0f, 0.0f },
+    Vec3 { 0.0f, 0.0f, 1.0f },
+};
+
+// Which way a point lies that is a part of the way round a circle.
+Vec2 roundCircle(std::size_t segment, std::size_t segments)
 {
-    return origin + axis * amount;
+    const float angle = static_cast<float>(segment) *
+        twoPi / static_cast<float>(segments);
+    return { std::cos(angle), std::sin(angle) };
 }
 
 } // namespace
 
-EditorInteraction::BrushPreview EditorInteraction::brushPreview(
+std::optional<EditorInteraction::BrushPreview> EditorInteraction::brushPreview(
     const SplatCanvas::Brush& brush,
     Vec3 brushPoint,
     const ProjectToPixels& project)
 {
+    if (brush.radiusTiles <= 0.0f) return std::nullopt;
     BrushPreview preview;
-    if (brush.radiusTiles <= 0.0f) {
-        return preview;
-    }
-
-    preview.vertices.reserve(
-        static_cast<std::size_t>(brushRings + 1) * brushSegments);
-    preview.indices.reserve(
-        static_cast<std::size_t>(brushRings) * brushSegments * 6U);
-    preview.rim.reserve(brushSegments);
-
-    const auto projectRingPoint = [&](float radius, int segment) {
-        const float angle = static_cast<float>(segment) *
-            (2.0f * std::numbers::pi_v<float>) /
-            static_cast<float>(brushSegments);
-        return project({
-            brushPoint.x + std::cos(angle) * radius,
-            brushPoint.y + std::sin(angle) * radius,
-            brushPoint.z,
-        }).value_or(Vec2 {});
-    };
-
-    for (int ring = 0; ring <= brushRings; ++ring) {
-        const float t =
-            static_cast<float>(ring) / static_cast<float>(brushRings);
-        const float radius = brush.radiusTiles * t;
+    for (std::size_t ring = 0; ring < BrushPreview::rings; ++ring) {
+        const float radius = brush.radiusTiles *
+            (static_cast<float>(ring) / static_cast<float>(BrushPreview::rings - 1));
         const float opacity = std::clamp(
-            SplatCanvas::coverageAt(radius, brush) * brushPreviewAlpha,
-            0.0f,
-            1.0f);
-        for (int segment = 0; segment < brushSegments; ++segment) {
-            preview.vertices.push_back({
-                .position = projectRingPoint(radius, segment),
+            SplatCanvas::coverageAt(radius, brush) * brushPreviewAlpha, 0.0f, 1.0f);
+        for (std::size_t segment = 0; segment < BrushPreview::segments; ++segment) {
+            const Vec2 offset = roundCircle(segment, BrushPreview::segments) * radius;
+            preview.vertices[ring * BrushPreview::segments + segment] = {
+                .position = project(brushPoint + Vec3 { offset.x, offset.y, 0.0f }).value_or(Vec2 {}),
                 .opacity = opacity,
-            });
+            };
         }
-    }
-
-    for (int ring = 0; ring < brushRings; ++ring) {
-        for (int segment = 0; segment < brushSegments; ++segment) {
-            const int next = (segment + 1) % brushSegments;
-            const auto inner = static_cast<std::uint32_t>(
-                ring * brushSegments);
-            const auto outer = static_cast<std::uint32_t>(
-                (ring + 1) * brushSegments);
-            preview.indices.insert(preview.indices.end(), {
-                inner + static_cast<std::uint32_t>(segment),
-                inner + static_cast<std::uint32_t>(next),
-                outer + static_cast<std::uint32_t>(next),
-                inner + static_cast<std::uint32_t>(segment),
-                outer + static_cast<std::uint32_t>(next),
-                outer + static_cast<std::uint32_t>(segment),
-            });
-        }
-    }
-
-    for (int segment = 0; segment < brushSegments; ++segment) {
-        preview.rim.push_back(
-            projectRingPoint(brush.radiusTiles, segment));
     }
     return preview;
+}
+
+std::span<const std::uint16_t> EditorInteraction::BrushPreview::indices()
+{
+    static constexpr auto table = [] {
+        std::array<std::uint16_t, (rings - 1) * segments * 6> result {};
+        std::size_t count = 0;
+        for (std::size_t inner = 0; inner < (rings - 1) * segments; inner += segments) {
+            for (std::size_t segment = 0; segment < segments; ++segment) {
+                const std::size_t next = (segment + 1) % segments;
+                const std::size_t outer = inner + segments;
+                for (const std::size_t index : { inner + segment, inner + next, outer + next,
+                         inner + segment, outer + next, outer + segment }) {
+                    result[count++] = static_cast<std::uint16_t>(index);
+                }
+            }
+        }
+        return result;
+    }();
+    return table;
 }
 
 std::optional<DecorationGizmo::Geometry>
@@ -100,68 +81,33 @@ EditorInteraction::decorationGizmoGeometry(
 
     constexpr float targetAxisLengthPixels = 92.0f;
     constexpr float ringRadiusScale = 0.72f;
-    const std::array<Vec3, 3> axes {
-        Vec3 { 1.0f, 0.0f, 0.0f },
-        Vec3 { 0.0f, 1.0f, 0.0f },
-        Vec3 { 0.0f, 0.0f, 1.0f },
-    };
-
-    DecorationGizmo::Geometry geometry;
-    geometry.origin = *projectedOrigin;
-    std::array<float, 3> worldLengths {};
-    for (std::size_t axis = 0; axis < axes.size(); ++axis) {
-        const std::optional<Vec2> projectedUnit = project(
-            addScaled(decoration.position, axes[axis], 1.0f));
-        if (!projectedUnit) {
-            return std::nullopt;
-        }
-        const float unitPixels = std::max(
-            distance(*projectedUnit, *projectedOrigin), 1.0f);
-        worldLengths[axis] = std::clamp(
-            targetAxisLengthPixels / unitPixels, 0.05f, 100.0f);
-        const std::optional<Vec2> endpoint = project(addScaled(
-            decoration.position, axes[axis], worldLengths[axis]));
-        if (!endpoint) {
-            return std::nullopt;
-        }
-        geometry.axes[axis] = {
-            .start = *projectedOrigin,
-            .end = *endpoint,
-            .worldLength = worldLengths[axis],
-        };
+    DecorationGizmo::Geometry geometry { .origin = *projectedOrigin, .axes = {}, .rings = {} };
+    for (std::size_t axis = 0; axis < axisDirections.size(); ++axis) {
+        const std::optional<Vec2> unit = project(decoration.position + axisDirections[axis]);
+        if (!unit) return std::nullopt;
+        const float unitPixels = std::max(distance(*unit, *projectedOrigin), 1.0f);
+        const float worldLength = std::clamp(targetAxisLengthPixels / unitPixels, 0.05f, 100.0f);
+        const std::optional<Vec2> end = project(decoration.position + axisDirections[axis] * worldLength);
+        if (!end) return std::nullopt;
+        geometry.axes[axis] = { .start = *projectedOrigin, .end = *end, .worldLength = worldLength };
     }
-
     if (!includeRotationRings) return geometry;
-    constexpr int ringSegments = 64;
-    const std::array<std::array<std::size_t, 2>, 3> ringAxes {
-        std::array<std::size_t, 2> { 1, 2 },
-        std::array<std::size_t, 2> { 0, 2 },
-        std::array<std::size_t, 2> { 0, 1 },
-    };
+
+    // Each ring lies across the axis it turns about.
+    constexpr std::array<std::array<std::size_t, 2>, 3> ringAxes { { { 1, 2 }, { 0, 2 }, { 0, 1 } } };
     for (std::size_t ring = 0; ring < geometry.rings.size(); ++ring) {
-        std::vector<Vec2>& points = geometry.rings[ring];
-        points.reserve(ringSegments + 1);
-        for (int segment = 0; segment <= ringSegments; ++segment) {
-            const float angle = static_cast<float>(segment) *
-                2.0f * std::numbers::pi_v<float> /
-                static_cast<float>(ringSegments);
-            const std::size_t first = ringAxes[ring][0];
-            const std::size_t second = ringAxes[ring][1];
-            Vec3 world = addScaled(
-                decoration.position,
-                axes[first],
-                std::cos(angle) * worldLengths[first] * ringRadiusScale);
-            world = addScaled(
-                world,
-                axes[second],
-                std::sin(angle) * worldLengths[second] * ringRadiusScale);
-            const std::optional<Vec2> pixel = project(world);
-            if (!pixel) {
-                return std::nullopt;
-            }
-            points.push_back(*pixel);
+        const auto [first, second] = ringAxes[ring];
+        const Vec3 across = axisDirections[first] * (geometry.axes[first].worldLength * ringRadiusScale);
+        const Vec3 along = axisDirections[second] * (geometry.axes[second].worldLength * ringRadiusScale);
+        for (std::size_t segment = 0; segment <= DecorationGizmo::ringSegments; ++segment) {
+            const Vec2 circle = roundCircle(segment, DecorationGizmo::ringSegments);
+            const std::optional<Vec2> pixel =
+                project(decoration.position + across * circle.x + along * circle.y);
+            if (!pixel) return std::nullopt;
+            geometry.rings[ring][segment] = *pixel;
         }
     }
+    geometry.hasRings = true;
     return geometry;
 }
 
@@ -188,59 +134,6 @@ std::optional<Vec2> EditorInteraction::selectorLabelAnchor(
         static_cast<float>(selector.cell.y) + 0.5f,
         static_cast<float>(selector.cell.z) + 1.25f,
     });
-}
-
-std::vector<EditorInteraction::SelectorLabel>
-EditorInteraction::selectorLabels(
-    const std::vector<Puzzle::PuzzleSelector>& selectors,
-    const ProjectToPixels& project,
-    const SelectorText& text)
-{
-    std::vector<SelectorLabel> labels;
-    labels.reserve(selectors.size());
-    for (const Puzzle::PuzzleSelector& selector : selectors) {
-        const std::optional<Vec2> anchor = selectorLabelAnchor(selector, project);
-        if (!anchor) {
-            continue;
-        }
-        labels.push_back({
-            .id = selector.id,
-            .text = text
-                ? text(selector)
-                : "Selector " + std::to_string(selector.id),
-            .anchor = *anchor,
-        });
-    }
-    return labels;
-}
-
-std::vector<GridPosition> EditorInteraction::gridLine(
-    GridPosition from, GridPosition to)
-{
-    std::vector<GridPosition> cells;
-    const int deltaX = std::abs(to.x - from.x);
-    const int deltaY = -std::abs(to.y - from.y);
-    const int stepX = from.x < to.x ? 1 : -1;
-    const int stepY = from.y < to.y ? 1 : -1;
-    cells.reserve(static_cast<std::size_t>(std::max(deltaX, -deltaY)) + 1U);
-    int error = deltaX + deltaY;
-    GridPosition cell = from;
-    while (true) {
-        cells.push_back(cell);
-        if (cell.x == to.x && cell.y == to.y) {
-            break;
-        }
-        const int doubled = 2 * error;
-        if (doubled >= deltaY) {
-            error += deltaY;
-            cell.x += stepX;
-        }
-        if (doubled <= deltaX) {
-            error += deltaX;
-            cell.y += stepY;
-        }
-    }
-    return cells;
 }
 
 GridPosition EditorInteraction::constrainToAxis(

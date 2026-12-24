@@ -8,7 +8,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -18,23 +17,15 @@
 
 // The parts of a render frame that both builders build.
 //
-// `RenderFrameBuilder.cpp` used to hold the gameplay builder and the editor
-// builder in one file, in two anonymous namespaces, and the review recorded it
-// as "two independent builders that happen to be typed into one". That was
-// wrong: the editor calls sixteen of the gameplay helpers directly and pulls in
-// six more transitively - 22 of 40 definitions and 718 of 1698 lines, 42% of
-// the helper code. They were never independent; they were one shared layer with
-// two entry points sitting on top of it, and nothing said which was which.
+// What is left in each builder is the part that genuinely differs: gameplay
+// places actors, mirrors and the static world; the editor places the same
+// water, ladders, decorations and selector against a document being edited,
+// with previews and pick targets.
 //
-// This header is that layer, named. What is left in each builder is the part
-// that genuinely differs: gameplay places actors, mirrors and the static world;
-// the editor places the same water, ladders, decorations and selector against a
-// document being edited, with previews and pick targets.
-//
-// Everything here is internal to those two translation units. It lives in its
-// own namespace rather than in `sokoban` because these names - `shade`,
-// `animationFor`, `includeCameraCell` - are the kind that collide, and they
-// had internal linkage before this split.
+// Everything here is internal to those two translation units and a few tools
+// that draw single tiles. It lives in its own namespace rather than in
+// `sokoban` because these names - `shade`, `animationFor`,
+// `scrollBelts` - are the kind that collide.
 //
 // Templates take the tile or shoreline lookup as a parameter because gameplay
 // asks the board and the editor asks the document under edit. That is the only
@@ -42,19 +33,91 @@
 
 namespace sokoban::renderFrameParts {
 
-void applyGroundSplat(
-    RenderFrameData& frame, RenderFrameData::Tile& tile, const AssetManifest& manifest,
-    const std::vector<Puzzle::GroundSplat>& splats,
-    const std::vector<Puzzle::GroundPaint>& paint,
-    GridPosition origin = {}, bool showColors = false, OverworldScreenId screen = 0,
-    std::span<const GroundMaskPreview> previews = {},
-    // The rock of a tile that is not placed yet, instead of its cell's.
-    std::optional<GroundRock> rock = std::nullopt);
+// -------------------------------------------------------------------- Ground
+
+// The textures of ground that shows `rock`: those of its map, or of the
+// frame's default paint for ground without one.
+[[nodiscard]] GroundSplatTextures groundTextures(
+    const Puzzle::GroundSplat* splat, const GroundSplatTextures& defaultPaint,
+    const GroundRock& rock, const AssetManifest& manifest);
+
+// Gives a frame's ground tiles the paint and rock their board assigns them. A
+// board has few looks and many tiles, so the textures of a look are found by
+// name once and kept for the next tile that has it.
+class GroundPainter {
+public:
+    // Whose paint a tile takes: a board's, or that of one overworld screen,
+    // whose own cells count from `origin`.
+    struct Board {
+        const std::vector<Puzzle::GroundSplat>& splats;
+        const std::vector<Puzzle::GroundPaint>& paint;
+        GridPosition origin {};
+        OverworldScreenId screen = 0;
+    };
+
+    GroundPainter(RenderFrameData& frame, const AssetManifest& manifest)
+        : frame_(frame), manifest_(manifest)
+    {
+    }
+
+    // In the editor: flat map colours instead of paint, and the strokes that
+    // are being painted.
+    void showColors(bool show) { showColors_ = show; }
+    void showPreviews(std::span<const GroundMaskPreview> previews) { previews_ = previews; }
+
+    // `rock` is the rock of a tile that is not placed yet, instead of its
+    // cell's. Tiles that are not ground are left alone.
+    void paint(RenderFrameData::Tile& tile, const Board& board,
+        std::optional<GroundRock> rock = std::nullopt);
+
+private:
+    struct Look {
+        const Puzzle::GroundSplat* splat = nullptr;
+        const GroundSplatTextures* defaultPaint = nullptr;
+        GroundRock rock {};
+        GroundSplatTextures textures {};
+    };
+
+    [[nodiscard]] const GroundSplatTextures& texturesOf(
+        const Puzzle::GroundSplat* splat, GridPosition3 cell, const GroundRock& rock);
+
+    RenderFrameData& frame_;
+    const AssetManifest& manifest_;
+    bool showColors_ = false;
+    std::span<const GroundMaskPreview> previews_ {};
+    std::array<Look, 16> looks_ {};
+    std::size_t lookCount_ = 0;
+};
+
+// Rock over a cell that does not hold it up shows a jagged underside. Whether
+// that is so never depends on what is visible.
+template <typename HoldsUpGround>
+void markSupportedGround(RenderFrameData& frame, HoldsUpGround holdsUpGround)
+{
+    for (auto& tile : frame.tiles) {
+        if (tile.groundModule && tile.cell.z > 0) {
+            tile.groundModuleSupported =
+                holdsUpGround(GridPosition3 { tile.cell.x, tile.cell.y, tile.cell.z - 1 });
+        }
+    }
+}
+
+// Selects the model of every tile that joins its neighbours: painted bodies
+// first, as they take cells away from the modelled kits, then cliffs, joined
+// walls and ground.
+void processModuleGeometry(
+    std::span<RenderFrameData::Tile> tiles, const AssetManifest& manifest, FrameArena* arena = nullptr);
+
+// Joins the frame's painted ground and walls to their neighbours, hides the
+// sides nobody sees and asks for the rims. Call it once every tile is there.
+void processFrameGround(
+    RenderFrameData& frame,
+    const AssetManifest& manifest,
+    const PresentationSettings& settings,
+    FrameArena* arena,
+    GroundGeometryCache* cache);
 
 // ---------------------------------------------- Small shared shaping helpers
-//
-// Used by both builders and by `tileVisual`. `shade` in particular is called
-// from every face-appending helper below, which is why it sits first.
 
 Vec4 shade(Vec4 color, float multiplier);
 
@@ -77,20 +140,22 @@ void appendPortalVisual(
     float timeSeconds = 0.0f,
     RenderTexture glowTexture = noTexture);
 
-uint32_t facingQuarterTurns(MoveDirection direction);
+void scrollBelts(RenderFrameData& frame, const AssetManifest& manifest, float offset);
 
 // --------------------------------------------------------- Animation lookups
 //
-// A frame names animations by catalogue use, not by index, so both builders
-// have to resolve the same fallbacks the same way.
+// A frame names animations by catalogue use, not by index. Without a catalogue
+// the manifest's own clips stand in, at their authored speed.
 
 RenderAnimation animationFor(
-    const AnimationCatalog* catalog,
-    AnimationUse use,
-    RenderAnimation fallback);
+    const AnimationCatalog* catalog, const AssetManifest& manifest, AnimationUse use);
 
-float animationTimeFor(
+float animationTimeFor(const AnimationCatalog* catalog, AnimationUse use, float timeSeconds);
+
+void playAnimation(
+    RenderFrameData::Tile& tile,
     const AnimationCatalog* catalog,
+    const AssetManifest& manifest,
     AnimationUse use,
     float timeSeconds);
 
@@ -104,8 +169,9 @@ void appendWardrobeMarker(
     GridPosition3 cell,
     CharacterType character,
     const AssetManifest& manifest,
-    RenderAnimation idleAnimation,
-    float animationTimeSeconds,
+    const AnimationCatalog* catalog,
+    AnimationUse idle,
+    float timeSeconds,
     bool editorPreview = false);
 
 // ------------------------------------------------------------------- Ladders
@@ -132,18 +198,8 @@ void appendLadderSegmentsForCell(
     if (tileAt(ladderCell) != TileType::Ladder) {
         return;
     }
-    constexpr std::array<GridPosition, 4> offsets {
-        GridPosition { 0, -1 },
-        GridPosition { 1, 0 },
-        GridPosition { 0, 1 },
-        GridPosition { -1, 0 },
-    };
-    for (GridPosition offset : offsets) {
-        const GridPosition3 groundCell {
-            ladderCell.x + offset.x,
-            ladderCell.y + offset.y,
-            ladderCell.z,
-        };
+    for (const GridPosition offset : sideOffsets) {
+        const GridPosition3 groundCell = ladderCell + offset;
         if (tileTypeIsGround(tileAt(groundCell))) {
             appendLadderSegment(frame, ladderCell, groundCell, manifest, preview);
         }
@@ -152,31 +208,17 @@ void appendLadderSegmentsForCell(
 
 // --------------------------------------------------------------------- Water
 //
-// The largest shared group, and the reason this header exists at all: every
-// one of these is called from the gameplay builder and from the editor, and
-// the three shaped as templates take a predicate because gameplay asks the
-// board and the editor asks the document under edit.
+// The templates take a predicate because gameplay asks the board and the
+// editor asks the document under edit.
 
-void appendWaterSurface(
+// Still water at the level of its cell's layer. Null when the frame is full.
+RenderFrameData::WaterSurface* appendWaterSurface(
     RenderFrameData& frame,
     GridPosition3 cell,
     Vec2 position,
-    Vec2 size,
-    bool editorPreview = false,
-    uint32_t shorelineMask = 0,
-    bool pickable = true,
-    uint32_t streamDirection = 0,
-    uint32_t streamBoundaryMask = 0);
+    Vec2 size = { 1.0f, 1.0f });
 
-void appendWaterCellSurface(
-    RenderFrameData& frame,
-    GridPosition3 cell,
-    bool editorPreview = false,
-    uint32_t shorelineMask = 0,
-    bool pickable = true,
-    uint32_t streamDirection = 0,
-    uint32_t streamBoundaryMask = 0);
-
+// 0 is still water; 1..4 flow north, east, south and west.
 [[nodiscard]] uint32_t waterStreamDirectionForTile(TileType tile);
 
 // Tiles author the exit direction. A sole perpendicular feeder rounds the
@@ -188,14 +230,10 @@ uint32_t waterStreamFlowForCell(GridPosition3 cell, TileAt tileAt)
 {
     const uint32_t outgoing = waterStreamDirectionForTile(tileAt(cell));
     if (outgoing == 0) return 0;
-    constexpr std::array<GridPosition, 4> offsets {
-        GridPosition { 0, -1 }, GridPosition { 1, 0 },
-        GridPosition { 0, 1 }, GridPosition { -1, 0 },
-    };
     uint32_t incoming = 0;
     uint32_t sideFeeders = 0;
-    for (uint32_t direction = 1; direction <= offsets.size(); ++direction) {
-        const GridPosition offset = offsets[direction - 1];
+    for (uint32_t direction = 1; direction <= sideOffsets.size(); ++direction) {
+        const GridPosition offset = sideOffsets[direction - 1];
         if (waterStreamDirectionForTile(tileAt({ cell.x - offset.x,
                 cell.y - offset.y, cell.z })) != direction) {
             continue;
@@ -212,6 +250,8 @@ uint32_t waterStreamFlowForCell(GridPosition3 cell, TileAt tileAt)
 
 // A shared world-space phase lets the leaf and every rider bob together.
 [[nodiscard]] float lilyPadBob(Vec2 position, float timeSeconds);
+// How far a leaf lifts what stands on it above the cell on top of its own.
+[[nodiscard]] float lilyPadRideOffset(Vec2 position, float floatingAmount, float timeSeconds);
 void applyLilyPadVisual(RenderFrameData::Tile& tile, float timeSeconds,
     float floatingAmount = 1.0f);
 
@@ -241,10 +281,7 @@ void applyEditorLilyPadSupport(RenderFrameData::Tile& tile, TileType type,
         GridPosition3 supportCell = tile.cell;
         while (const auto pad = lilyPadSupportCellFor(supportCell, tileAt)) {
             const bool floating = tileTypeIsWater(tileAt({ pad->x, pad->y, pad->z - 1 }));
-            tile.baseElevation += -1.0f + config::lilyPadRideHeight +
-                (floating ? -config::waterDepthBelowGround +
-                    lilyPadBob({ static_cast<float>(pad->x), static_cast<float>(pad->y) }, timeSeconds)
-                    : 0.0f);
+            tile.baseElevation += lilyPadRideOffset(toVec2(*pad), floating ? 1.0f : 0.0f, timeSeconds);
             supportCell = *pad;
         }
     }
@@ -260,17 +297,12 @@ uint32_t streamBoundaryMaskForWaterCell(
     const auto renderedTileAt = [&](GridPosition3 position) {
         return position == cell ? tile : tileAt(position);
     };
-    constexpr std::array<GridPosition, 4> offsets {
-        GridPosition { 0, -1 }, GridPosition { 1, 0 },
-        GridPosition { 0, 1 }, GridPosition { -1, 0 },
-    };
     const uint32_t flow = waterStreamFlowForCell(cell, renderedTileAt);
     const uint32_t entrance = ((flow - 1) % 4 + 2) % 4;
     const uint32_t exit = waterStreamDirectionForTile(tile) - 1;
     uint32_t mask = 0;
-    for (std::size_t edge = 0; edge < offsets.size(); ++edge) {
-        const GridPosition3 neighbor { cell.x + offsets[edge].x,
-            cell.y + offsets[edge].y, cell.z };
+    for (std::size_t edge = 0; edge < sideOffsets.size(); ++edge) {
+        const GridPosition3 neighbor = cell + sideOffsets[edge];
         const uint32_t neighborFlow = waterStreamFlowForCell(neighbor, renderedTileAt);
         const uint32_t neighborExit = waterStreamDirectionForTile(renderedTileAt(neighbor));
         const uint32_t oppositeEdge = (static_cast<uint32_t>(edge) + 2) % 4;
@@ -284,8 +316,7 @@ uint32_t streamBoundaryMaskForWaterCell(
     return mask;
 }
 
-RenderFrameData::WaterGridBounds waterGridBoundsFor(
-    const std::optional<RenderFrameData::CameraExtent>& gameplayExtent);
+RenderFrameData::WaterGridBounds waterGridBoundsFor(const RenderFrameData::CameraExtent& extent);
 
 // A bank fills the narrow strip above the waterline. At an open edge the
 // water itself has a side below the waterline, drawn with its surface.
@@ -294,12 +325,6 @@ void appendWaterCellEdges(
     RenderFrameData::WaterSurface& water,
     const auto& tileAt)
 {
-    constexpr std::array<GridPosition, 4> offsets {{
-        { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 },
-    }};
-    constexpr std::array<Vec3, 4> normals {{
-        { 0, -1, 0 }, { 1, 0, 0 }, { 0, 1, 0 }, { -1, 0, 0 },
-    }};
     constexpr std::array<float, 4> shades { 0.92f, 0.82f, 0.70f, 0.82f };
     const auto cell = water.cell;
     const float x = water.position.x;
@@ -308,9 +333,8 @@ void appendWaterCellEdges(
     const std::array<Vec3, 4> corners {{
         { x, y, z }, { x + 1, y, z }, { x + 1, y + 1, z }, { x, y + 1, z },
     }};
-    for (std::size_t side = 0; side < offsets.size(); ++side) {
-        const auto adjacent = tileAt(GridPosition3 {
-            cell.x + offsets[side].x, cell.y + offsets[side].y, cell.z });
+    for (std::size_t side = 0; side < sideOffsets.size(); ++side) {
+        const TileType adjacent = tileAt(cell + sideOffsets[side]);
         if (tileTypeIsWater(adjacent)) continue;
         if (!tileTypeIsSolidBlock(adjacent)) {
             water.exposedSides |= 1U << side;
@@ -322,7 +346,7 @@ void appendWaterCellEdges(
         const float top = static_cast<float>(cell.z + 1);
         frame.isoFaces.push_back({
             .vertices = { a, b, Vec3 { b.x, b.y, top }, Vec3 { a.x, a.y, top } },
-            .normal = normals[side],
+            .normal = { static_cast<float>(sideOffsets[side].x), static_cast<float>(sideOffsets[side].y), 0.0f },
             .color = water.isResizePreview ? water.color
                 : shade(tileColor(TileType::Ground), 0.78f * shades[side]),
             .translucent = water.isResizePreview,
@@ -336,80 +360,46 @@ void appendWaterCellEdges(
     }
 }
 
+// Bits 0 to 3 follow sideOffsets and 4 to 7 follow cornerOffsets, as
+// WaterShorelineEdge and WaterShorelineCorner have them.
 uint32_t shorelineMaskForWaterCell(
     GridPosition3 cell,
     const auto& isShorelineAt)
 {
-    struct Neighbor {
-        GridPosition offset;
-        WaterShorelineEdge edge;
-    };
-    constexpr std::array<Neighbor, 4> neighbors {
-        Neighbor { { 0, -1 }, WaterShorelineEdge::NegativeY },
-        Neighbor { { 1, 0 }, WaterShorelineEdge::PositiveX },
-        Neighbor { { 0, 1 }, WaterShorelineEdge::PositiveY },
-        Neighbor { { -1, 0 }, WaterShorelineEdge::NegativeX },
-    };
-
     uint32_t mask = 0;
-    std::array<bool, 4> shorelineEdges {};
-    std::size_t neighborIndex = 0;
-    for (const Neighbor& neighbor : neighbors) {
-        const bool shoreline = isShorelineAt({
-            cell.x + neighbor.offset.x,
-            cell.y + neighbor.offset.y,
-            cell.z,
-        });
-        shorelineEdges[neighborIndex++] = shoreline;
-        if (shoreline) {
-            mask |= waterShorelineBit(neighbor.edge);
-        }
+    for (std::size_t side = 0; side < sideOffsets.size(); ++side) {
+        if (isShorelineAt(cell + sideOffsets[side])) mask |= 1U << side;
     }
-
-    struct Corner {
-        GridPosition offset;
-        std::size_t firstEdge;
-        std::size_t secondEdge;
-        WaterShorelineCorner corner;
-    };
-    constexpr std::array<Corner, 4> corners {
-        Corner {
-            { -1, -1 },
-            3,
-            0,
-            WaterShorelineCorner::NegativeXNegativeY,
-        },
-        Corner {
-            { 1, -1 },
-            1,
-            0,
-            WaterShorelineCorner::PositiveXNegativeY,
-        },
-        Corner {
-            { 1, 1 },
-            1,
-            2,
-            WaterShorelineCorner::PositiveXPositiveY,
-        },
-        Corner {
-            { -1, 1 },
-            3,
-            2,
-            WaterShorelineCorner::NegativeXPositiveY,
-        },
-    };
-    for (const Corner& corner : corners) {
-        if (!shorelineEdges[corner.firstEdge] &&
-            !shorelineEdges[corner.secondEdge] &&
-            isShorelineAt({
-                cell.x + corner.offset.x,
-                cell.y + corner.offset.y,
-                cell.z,
-            })) {
-            mask |= waterShorelineBit(corner.corner);
+    // Land at a corner shows only where neither side beside it has any.
+    for (std::size_t corner = 0; corner < cornerOffsets.size(); ++corner) {
+        const uint32_t besideCorner = 1U << corner | 1U << (corner + 3) % 4;
+        if ((mask & besideCorner) == 0 && isShorelineAt(cell + cornerOffsets[corner])) {
+            mask |= 1U << (4 + corner);
         }
     }
     return mask;
+}
+static_assert(waterShorelineBit(WaterShorelineEdge::NegativeY) == 1U << 0 &&
+    waterShorelineBit(WaterShorelineEdge::NegativeX) == 1U << 3 &&
+    waterShorelineBit(WaterShorelineCorner::NegativeXNegativeY) == 1U << 4 &&
+    waterShorelineBit(WaterShorelineCorner::NegativeXPositiveY) == 1U << 7);
+
+// A cell of water with the banks around it and the current of its stream, both
+// as `waterTileAt` shows them. Null when the frame is full.
+RenderFrameData::WaterSurface* appendWaterCell(
+    RenderFrameData& frame,
+    GridPosition3 cell,
+    const auto& isShorelineAt,
+    const auto& waterTileAt)
+{
+    auto* const water = appendWaterSurface(frame, cell, toVec2(cell));
+    if (water != nullptr) {
+        water->shorelineMask = shorelineMaskForWaterCell(cell, isShorelineAt);
+        water->streamDirection = waterStreamFlowForCell(cell, waterTileAt);
+        water->streamBoundaryMask =
+            streamBoundaryMaskForWaterCell(cell, waterTileAt(cell), waterTileAt);
+    }
+    return water;
 }
 
 // A square of cells and how far each of their corners is from land, up to
@@ -501,7 +491,6 @@ void appendUnboundedWaterExterior(
     uint32_t width,
     uint32_t height,
     uint32_t waterLayer,
-    bool editorPreview,
     const auto& isShorelineAt,
     GridPosition origin = {})
 {
@@ -510,14 +499,11 @@ void appendUnboundedWaterExterior(
     const int right = left + static_cast<int>(width);
     const int bottom = top + static_cast<int>(height);
     const int z = static_cast<int>(waterLayer);
-    auto appendExteriorCell = [&](int x, int y) {
-        const GridPosition3 cell { x, y, z };
-        appendWaterCellSurface(
-            frame,
-            cell,
-            editorPreview,
-            shorelineMaskForWaterCell(cell, isShorelineAt),
-            false);
+    const auto appendExterior = [&](GridPosition3 cell, Vec2 position, Vec2 size, uint32_t shorelines) {
+        if (auto* const water = appendWaterSurface(frame, cell, position, size)) {
+            water->shorelineMask = shorelines;
+            water->pickable = false;
+        }
     };
 
     // Cells go on around the board until the shore is far enough for the
@@ -539,7 +525,8 @@ void appendUnboundedWaterExterior(
         const bool besideBoard = y >= top && y < bottom;
         for (int x = left - rings; x < right + rings; ++x) {
             if (besideBoard && x == left) x = right;
-            appendExteriorCell(x, y);
+            const GridPosition3 cell { x, y, z };
+            appendExterior(cell, toVec2(cell), { 1.0f, 1.0f }, shorelineMaskForWaterCell(cell, isShorelineAt));
         }
     }
 
@@ -553,18 +540,10 @@ void appendUnboundedWaterExterior(
     const float continuation = std::max(margin - ring, 0.0f);
     static_assert(config::waterExteriorMinimumMarginTiles > 1.0f);
 
-    auto appendContinuation = [&](Vec2 position, Vec2 size) {
+    const auto appendContinuation = [&](Vec2 position, Vec2 size) {
         position += Vec2 { static_cast<float>(left), static_cast<float>(top) };
-        appendWaterSurface(
-            frame,
-            { static_cast<int>(position.x),
-              static_cast<int>(position.y),
-              z },
-            position,
-            size,
-            editorPreview,
-            0,
-            false);
+        appendExterior({ static_cast<int>(position.x), static_cast<int>(position.y), z },
+            position, size, 0);
     };
     appendContinuation(
         { -margin, -margin },
@@ -580,49 +559,16 @@ void appendUnboundedWaterExterior(
         { boardWidth + 2.0f * ring, continuation });
 }
 
-// ------------------------------------------------------------- Camera extent
-//
-// What the camera has to contain. Templated over the tile lookup for the same
-// reason the ladder helper is.
-
-void includeCameraCell(
-    std::optional<RenderFrameData::CameraExtent>& extent,
-    GridPosition3 cell);
-
-template <typename TileAt>
-std::optional<RenderFrameData::CameraExtent> gameplayExtentForTiles(
-    uint32_t width,
-    uint32_t height,
-    uint32_t depth,
-    TileAt tileAt)
-{
-    std::optional<RenderFrameData::CameraExtent> extent;
-    for (uint32_t z = 0; z < depth; ++z) {
-        for (uint32_t y = 0; y < height; ++y) {
-            for (uint32_t x = 0; x < width; ++x) {
-                if (tileTypeAffectsCameraFit(tileAt(x, y, z))) {
-                    includeCameraCell(
-                        extent,
-                        {
-                            static_cast<int>(x),
-                            static_cast<int>(y),
-                            static_cast<int>(z),
-                        });
-                }
-            }
-        }
-    }
-    return extent;
-}
-
 // -------------------------------------------------------------- Ground splat
 
-// Ground splat textures are optional: a manifest without them leaves the ids
-// unset and ground falls back to the flat tile color. `location` selects that
-// puzzle's splat map; an empty location (the editor) takes the shared map.
+// The default paint of a puzzle, or of an overworld screen, with its numbered
+// map if it has one. An empty location takes the shared map.
 [[nodiscard]] GroundSplatTextures groundSplatTextures(
-    const AssetManifest& manifest,
-    std::optional<PuzzleId> location);
+    const AssetManifest& manifest, std::optional<PuzzleId> location);
+// The numbered maps belong to the shipped campaign, so other campaigns do
+// without them.
+[[nodiscard]] GroundSplatTextures overworldGroundSplatTextures(
+    const AssetManifest& manifest, OverworldScreenId screen, bool useNumberedMaps);
 
 // --------------------------------------------------------------- Decorations
 //
@@ -640,15 +586,20 @@ RenderFrameData::Tile decorationVisual(
 
 Vec3 decorationLightPosition(const Puzzle::Decoration& decoration);
 
+struct DecorationView {
+    std::optional<std::size_t> selected {};
+    std::optional<std::size_t> hovered {};
+    DecorationPickFilter pickFilter = DecorationPickFilter::None;
+    // Null shows them all.
+    const std::function<bool(GridPosition3)>* visibleCell = nullptr;
+    GridPosition origin {};
+};
+
 void appendDecorations(
     RenderFrameData& frame,
     const std::vector<Puzzle::Decoration>& decorations,
     const AssetManifest& manifest,
-    std::optional<std::size_t> selected = std::nullopt,
-    std::optional<std::size_t> hovered = std::nullopt,
-    DecorationPickFilter pickFilter = DecorationPickFilter::None,
-    const std::function<bool(GridPosition3)>& visibleCell = {},
-    GridPosition origin = {});
+    const DecorationView& view = {});
 
 // ----------------------------------------------------------- Puzzle selector
 

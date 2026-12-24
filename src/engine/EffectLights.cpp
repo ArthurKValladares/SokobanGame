@@ -84,7 +84,7 @@ constexpr float longFlameNearLightPlace = 0.22f;
 
 [[nodiscard]] bool similarColor(Vec3 a, Vec3 b)
 {
-    return std::abs(a.x - b.x) + std::abs(a.y - b.y) + std::abs(a.z - b.z) < 0.15f;
+    return gridDistance(a, b) < 0.15f;
 }
 
 struct Candidates {
@@ -127,7 +127,7 @@ void collectFlames(
         const float t = std::clamp(
             (length - (longFlame - longFlameBlend)) / (2.0f * longFlameBlend),
             0.0f, 1.0f);
-        const float split = t * t * (3.0f - 2.0f * t);
+        const float split = smoothstep(t);
         // One light stands for a length of fire, so it reaches further the
         // more of the jet it has to cover: all of it, or half.
         const float range = setup.flameRange + length * (1.0f - 0.5f * split) / 3.0f;
@@ -171,7 +171,7 @@ void collectBeams(
         const float t = std::clamp(
             (length - (longFlame - longFlameBlend)) / (2.0f * longFlameBlend),
             0.0f, 1.0f);
-        const float split = t * t * (3.0f - 2.0f * t);
+        const float split = smoothstep(t);
         const float range = setup.beamRange + length * (1.0f - 0.5f * split) / 3.0f;
         const auto light = [&](Glow kind, float place, float share) {
             out.add({
@@ -310,7 +310,7 @@ void mergeGates(Candidates& candidates)
     const float outside = std::sqrt(outsideX * outsideX + outsideY * outsideY);
     const float t = std::clamp(1.0f - outside / std::max(candidate.range, 0.001f),
         0.0f, 1.0f);
-    return t * t * (3.0f - 2.0f * t);
+    return smoothstep(t);
 }
 
 } // namespace

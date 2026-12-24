@@ -94,17 +94,12 @@ enum class BindingDeviceClass : uint8_t {
 // Short human-readable label, e.g. "W", "Ctrl+S", "Pad dpup", or
 // "Pad lefty-".
 [[nodiscard]] std::string bindingDisplayName(const InputBinding& binding);
-// One display string for every binding of an action, joined with " / ";
-// "Unbound" when empty.
-[[nodiscard]] std::string actionBindingsDisplay(
-    const InputBindings& bindings,
-    InputAction action);
-// One display string for bindings from a single device class; "Unbound" when
-// the action has no binding for that class.
+// One display string for every binding of an action, or for those of a single
+// device class, joined with " / "; "Unbound" when there are none.
 [[nodiscard]] std::string actionBindingsDisplay(
     const InputBindings& bindings,
     InputAction action,
-    BindingDeviceClass deviceClass);
+    std::optional<BindingDeviceClass> deviceClass = std::nullopt);
 [[nodiscard]] std::string_view actionBindingsDisplay(
     const InputBindings& bindings,
     InputAction action,
@@ -184,7 +179,6 @@ static_assert(inputActionDefinitions.size() == inputActionCount);
 [[nodiscard]] std::string_view inputActionName(InputAction action);
 [[nodiscard]] InputAction inputActionFromName(std::string_view name);
 [[nodiscard]] std::string_view axisDirectionName(AxisDirection direction);
-[[nodiscard]] AxisDirection axisDirectionFromName(std::string_view name);
 [[nodiscard]] bool isKnownGamepadButtonName(std::string_view name);
 [[nodiscard]] bool isKnownGamepadAxisName(std::string_view name);
 

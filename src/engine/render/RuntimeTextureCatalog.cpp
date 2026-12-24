@@ -2,17 +2,20 @@
 
 #include "engine/AssetManifest.hpp"
 #include "engine/Log.hpp"
+#include "engine/Lookup.hpp"
+#include "engine/Paths.hpp"
+#include "engine/Stopwatch.hpp"
 #include "engine/TaskSystem.hpp"
 #include "engine/render/RuntimeTextureCatalogCache.hpp"
 #include "engine/render/TextureDescriptorSpace.hpp"
 
 #include <algorithm>
 #include <atomic>
-#include <cctype>
 #include <chrono>
 #include <exception>
 #include <iterator>
 #include <limits>
+#include <span>
 #include <stdexcept>
 #include <system_error>
 #include <unordered_map>
@@ -22,20 +25,9 @@
 namespace sokoban {
 namespace {
 
-std::string documentKey(const std::filesystem::path& path)
-{
-    std::string key = path.lexically_normal().generic_string();
-#ifdef _WIN32
-    std::ranges::transform(key, key.begin(), [](unsigned char character) {
-        return static_cast<char>(std::tolower(character));
-    });
-#endif
-    return key;
-}
-
 void requireOnce(std::vector<uint32_t>& required, uint32_t texture)
 {
-    if (std::ranges::find(required, texture) == required.end()) {
+    if (!contains(required, texture)) {
         required.push_back(texture);
     }
 }
@@ -46,13 +38,6 @@ uint64_t saturatedAdd(uint64_t left, uint64_t right)
         return std::numeric_limits<uint64_t>::max();
     }
     return left + right;
-}
-
-uint64_t microsecondsSince(std::chrono::steady_clock::time_point started)
-{
-    return static_cast<uint64_t>(
-        std::chrono::duration_cast<std::chrono::microseconds>(
-            std::chrono::steady_clock::now() - started).count());
 }
 
 // What collection adds to a model's prepared size for each attachment, beyond
@@ -240,7 +225,7 @@ RuntimeTextureCatalog buildRuntimeTextureCatalog(
     std::unordered_map<std::string, std::vector<uint32_t>> modelsByDocument;
     for (uint32_t index = 0; index < manifest.models().size(); ++index) {
         const AssetManifest::Model& definition = manifest.models()[index];
-        modelsByDocument[documentKey(definition.path)].push_back(index);
+        modelsByDocument[pathKey(definition.path)].push_back(index);
         RuntimeModelTextures& model = catalog.models_[index];
         model.materialMode = definition.materialMode == ModelMaterialMode::Auto
             ? ModelMaterialMode::PrimitiveMaterials
@@ -271,7 +256,7 @@ RuntimeTextureCatalog buildRuntimeTextureCatalog(
     }
 
     for (const ResolvedMaterialTexture& texture : materialTextures) {
-        const auto modelsIt = modelsByDocument.find(documentKey(texture.document));
+        const auto modelsIt = modelsByDocument.find(pathKey(texture.document));
         if (modelsIt == modelsByDocument.end()) {
             continue;
         }
@@ -353,6 +338,174 @@ RuntimeTextureCatalog buildRuntimeTextureCatalog(
     return catalog;
 }
 
+namespace {
+
+// A glTF document that the manifest names. Inspecting one parses its JSON, and
+// resolving its materials walks the result; both depend on that document
+// alone, so the documents are read in parallel and merged in manifest order.
+struct Document {
+    // The spelling of the first reference, which is the one opened.
+    std::filesystem::path path;
+    // Set by the first model that names the document as its own file.
+    // Attachments and animations are inspected but contribute no material
+    // textures.
+    bool resolvesMaterials = false;
+    std::filesystem::path materialPath;
+    std::string materialLabel;
+    GltfAssetDependencies dependencies;
+    std::vector<ResolvedMaterialTexture> materialTextures;
+    // The file as it was just before it was read, when there is a cache to
+    // record that in.
+    std::optional<DocumentFile> file;
+    std::exception_ptr inspectFailure;
+    std::exception_ptr resolveFailure;
+};
+
+struct ManifestDocuments {
+    // What a sequential walk of the manifest would do, in its order.
+    struct Step {
+        std::size_t document = 0;
+        bool resolve = false;
+    };
+
+    // One entry for each file, in the order the manifest first names it.
+    std::vector<Document> documents;
+    std::vector<Step> steps;
+    // Which document each of the manifest's entries is.
+    std::vector<std::size_t> models;
+    std::vector<std::vector<std::size_t>> attachments;
+    std::vector<std::size_t> animations;
+};
+
+ManifestDocuments listDocuments(const AssetManifest& manifest)
+{
+    ManifestDocuments result;
+    std::unordered_map<std::string, std::size_t> documentByKey;
+    const auto documentFor = [&](const std::filesystem::path& relative) {
+        const auto [entry, added] =
+            documentByKey.try_emplace(pathKey(relative), result.documents.size());
+        if (added) {
+            result.documents.push_back({ .path = relative });
+            result.steps.push_back({ .document = entry->second });
+        }
+        return entry->second;
+    };
+    result.models.reserve(manifest.models().size());
+    result.attachments.reserve(manifest.models().size());
+    for (const AssetManifest::Model& model : manifest.models()) {
+        const std::size_t index = documentFor(model.path);
+        result.models.push_back(index);
+        Document& document = result.documents[index];
+        if (!document.resolvesMaterials) {
+            document.resolvesMaterials = true;
+            document.materialPath = model.path;
+            document.materialLabel = "model '" + model.name + "'";
+            result.steps.push_back({ .document = index, .resolve = true });
+        }
+        std::vector<std::size_t>& attachments = result.attachments.emplace_back();
+        attachments.reserve(model.attachments.size());
+        for (const AssetManifest::Model::Attachment& attachment : model.attachments) {
+            attachments.push_back(documentFor(attachment.path));
+        }
+    }
+    result.animations.reserve(manifest.animations().size());
+    for (const AssetManifest::Animation& animation : manifest.animations()) {
+        result.animations.push_back(documentFor(animation.path));
+    }
+    return result;
+}
+
+// Reads all documents. With `scanStarted`, each one's file is noted for the
+// cache too. What fails is kept for takeMaterialTextures() to throw.
+void readDocuments(std::span<Document> documents, const std::filesystem::path& assetRoot,
+    std::optional<std::filesystem::file_time_type> scanStarted)
+{
+    // Resolved once for the whole catalog. Resolving it per document cost two
+    // extra file-system round trips for each of several hundred models.
+    std::filesystem::path canonicalRoot;
+    std::exception_ptr rootFailure;
+    try {
+        canonicalRoot = canonicalAssetRoot(assetRoot);
+    } catch (...) {
+        rootFailure = std::current_exception();
+    }
+    const auto read = [&](Document& document) {
+        const std::filesystem::path path = assetRoot / document.path;
+        if (scanStarted) document.file = documentFile(path, *scanStarted);
+        try {
+            document.dependencies = inspectGltfAssetDependencies(path);
+        } catch (...) {
+            document.inspectFailure = std::current_exception();
+            return;
+        }
+        if (!document.resolvesMaterials) return;
+        document.resolveFailure = rootFailure;
+        if (rootFailure) return;
+        try {
+            document.materialTextures = resolveGltfMaterialTexturesUnder(canonicalRoot,
+                document.materialPath, document.materialLabel, document.dependencies);
+        } catch (...) {
+            document.resolveFailure = std::current_exception();
+        }
+    };
+    taskSystem().parallelFor(documents.size(), 4, [&](std::size_t begin, std::size_t end) {
+        std::ranges::for_each(documents.subspan(begin, end - begin), read);
+    });
+}
+
+// The textures of all materials. A failure is reported for the earliest step
+// that failed, so the message does not depend on which worker happened to reach
+// its document first.
+std::vector<ResolvedMaterialTexture> takeMaterialTextures(ManifestDocuments& found)
+{
+    std::vector<ResolvedMaterialTexture> textures;
+    for (const auto& step : found.steps) {
+        Document& document = found.documents[step.document];
+        if (document.inspectFailure) std::rethrow_exception(document.inspectFailure);
+        if (!step.resolve) continue;
+        if (document.resolveFailure) std::rethrow_exception(document.resolveFailure);
+        std::ranges::move(document.materialTextures, std::back_inserter(textures));
+        document.materialTextures.clear();
+    }
+    return textures;
+}
+
+// Writes the cache file, unless a document changed too recently. All or
+// nothing: a catalog is only as current as the least settled document it was
+// built from.
+void keepCatalog(const RuntimeTextureCatalog& catalog, std::span<const Document> documents,
+    const RuntimeTextureCatalogCache& cache, RuntimeTextureCatalogCacheReport& report)
+{
+    const auto started = std::chrono::steady_clock::now();
+    report.documents = documents.size();
+    std::vector<RuntimeTextureCatalogSnapshot::Document> kept;
+    kept.reserve(documents.size());
+    for (const Document& document : documents) {
+        if (!document.file || !document.file->settled) {
+            ++report.unsettledDocuments;
+            continue;
+        }
+        kept.push_back({
+            .path = document.path,
+            .fileBytes = document.file->bytes,
+            .modifiedTicks = document.file->modifiedTicks,
+        });
+    }
+    if (report.unsettledDocuments == 0) {
+        try {
+            writeRuntimeTextureCatalogCacheFile(cache.file,
+                encodeRuntimeTextureCatalogSnapshot(cache.manifestDigest, kept, catalog));
+            report.written = true;
+        } catch (const std::exception& error) {
+            log::warning(log::Category::Rendering)
+                << "Texture catalog cache was not written: " << error.what();
+        }
+    }
+    report.writeMicroseconds = static_cast<uint64_t>(microsecondsSince(started));
+}
+
+} // namespace
+
 RuntimeTextureCatalog collectRuntimeTextureCatalog(
     const std::filesystem::path& assetRoot,
     const AssetManifest& manifest,
@@ -382,146 +535,18 @@ RuntimeTextureCatalog collectRuntimeTextureCatalog(
     const std::filesystem::file_time_type scanStarted =
         std::filesystem::file_time_type::clock::now();
 
-    // One entry per distinct glTF document, in the order the manifest first
-    // names it. Inspecting a document parses its JSON and resolving its
-    // materials walks the result; both depend on that document alone, so the
-    // documents are processed in parallel and merged in manifest order.
-    struct Document {
-        // The spelling of the first reference, which is the one opened.
-        std::filesystem::path path;
-        // Set by the first model that names the document as its own file.
-        // Attachments and animations are inspected but contribute no
-        // material textures.
-        bool resolvesMaterials = false;
-        std::filesystem::path materialPath;
-        std::string materialLabel;
-        GltfAssetDependencies dependencies;
-        std::vector<ResolvedMaterialTexture> materialTextures;
-        // The file as it was just before it was read, when there is a cache
-        // to record that in.
-        std::optional<DocumentFile> file;
-        std::exception_ptr inspectFailure;
-        std::exception_ptr resolveFailure;
-    };
-    // What a sequential walk of the manifest would do, in its order. A failure
-    // is reported for the earliest step that failed, so the message does not
-    // depend on which worker happened to reach its document first.
-    struct Step {
-        std::size_t document = 0;
-        bool resolve = false;
-    };
-    std::vector<Document> documents;
-    std::vector<Step> steps;
-    std::unordered_map<std::string, std::size_t> documentByKey;
-    const auto documentFor = [&](const std::filesystem::path& relative) {
-        const auto [entry, added] =
-            documentByKey.try_emplace(documentKey(relative), documents.size());
-        if (added) {
-            documents.push_back({ .path = relative });
-            steps.push_back({ .document = entry->second });
-        }
-        return entry->second;
-    };
-
-    std::vector<std::size_t> modelDocuments;
-    std::vector<std::vector<std::size_t>> attachmentDocuments;
-    modelDocuments.reserve(manifest.models().size());
-    attachmentDocuments.reserve(manifest.models().size());
-    for (const AssetManifest::Model& model : manifest.models()) {
-        const std::size_t index = documentFor(model.path);
-        modelDocuments.push_back(index);
-        if (!documents[index].resolvesMaterials) {
-            documents[index].resolvesMaterials = true;
-            documents[index].materialPath = model.path;
-            documents[index].materialLabel = "model '" + model.name + "'";
-            steps.push_back({ .document = index, .resolve = true });
-        }
-        std::vector<std::size_t>& attachments =
-            attachmentDocuments.emplace_back();
-        attachments.reserve(model.attachments.size());
-        for (const AssetManifest::Model::Attachment& attachment :
-             model.attachments) {
-            attachments.push_back(documentFor(attachment.path));
-        }
-    }
-    std::vector<std::size_t> animationDocuments;
-    animationDocuments.reserve(manifest.animations().size());
-    for (const AssetManifest::Animation& animation : manifest.animations()) {
-        animationDocuments.push_back(documentFor(animation.path));
-    }
-
-    // Resolved once for the whole catalog. Resolving it per document cost two
-    // extra file-system round trips for each of several hundred models.
-    std::filesystem::path canonicalRoot;
-    std::exception_ptr rootFailure;
-    try {
-        canonicalRoot = canonicalAssetRoot(assetRoot);
-    } catch (...) {
-        rootFailure = std::current_exception();
-    }
-
-    taskSystem().parallelFor(
-        documents.size(), 4, [&](std::size_t begin, std::size_t end) {
-            for (std::size_t index = begin; index < end; ++index) {
-                Document& document = documents[index];
-                if (caching) {
-                    document.file = documentFile(
-                        assetRoot / document.path, scanStarted);
-                }
-                try {
-                    document.dependencies =
-                        inspectGltfAssetDependencies(assetRoot / document.path);
-                } catch (...) {
-                    document.inspectFailure = std::current_exception();
-                    continue;
-                }
-                if (!document.resolvesMaterials) {
-                    continue;
-                }
-                if (rootFailure) {
-                    document.resolveFailure = rootFailure;
-                    continue;
-                }
-                try {
-                    document.materialTextures =
-                        resolveGltfMaterialTexturesUnder(
-                            canonicalRoot,
-                            document.materialPath,
-                            document.materialLabel,
-                            document.dependencies);
-                } catch (...) {
-                    document.resolveFailure = std::current_exception();
-                }
-            }
-        });
-
-    std::vector<ResolvedMaterialTexture> textures;
-    for (const Step& step : steps) {
-        Document& document = documents[step.document];
-        if (document.inspectFailure) {
-            std::rethrow_exception(document.inspectFailure);
-        }
-        if (!step.resolve) {
-            continue;
-        }
-        if (document.resolveFailure) {
-            std::rethrow_exception(document.resolveFailure);
-        }
-        textures.insert(
-            textures.end(),
-            std::make_move_iterator(document.materialTextures.begin()),
-            std::make_move_iterator(document.materialTextures.end()));
-        document.materialTextures.clear();
-    }
+    ManifestDocuments found = listDocuments(manifest);
+    std::vector<Document>& documents = found.documents;
+    readDocuments(documents, assetRoot, caching ? std::optional(scanStarted) : std::nullopt);
 
     RuntimeTextureCatalog catalog =
-        buildRuntimeTextureCatalog(manifest, textures);
+        buildRuntimeTextureCatalog(manifest, takeMaterialTextures(found));
     for (uint32_t modelIndex = 0;
          modelIndex < manifest.models().size();
          ++modelIndex) {
         const AssetManifest::Model& model = manifest.models()[modelIndex];
         const GltfAssetDependencies& dependencies =
-            documents[modelDocuments[modelIndex]].dependencies;
+            documents[found.models[modelIndex]].dependencies;
         RuntimeModelTextures& runtime = catalog.models_[modelIndex];
         if (model.materialMode == ModelMaterialMode::Auto &&
             runtime.primitiveMaterials.size() < dependencies.materials.size()) {
@@ -542,7 +567,7 @@ RuntimeTextureCatalog collectRuntimeTextureCatalog(
         uint64_t bytes = model.geometry == ModelGeometry::Skinned
             ? prepared.skinnedMeshBytes
             : prepared.staticMeshBytes;
-        for (const std::size_t attachment : attachmentDocuments[modelIndex]) {
+        for (const std::size_t attachment : found.attachments[modelIndex]) {
             const GltfPreparedSizeMetadata& attachmentPrepared =
                 documents[attachment].dependencies.preparedSizes;
             bytes = saturatedAdd(bytes, attachmentPrepared.staticMeshBytes);
@@ -557,7 +582,7 @@ RuntimeTextureCatalog collectRuntimeTextureCatalog(
         const AssetManifest::Animation& animation =
             manifest.animations()[animationIndex];
         const std::vector<uint64_t>& estimates =
-            documents[animationDocuments[animationIndex]]
+            documents[found.animations[animationIndex]]
                 .dependencies.preparedSizes.animationBytes;
         const uint32_t clipIndex =
             animationIndexFromManifestClip(animation.clip);
@@ -570,39 +595,7 @@ RuntimeTextureCatalog collectRuntimeTextureCatalog(
             estimates[clipIndex];
     }
 
-    if (caching) {
-        const auto started = std::chrono::steady_clock::now();
-        cacheReport.documents = documents.size();
-        std::vector<RuntimeTextureCatalogSnapshot::Document> kept;
-        kept.reserve(documents.size());
-        for (const Document& document : documents) {
-            if (!document.file || !document.file->settled) {
-                ++cacheReport.unsettledDocuments;
-                continue;
-            }
-            kept.push_back({
-                .path = document.path,
-                .fileBytes = document.file->bytes,
-                .modifiedTicks = document.file->modifiedTicks,
-            });
-        }
-        // All or nothing: a catalog is only as current as the least settled
-        // document it was built from.
-        if (cacheReport.unsettledDocuments == 0) {
-            try {
-                writeRuntimeTextureCatalogCacheFile(
-                    cache->file,
-                    encodeRuntimeTextureCatalogSnapshot(
-                        cache->manifestDigest, kept, catalog));
-                cacheReport.written = true;
-            } catch (const std::exception& error) {
-                log::warning(log::Category::Rendering)
-                    << "Texture catalog cache was not written: "
-                    << error.what();
-            }
-        }
-        cacheReport.writeMicroseconds = microsecondsSince(started);
-    }
+    if (caching) keepCatalog(catalog, documents, *cache, cacheReport);
     return catalog;
 }
 

@@ -2,6 +2,7 @@
 
 #include "engine/InputBindings.hpp"
 #include "engine/Localization.hpp"
+#include "engine/LocalizationConfig.hpp"
 #include "engine/text/CommonText.hpp"
 #include "engine/text/ShellText.hpp"
 

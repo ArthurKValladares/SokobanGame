@@ -1,11 +1,13 @@
 #include "engine/SplatPainter.hpp"
-#include "engine/PuzzleCatalog.hpp"
 
 #include "engine/AssetManifest.hpp"
 #include "engine/ContentPipeline.hpp"
 #include "engine/Log.hpp"
-#include "engine/render/ImageData.hpp"
+#include "engine/Paths.hpp"
+#include "engine/PuzzleCatalog.hpp"
 #include "engine/render/CompressedTextureArtifact.hpp"
+#include "engine/render/GroundSplatNames.hpp"
+#include "engine/render/ImageData.hpp"
 #include "engine/render/PngWriter.hpp"
 
 #include <algorithm>
@@ -148,11 +150,6 @@ CreatedSplatMap createUniqueBlankSplatMap(
         }
     }
 
-    const auto normalizedPath = [](std::string path) {
-        std::replace(path.begin(), path.end(), '\\', '/');
-        return std::filesystem::path(path).lexically_normal().generic_string();
-    };
-
     for (uint64_t suffix = 1; suffix < std::numeric_limits<uint64_t>::max();
          ++suffix) {
         const std::string textureName = textureNamePrefix + "_BlendMask_" +
@@ -161,7 +158,7 @@ CreatedSplatMap createUniqueBlankSplatMap(
             "custom/textures/" + textureName + ".png";
         bool occupied = !manifest.findTextureIdByName(textureName).isNone();
         for (const AssetManifest::Texture& texture : manifest.textures()) {
-            occupied |= normalizedPath(texture.path) == relativePath;
+            occupied |= portablePath(texture.path) == relativePath;
         }
         if (occupied) {
             continue;
@@ -243,10 +240,7 @@ bool SplatPainter::open(
                 "tools/make_ground_textures.py.";
             return false;
         }
-        std::string relativeString = manifest.textures()[texture.index()].path;
-        std::replace(relativeString.begin(), relativeString.end(), '\\', '/');
-        const std::filesystem::path relative =
-            std::filesystem::path(relativeString).lexically_normal();
+        const std::filesystem::path relative = portablePath(manifest.textures()[texture.index()].path);
         if (relative.empty() || relative.is_absolute() ||
             *relative.begin() == "..") {
             status_ = "Invalid splat map asset path for '" +
