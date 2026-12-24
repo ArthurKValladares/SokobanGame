@@ -49,6 +49,7 @@ void MakerController::close()
     makerOptions_.reset();
     elevatorPlacement_.reset();
     if (overworldMapOpen_) closeOverworldMap();
+    if (tileGraphOpen_) closeTileGraph();
     if (cameraDialog_) closeCameraDialog();
     if (playtest_) endPlaytest();
     if (draftDialog_) closeDraftDialog();
@@ -86,7 +87,7 @@ bool MakerController::modalOpen() const
 {
     return draftDialog_ || colorDialog_ || moodDialog_ || helpOpen_ ||
         makerOptions_ || cameraDialog_ || elevatorPlacement_ ||
-        overworldMapOpen_;
+        overworldMapOpen_ || tileGraphOpen_;
 }
 
 bool MakerController::dialogOpen() const
@@ -162,6 +163,10 @@ MakerController::Unwound MakerController::unwind()
     }
     if (overworldMapOpen_ && !draftDialog_) {
         if (!view_.cancelOverworldMapAction()) closeOverworldMap();
+        return Unwound::Now;
+    }
+    if (tileGraphOpen_ && !draftDialog_) {
+        if (!tileGraph_.clearSelection()) closeTileGraph();
         return Unwound::Now;
     }
     if (panPosition_) {

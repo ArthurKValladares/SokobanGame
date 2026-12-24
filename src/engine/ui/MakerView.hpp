@@ -317,6 +317,7 @@ enum class MakerCommand : uint8_t {
     ToggleTopDown,
     FrameSelection,
     OverworldMap,
+    TileUsage,
     ShowProblems,
     JumpToProblem,
     ToggleBoardCursor,

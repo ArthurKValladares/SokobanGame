@@ -193,11 +193,11 @@ void drawFooter(
     float toolEnd = 0.0f;
     if (state.overworld) {
         // The toolbar has controls at this end of the footer.
-        const float boundaries =
+        const float buttons =
             layout.toolbar.size.x >= toolbarOverflowWidth * scale
-            ? (screenBoundariesWidth + 6.0f) * scale
+            ? (screenBoundariesWidth + tileUsageWidth + 12.0f) * scale
             : 0.0f;
-        const float left = (margin + 121.0f) * scale + boundaries;
+        const float left = (margin + 121.0f) * scale + buttons;
         const auto label = trf(
             ui.frameArena(),
             MakerText::ScreenCoordinates,
@@ -205,7 +205,7 @@ void drawFooter(
               { "y", state.overworldScreen.y } });
         toolEnd = std::min(
             left + ui.measureText(label, textSize).x + inset,
-            footer.size.x * 0.43f + boundaries);
+            footer.size.x * 0.43f + buttons);
         drawText(left, toolEnd - left, left, label, accentInk);
     } else if (state.status.empty() &&
                (state.panel == MakerPanel::Palette ||

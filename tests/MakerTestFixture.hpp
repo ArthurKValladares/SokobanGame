@@ -4,6 +4,7 @@
 // the suites that drive whole Maker frames.
 
 #include "TestHarness.hpp"
+#include "UiTextSearch.hpp"
 
 #include "engine/AssetManifest.hpp"
 #include "engine/BeamConfig.hpp"
@@ -30,6 +31,7 @@
 #include <limits>
 #include <optional>
 #include <ranges>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -307,6 +309,43 @@ struct Fixture {
     }
     CHECK(false);
     return {};
+}
+
+// An overworld of one screen, on screen in the Maker, with a selector for each
+// of `puzzles`.
+[[maybe_unused]] void openOverworldWithPuzzles(
+    Fixture& fixture,
+    std::span<const MakerDraftStore::SavedPuzzle> puzzles)
+{
+    const auto palette = MakerView::layout(viewportSize).palette;
+    fixture.clickUi(palette.position + Vec2 { palette.size.x - 40, 22 });
+    auto& world = fixture.maker.session();
+    CHECK(world.overworld());
+    CHECK(world.newOverworldDraft(9, 7));
+    world.selectPuzzleSelectorBrush();
+    int x = 0;
+    for (const auto& puzzle : puzzles) {
+        const GridPosition3 cell { x++, 1, 1 };
+        CHECK(world.beginStroke(cell, MakerSession::StrokeMode::Brush));
+        CHECK(world.endStroke());
+        CHECK(world.attachSelectorPuzzle(cell, puzzle.name, puzzle.id));
+    }
+    fixture.frame({});
+}
+
+// Tile Usage in the footer, and the rows of the list beside its graph.
+[[maybe_unused]] constexpr Vec2 tileUsageButton {
+    340.0f, viewportSize.y - 17.0f
+};
+
+[[maybe_unused]] Vec2 textPosition(
+    const Fixture& fixture,
+    const FontAtlas& font,
+    std::string_view text)
+{
+    const auto found = uiTextSearch::find(fixture.ui, font, text);
+    CHECK_MESSAGE(found.has_value(), std::string(text).c_str());
+    return found.value_or(Vec2 {});
 }
 
 } // namespace

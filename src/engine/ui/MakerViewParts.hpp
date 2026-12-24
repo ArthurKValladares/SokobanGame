@@ -12,6 +12,7 @@ inline constexpr float wideToolbarHeight = 62.0f;
 inline constexpr float wideToolbarWidth = 1370.0f;
 inline constexpr float toolbarOverflowWidth = 640.0f;
 inline constexpr float screenBoundariesWidth = 160.0f;
+inline constexpr float tileUsageWidth = 84.0f;
 inline constexpr float searchTop = 48.0f;
 inline constexpr float searchHeight = 32.0f;
 inline constexpr float listTop = searchTop + searchHeight + 8.0f;
@@ -70,7 +71,8 @@ void drawTileThumbnail(
     UiRect bounds,
     TileType tile,
     float fallbackSize,
-    const MakerViewInput& input);
+    const MakerViewInput& input,
+    float cornerRadius = 0.0f);
 void drawSelectorThumbnail(UiContext& ui, UiRect bounds);
 void drawDecorationThumbnail(
     UiContext& ui,
@@ -96,7 +98,7 @@ struct ToolbarControl {
 // does not apply or does not fit has empty bounds.
 class Toolbar {
 public:
-    static constexpr std::size_t capacity = 39;
+    static constexpr std::size_t capacity = 40;
 
     void add(const ToolbarControl& control) { controls_[size_++] = control; }
     // The command must be one of the toolbar's.

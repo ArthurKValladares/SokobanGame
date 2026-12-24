@@ -1,6 +1,8 @@
 #include "engine/MakerControllerParts.hpp"
 
 #include "engine/LinkColors.hpp"
+#include "engine/Log.hpp"
+#include "engine/MakerPuzzleTiles.hpp"
 #include "engine/text/MakerText.hpp"
 #include "engine/ui/MakerElevatorShaft.hpp"
 
@@ -11,8 +13,8 @@
 #include <utility>
 
 // What takes over the workspace while it is open: help, the overworld map, the
-// colour, mood and camera dialogs, and choosing an elevator's stop. The dialogs
-// about drafts are in MakerControllerDrafts.cpp.
+// tile graph, the colour, mood and camera dialogs, and choosing an elevator's
+// stop. The dialogs about drafts are in MakerControllerDrafts.cpp.
 namespace sokoban {
 
 using namespace makerController;
@@ -23,6 +25,8 @@ bool MakerController::drawModal(WorkspaceFrame& frame)
     if (makerOptions_) return true;
     if (overworldMapOpen_ && !draftDialog_)
         drawOverworldMap(frame);
+    else if (tileGraphOpen_ && !draftDialog_)
+        drawTileGraph(frame);
     else if (helpOpen_)
         drawHelp(frame);
     else if (colorDialog_)
@@ -107,6 +111,99 @@ void MakerController::drawOverworldMap(const WorkspaceFrame& frame)
         break;
     }
     if (changed) resetViewportFraming();
+}
+
+void MakerController::openTileGraph()
+{
+    refreshSavedPuzzles();
+    const auto ids = currentOverworldPuzzleIds();
+    std::vector<MakerTileGraph::Puzzle> puzzles;
+    puzzles.reserve(ids.size());
+    std::size_t unreadable = 0;
+    for (const auto& saved : savedPuzzles_) {
+        if (!ids.contains(saved.id)) continue;
+        try {
+            // The puzzle that is open counts as it is on its board.
+            const bool working =
+                puzzleSession_ && puzzleSession_->draftId() == saved.id;
+            puzzles.push_back(
+                { saved.id,
+                  saved.name,
+                  makerPuzzleTiles(
+                      working ? puzzleSession_->editor().definition()
+                              : draftStore_.loadById(saved.id)) });
+        } catch (const std::exception& error) {
+            ++unreadable;
+            log::warning(log::Category::Persistence)
+                << "Could not read tiles for Maker puzzle " << saved.id << ": "
+                << error.what();
+        }
+    }
+    interruptEditing();
+    areaDragAnchor_.reset();
+    tileGraph_.open(std::move(puzzles), unreadable);
+    tileGraphOpen_ = true;
+}
+
+void MakerController::closeTileGraph()
+{
+    tileGraphOpen_ = false;
+    ui_.cancelPointerInteraction();
+}
+
+void MakerController::drawTileGraph(const WorkspaceFrame& frame)
+{
+    MakerViewInput input = frame.viewInput;
+    input.interactive = true;
+    input.primaryReleaseClicks = frame.input.pointer.primaryReleaseClicks;
+    addNavigationKeys(input.navigation, navigationKeys_, ArrowKeys::All);
+    const auto action = tileGraph_.draw(
+        ui_, frame.viewport, frame.scale, campaignName(), input);
+    switch (action.command) {
+    case MakerTileGraphAction::Command::None:
+        break;
+    case MakerTileGraphAction::Command::Close:
+        closeTileGraph();
+        queueSound(UiSound::Back);
+        break;
+    case MakerTileGraphAction::Command::Load:
+        loadTileGraphPuzzle(std::string(action.puzzle), false);
+        break;
+    }
+}
+
+void MakerController::loadTileGraphPuzzle(
+    const std::string& id,
+    bool discardEdits)
+{
+    if (!puzzleSession_) puzzleSession_.emplace();
+    auto& maker = *puzzleSession_;
+    const bool open = maker.draftId() == id;
+    if (!open) {
+        const auto saved = draftStore_.findPuzzleById(id);
+        if (saved && maker.hasUnsavedChanges() && !discardEdits) {
+            openDraftDialog(MakerDraftDialogMode::Discard, saved->name);
+            draftDialog_->savedPuzzleId = id;
+            draftDialog_->overTileGraph = true;
+            return;
+        }
+        const bool loaded =
+            saved && maker.loadDraft(draftStore_, saved->name, id);
+        if (!loaded) {
+            if (draftDialog_) closeDraftDialog();
+            tileGraph_.setError(
+                saved ? maker.status()
+                      : tr(MakerText::ThisSavedPuzzleIsNoLonger));
+            queueSound(UiSound::Error);
+            return;
+        }
+    }
+    if (draftDialog_) closeDraftDialog();
+    closeTileGraph();
+    // Both of these may ask about an autosave, so nothing closes a dialog
+    // after them.
+    if (session_ != &maker) toggleOverworld();
+    if (!open) boardReplaced();
 }
 
 bool MakerController::restoreScreen(

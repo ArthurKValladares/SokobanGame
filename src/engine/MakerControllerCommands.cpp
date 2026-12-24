@@ -403,6 +403,10 @@ bool MakerController::runCommand(MakerCommand command, WorkspaceFrame& frame)
         view_.beginOverworldMap();
         overworldMapOpen_ = true;
         return false;
+    case MakerCommand::TileUsage:
+        if (!maker.overworld()) return true;
+        openTileGraph();
+        return false;
     case MakerCommand::ToggleFullOverworld:
         maker.endStroke();
         maker.cancelMove();

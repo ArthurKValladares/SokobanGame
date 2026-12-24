@@ -255,6 +255,7 @@ inline constexpr Row overworldRows[] {
     { MakerHelpText::ShowScreenBoundaries,
       MakerHelpText::OutlineEachVisibleOverworldScreenUse },
     { MakerHelpText::OverworldMap, MakerHelpText::OpenMapInTheFooterAnd },
+    { MakerHelpText::TileUsage, MakerHelpText::OpenTileUsageInTheFooter },
     { MakerHelpText::RecoverAScreen,
       MakerHelpText::OpenMapAndChooseRecoverScreen },
     { MakerHelpText::Lorekeeper, MakerHelpText::TheOverworldHasOnePlayerStart },

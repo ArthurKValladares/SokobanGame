@@ -726,6 +726,27 @@
       "BoardCursor": "Cursor do tabuleiro",
       "Map": "Mapa",
       "ShowScreenBoundaries": "Mostrar limites das telas",
+      "TileUsage": "Uso de blocos",
+      "TileUsageIn": "Uso de blocos: {campaign}",
+      "TileUsageHint": "Aponte para um bloco ou uma linha para ver seus puzzles. Clique para listá-los.",
+      "TileUsageShowBasic": "Mostrar chão, paredes e chegada",
+      "TileUsageMinimum": "Linhas: {count}+ puzzles",
+      "TileUsageAllTiles": "Mostrar todos os blocos",
+      "TileUsageLoadPuzzle": "Carregar puzzle",
+      "TileUsageNoPuzzles": "Nenhum seletor de puzzle deste mapa-múndi tem um puzzle salvo.",
+      "TileUsageAndMore": "e mais {count}",
+      "TileUsagePuzzles": {
+        "one": "Usado em {count} puzzle",
+        "other": "Usado em {count} puzzles"
+      },
+      "TileUsageOfPuzzles": {
+        "one": "Blocos em {count} puzzle",
+        "other": "Blocos em {count} puzzles"
+      },
+      "TileUsageUnreadable": {
+        "one": "Não foi possível ler {count} puzzle, que não foi contado.",
+        "other": "Não foi possível ler {count} puzzles, que não foram contados."
+      },
       "More": "Mais",
       "Campaigns": "Campanhas",
       "SaveDraft": "Salvar rascunho",
@@ -1351,6 +1372,8 @@
       "OutlineEachVisibleOverworldScreenUse": "Contorna cada tela visível do mapa-múndi. Use o botão ao lado de Mapa ou abra Mais em uma janela estreita.",
       "OverworldMap": "Mapa-múndi",
       "OpenMapInTheFooterAnd": "Abra Mapa no rodapé e clique em uma tela para ir até ela. Use Mover e clique em uma posição vazia, ou escolha Excluir e confirme. Desfazer e Refazer funcionam a partir do mapa.",
+      "TileUsage": "Uso de blocos",
+      "OpenTileUsageInTheFooter": "Abra Uso de blocos no rodapé para ver quais blocos os puzzles da campanha usam. Um bloco maior está em mais puzzles, e uma linha mais grossa une blocos que mais puzzles usam juntos. Aponte para qualquer um deles para ver quantos e quais puzzles são. Clique para listá-los, depois escolha um e carregue-o.",
       "RecoverAScreen": "Recuperar uma tela",
       "OpenMapAndChooseRecoverScreen": "Abra Mapa e escolha Recuperar tela. Escolha a tela arquivada e clique em uma posição vazia para colocá-la. Desfazer reverte a colocação. Salvar mantém o mapa e suas telas arquivadas para a próxima sessão de edição.",
       "Lorekeeper": "Guardião do Saber",

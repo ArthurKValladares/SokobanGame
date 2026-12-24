@@ -2083,8 +2083,21 @@ local edits to the bundled campaign under the save directory.
   `MakerHost::projectToScene` with the previous frame's camera, not their
   bounding box: at the default angle the corners of that box are empty, and
   limiting the box let the board leave the screen.
+- Tile Usage. The overworld footer's button opens `ui/MakerTileGraphView`, a
+  graph of the tiles that the saved puzzles attached to the overworld's
+  selectors use. `MakerTileGraph` (`sokoban_core`) counts them and places the
+  nodes. Tiles are grouped as in **Filter by tiles** (`makerPuzzleTiles`), and
+  the puzzle that is open counts as it is on its board. The boards are read
+  once, when the graph opens. Nodes are placed again only when the graph, the
+  room for it, its scale or the language changes, never in a steady frame. The
+  graph is one control whose ID is the tile or line under the pointer, so a
+  press and its release have to be on the same one. Loading goes through
+  `MakerController::loadTileGraphPuzzle`, which asks before it discards edits
+  to the open puzzle. `sokoban_preview_rendering_tests --maker-tile-usage
+  <dir>` writes captures of it with the shipped campaign.
 - Suites: `maker_session`, `maker_draft_store`, `maker_recovery_store`,
-  `maker_autosave_writer`, `maker_view` and `maker_controller` run headless;
+  `maker_autosave_writer`, `maker_view`, `maker_tile_graph` and
+  `maker_controller` run headless;
   `maker_thumbnail_gpu` and `maker_wiring_projection` need a device.
 - Palette variations. Tiles and decorations with alternatives expose a dot at
   the bottom right of their palette entry. Its popup uses tile thumbnails and

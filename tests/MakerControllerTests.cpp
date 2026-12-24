@@ -1378,6 +1378,92 @@ void testLoadFiltersPuzzlesByTile(const FontAtlas& font)
     CHECK(tileAt(maker.session(), { 1, 0, 1 }) == TileType::ConveyorLeft);
 }
 
+void testTileUsageLoadsAPuzzle(const FontAtlas& font)
+{
+    TEST("the tile graph of an overworld loads one of its puzzles");
+    Fixture fixture(font);
+    auto& maker = fixture.maker;
+    const MakerDraftStore store(fixture.directory.root / "maker-drafts");
+    const std::array linked {
+        store.save("Bridge", { .layers = { { "..." }, { "CRE" } } }),
+        store.save("Canal", { .layers = { { "..." }, { "C>E" } } }),
+    };
+    // Not in the overworld, so not in the graph.
+    store.save("Spare", { .layers = { { "..." }, { "CRE" } } });
+    // The puzzle that is open has edits that loading another would lose.
+    fixture.click({ 2, 2 });
+    CHECK(maker.session().hasUnsavedChanges());
+    openOverworldWithPuzzles(fixture, linked);
+
+    const auto showRockPuzzles = [&] {
+        fixture.clickUi(textPosition(fixture, font, "Rock"));
+        fixture.frame({});
+    };
+    fixture.clickUi(tileUsageButton);
+    CHECK(maker.dialogOpen());
+    showRockPuzzles();
+    // The first press goes back to all the tiles, the second to the board.
+    CHECK(maker.handleBack());
+    fixture.frame({});
+    CHECK(maker.dialogOpen());
+    CHECK(maker.handleBack());
+    fixture.frame({});
+    CHECK(!maker.dialogOpen() && maker.session().overworld());
+
+    fixture.clickUi(tileUsageButton);
+    showRockPuzzles();
+    CHECK(!uiTextSearch::find(fixture.ui, font, "Spare"));
+    // Of the two that are linked, one has a rock.
+    CHECK(uiTextSearch::find(fixture.ui, font, "Used in 1 puzzle").has_value());
+    const auto bridge = textPosition(fixture, font, "Bridge");
+    fixture.clickUi(bridge);
+    fixture.clickUi(textPosition(fixture, font, "Load Puzzle"));
+    // Cancelling the question goes back to the graph.
+    CHECK(maker.dialogOpen() && maker.session().overworld());
+    CHECK(maker.handleBack());
+    fixture.frame({});
+    fixture.frame({});
+    CHECK(maker.dialogOpen() && maker.session().overworld());
+    CHECK(textPosition(fixture, font, "Bridge") == bridge);
+
+    fixture.clickUi(bridge, 2);
+    InputRouter::Frame confirm;
+    confirm.maker = { .next = true, .activate = true };
+    fixture.frame(confirm);
+    CHECK(!maker.dialogOpen() && !maker.session().overworld());
+    CHECK(maker.session().draftId() == linked[0].id);
+    CHECK(!maker.session().hasUnsavedChanges());
+
+    // The open puzzle counts as it is on its board, and choosing it goes back
+    // to it with its edits.
+    maker.session().selectTile(TileType::Gate);
+    CHECK(maker.session().beginStroke({ 1, 0 }));
+    CHECK(maker.session().endStroke());
+    const auto palette = MakerView::layout(viewportSize).palette;
+    fixture.clickUi(palette.position + Vec2 { palette.size.x - 40, 22 });
+    CHECK(maker.session().overworld());
+    fixture.clickUi(tileUsageButton);
+    fixture.clickUi(textPosition(fixture, font, "Gate"));
+    fixture.clickUi(textPosition(fixture, font, "Bridge"));
+    fixture.clickUi(textPosition(fixture, font, "Load Puzzle"));
+    CHECK(!maker.dialogOpen() && !maker.session().overworld());
+    CHECK(maker.session().draftId() == linked[0].id);
+    CHECK(maker.session().hasUnsavedChanges());
+
+    // One that was deleted since the graph was opened is not loaded.
+    fixture.clickUi(palette.position + Vec2 { palette.size.x - 40, 22 });
+    fixture.clickUi(tileUsageButton);
+    CHECK(maker.handleBack()); // The selection it kept.
+    fixture.frame({});
+    fixture.clickUi(textPosition(fixture, font, "Conveyor"));
+    store.deletePuzzle(linked[1].id);
+    fixture.clickUi(textPosition(fixture, font, "Canal"));
+    fixture.clickUi(textPosition(fixture, font, "Load Puzzle"));
+    fixture.frame({});
+    CHECK(maker.dialogOpen() && maker.session().overworld());
+    (void)textPosition(fixture, font, "This saved puzzle is no longer available.");
+}
+
 void testDoubleClickLoadConfirmsUnsavedEdits(const FontAtlas& font)
 {
     TEST("double-clicking a draft still asks before discarding edits");
@@ -2939,6 +3025,7 @@ int main()
     testSaveLoadAndFailureSounds(font);
     testLoadFiltersPuzzlesByTile(font);
     testDoubleClickLoadConfirmsUnsavedEdits(font);
+    testTileUsageLoadsAPuzzle(font);
     testOfficialSourcePublishConfirmation(font);
     testRecoverSharedPuzzleThroughMaker(font);
     testRecoverOverworldScreenThroughMap(font);

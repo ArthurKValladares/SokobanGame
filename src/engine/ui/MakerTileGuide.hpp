@@ -69,6 +69,16 @@ inline constexpr std::array<JoinedWallEntry, joinedWallFamilyCount> joinedWalls 
     return tileTypeLocalizedName(tile);
 }
 
+// The name for all the variants of a tile, which the tile filter and the tile
+// usage graph count as one.
+[[nodiscard]] inline std::string_view familyName(TileType tile)
+{
+    if (tile == TileType::RotatorClockwise) return tr(MakerText::RotatorPlate);
+    if (const auto* group = editorTilePalette::groupFor(tile))
+        return editorTilePalette::localizedName(*group);
+    return name(tile);
+}
+
 // Multiple fences can share a cell. Identify the precise edge the brush
 // targets while keeping one Fence entry in the palette.
 [[nodiscard]] inline std::string_view brushName(TileType tile, bool overworld = false)

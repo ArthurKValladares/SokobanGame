@@ -698,6 +698,7 @@ add_library(sokoban_core STATIC
     src/engine/MakerSessionParts.cpp
     src/engine/MakerSessionProblems.cpp
     src/engine/MakerSessionSelectors.cpp
+    src/engine/MakerTileGraph.cpp
     src/engine/MakerSessionStrokes.cpp
     src/engine/PuzzleAssetAssociations.cpp
     src/engine/MirrorParticleEffect.cpp
@@ -868,6 +869,7 @@ add_library(sokoban_ui STATIC
     src/engine/MakerControllerRecovery.cpp
     src/engine/MakerControllerViewport.cpp
     src/engine/ui/MakerMoodDialog.cpp
+    src/engine/ui/MakerTileGraphView.cpp
     src/engine/ui/MakerOptions.cpp
     src/engine/ShellFlow.cpp
     src/engine/ui/FontAtlas.cpp
@@ -1762,6 +1764,11 @@ if(SOKOBAN_BUILD_TESTS)
         LIBS sokoban_ui
         ASSET_DIR
         SOURCES tests/MakerViewTests.cpp
+    )
+    sokoban_add_test(NAME maker_tile_graph
+        LIBS sokoban_ui
+        ASSET_DIR
+        SOURCES tests/MakerTileGraphTests.cpp
     )
     # Whole Maker interactions through a host with no window and no GPU.
     sokoban_add_test(NAME maker_controller

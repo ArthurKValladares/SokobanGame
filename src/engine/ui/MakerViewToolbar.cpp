@@ -449,6 +449,14 @@ void ToolbarBuilder::addFooterControls()
                   .enabled = state.overworld,
                   .accented = state.showScreenBoundaries,
                   .inOverflow = state.overworld && narrow });
+    toolbar.add({ .command = MakerCommand::TileUsage,
+                  .bounds = narrow
+                      ? UiRect {}
+                      : footerControl(
+                            126.0f + screenBoundariesWidth, tileUsageWidth),
+                  .label = tr(MakerText::TileUsage),
+                  .enabled = state.overworld,
+                  .inOverflow = state.overworld && narrow });
 }
 
 void ToolbarBuilder::arrangeNarrow()

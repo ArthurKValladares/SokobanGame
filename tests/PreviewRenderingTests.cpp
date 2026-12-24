@@ -1,12 +1,14 @@
 #include "ScopedTestDirectory.hpp"
 #include "GroundGpuFixture.hpp"
 #include "engine/AssetManifest.hpp"
+#include "engine/CampaignLibrary.hpp"
 #include "engine/EditorTilePalette.hpp"
 #include "engine/FrameArena.hpp"
 #include "engine/GateEffect.hpp"
 #include "engine/GroundGeometry.hpp"
 #include "engine/GameplayLoop.hpp"
 #include "engine/Localization.hpp"
+#include "engine/MakerDraftStore.hpp"
 #include "engine/MakerSession.hpp"
 #include "engine/MakerViewportCamera.hpp"
 #include "engine/PerformanceFixtures.hpp"
@@ -33,6 +35,7 @@
 #include "engine/ui/MakerScreenBoundaries.hpp"
 #include "engine/ui/MakerOptions.hpp"
 #include "engine/ui/MakerPaletteVariants.hpp"
+#include "engine/ui/MakerTileGraphView.hpp"
 #include "engine/ui/MakerView.hpp"
 #include "engine/ui/SelectorPrompt.hpp"
 #include "engine/ui/Ui.hpp"
@@ -657,6 +660,82 @@ int patchColorRange(const ImageData& image, UiRect patch)
         }
     }
     return std::max({ high[0] - low[0], high[1] - low[1], high[2] - low[2] });
+}
+
+// The Maker's tile graph with the shipped campaign: as it opens, with a tile and
+// a line pointed at, and with a tile selected.
+void captureTileUsage(SDL_Window* window, const std::filesystem::path& root,
+    FontAtlas& font, const AssetManifest& manifest, const std::filesystem::path& scratch,
+    const std::filesystem::path& evidence)
+{
+    std::filesystem::create_directories(evidence);
+    const CampaignLibrary library(scratch / "saves", root / "campaign");
+    library.preparePuzzleLibrary();
+    const auto campaigns = library.list();
+    verify(!campaigns.empty(), "The shipped campaign is missing");
+    const MakerDraftStore drafts(scratch / "saves" / "maker-drafts");
+    std::vector<MakerTileGraph::Puzzle> puzzles;
+    const auto ids = library.puzzleIds(campaigns.front());
+    for (const auto& saved : drafts.listPuzzles()) {
+        if (std::ranges::find(ids, saved.id) != ids.end())
+            puzzles.push_back({ saved.id, saved.name, makerPuzzleTiles(drafts.loadById(saved.id)) });
+    }
+    for (const Vec2 size : { Vec2 { 1920, 1080 }, Vec2 { 1280, 720 }, Vec2 { 800, 600 } }) {
+        verify(SDL_SetWindowSize(window, static_cast<int>(size.x), static_cast<int>(size.y)), SDL_GetError());
+        SDL_PumpEvents();
+        VulkanRenderer renderer(window, root, scratch / "cache.bin", manifest, font,
+            AntiAliasingMode::None, 100, { .vsync = false }, {}, false, true, true, false);
+        const auto extent = renderer.renderExtent();
+        const Vec2 viewport { static_cast<float>(extent.width), static_cast<float>(extent.height) };
+        const MakerSession maker;
+        const PresentationSettings settings;
+        auto scene = RenderFrameBuilder::buildEditor({
+            .manifest = manifest, .editor = maker.editor(), .settings = settings,
+            .allowBoardExpansion = false,
+        });
+        scene.skyCloudsEnabled = false;
+        renderer.waitForAssets(renderAssetRequirementsForFrame(scene));
+        UiContext ui(font);
+        MakerTileGraphView view;
+        view.open(puzzles, 0);
+        const MakerViewInput input {
+            .tileThumbnail = [&](TileType tile) { return renderer.makerTileThumbnail(tile); },
+        };
+        const auto capture = [&](std::string_view name, UiPointerInput pointer) {
+            // Thumbnails are baked over several frames.
+            for (int frame = 0; frame < 90; ++frame) {
+                ui.beginFrame(viewport, pointer);
+                ui.setSceneViewport(MakerView::layout(viewport).board);
+                (void)view.draw(ui, viewport, 1.0f, campaigns.front().name, input);
+                ui.endFrame();
+                renderer.beginDebugUiFrame();
+                renderer.drawFrame(renderer.prepareFrame(scene), ui.drawData(), true);
+                verify(!renderer.hasFatalFailure(), "The tile graph failed to render");
+                pointer.pressedAt.reset();
+                pointer.releasedAt.reset();
+            }
+            saveRippleEvidence(evidence / (std::to_string(extent.width) + "-" + std::string(name) + ".png"),
+                renderer.captureRenderedFrame());
+        };
+        MakerView workspace;
+        const MakerViewState state { .draftName = "Overworld",
+            .campaignName = campaigns.front().name, .overworld = true };
+        ui.beginFrame(viewport, {});
+        ui.setSceneViewport(MakerView::layout(viewport).board);
+        (void)workspace.draw(ui, MakerView::layout(viewport), state, input);
+        ui.endFrame();
+        renderer.beginDebugUiFrame();
+        renderer.drawFrame(renderer.prepareFrame(scene), ui.drawData(), true);
+        saveRippleEvidence(evidence / (std::to_string(extent.width) + "-workspace.png"),
+            renderer.captureRenderedFrame());
+        capture("open", { .position = { 1, 1 } });
+        const auto rock = view.drawnAt(TileType::Rock);
+        const auto line = view.drawnAt(TileType::Rock, TileType::PressurePlate);
+        verify(rock && line, "The shipped campaign has no rocks with plates");
+        capture("tile", { .position = *rock });
+        capture("line", { .position = *line });
+        capture("selected", { .position = *rock, .pressedAt = *rock, .releasedAt = *rock });
+    }
 }
 
 enum class MakerCapture { Variations, GroupMotion, GuideMotion };
@@ -4808,6 +4887,11 @@ int main(int argc, char** argv)
             std::cout << (capture == MakerCapture::GuideMotion ? "Maker guide motion GPU regression passed\n" :
                 capture == MakerCapture::GroupMotion ? "Maker group motion GPU regression passed\n" :
                                                        "Maker variation popup GPU regression passed\n");
+            return 0;
+        }
+        if (makerMode == "--maker-tile-usage") {
+            verify(argc > 2, "--maker-tile-usage requires an output directory");
+            captureTileUsage(window.get(), root, font, manifest, temp.path(), argv[2]);
             return 0;
         }
         if (argc > 1 && (std::string_view(argv[1]) == "--piston-stroke" ||

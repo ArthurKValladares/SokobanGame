@@ -3314,13 +3314,19 @@ void testMakerToolbarOverflow(const FontAtlas& font)
     CHECK(navigate({}, { .activate = true }) == MakerCommand::Campaigns);
     CHECK(!view.toolbarOverflowOpen());
     narrowState.overworld = true;
-    CHECK(navigate({ .position = narrowMore, .pressedAt = narrowMore,
-        .releasedAt = narrowMore }) == MakerCommand::None);
-    CHECK(navigate({}) == MakerCommand::None);
-    CHECK(navigate({}, { .previous = true }) == MakerCommand::None);
-    CHECK(navigate({}, { .previous = true }) == MakerCommand::None);
-    CHECK(navigate({}, { .activate = true }) == MakerCommand::ToggleOverworldScreenBoundaries);
-    CHECK(!view.toolbarOverflowOpen());
+    // The overworld's own controls are at the end.
+    for (const auto& [back, command] :
+         { std::pair { 2, MakerCommand::TileUsage },
+           std::pair { 3, MakerCommand::ToggleOverworldScreenBoundaries } }) {
+        CHECK(navigate({ .position = narrowMore,
+                         .pressedAt = narrowMore,
+                         .releasedAt = narrowMore }) == MakerCommand::None);
+        CHECK(navigate({}) == MakerCommand::None);
+        for (int i = 0; i < back; ++i)
+            CHECK(navigate({}, { .previous = true }) == MakerCommand::None);
+        CHECK(navigate({}, { .activate = true }) == command);
+        CHECK(!view.toolbarOverflowOpen());
+    }
 }
 
 void testOverworldItemDialogs(const FontAtlas& font)

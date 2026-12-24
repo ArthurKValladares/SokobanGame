@@ -464,6 +464,11 @@ void MakerController::cancelDraftDialog()
         openDraftDialog(Mode::Save, dialog.pendingName);
         return;
     case Mode::Discard:
+        if (dialog.overTileGraph) {
+            closeDraftDialog();
+            return;
+        }
+        [[fallthrough]];
     case Mode::RenameDraft:
     case Mode::DeleteDraft:
         openDraftDialog(Mode::Load, dialog.pendingName);
@@ -502,7 +507,11 @@ void MakerController::submitDraftDialog(const MakerDraftDialogAction& action)
             submitLoad(action);
         break;
     case Mode::Discard:
-        submitLoad(action);
+        if (draftDialog_->overTileGraph)
+            loadTileGraphPuzzle(
+                std::string(*draftDialog_->savedPuzzleId), true);
+        else
+            submitLoad(action);
         break;
     case Mode::RenameDraft:
         renameSavedDraft(action.name);

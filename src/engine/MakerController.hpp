@@ -32,6 +32,7 @@
 #include "engine/render/RenderTypes.hpp"
 #include "engine/ui/MakerMoodDialog.hpp"
 #include "engine/ui/MakerOptions.hpp"
+#include "engine/ui/MakerTileGraphView.hpp"
 #include "engine/ui/MakerView.hpp"
 #include "engine/ui/SdlTextInput.hpp"
 #include "engine/ui/Ui.hpp"
@@ -394,6 +395,8 @@ private:
         bool legacySelectorTarget = false;
         bool missingSelectorTarget = false;
         std::optional<std::string> savedPuzzleId;
+        // Asked over the tile graph, which cancelling goes back to.
+        bool overTileGraph = false;
         std::optional<MakerRecoveryKind> recoveryKind;
         UiNavigation keyboardNavigation;
     };
@@ -589,6 +592,11 @@ private:
         OverworldScreenId screen,
         OverworldSlot slot);
     void closeOverworldMap();
+    void openTileGraph();
+    void closeTileGraph();
+    void drawTileGraph(const WorkspaceFrame& frame);
+    // Asks first when that would lose edits to the puzzle that is open.
+    void loadTileGraphPuzzle(const std::string& id, bool discardEdits);
     void openColorDialog(
         ColorDialog::Target target,
         Vec3 color,
@@ -874,6 +882,8 @@ private:
     bool helpOpen_ = false;
     std::optional<MakerOptions> makerOptions_;
     bool overworldMapOpen_ = false;
+    MakerTileGraphView tileGraph_;
+    bool tileGraphOpen_ = false;
 };
 
 } // namespace sokoban

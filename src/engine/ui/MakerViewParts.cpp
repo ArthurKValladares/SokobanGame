@@ -138,12 +138,19 @@ void drawTileThumbnail(
     UiRect bounds,
     TileType tile,
     float fallbackSize,
-    const MakerViewInput& input)
+    const MakerViewInput& input,
+    float cornerRadius)
 {
     const RenderTexture texture =
         input.tileThumbnail ? input.tileThumbnail(tile) : noTexture;
     if (!texture.isNone()) {
-        ui.textureImage(bounds, texture);
+        ui.textureImage(
+            bounds,
+            texture,
+            { {}, { 1.0f, 1.0f } },
+            { 1.0f, 1.0f, 1.0f, 1.0f },
+            {},
+            cornerRadius);
     } else {
         const Vec2 size { fallbackSize, fallbackSize };
         ui.rect(

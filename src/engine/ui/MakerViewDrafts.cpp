@@ -343,14 +343,6 @@ std::string_view questionMessage(
     }
 }
 
-std::string_view puzzleTileLabel(TileType tile)
-{
-    if (tile == TileType::RotatorClockwise) return tr(MakerText::RotatorPlate);
-    if (const auto* group = editorTilePalette::groupFor(tile))
-        return editorTilePalette::localizedName(*group);
-    return makerTileGuide::name(tile);
-}
-
 std::string_view puzzleTileSummary(
     UiContext& ui,
     const UiDialogLayout& layout,
@@ -361,7 +353,7 @@ std::string_view puzzleTileSummary(
     for (const auto& tile : tileTypeDefinitions()) {
         if (remaining == 0) break;
         if (!filter.test(static_cast<std::size_t>(tile.type))) continue;
-        const auto label = puzzleTileLabel(tile.type);
+        const auto label = makerTileGuide::familyName(tile.type);
         if (!summary.empty()) {
             const auto width = ui.measureText(summary, 15.0f * layout.scale).x +
                 ui.measureText(label, 15.0f * layout.scale).x;
@@ -618,7 +610,8 @@ void MakerView::drawPuzzleTileFilter(
     for (const auto& tile : tileTypeDefinitions()) {
         if (available.test(static_cast<std::size_t>(tile.type)))
             entries.push_back(
-                { .label = puzzleTileLabel(tile.type), .key = tile.name });
+                { .label = makerTileGuide::familyName(tile.type),
+                  .key = tile.name });
     }
     std::ranges::sort(entries, { }, &UiSearchPickerEntry::label);
     const float scale = layout.scale;

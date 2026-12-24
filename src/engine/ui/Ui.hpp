@@ -40,7 +40,7 @@ struct UiPointerInput {
 // A popup keeps the same identity while its contents or selection change.
 enum class UiPopup : uint8_t {
     None, Title, Options, Lectern, MakerHelp, MakerVariations, MakerOverflow,
-    MakerMap, MakerMapConfirm, MakerCamera, MakerDraft, MakerMood, MakerOptions, ColorPicker,
+    MakerMap, MakerMapConfirm, MakerTileGraph, MakerCamera, MakerDraft, MakerMood, MakerOptions, ColorPicker,
 };
 
 using UiControlId = uint64_t;

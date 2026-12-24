@@ -1463,7 +1463,12 @@ progress across campaigns and restarts the Official Campaign in slot 1.
    immediately playable. Solving a puzzle returns you to the same overworld flag.
    **Show Full Overworld** is on by default. Paint across all screens or
    turn it off to focus on the active screen. **Show Screen Boundaries**
-   outlines each visible screen. On narrow windows, find both controls in **More**.
+   outlines each visible screen. **Tile Usage** opens a graph of the tiles that
+   the puzzles linked to this overworld use. A tile is bigger the more puzzles
+   have it, and the line between two is thicker the more puzzles have both. Point
+   at a tile or a line for the count and the puzzles' names, or click it to list
+   them, choose one, and load it. Ground, walls and ends are left out until you
+   turn them on. On narrow windows, find these controls in **More**.
 3. **Save** keeps working drafts. **Campaigns → Save Campaign for Play**
    updates that campaign's playable copy with the latest saved versions of
    the puzzles its selectors use. Other campaigns pick up shared edits when

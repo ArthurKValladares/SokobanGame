@@ -205,6 +205,30 @@ void testOverworldWorkspace(const FontAtlas& font)
     checkFrames("maker_overworld_order", fixture, {}, { .position = overBoard });
 }
 
+void testTileUsage(const FontAtlas& font)
+{
+    Fixture fixture(font);
+    fixture.manifest = AssetManifest::loadFromFile(fs::path(SOKOBAN_TEST_ASSET_DIR) / "manifest.json");
+    const MakerDraftStore store(fixture.directory.root / "maker-drafts");
+    std::vector<MakerDraftStore::SavedPuzzle> linked;
+    for (int index = 0; index < 9; ++index) {
+        linked.push_back(store.save("Puzzle with a name past any small string " + std::to_string(index),
+            { .layers = { { "....." }, { index % 2 ? "CR> E" : "CRR E" } } }));
+    }
+    openOverworldWithPuzzles(fixture, linked);
+    fixture.clickUi(tileUsageButton);
+    CHECK(fixture.maker.dialogOpen());
+    checkFrames("maker_tile_usage", fixture);
+    const auto row = textPosition(fixture, font, "Rock");
+    checkFrames("maker_tile_usage_row_hover", fixture, {}, { .position = row });
+    // Across the graph, over tiles and lines as well as beside them.
+    for (int step = 0; step < 6; ++step)
+        checkFrames("maker_tile_usage_hover", fixture, {}, { .position = { 200.0f + 100.0f * step, 380.0f } });
+    fixture.clickUi(row);
+    const auto name = textPosition(fixture, font, linked.front().name);
+    checkFrames("maker_tile_usage_selected", fixture, {}, { .position = name });
+}
+
 void testPlaytest(const FontAtlas& font)
 {
     Fixture fixture(font);
@@ -226,6 +250,7 @@ int main()
     testPuzzleWorkspace(font);
     testMeshAndGroundPanels(font);
     testOverworldWorkspace(font);
+    testTileUsage(font);
     testPlaytest(font);
     std::cout << "MakerFrameAllocationTests: " << checks - failures << " of " << checks << " checks passed\n";
     return failures != 0 ? 1 : 0;
