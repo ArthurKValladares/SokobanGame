@@ -150,6 +150,7 @@ OverworldView calculateOverworldView(
         .sourceScreen = activeScreen,
         .lighting = active->definition.lighting,
         .waterLook = active->definition.waterLook,
+        .weather = active->definition.weather,
         .levelType = active->definition.levelType,
         .islandBiome = active->definition.islandBiome,
         .cameraExtent = {
@@ -197,6 +198,13 @@ OverworldView calculateOverworldView(
         static_cast<float>(destination->origin.y - active->origin.y) *
             view.transitionProgress,
     };
+    // The weather that is left dies down over the first half of the way, and
+    // the one ahead rises over the second.
+    if (const auto& ahead = destination->definition.weather; ahead != view.weather) {
+        const float way = 2.0f * view.transitionProgress - 1.0f;
+        if (way > 0.0f) view.weather = ahead;
+        view.weatherStrength = std::clamp(std::abs(way), 0.0f, 1.0f);
+    }
     includeNeighborhood(view.visibleScreens, map, *projectedOwner);
     std::ranges::sort(view.visibleScreens);
     return view;

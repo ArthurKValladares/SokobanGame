@@ -226,6 +226,7 @@ public:
     bool setZoom(std::optional<BoardZoom> zoom);
     bool setLighting(std::optional<BoardLighting> lighting);
     bool setWaterLook(std::optional<BoardWater> water);
+    bool setWeather(std::optional<BoardWeather> weather);
     // Floating or Grounded, for the puzzle or the overworld screen on
     // screen. One undo step, like the lighting.
     bool setLevelType(LevelType type);

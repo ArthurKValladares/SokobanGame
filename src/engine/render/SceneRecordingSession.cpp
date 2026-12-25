@@ -134,6 +134,7 @@ SceneRecordingSession::SceneRecordingSession(
     , swapchain_(resources.swapchain)
     , shadowPass_(resources.shadowPass)
     , cloudLightMap_(resources.cloudLightMap)
+    , weather_(resources.weather)
     , postTargets_(resources.postTargets)
     , waterCellCache_(resources.waterCellCache)
     , descriptors_(resources.sceneDescriptors)
@@ -155,7 +156,7 @@ RenderStats SceneRecordingSession::record()
     stats_.mainSceneHasTranslucency = hasTranslucency(inputs_.game);
     stats_.ssaoColorSnapshotCopied = ambientOcclusionReadsScene(frame);
     sceneDepthPublished_ = stats_.mainSceneHasTranslucency ||
-        stats_.ssaoColorSnapshotCopied || atmosphereReadsDepth(frame);
+        stats_.ssaoColorSnapshotCopied || atmosphereReadsDepth(frame) || weatherDrawn(frame);
     mirrorPreviewOverFog_ = !frame.overworldFogVolumes.empty() && hasMirrorPreview(frame) &&
         frame.lighting.ambientOcclusion.debug == Lighting::AmbientOcclusion::Debug::Off;
     {
@@ -296,12 +297,15 @@ void SceneRecordingSession::writeViewUniforms()
 {
     const auto write = [this](const SceneInput& scene, bool preview,
                            std::optional<CloudLightMapArea> cloudLightMap,
-                           IslandShadowCache& islandShadow) {
+                           IslandShadowCache& islandShadow,
+                           const WeatherUniform* weather) {
         const RenderFrameData& frame = scene.frameData;
+        SceneCamera camera = cameraFor(scene, cloudLightMap, islandShadow);
+        camera.weather = weather;
         descriptors_.updateFrame(
             frameIndex_,
             frame.lighting,
-            cameraFor(scene, cloudLightMap, islandShadow),
+            camera,
             preview,
             std::span(frame.waterRipples).first(
                 std::min<std::size_t>(frame.waterRippleCount, frame.waterRipples.size())),
@@ -318,13 +322,34 @@ void SceneRecordingSession::writeViewUniforms()
     // cloud light.
     const RenderFrameData& frame = inputs_.game.frameData;
     const FramedBoardArea board = framedBoardArea(frame);
+    std::optional<WeatherUniform> weather;
+    if (weatherDrawn(frame)) {
+        weather = weatherFor(inputs_.game);
+    }
     write(inputs_.game, false,
         cloudLightMapArea(frame.lighting, board.minimum, board.maximum,
             static_cast<float>(frame.boardDepth)),
-        recorder_.islandShadow_);
+        recorder_.islandShadow_, weather ? &*weather : nullptr);
     if (inputs_.preview) {
-        write(*inputs_.preview, true, std::nullopt, recorder_.previewIslandShadow_);
+        write(*inputs_.preview, true, std::nullopt, recorder_.previewIslandShadow_, nullptr);
     }
+}
+
+// The weather is the main view's alone.
+WeatherUniform SceneRecordingSession::weatherFor(const SceneInput& scene)
+{
+    const RenderFrameData& frame = scene.frameData;
+    WeatherGround& ground = recorder_.weatherGround_;
+    surveyWeatherGround(frame, ground);
+    recorder_.weatherClock_.advance(
+        frame.effectAnimationTimeSeconds, *frame.lighting.weather.board);
+    WeatherUniform uniform = weatherUniform(frame, ground, recorder_.weatherClock_);
+    uniform.worldFromClip = inverse(
+        isoClipFromWorld(scene.prepared.isoLayout, scene.prepared.renderExtent));
+    const Vec2 air = toVec2(postTargets_.weatherAir.extent());
+    const Vec2 full = toVec2(swapchain_.renderExtent());
+    uniform.targetSizes = { air.x, air.y, full.x, full.y };
+    return uniform;
 }
 
 bool SceneRecordingSession::hasTranslucency(const SceneInput& scene) const
@@ -373,8 +398,8 @@ void SceneRecordingSession::recordGameRendering()
     }
 }
 
-// Ambient occlusion, the atmosphere and the mirror preview that is drawn over
-// fog. All three read the depth the main scene published, which is handed back
+// Ambient occlusion, the atmosphere, the mirror preview that is drawn over fog
+// and the weather. All of them read the depth the main scene published, which is handed back
 // to the rasterizer at the end.
 void SceneRecordingSession::recordAmbientPasses()
 {
@@ -400,6 +425,10 @@ void SceneRecordingSession::recordAmbientPasses()
                 .content = SceneContent::MirrorPreviewOnly,
             });
         }
+    }
+    {
+        const GpuPhase phase(*this, VulkanGpuPhase::Weather);
+        recordWeather();
     }
     if (sceneDepthPublished_) {
         swapchain_.prepareSceneDepthAttachment(commandBuffer_, stats_);

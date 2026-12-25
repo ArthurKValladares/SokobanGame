@@ -618,18 +618,22 @@ bool MakerController::runCommand(MakerCommand command, WorkspaceFrame& frame)
     // The level.
     case MakerCommand::SetLighting:
     case MakerCommand::SetWaterLook:
+    case MakerCommand::SetWeather:
         if (action.sliding) {
             levelDrag_ = LevelDrag { .session = session_,
                                      .revision = maker.editRevision(),
                                      .lighting = action.lighting,
-                                     .water = action.water };
+                                     .water = action.water,
+                                     .weather = action.weather };
             return true;
         }
         levelDrag_.reset();
         if (command == MakerCommand::SetLighting)
             (void)maker.setLighting(action.lighting);
-        else
+        else if (command == MakerCommand::SetWaterLook)
             (void)maker.setWaterLook(action.water);
+        else
+            (void)maker.setWeather(action.weather);
         return true;
     case MakerCommand::EditLightingMood:
         openMoodDialog(frame.levelPanel);

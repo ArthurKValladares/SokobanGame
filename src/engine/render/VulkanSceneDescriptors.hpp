@@ -79,6 +79,13 @@ public:
         // volumetric pass read. Both views' sets name the one map; the
         // preview has no cloud light of its own and does not sample it.
         ImageBinding cloudLight;
+        // The weather's own; see VulkanWeatherResources and VulkanPostTargets.
+        ImageBinding weatherGroundDepth;
+        ImageBinding weatherGround;
+        ImageBinding weatherNoise;
+        ImageBinding weatherAirMarch;
+        ImageBinding weatherAir;
+        ImageBinding weatherParticles;
         std::vector<VulkanModelResources::TextureView> modelTextures;
         VulkanModelResources::SkinningBufferView skinning;
         VulkanModelResources::DrawInstanceBufferView drawInstances;

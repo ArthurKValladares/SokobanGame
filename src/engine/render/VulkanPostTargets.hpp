@@ -72,6 +72,12 @@ struct VulkanPostTargets {
     // as well. The tonemap adds the second to the scene.
     VulkanColorTarget bloomExtract;
     VulkanColorTarget bloom;
+    // The air of the weather, as it is marched and then evened out, and at
+    // the full size what flies through it. The particles are premultiplied
+    // display color; see weather_compose.frag.glsl.
+    VulkanColorTarget weatherAirMarch;
+    VulkanColorTarget weatherAir;
+    VulkanColorTarget weatherParticles;
 };
 
 // The part of the atmosphere target that a view of this size is marched in.

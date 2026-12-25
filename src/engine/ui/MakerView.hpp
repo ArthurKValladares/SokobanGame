@@ -3,6 +3,7 @@
 #include "engine/BoardLighting.hpp"
 #include "engine/BoardResize.hpp"
 #include "engine/BoardWater.hpp"
+#include "engine/BoardWeather.hpp"
 #include "engine/BoardZoom.hpp"
 #include "engine/CameraAngles.hpp"
 #include "engine/DecorationGizmo.hpp"
@@ -182,6 +183,7 @@ struct MakerTilePropertyPanel {
 struct MakerLevelPropertyPanel {
     LevelType levelType = LevelType::Floating;
     IslandBiome islandBiome = IslandBiome::Woodland;
+    std::optional<BoardWeather> weather;
     BoardLighting lighting;
     bool hasBoardLighting = false;
     // The water section is shown only for a board with water in it.
@@ -344,6 +346,7 @@ enum class MakerCommand : uint8_t {
     SetLevelType,
     SetIslandBiome,
     SetWaterLook,
+    SetWeather,
 };
 
 struct MakerViewAction {
@@ -364,6 +367,7 @@ struct MakerViewAction {
     bool applyRockEverywhere = false;
     std::optional<BoardLighting> lighting;
     std::optional<BoardWater> water;
+    std::optional<BoardWeather> weather;
     // A slider still held: show the value, and record it once it is let go.
     bool sliding = false;
     std::optional<LevelType> levelType;

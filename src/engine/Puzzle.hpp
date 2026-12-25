@@ -9,6 +9,7 @@
 #include "engine/PuzzleId.hpp"
 #include "engine/BoardLighting.hpp"
 #include "engine/BoardWater.hpp"
+#include "engine/BoardWeather.hpp"
 #include "engine/BoardZoom.hpp"
 #include "engine/TileType.hpp"
 
@@ -320,6 +321,8 @@ public:
         std::optional<BoardLighting> lighting;
         // The `@waterlook` record; `waterLayer` says where the water is.
         std::optional<BoardWater> waterLook;
+        // The `@weather` record. Without one the air is still and clear.
+        std::optional<BoardWeather> weather;
         std::vector<Decoration> decorations;
         std::vector<PuzzleSelector> selectors;
         std::vector<Lectern> lecterns;
@@ -526,6 +529,7 @@ public:
     [[nodiscard]] const std::optional<BoardLighting>& lighting() const & { return lighting_; }
     [[nodiscard]] std::optional<BoardLighting> lighting() && { return std::move(lighting_); }
     [[nodiscard]] const std::optional<BoardWater>& waterLook() const { return waterLook_; }
+    [[nodiscard]] const std::optional<BoardWeather>& weather() const { return weather_; }
     [[nodiscard]] LevelType levelType() const { return levelType_; }
     [[nodiscard]] IslandBiome islandBiome() const { return islandBiome_; }
     // The islands baked for this level, none if it was never baked.
@@ -609,6 +613,7 @@ private:
     BoardZoom framedBox_;
     std::optional<BoardLighting> lighting_;
     std::optional<BoardWater> waterLook_;
+    std::optional<BoardWeather> weather_;
     LevelType levelType_ = LevelType::Floating;
     IslandBiome islandBiome_ = IslandBiome::Woodland;
     std::vector<BackgroundIsland> backgroundIslands_;

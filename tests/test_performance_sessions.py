@@ -26,7 +26,7 @@ PHASES = [
     ("ssao_snapshot", 9), ("ssao_occlusion", 9), ("ssao_composite", 9),
     ("atmosphere", -1), ("atmosphere_global", 13),
     ("atmosphere_global_integration", 14), ("atmosphere_global_composite", 14),
-    ("atmosphere_volumes", 13), ("output", -1),
+    ("atmosphere_volumes", 13), ("weather", -1), ("output", -1),
 ]
 
 

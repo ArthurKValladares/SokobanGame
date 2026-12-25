@@ -83,6 +83,7 @@ struct SliderValues {
     SplatBrush brush;
     BoardLighting lighting;
     BoardWater water;
+    BoardWeather weather;
 };
 
 std::string_view variantLabel(TileType tile)
@@ -419,6 +420,85 @@ void appendBoardLighting(
         const bool selected = properties.linkedMood == &mood;
         if (!selected) value.customMood = mood;
         rows.action(choice(mood.name, value, { .tone = selectedTone(selected) }));
+    }
+}
+
+std::string_view weatherLabel(const std::optional<BoardWeather>& weather)
+{
+    constexpr std::array names {
+        MakerText::WeatherRain, MakerText::WeatherStorm, MakerText::WeatherSunShower,
+        MakerText::WeatherSnow, MakerText::WeatherBlizzard, MakerText::WeatherAurora,
+        MakerText::WeatherLeaves, MakerText::WeatherPetals, MakerText::WeatherGusts,
+        MakerText::WeatherSandstorm, MakerText::WeatherHeat, MakerText::WeatherAsh,
+        MakerText::WeatherFog, MakerText::WeatherFireflies, MakerText::WeatherSunBreaks,
+    };
+    static_assert(names.size() == weatherKinds.size());
+    return tr(weather ? names[static_cast<std::size_t>(weather->kind)] : MakerText::WeatherNone);
+}
+
+// The weather some steps past this one. Every kind has its turn, and none at
+// all. A kind comes at its own strength, and keeps the way the last one blew
+// and how clear the board was kept.
+std::optional<BoardWeather> steppedWeather(const std::optional<BoardWeather>& current, std::size_t steps)
+{
+    const std::size_t place = current ? static_cast<std::size_t>(current->kind) + 1 : 0;
+    const std::size_t next = (place + steps) % (weatherKinds.size() + 1);
+    if (next == 0) return std::nullopt;
+    auto weather = BoardWeather::standard(weatherKinds[next - 1].kind);
+    if (current) {
+        weather.directionDegrees = current->directionDegrees;
+        weather.clear = current->clear;
+    }
+    return weather;
+}
+
+struct WeatherField {
+    MakerText name;
+    std::string_view dragKey;
+    float BoardWeather::* value;
+    float minimum;
+    float maximum;
+    float step;
+    bool degrees = false;
+};
+constexpr std::array weatherFields {
+    WeatherField { MakerText::WeatherIntensity, "maker.level.weather.intensity",
+                   &BoardWeather::intensity, BoardWeather::minimumIntensity, 1.0f, 0.05f },
+    WeatherField { MakerText::WeatherWind, "maker.level.weather.wind",
+                   &BoardWeather::wind, 0.0f, 1.0f, 0.05f },
+    WeatherField { MakerText::WeatherDirection, "maker.level.weather.direction",
+                   &BoardWeather::directionDegrees, 0.0f, BoardWeather::maximumDirectionDegrees, 5.0f, true },
+    WeatherField { MakerText::WeatherClear, "maker.level.weather.clear",
+                   &BoardWeather::clear, 0.0f, 1.0f, 0.05f },
+};
+
+void appendBoardWeather(
+    PanelBuilder& panel,
+    const std::optional<BoardWeather>& current,
+    BoardWeather& slider)
+{
+    panel.nextId = 160;
+    const auto choice = [&](std::string_view label, std::optional<BoardWeather> value,
+                            const ControlLook& look = {}) {
+        return panel.control(label, { .command = MakerCommand::SetWeather, .weather = value }, look);
+    };
+    panel.rows.heading(tr(MakerText::Weather));
+    const auto previous = choice("<", steppedWeather(current, weatherKinds.size()));
+    const auto shown = choice(weatherLabel(current), steppedWeather(current, 1), { .tone = Tone::Accent });
+    panel.rows.stepperRow(previous, shown, choice(">", steppedWeather(current, 1)));
+    if (!current) return;
+    for (const auto& field : weatherFields) {
+        const float value = *current.*field.value;
+        panel.rows.note(field.degrees ? panel.valueText(" %.0f\xc2\xb0", tr(field.name), value)
+                                    : panel.valueText(" %.2f", tr(field.name), value));
+        const auto stepped = [&](float to) {
+            auto weather = *current;
+            weather.*field.value = roundedToStep(to, field.step, field.minimum, field.maximum);
+            return weather;
+        };
+        const auto decrease = choice("-", stepped(value - field.step), { .enabled = value > field.minimum });
+        const auto increase = choice("+", stepped(value + field.step), { .enabled = value < field.maximum });
+        panel.rows.sliderRow(decrease, field.dragKey, slider.*field.value, field.minimum, field.maximum, increase);
     }
 }
 
@@ -917,6 +997,7 @@ void appendLevelProperties(
     appendLevelType(panel, properties.levelType);
     if (properties.levelType == LevelType::Floating) appendIslandBiome(panel, properties.islandBiome);
     appendBoardLighting(panel, properties, sliders.lighting);
+    appendBoardWeather(panel, properties.weather, sliders.weather);
     if (properties.water) appendBoardWater(panel, properties, sliders.water);
 }
 
@@ -947,6 +1028,15 @@ std::optional<MakerViewAction> sliderAction(
         }
         return MakerViewAction { .command = MakerCommand::SetWaterLook,
                                  .water = sliders.water, .sliding = sliding };
+    }
+    if (properties.weather && sliders.weather != *properties.weather) {
+        for (const auto& field : weatherFields) {
+            float& value = sliders.weather.*field.value;
+            if (value != *properties.weather.*field.value)
+                value = roundedToStep(value, field.step, field.minimum, field.maximum);
+        }
+        return MakerViewAction { .command = MakerCommand::SetWeather,
+                                 .weather = sliders.weather, .sliding = sliding };
     }
     if (sliders.brush != state.groundPaint.brush) {
         return MakerViewAction { .command = MakerCommand::GroundPaint,
@@ -1086,7 +1176,8 @@ MakerViewAction drawDetailsPanel(const PanelFrame& frame)
     PanelBuilder panel(ui, panelContent(layout), layout.scale, frame.scroll);
     SliderValues sliders { .brush = state.groundPaint.brush,
                            .lighting = state.levelPanel.lighting,
-                           .water = state.levelPanel.water.value_or(BoardWater {}) };
+                           .water = state.levelPanel.water.value_or(BoardWater {}),
+                           .weather = state.levelPanel.weather.value_or(BoardWeather {}) };
     switch (state.panel) {
     case MakerPanel::Layers:
         appendLayers(panel, state);

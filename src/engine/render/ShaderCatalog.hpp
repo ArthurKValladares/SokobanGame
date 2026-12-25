@@ -85,6 +85,13 @@ inline constexpr std::string_view backgroundIslandWaterfallVert =
 inline constexpr std::string_view backgroundIslandWaterfallFrag =
     "background_island_waterfall.frag.glsl";
 inline constexpr std::string_view cloudLightMapFrag = "cloud_light_map.frag.glsl";
+// The weather, in the order its passes run.
+inline constexpr std::string_view weatherGroundFrag = "weather_ground.frag.glsl";
+inline constexpr std::string_view weatherAirFrag = "weather_air.frag.glsl";
+inline constexpr std::string_view weatherAirSoftenFrag = "weather_air_soften.frag.glsl";
+inline constexpr std::string_view weatherParticleVert = "weather_particle.vert.glsl";
+inline constexpr std::string_view weatherParticleFrag = "weather_particle.frag.glsl";
+inline constexpr std::string_view weatherComposeFrag = "weather_compose.frag.glsl";
 inline constexpr std::string_view outlineVert = "outline.vert.glsl";
 inline constexpr std::string_view outlineSkinnedVert = "outline_skinned.vert.glsl";
 inline constexpr std::string_view outlineBoxVert = "outline_box.vert.glsl";
@@ -130,6 +137,12 @@ inline constexpr auto sources = std::to_array<std::string_view>({
     backgroundIslandWaterfallVert,
     backgroundIslandWaterfallFrag,
     cloudLightMapFrag,
+    weatherGroundFrag,
+    weatherAirFrag,
+    weatherAirSoftenFrag,
+    weatherParticleVert,
+    weatherParticleFrag,
+    weatherComposeFrag,
     groundChunkVert,
     groundChunkShadowVert,
     groundChunkFrag,

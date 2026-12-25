@@ -1643,6 +1643,10 @@ RenderFrameData initializeFrame(const Input& input, FrameArena* arena)
     frame.cameraYawDegrees = input.cameraYawDegrees.value_or(angles.yawDegrees);
     frame.lighting = input.settings.renderLighting(
         input.overworldLighting ? input.overworldLighting : puzzle.lighting(), input.moodLibrary);
+    // The composed world has no weather of its own, and its screens may not.
+    frame.lighting.weather = input.worldGridBackgroundIslands
+        ? RenderFrameData::Lighting::Weather { input.overworldWeather, input.overworldWeatherStrength, true }
+        : RenderFrameData::Lighting::Weather { puzzle.weather() };
     applyLevelBackground(frame,
         input.overworldLevelType.value_or(puzzle.levelType()),
         input.overworldIslandBiome.value_or(puzzle.islandBiome()),

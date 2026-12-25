@@ -233,6 +233,10 @@ void canonicalize(Puzzle::Definition& board)
     if (board.waterLook && !board.waterLook->valid()) {
         fail("Board water requires a color and a depth in [0, 1], and a clarity in [0.05, 0.95]");
     }
+    if (board.weather && !board.weather->valid()) {
+        fail("Board weather requires an intensity in [0.05, 1], a wind and a clearness in [0, 1], "
+             "and a direction in [0, 360]");
+    }
     if (board.backgroundIslands.islands) requireIslands(*board.backgroundIslands.islands);
     std::ranges::for_each(board.decorations, requireDecoration);
 

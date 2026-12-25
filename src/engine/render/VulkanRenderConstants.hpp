@@ -3,6 +3,7 @@
 #include "engine/Math.hpp"
 #include "engine/render/IslandShadow.hpp"
 #include "engine/render/RenderTypes.hpp"
+#include "engine/render/WeatherLook.hpp"
 #include "engine/render/SceneDrawLanes.hpp"
 
 #include <array>
@@ -18,7 +19,7 @@ namespace sokoban {
 // itself, which the tonemap pass reads, and the cloud light map. The model
 // texture array is the remaining binding. Kept here so the descriptor pool
 // sizing and the device sampled-image limit check agree on the count.
-inline constexpr uint32_t sceneSingleImageBindings = 12;
+inline constexpr uint32_t sceneSingleImageBindings = 18;
 
 // Four explicit 32-bit integer lanes with the size and alignment of a GLSL
 // uvec4 under std140 and std430. Keeping this separate from Math.hpp avoids
@@ -112,6 +113,8 @@ struct SceneFrameUniform {
     Vec4 islandShadowArea {};
     Vec4 islandShadowPlane {};
     std::array<GpuMaterialUint4, islandShadowGridLanes> islandShadowGrid {};
+    // What the weather_*.glsl shaders read. All zero when there is none.
+    WeatherUniform weather {};
 };
 
 static_assert(sizeof(PointLightUniform) == 48);
@@ -129,7 +132,9 @@ static_assert(offsetof(SceneFrameUniform, windSway) == 10400);
 static_assert(offsetof(SceneFrameUniform, groundSeamTint) == 10432);
 static_assert(offsetof(SceneFrameUniform, islandShadowArea) == 10448);
 static_assert(offsetof(SceneFrameUniform, islandShadowGrid) == 10480);
-static_assert(sizeof(SceneFrameUniform) == 12016);
+static_assert(offsetof(SceneFrameUniform, weather) == 12016);
+// Every device takes a uniform range of 16 KB.
+static_assert(sizeof(SceneFrameUniform) <= 16384);
 // The grid travels as words and arrives as lanes of four.
 static_assert(sizeof(IslandShadowLanes::grid) ==
     sizeof(SceneFrameUniform::islandShadowGrid));
@@ -148,6 +153,8 @@ struct SceneCamera {
     std::optional<CloudLightMapArea> cloudLightMap;
     // The island's shadow on the clouds, for what this view sees.
     IslandShadowLanes islandShadow {};
+    // Borrowed for the call. Null for a view with no weather.
+    const WeatherUniform* weather = nullptr;
 };
 
 // What the w of a corner in GpuDrawInstance::vertices means.

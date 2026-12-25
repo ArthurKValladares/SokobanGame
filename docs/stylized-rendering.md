@@ -481,6 +481,42 @@ liquids are lit like the rest.
 builds the biomes' models, sixteen each, from the woodland kit's script. The
 game loads only those of the biomes a level or the overworld shows.
 
+## Weather
+
+A level can have a weather, under **Level > Weather** in the Maker. The arrows
+step through the kinds and clear weather, and the level behind the panel shows
+each. It is part of the level's file (`@weather`), one undo step for a change,
+and every puzzle and overworld screen has its own.
+
+| Weather | What it is made of |
+| --- | --- |
+| Rain, storm, sun shower | Drops that fall in the world and stop on what is under them, small quiet splashes, wet ground. The storm's lightning is a slow glow in the clouds, not a flash. |
+| Snow, blizzard, ash | Flakes with soft shadows. None of them adds anything to the ground: that is what splat painting and decorations are for. |
+| Aurora | Curtains of light, and a few faint sparkles. |
+| Leaves, petals | Tumbling pieces that land, lie and are picked up again. |
+| Gusts | Dust, seeds and small debris carried downwind. There are no drawn lines for wind anywhere, and this is the quietest of all. |
+| Sandstorm, heat, fog | Air with a shape: sand flows over walls and thins in their lee, and fog lies low. |
+| Fireflies | Small lights that wander over the board and light it. |
+| Sun breaks | Shafts and patches of sun. |
+
+| Setting | Range | What it does |
+| --- | --- | --- |
+| Intensity | 0.05 to 1 | How much of it there is. Near .2 it is only atmosphere; the usual values are near .5. |
+| Wind | 0 to 1 | How fast and how slanted everything goes. |
+| Wind direction | 0 to 360 degrees | Where it blows to. |
+| Keep the board clear | 0 to 1 | How much it thins over the board, for the puzzle to stay easy to read. |
+
+Weather belongs to the world and not to the screen. Its particles have places
+in the level and are hidden by what is in front of them, the ground they land
+on is measured from above each frame, and its air is marched through a noise
+volume, in the sun's shadows. The view from above shows none of it. In the
+overworld a screen's weather dies down in the first half of a walk to the next
+screen, and the next one's rises in the second.
+
+How each kind looks is a row in `weatherLook` (`WeatherLook.cpp`): its air, its
+color, its surfaces and its particles. A new kind also needs its name and usual
+values in `BoardWeather.hpp`, at the end of the enum, and a Maker label.
+
 ## Level types
 
 A level is **Floating** or **Grounded**, chosen for each puzzle and each

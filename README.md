@@ -888,6 +888,13 @@ directive gives the board's water its own look. Clarity ranges from 0.05 to
 green and blue, each from 0 to 1. Depth is how soon the light is gone on its
 way down, from 0 to 1, and may be left out for the usual 0.6. Boards without it use the game's own water. Change it under
 **Level → Water** in Maker, which appears once the board has water.
+An optional `@weather {"clear":0.35,"direction":20,"intensity":0.45,"kind":"rain","wind":0.2}`
+record gives the board its weather. The kind is `rain`, `storm`, `sun shower`,
+`snow`, `blizzard`, `aurora`, `leaves`, `petals`, `gusts`, `sandstorm`, `heat`,
+`ash`, `fog`, `fireflies`, or `sun breaks`, and is the only field that must be
+there; the others have a usual value for each kind. Boards without the record
+have clear weather. Change it under **Level → Weather** in Maker; see
+[Weather](docs/stylized-rendering.md#weather).
 An optional `@camera {"pitch":45,"yaw":90}` directive sets the board's camera
 angles in degrees. Pitch ranges from 0 (straight down) to 89, and yaw from
 -180 to 180, rotating the +Y viewpoint toward +X. Boards without it use the

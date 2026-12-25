@@ -1258,6 +1258,7 @@ private:
         frame.lighting = input_.lightingPreview
             ? settings.renderLighting(input_.lightingPreview)
             : settings.renderLighting(document.lighting, input_.moodLibrary);
+        frame.lighting.weather.board = input_.weatherPreview ? input_.weatherPreview : document.weather;
         applyLevelBackground(
             frame, document.levelType, document.islandBiome, backgroundIslands(), input_.manifest);
         frame.gridOverlay = settings.renderGridOverlay();

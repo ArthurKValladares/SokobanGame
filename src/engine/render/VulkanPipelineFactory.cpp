@@ -8,6 +8,7 @@
 #include "engine/render/VulkanRenderConstants.hpp"
 #include "engine/render/VulkanResourceUtils.hpp"
 #include "engine/render/VulkanSceneDescriptors.hpp"
+#include "engine/render/VulkanWeatherResources.hpp"
 #include "engine/render/WaterCellCachePlan.hpp"
 
 #include <algorithm>
@@ -230,6 +231,11 @@ enum class Target : uint8_t {
     // transmittance, source + target * source alpha, directly to the target
     // without first copying it.
     PostSceneOver,
+    // The heights the weather lands on.
+    WeatherGround,
+    // Particles over each other in a layer of their own: premultiplied color
+    // and how much of the scene they cover.
+    WeatherLayer,
 };
 
 struct PipelineDescription {
@@ -353,6 +359,16 @@ constexpr PipelineDescription descriptions[] {
         shaders::fullscreenVert, shaders::bloomWideVerticalFrag, Target::PostSceneOver },
     { RenderPipeline::WorldTransition, "World transition pipeline",
         shaders::fullscreenVert, shaders::worldTransitionFrag, Target::PostScene },
+    { RenderPipeline::WeatherGround, "Weather ground pipeline",
+        shaders::fullscreenVert, shaders::weatherGroundFrag, Target::WeatherGround },
+    { RenderPipeline::WeatherAir, "Weather air pipeline",
+        shaders::fullscreenVert, shaders::weatherAirFrag, Target::PostScene },
+    { RenderPipeline::WeatherAirSoften, "Weather air soften pipeline",
+        shaders::fullscreenVert, shaders::weatherAirSoftenFrag, Target::PostScene },
+    { RenderPipeline::WeatherParticles, "Weather particles pipeline",
+        shaders::weatherParticleVert, shaders::weatherParticleFrag, Target::WeatherLayer },
+    { RenderPipeline::WeatherCompose, "Weather composite pipeline",
+        shaders::fullscreenVert, shaders::weatherComposeFrag, Target::PostScene },
     { RenderPipeline::Tonemap, "Tonemap pipeline",
         shaders::fullscreenVert, shaders::tonemapFrag, Target::PostDisplay },
     // The game's UI has its own fragment path and composites after the
@@ -466,6 +482,9 @@ private:
         // the scene must not replace or attenuate that semantic channel.
         blend.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
         blend.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+    } else if (target == Target::WeatherLayer) {
+        blend.blendEnable = VK_TRUE;
+        blend.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
     }
     return blend;
 }
@@ -487,6 +506,7 @@ private:
         case Target::ShadowMap: return VK_FORMAT_UNDEFINED;
         case Target::CloudLight: return cloudLightMapFormat;
         case Target::AmbientOcclusion: return VulkanPostTargets::ambientOcclusionFormat;
+        case Target::WeatherGround: return VulkanWeatherResources::groundMapFormat;
         case Target::Overlay:
         case Target::PostDisplay: return createInfo.colorFormat;
         default: return createInfo.sceneColorFormat;

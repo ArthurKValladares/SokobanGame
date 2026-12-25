@@ -376,6 +376,11 @@ bool MakerSession::setWaterLook(std::optional<BoardWater> water)
     return changeSetting(&PuzzleEditor::waterLook, &PuzzleEditor::setWaterLook, water);
 }
 
+bool MakerSession::setWeather(std::optional<BoardWeather> weather)
+{
+    return changeSetting(&PuzzleEditor::weather, &PuzzleEditor::setWeather, weather);
+}
+
 bool MakerSession::setLevelType(LevelType type)
 {
     return changeSetting(&PuzzleEditor::levelType, &PuzzleEditor::setLevelType, type);

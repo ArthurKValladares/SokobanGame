@@ -775,6 +775,46 @@ void testWaterKnowsHowFarTheShoreIs()
     CHECK(corners.contains({ -5, -5 }) && corners.contains({ columns + 5, 9 }));
 }
 
+void testBoardWeatherReachesGameplayAndEditorFrames()
+{
+    TEST("boardWeatherReachesGameplayAndEditorFrames");
+    const auto rain = BoardWeather::standard(WeatherKind::Rain);
+    const auto fog = BoardWeather::standard(WeatherKind::Fog);
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition(
+        { .layers = { { "C." } }, .weather = rain }, "weather");
+    GameplaySession session;
+    session.reset(puzzleBoard);
+    GameplayPresentation presentation;
+    presentation.resetEntities(session.state());
+    const PresentationSettings settings;
+    RenderFrameBuilder::GameplayInput input {
+        .manifest = testManifest(), .puzzle = puzzleBoard, .state = session.state(),
+        .projectedState = session.state(), .presentation = presentation, .settings = settings,
+    };
+    const auto weather = [&] { return RenderFrameBuilder::buildGameplay(input).lighting.weather; };
+    CHECK(weather().board == rain && weather().strength == 1.0f && !weather().roaming);
+    // In the overworld the screen in view decides.
+    input.worldGridBackgroundIslands = true;
+    CHECK(!weather().board);
+    input.overworldWeather = fog;
+    input.overworldWeatherStrength = 0.25f;
+    CHECK(weather().board == fog && weather().strength == 0.25f && weather().roaming);
+
+    TemporaryEditorProject project;
+    PuzzleEditor editor;
+    editor.initialize(project.source, project.runtime, {});
+    editor.newDocument(4, 3, false);
+    RenderFrameBuilder::EditorInput editorInput {
+        .manifest = testManifest(), .editor = editor, .settings = settings,
+    };
+    const auto edited = [&] { return RenderFrameBuilder::buildEditor(editorInput).lighting.weather.board; };
+    CHECK(!edited());
+    editor.setWeather(rain);
+    CHECK(edited() == rain);
+    editorInput.weatherPreview = fog;
+    CHECK(edited() == fog && editor.weather() == rain);
+}
+
 void testBoardWaterReachesGameplayAndEditorFrames()
 {
     TEST("boardWaterReachesGameplayAndEditorFrames");
@@ -9578,6 +9618,7 @@ int main()
     testBoardLightingReachesGameplayAndEditorFrames();
     testWaterKnowsHowFarTheShoreIs();
     testBoardWaterReachesGameplayAndEditorFrames();
+    testBoardWeatherReachesGameplayAndEditorFrames();
     testUpdatingNamedMoodRelightsLoadedScreens();
     testAnimationPreviewBuildsIsolatedStage();
     testIslandMistFollowsItsSwitchAndItsTunables();

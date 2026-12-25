@@ -770,6 +770,7 @@ add_library(sokoban_core STATIC
     src/engine/render/IsoScenePicking.cpp
     src/engine/render/IsoScenePreparer.cpp
     src/engine/render/IslandShadow.cpp
+    src/engine/render/WeatherLook.cpp
     src/engine/render/BackgroundIslands.cpp
     src/engine/render/BackgroundIslandBake.cpp
 )
@@ -968,8 +969,10 @@ add_library(sokoban_render_vulkan STATIC
     src/engine/render/SceneRecordingOutlines.cpp
     src/engine/render/SceneRecordingShadows.cpp
     src/engine/render/SceneRecordingUi.cpp
+    src/engine/render/SceneRecordingWeather.cpp
     src/engine/render/VulkanSceneDescriptors.cpp
     src/engine/render/VulkanWaterCellCache.cpp
+    src/engine/render/VulkanWeatherResources.cpp
     src/engine/render/VulkanShadowPass.cpp
     src/engine/render/VulkanFrameCapture.cpp
     src/engine/render/VulkanThumbnailPass.cpp
@@ -1641,6 +1644,10 @@ if(SOKOBAN_BUILD_TESTS)
             COMMAND sokoban_preview_rendering_tests --island-mist
         )
         set_tests_properties(island_mist PROPERTIES LABELS "vulkan;render" TIMEOUT 60)
+        add_test(NAME weather_render
+            COMMAND sokoban_preview_rendering_tests --weather
+        )
+        set_tests_properties(weather_render PROPERTIES LABELS "vulkan;render" TIMEOUT 120)
         add_test(NAME cloud_light
             COMMAND sokoban_preview_rendering_tests --cloud-light
         )
@@ -2136,6 +2143,10 @@ if(SOKOBAN_BUILD_TESTS)
     sokoban_add_test(NAME scene_draw_lanes
         LIBS sokoban_core
         SOURCES tests/SceneDrawLanesTests.cpp
+    )
+    sokoban_add_test(NAME weather_look
+        LIBS sokoban_core
+        SOURCES tests/WeatherLookTests.cpp
     )
     # Reads SkyCloudLayer.glsl as text and compares its constants to the CPU
     # twin's, as draw_mode does for DrawMode.glsl.

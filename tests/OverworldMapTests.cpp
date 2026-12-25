@@ -190,7 +190,42 @@ void testLightingEditsPreserveOverworldFingerprint()
     east.zoom = BoardZoom { .width = 2 };
     project.writeScreen(1, west);
     project.writeScreen(2, east);
+    west.weather = BoardWeather::standard(WeatherKind::Fog);
+    project.writeScreen(1, west);
     CHECK(OverworldMap::load(project.root).fingerprint() == original);
+}
+
+void testWeatherChangesHalfwayBetweenScreens()
+{
+    TEST("weatherChangesHalfwayBetweenScreens");
+    TestProject project("weather_transition");
+    auto west = westDefinition();
+    west.weather = BoardWeather::standard(WeatherKind::Rain);
+    auto east = eastDefinition();
+    project.writeScreen(1, west);
+    project.writeScreen(2, east);
+    project.writeLayout(eastWestLayout());
+    const auto map = OverworldMap::load(project.root);
+    CHECK(!map.board().weather());
+    GameState committed = rules::initialState(map.board());
+    committed.players.front().cell = { 2, 1, 1 };
+    GameState projected = committed;
+    projected.players.front().cell = { 3, 1, 1 };
+    const auto at = [&](float x) {
+        return calculateOverworldView(map, 1, committed, projected, { x, 1.0f, 1.0f });
+    };
+    const auto close = [](float a, float b) { return std::abs(a - b) < 0.001f; };
+    CHECK(at(2.0f).weather == west.weather && close(at(2.0f).weatherStrength, 1.0f));
+    CHECK(at(2.25f).weather == west.weather && close(at(2.25f).weatherStrength, 0.5f));
+    CHECK(close(at(2.5f).weatherStrength, 0.0f));
+    CHECK(!at(2.75f).weather);
+
+    // Between two screens with the same weather it goes on as it is.
+    east.weather = west.weather;
+    project.writeScreen(2, east);
+    const auto same = OverworldMap::load(project.root);
+    const auto view = calculateOverworldView(same, 1, committed, projected, { 2.5f, 1.0f, 1.0f });
+    CHECK(view.weather == west.weather && view.weatherStrength == 1.0f);
 }
 
 void testLayoutRoundTripIsCanonical()
@@ -876,6 +911,7 @@ int main()
         CHECK(map.board().tileAt({ 4, 1, 1 }) == TileType::LecternWest);
     }
     testCameraAndLightingRemainSpecificToEachOverworldScreen();
+    testWeatherChangesHalfwayBetweenScreens();
     testLightingEditsPreserveOverworldFingerprint();
     testLayoutRoundTripIsCanonical();
     testLayoutNumbersHaveToFit();

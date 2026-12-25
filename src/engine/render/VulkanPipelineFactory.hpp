@@ -66,6 +66,11 @@ enum class RenderPipeline : uint8_t {
     BloomWideHorizontal,
     BloomWideVertical,
     WorldTransition,
+    WeatherGround,
+    WeatherAir,
+    WeatherAirSoften,
+    WeatherParticles,
+    WeatherCompose,
     // Scene target -> display image. The one place a scene color becomes a
     // presentable one, which is why the range and encode decisions live in its
     // shader rather than scattered through the scene shaders.

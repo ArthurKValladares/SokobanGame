@@ -97,6 +97,11 @@ public:
         // from the active component.
         std::optional<BoardLighting> overworldLighting;
         std::optional<BoardWater> overworldWaterLook;
+        // Likewise its weather, and how much of it blows while the view moves
+        // from one screen to the next. Used with worldGridBackgroundIslands,
+        // where the composed board has no weather of its own.
+        std::optional<BoardWeather> overworldWeather;
+        float overworldWeatherStrength = 1.0f;
         // And its level type. A composed overworld is also too wide to bake
         // islands for from one camera, so its frames stand them on the
         // world's grid instead of reading the board's own.
@@ -217,6 +222,7 @@ public:
         std::optional<BoardLighting> lightingPreview;
         // Likewise the water, while its sliders are held.
         std::optional<BoardWater> waterLookPreview;
+        std::optional<BoardWeather> weatherPreview;
         const MoodLibrary* moodLibrary = nullptr;
         std::span<const GroundMaskPreview> groundMaskPreviews {};
         DecorationPickFilter decorationPickFilter = DecorationPickFilter::All;

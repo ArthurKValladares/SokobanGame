@@ -31,6 +31,7 @@ enum class VulkanGpuPhase : uint8_t {
     AtmosphereGlobalIntegration,
     AtmosphereGlobalComposite,
     AtmosphereVolumes,
+    Weather,
     Output,
     Count,
 };

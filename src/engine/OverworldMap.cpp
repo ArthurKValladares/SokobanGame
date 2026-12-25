@@ -214,6 +214,9 @@ void validateComponentDefinition(
     if (definition.waterLook && !definition.waterLook->valid()) {
         throw std::runtime_error("overworld screen " + name + " has an invalid water look");
     }
+    if (definition.weather && !definition.weather->valid()) {
+        throw std::runtime_error("overworld screen " + name + " has invalid weather");
+    }
     if (definition.layers.empty()) {
         throw std::runtime_error("overworld screen " + name + " has no layers");
     }
@@ -356,14 +359,15 @@ uint64_t fnvAppend(uint64_t hash, std::string_view text)
 }
 
 // Use the original on-disk representation for checkpoint and discovery keys.
-// In a single-layer screen the zoom, lighting and water look records can
-// also introduce @layer 0. What the islands look like moves nobody either.
+// In a single-layer screen the zoom, lighting, water look and weather records
+// can also introduce @layer 0. What the islands look like moves nobody either.
 std::vector<std::string> topologyLines(const Puzzle::Definition& definition)
 {
     auto topology = definition;
     topology.lighting.reset();
     topology.zoom.reset();
     topology.waterLook.reset();
+    topology.weather.reset();
     topology.islandBiome = IslandBiome::Woodland;
     // Unlock conditions do not affect geometry or saved positions.
     for (auto& flag : topology.selectors) flag.prerequisites.clear();

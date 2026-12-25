@@ -1,6 +1,7 @@
 #include "engine/render/DrawInstanceBudget.hpp"
 
 #include "engine/render/IsoScenePreparer.hpp"
+#include "engine/render/WeatherLook.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -29,7 +30,10 @@ uint64_t ordinarySceneDrawInstanceReserve(
     const uint64_t sceneDraws = saturatedAdd(
         saturatedAdd(scene.opaqueFaceIndices.size(), scene.translucentFaceIndices.size()),
         saturatedAdd(scene.opaqueModelIndices.size(), scene.translucentModelIndices.size()));
-    uint64_t reserve = saturatedAdd(scene.shadowFaces.size(), saturatedMultiply(sceneDraws, 2));
+    // The weather draws the casters a second time, from above.
+    uint64_t reserve = saturatedAdd(
+        saturatedMultiply(scene.shadowFaces.size(), weatherDrawn(frame) ? 2 : 1),
+        saturatedMultiply(sceneDraws, 2));
     for (const auto& chunk : scene.groundChunkDraws) {
         reserve = saturatedAdd(reserve, saturatedMultiply(chunk.tileCount, 2));
     }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/BoardWeather.hpp"
 #include "engine/FrameArray.hpp"
 #include "engine/GroundBlendMask.hpp"
 #include "engine/GroundBody.hpp"
@@ -458,6 +459,16 @@ struct RenderFrameData {
             float mediumOpenSky = 1.0f;
         };
 
+        // The level's weather (WeatherLook.hpp). None by default, so studio
+        // and test frames have clear air.
+        struct Weather {
+            std::optional<BoardWeather> board;
+            // How much of it blows while one weather makes way for another.
+            float strength = 1.0f;
+            // Whether the view travels over a larger world as it plays.
+            bool roaming = false;
+        };
+
         struct Stylization {
             // Neutral defaults keep standalone and studio frames unchanged.
             float diffuseSoftness = 0.0f;
@@ -481,6 +492,7 @@ struct RenderFrameData {
         Vec3 groundFogColor = atmosphere.color;
         IslandMist islandMist {};
         CloudLight cloudLight {};
+        Weather weather {};
         // Islands far below the board as scenery, with the mist that gathers
         // round them (BackgroundIslands.hpp). Off by default like the cloud
         // light, and drawn only in a frame that draws the sky. The values
@@ -1262,6 +1274,7 @@ struct RenderStats { // NOLINT(clang-analyzer-optin.performance.Padding)
     RenderPhaseTiming gpuAtmosphereGlobalIntegrationTiming {};
     RenderPhaseTiming gpuAtmosphereGlobalCompositeTiming {};
     RenderPhaseTiming gpuAtmosphereVolumesTiming {};
+    RenderPhaseTiming gpuWeatherTiming {};
     RenderPhaseTiming gpuOutputTiming {};
     uint64_t memorySampleIndex = 0; // Used by the debug UI to detect a fresh sample.
     uint64_t processResidentBytes = 0;

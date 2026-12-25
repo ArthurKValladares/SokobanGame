@@ -19,6 +19,10 @@ struct OverworldView {
     OverworldScreenId sourceScreen = 0;
     std::optional<BoardLighting> lighting;
     std::optional<BoardWater> waterLook;
+    // Fades from one screen's weather to the next while the view moves
+    // between them; everything else here changes once it has arrived.
+    std::optional<BoardWeather> weather;
+    float weatherStrength = 1.0f;
     // Floating or Grounded, as the active screen says.
     LevelType levelType = LevelType::Floating;
     // And what its islands look like.

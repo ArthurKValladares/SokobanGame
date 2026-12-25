@@ -854,6 +854,7 @@ private:
         uint64_t revision = 0;
         std::optional<BoardLighting> lighting;
         std::optional<BoardWater> water;
+        std::optional<BoardWeather> weather;
     };
     std::optional<LevelDrag> levelDrag_;
     std::optional<CameraDialog> cameraDialog_;

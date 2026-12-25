@@ -25,6 +25,7 @@
 #include "engine/render/VulkanWaterCellCache.hpp"
 #include "engine/render/VulkanSceneDescriptors.hpp"
 #include "engine/render/VulkanShadowPass.hpp"
+#include "engine/render/VulkanWeatherResources.hpp"
 #include "engine/render/VulkanPostTargets.hpp"
 #include "engine/render/VulkanSwapchainResources.hpp"
 #include "engine/render/VulkanThumbnailPass.hpp"
@@ -498,6 +499,7 @@ private:
     VkFormat shadowFormat_ = VK_FORMAT_D32_SFLOAT;
     VulkanShadowPass shadowPass_;
     VulkanColorTarget cloudLightMap_;
+    VulkanWeatherResources weather_;
     VulkanThumbnailPass thumbnailPass_;
     VulkanUiResources uiResources_;
 

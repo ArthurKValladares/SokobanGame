@@ -32,6 +32,7 @@ inline constexpr std::array gpuFramePhases {
     GpuFramePhaseMetadata { "atmosphere_global_integration", 14 },
     GpuFramePhaseMetadata { "atmosphere_global_composite", 14 },
     GpuFramePhaseMetadata { "atmosphere_volumes", 13 },
+    GpuFramePhaseMetadata { "weather", -1 },
     GpuFramePhaseMetadata { "output", -1 },
 };
 inline constexpr std::size_t gpuFramePhaseCount = gpuFramePhases.size();

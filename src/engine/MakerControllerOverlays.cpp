@@ -926,6 +926,7 @@ void MakerController::buildLevelPanel(WorkspaceFrame& frame)
         .sunAzimuthDegrees = presentationSettings_.lighting.sunAzimuthDegrees,
         .sunTiltDegrees = presentationSettings_.lighting.sunTiltDegrees,
     });
+    panel.weather = levelDrag_ && levelDrag_->weather ? levelDrag_->weather : editor.weather();
     if (!boardHasWater(editor)) return;
     const auto water = levelDrag_ && levelDrag_->water ? levelDrag_->water
                                                        : editor.waterLook();

@@ -1879,6 +1879,31 @@ void testMakerLightingFollowsTheDraft()
     CHECK(!reopened.editor().lighting());
 }
 
+void testMakerWeatherFollowsTheDraft()
+{
+    TEST("makerWeatherFollowsTheDraft");
+    TemporaryDraftDirectory directory;
+    MakerDraftStore store(directory.root);
+    MakerSession maker;
+    const auto snow = BoardWeather::standard(WeatherKind::Snow);
+    auto broken = snow;
+    broken.intensity = 2.0f;
+    CHECK(!maker.setWeather(broken) && !maker.hasUnsavedChanges());
+    CHECK(maker.setWeather(snow) && !maker.setWeather(snow));
+    CHECK(maker.hasUnsavedChanges());
+    CHECK(maker.undo() && !maker.editor().weather() && !maker.hasUnsavedChanges());
+    CHECK(maker.redo());
+    CHECK(maker.saveDraft(store, "Snowed in") == MakerSession::SaveDraftResult::Saved);
+
+    MakerSession reopened;
+    CHECK(reopened.loadDraft(store, "Snowed in"));
+    CHECK(reopened.editor().weather() == snow);
+    const auto played = reopened.buildPlaytestPuzzle();
+    CHECK(played && played->weather() == snow);
+    CHECK(reopened.setWeather(std::nullopt) && !reopened.editor().weather());
+    CHECK(reopened.newDraft(7, 3) && !reopened.editor().weather());
+}
+
 void testMakerWaterLookFollowsTheDraft()
 {
     TEST("makerWaterLookFollowsTheDraft");
@@ -4127,6 +4152,7 @@ int main()
     testBoardCameraAnglesFollowTheDraft();
     testMakerLightingFollowsTheDraft();
     testMakerWaterLookFollowsTheDraft();
+    testMakerWeatherFollowsTheDraft();
     testMakerZoomFollowsTheDraft();
     testMakerGroundMapsAndMaskStrokes();
     testMakerFillsAndPicksGroundTextures();

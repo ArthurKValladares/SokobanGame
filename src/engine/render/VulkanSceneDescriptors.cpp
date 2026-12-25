@@ -48,7 +48,9 @@ struct SceneBinding {
 };
 
 constexpr auto sceneBindings = std::to_array<SceneBinding>({
-    SceneBinding { 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_SHADER_STAGE_FRAGMENT_BIT },
+    // Weather particles ask in their vertices whether the sun reaches them.
+    SceneBinding { 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+        VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT },
     SceneBinding { 1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_SHADER_STAGE_FRAGMENT_BIT },
     SceneBinding { 3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_SHADER_STAGE_FRAGMENT_BIT },
     SceneBinding { 5, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_SHADER_STAGE_FRAGMENT_BIT },
@@ -72,6 +74,15 @@ constexpr auto sceneBindings = std::to_array<SceneBinding>({
         VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT },
     SceneBinding { 17, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_SHADER_STAGE_FRAGMENT_BIT },
     SceneBinding { 18, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_SHADER_STAGE_FRAGMENT_BIT },
+    // The weather's: the board from above, as depth and as heights, its
+    // noise, the air as it is marched and evened out, and its particles.
+    SceneBinding { 19, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_SHADER_STAGE_FRAGMENT_BIT },
+    SceneBinding { 20, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+        VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT },
+    SceneBinding { 21, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_SHADER_STAGE_FRAGMENT_BIT },
+    SceneBinding { 22, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_SHADER_STAGE_FRAGMENT_BIT },
+    SceneBinding { 23, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_SHADER_STAGE_FRAGMENT_BIT },
+    SceneBinding { 24, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_SHADER_STAGE_FRAGMENT_BIT },
 });
 
 // The type a binding was declared with. Returning MAX_ENUM for an unknown
@@ -417,6 +428,12 @@ void VulkanSceneDescriptors::updateInternal(
         std::pair { "uiFont", resources.uiFont.valid() },
         std::pair { "uiCurves", resources.uiCurves.valid() },
         std::pair { "cloudLight", resources.cloudLight.valid() },
+        std::pair { "weatherGroundDepth", resources.weatherGroundDepth.valid() },
+        std::pair { "weatherGround", resources.weatherGround.valid() },
+        std::pair { "weatherNoise", resources.weatherNoise.valid() },
+        std::pair { "weatherAirMarch", resources.weatherAirMarch.valid() },
+        std::pair { "weatherAir", resources.weatherAir.valid() },
+        std::pair { "weatherParticles", resources.weatherParticles.valid() },
         std::pair { "skinning", resources.skinning.valid() },
         std::pair { "drawInstances", resources.drawInstances.valid() },
         std::pair { "materials", resources.materials.valid() },
@@ -511,6 +528,36 @@ void VulkanSceneDescriptors::updateInternal(
         .imageView = resources.cloudLight.imageView,
         .imageLayout = resources.cloudLight.imageLayout,
     };
+    const VkDescriptorImageInfo weatherGroundDepth {
+        .sampler = resources.weatherGroundDepth.sampler,
+        .imageView = resources.weatherGroundDepth.imageView,
+        .imageLayout = resources.weatherGroundDepth.imageLayout,
+    };
+    const VkDescriptorImageInfo weatherGround {
+        .sampler = resources.weatherGround.sampler,
+        .imageView = resources.weatherGround.imageView,
+        .imageLayout = resources.weatherGround.imageLayout,
+    };
+    const VkDescriptorImageInfo weatherNoise {
+        .sampler = resources.weatherNoise.sampler,
+        .imageView = resources.weatherNoise.imageView,
+        .imageLayout = resources.weatherNoise.imageLayout,
+    };
+    const VkDescriptorImageInfo weatherAirMarch {
+        .sampler = resources.weatherAirMarch.sampler,
+        .imageView = resources.weatherAirMarch.imageView,
+        .imageLayout = resources.weatherAirMarch.imageLayout,
+    };
+    const VkDescriptorImageInfo weatherAir {
+        .sampler = resources.weatherAir.sampler,
+        .imageView = resources.weatherAir.imageView,
+        .imageLayout = resources.weatherAir.imageLayout,
+    };
+    const VkDescriptorImageInfo weatherParticles {
+        .sampler = resources.weatherParticles.sampler,
+        .imageView = resources.weatherParticles.imageView,
+        .imageLayout = resources.weatherParticles.imageLayout,
+    };
     // Thirteen hand-written VkWriteDescriptorSet blocks, in the binding order
     // 3, 4, 0, 1, 5, 6, ... - each repeating its binding number and its
     // descriptor type beside the one thing that actually differed. The order
@@ -535,6 +582,12 @@ void VulkanSceneDescriptors::updateInternal(
         SceneWriteSource { 16, nullptr, &waterCells },
         SceneWriteSource { 17, &uiCurves, nullptr },
         SceneWriteSource { 18, &cloudLight, nullptr },
+        SceneWriteSource { 19, &weatherGroundDepth, nullptr },
+        SceneWriteSource { 20, &weatherGround, nullptr },
+        SceneWriteSource { 21, &weatherNoise, nullptr },
+        SceneWriteSource { 22, &weatherAirMarch, nullptr },
+        SceneWriteSource { 23, &weatherAir, nullptr },
+        SceneWriteSource { 24, &weatherParticles, nullptr },
     };
 
     std::array<VkWriteDescriptorSet, sceneBindings.size()> writes {};
@@ -771,6 +824,9 @@ void VulkanSceneDescriptors::updateFrame(
     uniform.cloudLightProjection = clouds.projection;
     uniform.cloudLightMapArea = clouds.mapArea;
     uniform.cloudLightStrength = clouds.strength;
+    if (camera.weather) {
+        uniform.weather = *camera.weather;
+    }
     const WindLanes wind = windLanes(lighting, effectAnimationTimeSeconds);
     uniform.windDirectionAndTime = wind.directionAndTime;
     uniform.windSway = wind.sway;

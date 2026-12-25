@@ -1045,7 +1045,7 @@ void testLevelSlidersRecordOneEdit(const FontAtlas& font)
     CHECK(editor.lighting() && editor.lighting()->sunAzimuthDegrees == angle);
     CHECK(session.undo() && !session.canUndo());
 
-    // The water controls come with the water, below everything else.
+    // On a dry board the weather is the last of the panel.
     const auto palette = MakerView::layout(viewportSize).palette;
     const auto scrollToEnd = [&] {
         for (int i = 0; i < 40; ++i) {
@@ -1054,6 +1054,25 @@ void testLevelSlidersRecordOneEdit(const FontAtlas& font)
             fixture.frame(wheel, {}, palette.position + Vec2 { 60.0f, 200.0f });
         }
     };
+    const float lastRow = palette.position.y + palette.size.y - 57.0f;
+    scrollToEnd();
+    CHECK(!editor.weather());
+    fixture.clickUi({ 120.0f, lastRow });
+    CHECK(editor.weather() == BoardWeather::standard(weatherKinds.front().kind));
+    fixture.frame({});
+    scrollToEnd();
+    const auto authored = editor.weather();
+    CHECK(preview().lighting.weather.board == authored);
+    hold({ 100.0f, lastRow }, { 200.0f, lastRow }); // Keep the board clear
+    CHECK(editor.weather() == authored && preview().lighting.weather.board != authored);
+    release({ 200.0f, lastRow });
+    CHECK(editor.weather() && editor.weather() != authored);
+    CHECK(preview().lighting.weather.board == editor.weather());
+    CHECK(session.undo() && editor.weather() == authored);
+    CHECK(session.undo() && !editor.weather() && !session.canUndo());
+    fixture.frame({});
+
+    // The water controls come with the water, below everything else.
     CHECK(session.setWaterLayer(true));
     fixture.frame({});
     scrollToEnd();

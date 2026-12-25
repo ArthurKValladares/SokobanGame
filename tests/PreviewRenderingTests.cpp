@@ -4934,6 +4934,96 @@ void verifyIslandShadow(SDL_Window* window, const std::filesystem::path& root,
         "Vulkan validation reported an island shadow rendering error");
 }
 
+// Every weather over a small board: it has to be seen, move, fade out to
+// exactly the clear picture, and leave the view from above alone. With an
+// output directory the pictures are kept, and so is the Maker's panel.
+void verifyWeather(SDL_Window* window, const std::filesystem::path& root,
+    FontAtlas& font, const AssetManifest& manifest, const std::filesystem::path& cache,
+    const std::optional<std::filesystem::path>& evidence)
+{
+    if (evidence) std::filesystem::create_directories(*evidence);
+    {
+        VulkanRenderer renderer(window, root, cache, manifest, font,
+            AntiAliasingMode::None, 100, { .vsync = false }, {}, false, true, true, false);
+        UiContext ui(font);
+        const auto capture = [&](std::optional<BoardWeather> weather, float time, float strength = 1.0f,
+                                 RenderViewMode mode = RenderViewMode::Isometric3D) {
+            auto frame = scene({ 0.24f, 0.30f, 0.18f, 1.0f }, false);
+            frame.viewMode = mode;
+            frame.skyCloudsEnabled = false;
+            frame.lighting.weather = { .board = weather, .strength = strength };
+            for (int slot = 0; slot < 3; ++slot) {
+                frame.effectAnimationTimeSeconds = time;
+                ui.beginFrame({ 640, 360 }, {}, false, false);
+                ui.endFrame();
+                renderer.beginDebugUiFrame();
+                renderer.drawFrame(renderer.prepareFrame(frame), ui.drawData(), false);
+                verify(!renderer.hasFatalFailure(), "Weather failed to render");
+            }
+            return renderer.captureRenderedFrame();
+        };
+        const auto change = [](const ImageData& a, const ImageData& b) {
+            return difference(a, b, 0, 0, a.width, a.height);
+        };
+        const auto clear = capture({}, 5.0f);
+        const auto clearAbove = capture({}, 5.0f, 1.0f, RenderViewMode::TopDown2D);
+        for (const auto& kind : weatherKinds) {
+            auto weather = BoardWeather::standard(kind.kind);
+            weather.intensity = 1.0f;
+            const auto full = capture(weather, 5.0f);
+            const auto later = capture(weather, 7.3f);
+            weather.intensity = 0.2f;
+            const auto faint = capture(weather, 5.0f);
+            std::cout << "Weather " << kind.name << ": full=" << change(clear, full)
+                      << ", faint=" << change(clear, faint) << ", moves=" << change(full, later) << '\n';
+            if (evidence) saveRippleEvidence(*evidence / (std::string(kind.name) + ".png"), full);
+            verify(change(clear, full) > 0.4, "A weather is not visible");
+            verify(change(clear, faint) < change(clear, full), "A weather does not grow with its intensity");
+            verify(change(full, later) > 0.02, "A weather does not move");
+            verify(change(clear, capture(weather, 5.0f, 0.0f)) == 0.0, "A faded weather left a trace");
+            verify(change(clearAbove, capture(weather, 5.0f, 1.0f, RenderViewMode::TopDown2D)) == 0.0,
+                "A weather was drawn in the view from above");
+        }
+    }
+    if (evidence) {
+        verify(SDL_SetWindowSize(window, 1280, 900), SDL_GetError());
+        SDL_PumpEvents();
+        VulkanRenderer renderer(window, root, cache, manifest, font,
+            AntiAliasingMode::None, 100, { .vsync = false }, {}, false, true, true, false);
+        const auto extent = renderer.renderExtent();
+        const Vec2 viewport { static_cast<float>(extent.width), static_cast<float>(extent.height) };
+        MakerSession maker;
+        const auto rain = BoardWeather::standard(WeatherKind::Rain);
+        verify(maker.setWeather(rain), "The Maker refused a weather");
+        const PresentationSettings settings;
+        auto frame = RenderFrameBuilder::buildEditor({
+            .manifest = manifest, .editor = maker.editor(), .settings = settings,
+            .allowBoardExpansion = false,
+        });
+        frame.skyCloudsEnabled = false;
+        frame.effectAnimationTimeSeconds = 5.0f;
+        renderer.waitForAssets(renderAssetRequirementsForFrame(frame));
+        MakerViewState state { .draftName = "Weather" };
+        state.panel = MakerPanel::LevelProperties;
+        state.levelPanel.hasBoardLighting = true;
+        state.levelPanel.weather = rain;
+        UiContext ui(font);
+        MakerView view;
+        const auto layout = MakerView::layout(viewport);
+        for (int draw = 0; draw < 24; ++draw) {
+            ui.beginFrame(viewport, { .position = layout.palette.position + layout.palette.size * 0.5f });
+            ui.setSceneViewport(layout.board);
+            (void)view.draw(ui, layout, state, { .wheelY = draw < 8 ? -1.0f : 0.0f });
+            ui.endFrame();
+            renderer.beginDebugUiFrame();
+            renderer.drawFrame(renderer.prepareFrame(frame), ui.drawData(), true);
+            verify(!renderer.hasFatalFailure(), "The Maker's weather failed to render");
+        }
+        saveRippleEvidence(*evidence / "maker.png", renderer.captureRenderedFrame());
+    }
+    verify(vulkanDebug::validationErrorCount() == 0, "Vulkan validation reported a weather rendering error");
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -5032,6 +5122,12 @@ int main(int argc, char** argv)
         if (argc > 1 && std::string_view(argv[1]) == "--island-mist") {
             verifyIslandMist(window.get(), root, font, manifest, temp.path() / "cache.bin");
             std::cout << "Island mist GPU regression passed\n";
+            return 0;
+        }
+        if (argc > 1 && std::string_view(argv[1]) == "--weather") {
+            verifyWeather(window.get(), root, font, manifest, temp.path() / "cache.bin",
+                argc > 2 ? std::optional<std::filesystem::path>(argv[2]) : std::nullopt);
+            std::cout << "Weather GPU regression passed\n";
             return 0;
         }
         if (argc > 1 && std::string_view(argv[1]) == "--cloud-light") {

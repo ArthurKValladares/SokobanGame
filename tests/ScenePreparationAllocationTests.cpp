@@ -9,6 +9,7 @@
 #include "engine/FrameArray.hpp"
 #include "engine/TileTypes.hpp"
 #include "engine/render/IsoScenePreparer.hpp"
+#include "engine/render/WeatherLook.hpp"
 #include "engine/render/GroundChunkGeometry.hpp"
 #include "engine/render/ProcessedGroundArtifact.hpp"
 #include "engine/render/AnimationController.hpp"
@@ -40,6 +41,7 @@
 #include <functional>
 #include <iostream>
 #include <limits>
+#include <memory>
 #include <new>
 #include <span>
 #include <string>
@@ -822,6 +824,38 @@ void testOverworldFrameAllocations()
     }
 }
 
+void testWeatherFrameAllocations()
+{
+    using namespace sokoban;
+    RenderFrameData frame;
+    frame.viewMode = RenderViewMode::Isometric3D;
+    frame.boardWidth = 12;
+    frame.boardHeight = 9;
+    for (int cell = 0; cell < 12 * 9; ++cell) {
+        frame.tiles.push_back({
+            .position = { static_cast<float>(cell % 12), static_cast<float>(cell / 12) },
+            .size = { 1.0f, 1.0f },
+            .height = 1.0f,
+            .groundTop = true,
+        });
+    }
+    const auto ground = std::make_unique<WeatherGround>();
+    WeatherClock clock;
+    float time = 0.0f;
+    for (const auto& kind : weatherKinds) {
+        frame.lighting.weather.board = BoardWeather::standard(kind.kind);
+        checkNoFrameAllocations("weather", [&] {
+            time += 0.016f;
+            surveyWeatherGround(frame, *ground);
+            clock.advance(time, *frame.lighting.weather.board);
+            const auto uniform = weatherUniform(frame, *ground, clock);
+            WeatherParticleDraws storage;
+            const auto draws = weatherParticleDraws(frame, *ground, storage);
+            CHECK(uniform.timeAndAmount.y > 0.0f && draws.size() <= storage.size());
+        });
+    }
+}
+
 void testInputFrameAllocations()
 {
     using namespace sokoban;
@@ -1243,6 +1277,7 @@ int main()
     testDualSceneFrameAllocations();
     testAnimationRequestAllocations();
     testOverworldFrameAllocations();
+    testWeatherFrameAllocations();
     testInputFrameAllocations();
     testMenuFrameAllocations();
     testProfilerFrameAllocations();

@@ -24,6 +24,8 @@ void showOverworldView(RenderFrameBuilder::GameplayInput& input,
 {
     input.overworldLighting = view.lighting;
     input.overworldWaterLook = view.waterLook;
+    input.overworldWeather = view.weather;
+    input.overworldWeatherStrength = view.weatherStrength;
     input.overworldLevelType = view.levelType;
     input.overworldIslandBiome = view.islandBiome;
     input.worldGridBackgroundIslands = true;

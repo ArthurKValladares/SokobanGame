@@ -1,5 +1,6 @@
 @groundsplat {"base":"GroundDarkBasalt","body":"ledges","color":[0.25,0.75,0.3499999940395355],"detail":"GroundCrackedClay","mask":"GroundSplatMapPuzzle10","name":"Ground","rock":[0.5,0.4000000059604645,0.38999998569488525],"texture2":"GroundRedSandstone"}
 @lighting {"azimuth":-160.0,"customMood":{"name":"Ashfall","palette":{"ambientColor":[0.41999998688697815,0.25999999046325684,0.25999999046325684],"ambientIntensity":0.5,"atmosphereColor":[0.44999998807907104,0.30000001192092896,0.2800000011920929],"groundFog":0.550000011920929,"groundFogColor":[0.46000000834465027,0.3400000035762787,0.3100000023841858],"skyTint":[0.699999988079071,0.44999998807907104,0.4000000059604645],"sunColor":[1.0,0.46000000834465027,0.2199999988079071],"sunIntensity":1.5}},"mood":"golden-hour","tilt":60.0}
+@weather {"clear":0.3499999940395355,"direction":20.0,"intensity":0.44999998807907104,"kind":"ash","wind":0.20000000298023224}
 @level {"islands":"volcanic","type":"floating"}
 @islands {"placed":[{"at":[-16.9375,-27.125,-41.625],"key":1661564173,"kind":2,"scale":0.859375,"turn":214.0},{"at":[41.875,-52.5625,-69.5],"far":true,"key":1825299245,"kind":1,"scale":1.703125,"turn":106.0}],"seed":917490205}
 @decoration {"model":"TileDecorationScreeEdge03","position":[3.5,0.5,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}

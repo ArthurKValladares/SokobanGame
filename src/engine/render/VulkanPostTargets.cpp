@@ -4,6 +4,7 @@
 #include "engine/render/LightingConfig.hpp"
 #include "engine/render/SsaoMath.hpp"
 
+#include <algorithm>
 #include <utility>
 
 namespace sokoban {
@@ -117,6 +118,14 @@ void VulkanPostTargets::create(
     bloomExtract.create(allocator, device, sceneColorFormat, blurred,
         "Bloom extract and horizontal blur");
     bloom.create(allocator, device, sceneColorFormat, blurred, "Bloom vertical blur");
+    // Half the size, and never much more than a thousand pixels across: the
+    // air is soft, and each pixel of it is a march.
+    constexpr uint32_t airWidth = 960;
+    const VkExtent2D air = dividedExtent(
+        renderExtent, std::max(2U, (renderExtent.width + airWidth - 1U) / airWidth));
+    weatherAirMarch.create(allocator, device, sceneColorFormat, air, "Weather air march");
+    weatherAir.create(allocator, device, sceneColorFormat, air, "Weather air");
+    weatherParticles.create(allocator, device, sceneColorFormat, renderExtent, "Weather particles");
 }
 
 VkExtent2D atmosphereIntegrationExtent(VkExtent2D viewExtent)

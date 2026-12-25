@@ -109,6 +109,12 @@ void testPuzzleWorkspace(const FontAtlas& font)
         if (!found) fixture.clickUi(toolbarButton(font, tab));
         const std::string name = "maker_tab_" + std::to_string(static_cast<int>(tab));
         checkFrames(name.c_str(), fixture);
+        if (tab == MakerCommand::ShowLevelProperties) {
+            // With weather the panel has its four sliders as well.
+            CHECK(session.setWeather(BoardWeather::standard(WeatherKind::Rain)));
+            checkFrames("maker_level_weather", fixture);
+            CHECK(session.undo());
+        }
         if (tab != MakerCommand::ShowProblems) continue;
         // The panel keeps its list while the board stays the same, and follows
         // it when it does not.

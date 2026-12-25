@@ -134,6 +134,12 @@ constexpr ScalarKind scalarKindOf<RockScratchUniform>()
 }
 
 template <>
+constexpr ScalarKind scalarKindOf<WeatherUniform>()
+{
+    return ScalarKind::Aggregate;
+}
+
+template <>
 constexpr ScalarKind scalarKindOf<WaterContactUniform>()
 {
     return ScalarKind::Aggregate;
@@ -451,6 +457,7 @@ std::vector<ExpectedBlock> expectedBlocks()
                 offsetof(SceneFrameUniform, islandShadowArea),
                 offsetof(SceneFrameUniform, islandShadowPlane),
                 offsetof(SceneFrameUniform, islandShadowGrid),
+                offsetof(SceneFrameUniform, weather),
             },
             // A uniform block: its members sit directly in the block.
             .elementStride = std::nullopt,
@@ -485,6 +492,7 @@ std::vector<ExpectedBlock> expectedBlocks()
                 SOKOBAN_MEMBER_KIND(SceneFrameUniform, islandShadowArea),
                 SOKOBAN_MEMBER_KIND(SceneFrameUniform, islandShadowPlane),
                 SOKOBAN_MEMBER_KIND(SceneFrameUniform, islandShadowGrid),
+                SOKOBAN_MEMBER_KIND(SceneFrameUniform, weather),
             },
         },
         ExpectedBlock {

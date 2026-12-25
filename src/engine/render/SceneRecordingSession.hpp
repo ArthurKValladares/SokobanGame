@@ -186,6 +186,7 @@ private:
     void beginFrameStats();
     void recordFrameSetup();
     void writeViewUniforms();
+    [[nodiscard]] WeatherUniform weatherFor(const SceneInput& scene);
     void recordGameRendering();
     void recordAmbientPasses();
     void recordPreviewRendering(const SceneInput& preview);
@@ -238,8 +239,10 @@ private:
         const std::vector<PointShadowModelState>& models,
         std::optional<uint32_t> firstCasterInstance);
     void beginShadowMap(uint32_t size);
-    void drawSunShadowFaces(const PreparedRenderScene& scene);
-    void drawGroundChunkShadows(const PreparedRenderScene& scene);
+    void drawShadowCasters(
+        const SceneInput& scene, const ShadowRenderLayout& layout, uint32_t mapSize);
+    void drawShadowFaces(const PreparedRenderScene& scene, const ShadowRenderLayout& layout);
+    void drawGroundChunkShadows(const PreparedRenderScene& scene, const ShadowRenderLayout& layout);
     template <typename Project>
     void drawModelShadow(const Tile& tile, float animationTimeSeconds, Project&& project);
 
@@ -273,6 +276,11 @@ private:
     [[nodiscard]] static AtmosphereMedium fogOfWar(
         const RenderFrameData& frame, const RenderFrameData::OverworldFogVolume& volume);
     void recordAtmosphereMedium(const AtmosphereView& view, const AtmosphereMedium& medium);
+
+    // ---- SceneRecordingWeather.cpp ----
+    void recordWeather();
+    void recordWeatherGround();
+    void recordWeatherParticles();
 
     // ---- SceneRecordingBackground.cpp ----
     void drawBackground(const ScenePass& pass);
@@ -386,6 +394,7 @@ private:
     VulkanSwapchainResources& swapchain_;
     VulkanShadowPass& shadowPass_;
     VulkanColorTarget& cloudLightMap_;
+    VulkanWeatherResources& weather_;
     VulkanPostTargets& postTargets_;
     VulkanWaterCellCache& waterCellCache_;
     VulkanSceneDescriptors& descriptors_;

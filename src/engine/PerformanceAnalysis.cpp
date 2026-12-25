@@ -146,6 +146,8 @@ constexpr PhaseRule gpuPhaseRules[] {
         "Measure occlusion resolution, sample count, snapshot bandwidth, and composite cost separately." },
     { "gpu-atmosphere", "Atmosphere is a dominant GPU pass", &RenderStats::gpuAtmosphereTiming,
         "Reduce ray-march work or render resolution and verify quality with matched evidence captures." },
+    { "gpu-weather", "Weather is a dominant GPU pass", &RenderStats::gpuWeatherTiming,
+        "Measure the air march, the particle count, and the composite separately before lowering the resolution of the air." },
     { "gpu-output", "Output and UI are a dominant GPU pass", &RenderStats::gpuOutputTiming,
         "Inspect fullscreen bandwidth, tone mapping, UI overdraw, and final target transitions." },
 };

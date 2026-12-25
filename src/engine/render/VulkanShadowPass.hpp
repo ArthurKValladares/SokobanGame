@@ -41,6 +41,13 @@ public:
         VkCommandBuffer commandBuffer,
         RenderStats& stats);
 
+    // Opens a pass that clears a square depth map and draws in it alone.
+    static void beginMap(
+        VkCommandBuffer commandBuffer,
+        VkImageView view,
+        uint32_t size,
+        RenderStats& stats);
+
     [[nodiscard]] VkFormat format() const { return format_; }
     [[nodiscard]] VkImageView imageView() const { return image_.view; }
     [[nodiscard]] VkSampler sampler() const { return sampler_; }
@@ -54,12 +61,6 @@ private:
         static_cast<uint32_t>(RenderFrameData::pointLightCapacity * 6);
 
     void createPointImage();
-    static void beginMap(
-        VkCommandBuffer commandBuffer,
-        VkImageView view,
-        uint32_t size,
-        RenderStats& stats);
-
     VkDevice device_ = VK_NULL_HANDLE;
     VulkanMemoryAllocator* allocator_ = nullptr;
     VkFormat format_ = VK_FORMAT_UNDEFINED;

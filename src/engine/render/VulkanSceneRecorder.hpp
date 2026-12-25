@@ -5,6 +5,7 @@
 #include "engine/render/IslandShadow.hpp"
 #include "engine/render/PointShadowFaceCache.hpp"
 #include "engine/render/RenderTypes.hpp"
+#include "engine/render/WeatherLook.hpp"
 #include "engine/ui/Ui.hpp"
 
 #include <vulkan/vulkan.h>
@@ -23,6 +24,7 @@ class VulkanPipelineFactory;
 class VulkanSceneDescriptors;
 class VulkanShadowPass;
 class VulkanColorTarget;
+class VulkanWeatherResources;
 struct VulkanPostTargets;
 class VulkanWaterCellCache;
 class VulkanSwapchainResources;
@@ -51,6 +53,7 @@ public:
         VulkanSwapchainResources& swapchain;
         VulkanShadowPass& shadowPass;
         VulkanColorTarget& cloudLightMap;
+        VulkanWeatherResources& weather;
         VulkanPostTargets& postTargets;
         VulkanWaterCellCache& waterCellCache;
         VulkanSceneDescriptors& sceneDescriptors;
@@ -144,6 +147,10 @@ private:
     // preview that brings its own frame.
     IslandShadowCache islandShadow_;
     IslandShadowCache previewIslandShadow_;
+    // The board as the main view's weather meets it, and how far its wind has
+    // blown.
+    WeatherGround weatherGround_;
+    WeatherClock weatherClock_;
     std::array<std::vector<PointShadowModelState>,
         RenderFrameData::pointLightCapacity> pointShadowModelStateScratch_;
     std::unique_ptr<Scratch> scratch_;

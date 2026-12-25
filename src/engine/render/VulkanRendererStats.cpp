@@ -36,6 +36,7 @@ constexpr std::array gpuPhaseTimings {
     GpuPhaseTiming { &RenderStats::gpuAtmosphereGlobalIntegrationTiming, VulkanGpuPhase::AtmosphereGlobalIntegration },
     GpuPhaseTiming { &RenderStats::gpuAtmosphereGlobalCompositeTiming, VulkanGpuPhase::AtmosphereGlobalComposite },
     GpuPhaseTiming { &RenderStats::gpuAtmosphereVolumesTiming, VulkanGpuPhase::AtmosphereVolumes },
+    GpuPhaseTiming { &RenderStats::gpuWeatherTiming, VulkanGpuPhase::Weather },
     GpuPhaseTiming { &RenderStats::gpuOutputTiming, VulkanGpuPhase::Output },
 };
 static_assert(gpuPhaseTimings.size() == static_cast<std::size_t>(VulkanGpuPhase::Count));

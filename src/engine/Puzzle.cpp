@@ -50,6 +50,7 @@ Puzzle Puzzle::loadFromDefinition(Definition definition, std::string_view source
         puzzle.cameraAngles_ = definition.cameraAngles;
         puzzle.lighting_ = definition.lighting;
         puzzle.waterLook_ = definition.waterLook;
+        puzzle.weather_ = definition.weather;
         puzzle.levelType_ = definition.levelType;
         puzzle.islandBiome_ = definition.islandBiome;
         if (definition.levelType == LevelType::Floating && definition.backgroundIslands.islands) {

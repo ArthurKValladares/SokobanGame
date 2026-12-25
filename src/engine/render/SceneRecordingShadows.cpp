@@ -70,20 +70,28 @@ void SceneRecordingSession::recordShadowMaps(const SceneInput& scene)
 
 void SceneRecordingSession::recordSunShadowMap(const SceneInput& scene)
 {
-    const PreparedRenderScene& prepared = scene.prepared;
     shadowPass_.begin(commandBuffer_, stats_);
-    beginShadowMap(config::shadowMapSize);
-    drawSunShadowFaces(prepared);
-    drawGroundChunkShadows(prepared);
+    drawShadowCasters(scene, scene.prepared.shadowLayout, config::shadowMapSize);
+    shadowPass_.end(commandBuffer_, stats_);
+}
+
+// Everything that casts a shadow, seen along parallel rays. The weather sees
+// the board from above in the same way.
+void SceneRecordingSession::drawShadowCasters(
+    const SceneInput& scene, const ShadowRenderLayout& layout, uint32_t mapSize)
+{
+    const PreparedRenderScene& prepared = scene.prepared;
+    beginShadowMap(mapSize);
+    drawShadowFaces(prepared, layout);
+    drawGroundChunkShadows(prepared, layout);
     for (const std::size_t tileIndex : prepared.shadowModelIndices) {
         const Tile& tile = scene.frameData.tiles[tileIndex];
         if (models_.tileReadyForDraw(tile, frameIndex_)) {
             drawModelShadow(tile, scene.frameData.effectAnimationTimeSeconds, [&](Vec3 point) {
-                return IsoScenePreparer::projectShadowPoint(prepared.shadowLayout, point);
+                return IsoScenePreparer::projectShadowPoint(layout, point);
             });
         }
     }
-    shadowPass_.end(commandBuffer_, stats_);
 }
 
 // Renders the six cube faces of one point light, or keeps the cached faces
@@ -240,7 +248,8 @@ void SceneRecordingSession::beginShadowMap(uint32_t size)
 // All faces go out as one instanced draw, so it may cover only the entries
 // that are really handed out; see contiguousDrawInstances. Faces past them are
 // still written, to be counted as dropped.
-void SceneRecordingSession::drawSunShadowFaces(const PreparedRenderScene& scene)
+void SceneRecordingSession::drawShadowFaces(
+    const PreparedRenderScene& scene, const ShadowRenderLayout& layout)
 {
     const uint32_t count = contiguousDrawInstances(
         scene.shadowFaces.size(), models_.availableDrawInstances());
@@ -248,7 +257,7 @@ void SceneRecordingSession::drawSunShadowFaces(const PreparedRenderScene& scene)
     for (const std::array<Vec3, 4>& face : scene.shadowFaces) {
         const uint32_t instance = writeDrawInstance({
             .vertices = projectQuad(face, [&](Vec3 point) {
-                return IsoScenePreparer::projectShadowPoint(scene.shadowLayout, point);
+                return IsoScenePreparer::projectShadowPoint(layout, point);
             }),
         });
         first = first.value_or(instance);
@@ -264,14 +273,15 @@ void SceneRecordingSession::drawSunShadowFaces(const PreparedRenderScene& scene)
     countGeometry(6, count);
 }
 
-void SceneRecordingSession::drawGroundChunkShadows(const PreparedRenderScene& scene)
+void SceneRecordingSession::drawGroundChunkShadows(
+    const PreparedRenderScene& scene, const ShadowRenderLayout& layout)
 {
     if (!scene.groundChunks || scene.groundChunkDraws.empty()) {
         return;
     }
     bindPipeline(RenderPipeline::GroundChunkShadow);
     pushConstants(GpuDrawInstance {
-        .vertices = matrixColumns(shadowClipFromWorld(scene.shadowLayout)),
+        .vertices = matrixColumns(shadowClipFromWorld(layout)),
     });
     for (const PreparedGroundChunkDraw& draw : scene.groundChunkDraws) {
         const auto mesh = groundChunks_.mesh(scene.groundChunks.get(), draw.chunkIndex);

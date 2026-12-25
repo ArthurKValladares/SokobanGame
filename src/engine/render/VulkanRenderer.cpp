@@ -302,6 +302,12 @@ VulkanRenderer::StartupTimes VulkanRenderer::createStartupResources(
         cloudLightMapFormat,
         cloudLightMapExtent,
         "Cloud light map");
+    weather_.create(
+        deviceContext_.memoryAllocator(),
+        deviceContext_.device(),
+        deviceContext_.commandPool(),
+        deviceContext_.graphicsQueue(),
+        shadowFormat_);
     times.shadowResources = stopwatch.lap();
     uiResources_.create(
         deviceContext_.memoryAllocator(),
@@ -369,6 +375,7 @@ VulkanRenderer::~VulkanRenderer()
 
     shadowPass_.destroy();
     cloudLightMap_.destroy();
+    weather_.destroy();
     gpuProfiler_.destroy();
     pipelineCache_.destroy();
 }
@@ -868,6 +875,7 @@ void VulkanRenderer::recordFrame(
             .swapchain = *activeResources_.swapchain,
             .shadowPass = shadowPass_,
             .cloudLightMap = cloudLightMap_,
+            .weather = weather_,
             .postTargets = activeResources_.postTargets,
             .waterCellCache = *activeResources_.waterCellCache,
             .sceneDescriptors =
@@ -1347,6 +1355,16 @@ VulkanSceneDescriptors::Resources VulkanRenderer::descriptorResources(
         },
         .uiCurves = { .sampler = uiResources_.curveSampler(), .imageView = uiResources_.curveImageView() },
         .cloudLight = sampled(cloudLightMap_),
+        .weatherGroundDepth = {
+            .sampler = shadowPass_.sampler(),
+            .imageView = weather_.groundDepthView(),
+            .imageLayout = VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL,
+        },
+        .weatherGround = sampled(weather_.groundMap()),
+        .weatherNoise = { .sampler = weather_.noiseSampler(), .imageView = weather_.noiseView() },
+        .weatherAirMarch = sampled(resources.postTargets.weatherAirMarch),
+        .weatherAir = sampled(resources.postTargets.weatherAir),
+        .weatherParticles = sampled(resources.postTargets.weatherParticles),
         .modelTextures = modelResources_.textures(),
         .skinning = modelResources_.skinningBuffer(),
         .drawInstances = modelResources_.drawInstanceBuffer(),

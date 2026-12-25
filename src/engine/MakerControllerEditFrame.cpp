@@ -243,6 +243,7 @@ RenderFrameData MakerController::buildEditFrame(
     if (levelDrag_) {
         scene.lightingPreview = levelDrag_->lighting;
         scene.waterLookPreview = levelDrag_->water;
+        scene.weatherPreview = levelDrag_->weather;
         if (auto& lighting = scene.lightingPreview;
             lighting && lighting->customMood) {
             lighting->customMood = moodLibrary_.resolve(*lighting->customMood);

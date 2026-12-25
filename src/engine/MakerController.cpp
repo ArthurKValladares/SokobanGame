@@ -678,6 +678,7 @@ void MakerController::finishLevelDrag()
     if (drag.session != session_ || drag.revision != session_->editRevision()) return;
     if (drag.lighting) (void)session_->setLighting(drag.lighting);
     if (drag.water) (void)session_->setWaterLook(drag.water);
+    if (drag.weather) (void)session_->setWeather(drag.weather);
 }
 
 void MakerController::toggleOverworld()

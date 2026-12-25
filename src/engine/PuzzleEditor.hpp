@@ -112,6 +112,7 @@ public:
     void setZoom(std::optional<BoardZoom> zoom);
     void setLighting(std::optional<BoardLighting> lighting);
     void setWaterLook(std::optional<BoardWater> water);
+    void setWeather(std::optional<BoardWeather> weather);
     void setMoodLibrary(const MoodLibrary* library) { moodLibrary_ = library; }
     void setLevelType(LevelType type);
     void setIslandBiome(IslandBiome biome);
@@ -423,6 +424,7 @@ public:
     [[nodiscard]] BoardZoom automaticZoom() const;
     [[nodiscard]] const std::optional<BoardLighting>& lighting() const { return document_.lighting; }
     [[nodiscard]] const std::optional<BoardWater>& waterLook() const { return document_.waterLook; }
+    [[nodiscard]] const std::optional<BoardWeather>& weather() const { return document_.weather; }
     [[nodiscard]] LevelType levelType() const { return document_.levelType; }
     [[nodiscard]] IslandBiome islandBiome() const { return document_.islandBiome; }
     [[nodiscard]] const BakedBackgroundIslands& backgroundIslands() const

@@ -50,6 +50,7 @@ inline constexpr std::array renderPhases {
     RenderPhase { "    GPU ray integration", &RenderStats::gpuAtmosphereGlobalIntegrationTiming },
     RenderPhase { "    GPU depth-aware composite", &RenderStats::gpuAtmosphereGlobalCompositeTiming },
     RenderPhase { "  GPU bounded fog volumes", &RenderStats::gpuAtmosphereVolumesTiming },
+    RenderPhase { "GPU weather", &RenderStats::gpuWeatherTiming },
     RenderPhase { "GPU output/UI", &RenderStats::gpuOutputTiming },
 };
 

@@ -135,6 +135,12 @@ void PuzzleEditor::setWaterLook(std::optional<BoardWater> water)
         { .invalid = "Invalid water.", .updated = "Water updated.", .reset = "Water reset to default." });
 }
 
+void PuzzleEditor::setWeather(std::optional<BoardWeather> weather)
+{
+    changeSetting(&Puzzle::Definition::weather, weather,
+        { .invalid = "Invalid weather.", .updated = "Weather updated.", .reset = "Weather cleared." });
+}
+
 void PuzzleEditor::setLevelType(LevelType type)
 {
     if (document_.levelType == type) return;

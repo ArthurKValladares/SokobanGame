@@ -348,6 +348,26 @@ void writeWaterLook(const Board& board, Lines& lines)
     lines.push_back(line("waterlook", record));
 }
 
+void readWeather(const Json& record, BoardFile& file)
+{
+    BoardWeather weather = BoardWeather::standard(named(record, "kind", weatherKindFromName));
+    weather.intensity = optionalNumber(record, "intensity", weather.intensity);
+    weather.wind = optionalNumber(record, "wind", weather.wind);
+    weather.directionDegrees = optionalNumber(record, "direction", weather.directionDegrees);
+    weather.clear = optionalNumber(record, "clear", weather.clear);
+    file.board.weather = weather;
+}
+
+// Written whole: a level keeps its weather when a kind's own is retuned.
+void writeWeather(const Board& board, Lines& lines)
+{
+    if (!board.weather) return;
+    const BoardWeather& weather = *board.weather;
+    lines.push_back(line("weather", { { "kind", weatherKindName(weather.kind) },
+        { "intensity", weather.intensity }, { "wind", weather.wind },
+        { "direction", weather.directionDegrees }, { "clear", weather.clear } }));
+}
+
 void readLevel(const Json& record, BoardFile& file)
 {
     file.board.levelType = named(record, "type", levelTypeFromName);
@@ -769,6 +789,7 @@ constexpr std::array recordTable {
     RecordType { "zoom", "zoom", fromJson<readZoom>, writeZoom, RecordRule::Once },
     RecordType { "lighting", "lighting", fromJson<readLighting>, writeLighting, RecordRule::Once },
     RecordType { "waterlook", "water look", fromJson<readWaterLook>, writeWaterLook, RecordRule::Once },
+    RecordType { "weather", "weather", fromJson<readWeather>, writeWeather, RecordRule::Once },
     RecordType { "level", "level", fromJson<readLevel>, writeLevel, RecordRule::Once },
     RecordType { "islands", "background island", fromJson<readIslands>, writeIslands, RecordRule::Once },
     RecordType { "character", "character", readCharacter, writeCharacter, RecordRule::Once },

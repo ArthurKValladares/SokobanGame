@@ -121,6 +121,18 @@ Small helpers that several of them share: `Math.hpp` (vectors, curves, angles,
   wants less). `python_regressions` reached its limit of 60 seconds with the
   other tests beside it and has 120 now. Not run: the Linux presets, and
   playing by hand.
+- Weather, 2026-12-25, at the owner's asking: fifteen kinds, chosen for each
+  level under **Level > Weather** in the Maker, built after three rounds of
+  mockups. Fifteen campaign puzzles have one, each kind once: rain 16, storm
+  39, sun shower 24, snow 15, blizzard 22, aurora 7, leaves 38, petals 72,
+  gusts 60, sandstorm 4, heat 30, ash 10, fog 6, fireflies 23, sun breaks 31.
+  The other puzzles and the overworld have none. The owner's rules for its look: part
+  of the world and not laid over the screen, quiet splashes, sparkles and
+  seeds, no snow added to the ground, no drawn wind lines, gusts the
+  subtlest. On an RTX 4060 laptop at 1280 by 720 it took 0.8 to 1.8 ms of GPU
+  time at full intensity, in a Debug build under validation (`GPU weather` in
+  the metrics). Looked at in captures of all fifteen on campaign puzzles, of
+  the overworld with rain, and of the Maker's panel; not played by hand.
 - Twelve biomes for the background islands, 2026-12-22, at the owner's
   asking: islands that suit the biomes the levels have now, chosen for each
   level under **Level > Islands** in the Maker. See **Island biomes** in
@@ -3552,6 +3564,33 @@ local edits to the bundled campaign under the save directory.
   (`OverworldView::levelType`), like its lighting. A Grounded level keeps
   no `@islands` record and a Grounded save drops the one it had, seed and
   all: switched back after a reload, it is arranged afresh.
+- A level's weather is its `BoardWeather` (`BoardWeather.hpp`, `@weather`):
+  authored content like its lighting, one undo step
+  (`PuzzleEditor::setWeather`, `MakerCommand::SetWeather`), no part of the
+  overworld's saved positions. Frames carry it in `Lighting::Weather` with a
+  `strength`, by which the overworld fades one screen's into the next's. See
+  **Weather** in `docs/stylized-rendering.md`.
+  - `WeatherLook.cpp` is all of its CPU side and takes nothing from the heap:
+    the survey of the ground, the clock, the uniform (`WeatherUniform`, last
+    in `SceneFrameUniform`, mirrored in `SceneFrame.glsl`) and the draws.
+    Particles have no state: each is a function of its number and the time,
+    in `WeatherParticle.glsl`. The wind's path is added up in `WeatherClock`,
+    so changing the wind moves nothing that is already in the air.
+  - The phase comes after mirrors and before the post chain
+    (`SceneRecordingWeather.cpp`): the board's height from above, where each
+    kind of ground is, the air at reduced size and its blur, the particles,
+    then one composite. Without weather none of it is recorded.
+  - The composite mixes in display color, as the mockups did, and goes back
+    to scene light with the inverse of the tone curve (`sceneFromDisplay` in
+    `Weather.glsl`). That inverse grows without end near white, so it is
+    capped; without the cap, pale sand and fog bloom. It keeps the scene's
+    alpha, which holds the ambient mask.
+  - A board with weather draws its shadow casters once more, for the height
+    map: `DrawInstanceBudget.cpp` counts them.
+  - `weather_look`, `weather_render` and the `weather` case of
+    `scene_preparation_allocations` cover it.
+    `sokoban_preview_rendering_tests --weather <directory>` keeps a picture of
+    each kind and of the Maker's panel.
 - What a Floating level's islands look like is its `IslandBiome`
   (`LevelBackground.hpp`; `@level {"islands":"snow","type":"floating"}`, with
   no name meaning woodland so every older file has those). It is authored

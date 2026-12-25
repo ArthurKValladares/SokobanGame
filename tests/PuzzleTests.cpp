@@ -2830,6 +2830,34 @@ void testCliffWallStylesAreSolidAndSaveSplatAssignments()
 
 } // namespace
 
+void testBoardWeatherRecord()
+{
+    TEST("boardWeatherRecord");
+    Puzzle::Definition definition { .layers = { { "C." } } };
+    CHECK(!Puzzle::loadFromDefinition(definition, "clear").weather());
+    CHECK(Puzzle::serializeDefinition(definition).front().find("weather") == std::string::npos);
+    for (const auto& kind : weatherKinds) {
+        definition.weather = BoardWeather::standard(kind.kind);
+        const auto lines = Puzzle::serializeDefinition(definition);
+        CHECK(lines.front().starts_with("@weather "));
+        CHECK(Puzzle::parseDefinition(lines, std::string { kind.name }) == definition);
+        CHECK(Puzzle::loadFromLines(lines, "weather").weather() == definition.weather);
+    }
+    // What a record leaves out is the kind's own.
+    const auto brief = Puzzle::parseDefinition(
+        { R"(@weather {"kind":"snow","wind":0.75})", "@layer 0", "C." }, "brief");
+    auto snow = BoardWeather::standard(WeatherKind::Snow);
+    snow.wind = 0.75f;
+    CHECK(brief.weather == snow);
+    for (const std::string payload : { R"({"kind":"frogs"})", R"({"intensity":0.5})",
+             R"({"kind":"rain","intensity":0})", R"({"kind":"rain","wind":1.5})",
+             R"({"kind":"rain","direction":-20})", R"({"kind":"rain","clear":"yes"})" }) {
+        checkThrowsContaining([&] {
+            (void)Puzzle::parseDefinition({ "@weather " + payload, "@layer 0", "C." }, "bad record");
+        }, "weather");
+    }
+}
+
 int main()
 {
     testEnemyGateMetadataRoundTripAndValidation();
@@ -2914,6 +2942,7 @@ int main()
     testCameraMetadataRoundTripAndValidation();
     testBoardLightingRecord();
     testBoardWaterRecord();
+    testBoardWeatherRecord();
     testBoardZoomRecord();
     testLevelTypeRecord();
     testBackgroundIslandsRecord();
