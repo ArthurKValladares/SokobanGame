@@ -8,6 +8,7 @@
 #include "engine/CombatAudio.hpp"
 #include "engine/GameplayLoop.hpp"
 #include "engine/GameplayPresentation.hpp"
+#include "engine/SoundCues.hpp"
 #include "engine/TileTypes.hpp"
 
 #include <algorithm>
@@ -307,6 +308,46 @@ void testEarlierProtectedShotCannotBecomeTheLaterFatalImpact()
     CHECK(protectedShot != cues.end());
 }
 
+void testEveryDestroyedObjectIsHeard()
+{
+    TEST("everyDestroyedObjectIsHeard");
+    const auto puzzle = Puzzle::loadFromLayers({ { "...." }, { "C   " } }, "destruction audio");
+    for (const auto& definition : tileTypeDefinitions()) {
+        const TileType type = definition.type;
+        if (!tileTypeIsMovableObject(type)) continue;
+        // A closing gate gives the victim no track, so the action's end is used.
+        ActionPlan action;
+        action.durationSeconds = 0.5f;
+        action.before.movables = { { .id = 30, .type = type, .cell = { 2, 0, 1 } } };
+        action.after = action.before;
+        action.after.movables[0].dead = true;
+        std::vector<GameplaySoundCue> cues;
+        appendCombatCues(cues, puzzle, action);
+        CHECK(count(cues, GameplaySound::UnitDestroyed) == 1);
+        if (const auto* heard = find(cues, GameplaySound::UnitDestroyed)) {
+            checkNear(heard->triggerSeconds, 0.5f, "a victim is heard when it dies");
+            CHECK(heard->source.material == soundMaterialOf(type));
+        }
+
+        // Sinking is another sound, but a gate that closes on it later is not.
+        action.after.movables[0].fallen = true;
+        cues.clear();
+        appendCombatCues(cues, puzzle, action);
+        CHECK(cues.empty());
+        action.before.movables[0].fallen = true;
+        appendCombatCues(cues, puzzle, action);
+        CHECK(count(cues, GameplaySound::UnitDestroyed) == 1);
+
+        // A gem an Engineer picks up is not destroyed.
+        action.before.movables[0].fallen = action.after.movables[0].fallen = false;
+        action.after.players = action.before.players = { { .id = 1, .cell = { 2, 0, 1 } } };
+        action.after.players[0].carriedGems = { 30 };
+        cues.clear();
+        appendCombatCues(cues, puzzle, action);
+        CHECK(cues.empty());
+    }
+}
+
 void testCrushContactsAndStableIdsAvoidFalseRepeatedDeaths()
 {
     TEST("crushContactsAndStableIdsAvoidFalseRepeatedDeaths");
@@ -511,6 +552,7 @@ int main()
     testTurretVictimsUseTheirExactShotLegBoundary();
     testProtectedTurretContactsCoalesceWithoutAnIdleHum();
     testEarlierProtectedShotCannotBecomeTheLaterFatalImpact();
+    testEveryDestroyedObjectIsHeard();
     testCrushContactsAndStableIdsAvoidFalseRepeatedDeaths();
     testCrystallizationAndReverseNeverImitateCombatDeath();
     testLaterAttackLegsRemainAudibleWhenTheAttackerEventuallyDies();

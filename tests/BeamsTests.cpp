@@ -2168,6 +2168,64 @@ void testOrangeWitchStepsSkipIntermediateUnitsAndTerrain()
     }
 }
 
+void testWitchInLitTerrainLeavesObjectsStuckInIt()
+{
+    TEST("witchInLitTerrainLeavesObjectsStuckInIt");
+    for (const auto& definition : tileTypeDefinitions()) {
+        const TileType type = definition.type;
+        if (!tileTypeIsMovableObject(type) || tileTypeIsBeamEmitter(type)) continue;
+        for (const TileType stand : { TileType::Wall, TileType::Air }) {
+            Layers layers { { ".......", ".......", "......." }, { "       ", "       ", "C      " } };
+            place(layers, cell(2, 0), emitter(MoveDirection::Down, BeamColor::Green));
+            place(layers, cell(2, 2), stand);
+            place(layers, cell(5, 2), type);
+            const Puzzle puzzle = makePuzzle(layers, CharacterType::Witch);
+            GameState before = rules::initialState(puzzle);
+            before.players[0].character = CharacterType::Witch;
+            before.players[0].cell = cell(2, 2);
+            const auto subject = movableAt(before, cell(5, 2));
+            const auto witch = before.players[0].id;
+            const GameState after = rules::scopedStep(puzzle, before, MoveDirection::Right, {},
+                { .actors = { witch } });
+            CHECK(after.players[0].cell == cell(5, 2));
+            CHECK(after.movables[subject].cell == cell(2, 2));
+            // This turret ends up facing the witch.
+            CHECK(after.players[0].dead == (type == TileType::TurretEast));
+            CHECK(!after.movables[subject].dead);
+
+            const bool stuck = stand == TileType::Wall && !tileTypeIsOrganic(type);
+            CHECK(rules::isUnitLocked(puzzle, after, cell(2, 2)) == stuck);
+            if (!stuck) continue;
+            // Heroes that move units, each trying to take it to the left, where
+            // the cell is free. The knight pushes it, and the thief walks away
+            // from it.
+            for (const auto& [mover, from] : { std::pair { CharacterType::Knight, 3 },
+                     std::pair { CharacterType::Thief, 1 }, std::pair { CharacterType::Bard, 1 } }) {
+                GameState state = after;
+                state.players[0].character = mover;
+                state.players[0].cell = cell(from, 2);
+                const GameState pressed = rules::step(puzzle, state, MoveDirection::Left);
+                CHECK(pressed.players[0].cell == cell(from == 1 ? 0 : 3, 2));
+                CHECK(pressed.movables[subject].cell == cell(2, 2));
+                CHECK(!pressed.movables[subject].dead);
+            }
+            // It drives, slides and falls no more than it is pushed.
+            CHECK(!rules::hasPendingMotion(puzzle, after, true));
+            GameState forced = after;
+            forced.players[0].cell = cell(3, 2);
+            forced.players[0].facing = MoveDirection::Left;
+            forced.players[0].abilityGrants.grant(CharacterAbility::ForcePush);
+            const auto launched = rules::activate(puzzle, forced);
+            CHECK(!launched || launched->movables[subject].cell == cell(2, 2));
+            // Without the light it stays where it is, unlike an organic unit.
+            GameState dark = after;
+            dark.movables[movableAt(dark, cell(2, 0))].dead = true;
+            dark = rules::step(puzzle, dark);
+            CHECK(dark.movables[subject].cell == cell(2, 2) && !dark.movables[subject].dead);
+        }
+    }
+}
+
 void testPinkWalkingChoosesBothEndsOfAnUnbentBeam()
 {
     TEST("pinkWalkingChoosesBothEndsOfAnUnbentBeam");
@@ -3422,6 +3480,7 @@ int main()
     testOrangeStepsRetainOriginPortalTravel();
     testAShovedHeroGoesByItsOwnOrangeLight();
     testOrangeWitchStepsSkipIntermediateUnitsAndTerrain();
+    testWitchInLitTerrainLeavesObjectsStuckInIt();
     testPinkWalkingChoosesBothEndsOfAnUnbentBeam();
     testPinkEndpointValidationHasNoShorterFallback();
     testPinkTeleportIgnoresTheMiddleAndOverridesOtherWalkTargets();

@@ -1005,7 +1005,7 @@ bool cellAllowsEntity(
     GridPosition3 position)
 {
     // A cart at the gate does not grant entry to units walking or being
-    // pushed in from outside. Carried characters are admitted by the sweep.
+    // pushed in from outside. Carried units are admitted by the sweep.
     if (puzzle.tileAt(position) == TileType::MinecartGate) {
         return false;
     }
@@ -1300,22 +1300,10 @@ bool isGateOpen(
     if (redBeamCanUnlockGate(gate) && contains(state.unlockedGates, gate.cell)) {
         return true;
     }
-    // A closed gate is a solid block. Rocks and ice blocks cannot be
-    // destroyed, so one standing in the cell holds the gate open until it
-    // leaves. Heroes, enemies and turrets can die: the gate closes on them
-    // and kills them (see applySupportChanges).
-    if (const GameState::Movable* movable = movableAt(state, gate.cell);
-        movable != nullptr && !tileTypeIsTurret(movable->type)) {
-        return true;
-    }
-    // So does one that sank into the water of an open gate. Its cell is the
-    // one above, like that of everything that fills water.
-    if (puzzle.gateHoldsWater(gate.cell) &&
-        fallenMovableAt(state, { gate.cell.x, gate.cell.y, gate.cell.z + 1 })) {
-        return true;
-    }
-    // Like an indestructible stone, an extended head holds an open gate
-    // apart until the actuator retracts; a closing gate cannot crush it.
+    // A closed gate is a solid block, and no unit holds it open: it closes on
+    // whatever is in its cell and destroys it (see applySupportChanges). Only
+    // the extended head of a piston, which is not a unit, holds an open gate
+    // apart until the actuator retracts.
     if (extendedPistonAt(puzzle, state, gate.cell)) {
         return true;
     }
@@ -1334,10 +1322,23 @@ bool isLockPlateEnabled(
     return allSourcesActive(puzzle, state, plate.pressurePlates) != plate.startEnabled;
 }
 
+// Whether `cell` holds an object that a Witch left inside terrain. Light moves
+// nothing that is not organic, so it is stuck there. Only an Engineer gets one
+// out, by standing on a gem and picking it up.
+static bool isObjectStuckInTerrain(
+    const Puzzle& puzzle, const GameState& state, GridPosition3 cell)
+{
+    if (staticCellAllowsEntity(puzzle, cell)) return false;
+    const GameState::Movable* object = movableAt(state, cell);
+    return object != nullptr && !tileTypeIsOrganic(object->type) &&
+        cellIsBeamTerrain(puzzle, state, cell) && !liveIndexAt(state.players, cell);
+}
+
 bool isUnitLocked(const Puzzle& puzzle, const GameState& state, GridPosition3 cell)
 {
     const auto* plate = puzzle.lockPlateAt(cell);
-    return plate && isLockPlateEnabled(puzzle, state, *plate);
+    return (plate && isLockPlateEnabled(puzzle, state, *plate)) ||
+        isObjectStuckInTerrain(puzzle, state, cell);
 }
 
 bool isRotatorEngaged(
@@ -1615,6 +1616,18 @@ bool crushOverloadedHero(
     return true;
 }
 
+// The live unit in a gate's cell, or what sank into the gate's water.
+std::optional<UnitAt> unitInsideGate(
+    const Puzzle& puzzle, const GameState& state, GridPosition3 gate)
+{
+    if (const auto occupant = liveUnitAt(state, gate)) return occupant;
+    if (!puzzle.gateHoldsWater(gate)) return std::nullopt;
+    const auto* sunken = fallenMovableAt(state, { gate.x, gate.y, gate.z + 1 });
+    return sunken ? std::optional(UnitAt { EntityKind::Movable,
+                        static_cast<std::size_t>(sunken - state.movables.data()) })
+                  : std::nullopt;
+}
+
 // A closed gate is a solid block and an open gate is empty space, or water
 // where it stands in water (Puzzle::gateHoldsWater).
 //
@@ -1625,9 +1638,9 @@ bool crushOverloadedHero(
 // rule), so a unit that a bard holds over an already-open gate keeps floating
 // exactly as it would over any other gap.
 //
-// A closed gate with a live unit in its cell has just closed on it. Only
-// heroes, enemies and turrets can be there (a rock or ice block holds its
-// gate open, see isGateOpen), and the gate kills them.
+// A closed gate with a unit in its cell has just closed on it, and destroys
+// it, whatever it is. That includes one that sank into the water of the open
+// gate, whose cell is the one above, like that of everything that fills water.
 //
 // Landings and deaths can press or release further plates, so this repeats
 // until nothing changes.
@@ -1655,7 +1668,7 @@ SupportChanges applySupportChanges(
                         puzzle, state, gates[g].cell, plateActivity, changes, impacts)) {
                     changed = true;
                 }
-            } else if (const auto occupant = liveUnitAt(state, gates[g].cell)) {
+            } else if (const auto occupant = unitInsideGate(puzzle, state, gates[g].cell)) {
                 killUnit(state, *occupant);
                 plateActivity.observe(state);
                 changes.crushed.add(*occupant);
@@ -1889,14 +1902,11 @@ PlatformMoves applyMinecartActivations(
         if (anyUnitLocked(puzzle, state, stack)) {
             continue;
         }
-        const bool carriesMovable = std::ranges::any_of(stack, [](UnitAt unit) {
-            return unit.kind == EntityKind::Movable;
-        });
 
         const auto obstructed = [&](GridPosition3 previous, GridPosition3 rail) {
             const bool cartGate = puzzle.tileAt(rail) == TileType::MinecartGate;
             const auto other = minecartPlatformAt(puzzle, state, rail);
-            if ((cartGate && carriesMovable) || (other && *other != m) ||
+            if ((other && *other != m) ||
                 elevatorPlatformAt(puzzle, state, rail) || anyUnitIn(state, rail) ||
                 puzzle.hasFenceBetween(previous, rail)) {
                 return true;

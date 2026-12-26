@@ -1569,7 +1569,7 @@
       "PressurePlatePlacement": "Coloque onde um herói ou objeto possa ficar. Use Conectar para ligá-la a um dispositivo.",
       "GemReceiverDescription": "Um encaixe ativado apenas por uma gema. Todos os receptores precisam estar preenchidos para os feixes do puzzle brilharem.",
       "GemReceiverPlacement": "Coloque em um caminho com apoio e empurre uma gema para cima dele. Gemas e receptores se empilham em qualquer ordem de pintura. Não é preciso fiação. Os feixes ficam desligados em puzzles sem receptores.",
-      "GateDescription": "Uma barreira sólida que normalmente abre quando todas as fontes ligadas estão ativas.",
+      "GateDescription": "Uma barreira sólida que normalmente abre quando todas as fontes ligadas estão ativas. Ao fechar, destrói tudo o que estiver dentro.",
       "GatePlacement": "Coloque em uma passagem. Use Conectar para escolher uma placa, botão ou alavanca. Pintá-la de vermelho também permite que um herói sob luz vermelha a destranque.",
       "EnemyGateDescription": "Uma barreira que normalmente abre quando todos os inimigos e torretas são derrotados.",
       "EnemyGatePlacement": "Coloque em uma passagem que você quer trancar até os perigos serem eliminados. Abre automaticamente.",
@@ -1611,7 +1611,7 @@
       "RailStopPlacement": "Ligue-o aos trilhos e pinte o vagonete na mesma célula.",
       "MinecartDescription": "Carrega passageiros pelos trilhos conectados quando as fontes ligadas são ativadas.",
       "MinecartPlacement": "Pinte sobre uma Parada de trilho existente e conecte-a a outra parada.",
-      "MinecartGateDescription": "Uma barreira de trilho que deixa passar vagonetes vazios e vagonetes com personagens.",
+      "MinecartGateDescription": "Uma barreira de trilho que se levanta para um vagonete e tudo o que ele leva. Nada mais pode passar.",
       "MinecartGatePlacement": "Pinte sobre um trilho. A barreira se levanta automaticamente quando um vagonete passa.",
       "LecternDescription": "Um suporte que abre o texto escrito nele quando um herói anda em sua direção.",
       "LecternPlacement": "Gire para ajustar a direção. Clique com o botão direito e escolha Editar texto."

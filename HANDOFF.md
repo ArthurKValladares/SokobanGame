@@ -2339,7 +2339,10 @@ local edits to the bundled campaign under the save directory.
   `automatic`, which leaves pink out, and use no blue, yellow or red.
   `applySupportChanges` kills a unit that
   `unitsLostInTerrain` finds, in the loop that closes gates, which is how
-  cutting the light and closing a gate come to the same end. A beam's reach
+  cutting the light and closing a gate come to the same end. An object that
+  is not organic only gets into terrain when a Witch in green light swaps with
+  it, and is stuck there: `isUnitLocked` answers for it as for a lock plate, so
+  whatever moves units leaves it alone. A beam's reach
   is not local, so `PressurePlateActivityTracker` sets
   `pressurePlateActivityChanged` when `beamsChanged` does, and
   `GameplaySession` does the same for undo and restart: an action that
@@ -2391,13 +2394,14 @@ local edits to the bundled campaign under the save directory.
   the puzzle is loaded; ask `rules::liveTileAt` and `rules::supportingTileAt`
   for what is there now, not `Puzzle::supportingTileAt`. While such a gate
   opens or closes, the frame builder raises or lowers its water.
-  `rules::isGateOpen` is `activated != Gate::startOpen`, except that a
-  live rock or ice block in the cell holds the gate open (they cannot die),
-  and so does a movable sunk in its water, whose cell is the one above.
+  `rules::isGateOpen` is `activated != Gate::startOpen`, except that an
+  extended piston head holds the gate open. No unit does (the owner's rule of
+  2026-12-26): a closing gate destroys what is in it.
   Gate state stays derived (nothing in `GameState`). `applyGateChanges`
   applies the consequences: a gate that was closed when last sampled and is
-  open now drops the live column on top of it, and a closed gate with a live
-  unit in its cell (a hero, enemy or turret) kills it in place; it repeats
+  open now drops the live column on top of it, and a closed gate with a unit
+  in its cell, or one sunk in its water (whose cell is the one above), kills
+  it in place; it repeats
   until nothing changes. `MicroStepResolver` keeps `gatesOpen_` current and
   runs it after every micro-step and after elevators and minecarts; mirror
   activation runs it too. Dropped units join the closure as moved; a unit that

@@ -401,7 +401,7 @@ void testEnemyGatesCountLivingEnemiesAndTurrets()
         state.movables.clear();
         CHECK(open() != startOpen);
         state.movables.push_back({ .type = TileType::Rock, .cell = puzzle.gates()[0].cell });
-        CHECK(open()); // indestructible blockers still hold gates open
+        CHECK(open() != startOpen); // nothing in its cell holds a gate open
     }
 }
 
@@ -488,15 +488,22 @@ void testOpenGatesBesideWaterFillWithIt()
     wading = rules::step(puzzle, wading, MoveDirection::Right);
     CHECK(wading.players[0].drowned && wading.players[0].cell == cell(2, 0, 2));
 
-    TEST("a rock fills it, makes a way across and holds the gate open");
+    TEST("a rock fills it and makes a way across until the gate closes on it");
     state = rules::step(puzzle, state, MoveDirection::Right);
     CHECK(state.movables[0].fallen && state.movables[0].cell == cell(2, 0, 2));
     CHECK(!rules::isUnfilledWater(puzzle, state, cell(2, 0, 2)));
     state = rules::step(puzzle, state, MoveDirection::Right);
     CHECK(!state.players[0].dead && !state.players[0].drowned && state.players[0].cell == cell(2, 0, 2));
     state.players.push_back({ .id = 50, .cell = cell(5, 1, 2), .controller = 50 });
-    CHECK(rules::isGateOpen(puzzle, state, puzzle.gates()[0]));
+    CHECK(!rules::isGateOpen(puzzle, state, puzzle.gates()[0]));
     CHECK(!rules::isGateOpen(puzzle, state, puzzle.gates()[1]));
+    state = rules::step(puzzle, state);
+    CHECK(state.movables[0].dead);
+    CHECK(!state.players[0].dead && state.players[0].cell == cell(2, 0, 2)); // stands on the gate
+    state.players.pop_back();
+    CHECK(rules::isUnfilledWater(puzzle, state, cell(2, 0, 2)));
+    state = rules::step(puzzle, state);
+    CHECK(!rules::fallenMovableAt(state, cell(2, 0, 2)));
 
     TEST("a closed gate in water is solid, and an open one on dry land is empty");
     const auto closed = gated("..GGW.", false);
@@ -2809,12 +2816,14 @@ void testClosedGateIsAFloorAndOpeningDropsTheStackOnIt()
     CHECK(opened.movables[1].cell == cell(3, 0, 2));
     CHECK(!opened.movables[0].fallen);
 
-    // Leaving the plate cannot close the gate on the rock now inside it.
+    // Leaving the plate closes the gate, which destroys the rock now inside
+    // it. The rock above is left standing on the gate.
     const GameState released = rules::step(puzzle, opened, MoveDirection::Right);
     CHECK(released.players[0].cell == cell(1, 0, 1));
-    CHECK(rules::isGateOpen(puzzle, released, puzzle.gates().front()));
-    CHECK(released.movables[0].cell == cell(3, 0, 1));
+    CHECK(!rules::isGateOpen(puzzle, released, puzzle.gates().front()));
+    CHECK(released.movables[0].dead);
     CHECK(released.movables[1].cell == cell(3, 0, 2));
+    CHECK(!released.movables[1].dead);
 }
 
 void testHeroWalksOnClosedGateAndFallsThroughOpenOne()
@@ -2857,9 +2866,9 @@ void testHeroWalksOnClosedGateAndFallsThroughOpenOne()
     CHECK(!fell.players[0].dead);
 }
 
-void testClosingGateCrushesKillableUnitsButNotBlocks()
+void testClosingGateDestroysWhateverIsInside()
 {
-    TEST("closingGateCrushesKillableUnitsButNotBlocks");
+    TEST("closingGateDestroysWhateverIsInside");
     const Puzzle puzzle = Puzzle::loadFromDefinition({
         .layers = {
             { "......" },
@@ -2902,29 +2911,21 @@ void testClosingGateCrushesKillableUnitsButNotBlocks()
     CHECK(enemy.enemies[0].dead);
     CHECK(!rules::isGateOpen(puzzle, enemy, puzzle.gates().front()));
 
-    const GameState turret = withOccupant([](GameState& state) {
-        state.movables.push_back({
-            .id = 101,
-            .type = TileType::TurretNorth,
-            .cell = cell(0, 0, 1),
-        });
-    });
-    CHECK(turret.movables[0].dead);
-    CHECK(!rules::isGateOpen(puzzle, turret, puzzle.gates().front()));
-
-    // Rocks and ice cannot die, so they hold the gate open instead.
-    for (const TileType block : { TileType::Rock, TileType::Ice }) {
-        const GameState held = withOccupant([block](GameState& state) {
+    // No object can hold the gate open, however solid it is.
+    for (const auto& definition : tileTypeDefinitions()) {
+        const TileType type = definition.type;
+        if (!tileTypeIsMovableObject(type)) continue;
+        const GameState after = withOccupant([type](GameState& state) {
             state.movables.push_back({
                 .id = 102,
-                .type = block,
+                .type = type,
                 .cell = cell(0, 0, 1),
             });
         });
-        CHECK(held.players[0].cell == cell(4, 0, 1));
-        CHECK(!held.movables[0].dead);
-        CHECK(held.movables[0].cell == cell(0, 0, 1));
-        CHECK(rules::isGateOpen(puzzle, held, puzzle.gates().front()));
+        CHECK(after.players[0].cell == cell(4, 0, 1));
+        CHECK(after.movables[0].dead);
+        CHECK(after.movables[0].cell == cell(0, 0, 1));
+        CHECK(!rules::isGateOpen(puzzle, after, puzzle.gates().front()));
     }
 }
 
@@ -4147,9 +4148,9 @@ void testScopedHeroActivatesAuthoredMinecartLoop()
     CHECK(state.minecarts[0].cell == cell(11, 3, 1));
 }
 
-void testMinecartGateAdmitsCartsAndCharactersAndRejectsBlocks()
+void testMinecartGateAdmitsCartsWithAnyLoad()
 {
-    TEST("minecartGateAdmitsCartsAndCharactersAndRejectsBlocks");
+    TEST("minecartGateAdmitsCartsWithAnyLoad");
     for (bool stopAtGate : { false, true }) {
         Puzzle::Definition definition {
             .layers = { { "....." }, { stopAtGate ? "C Mgg" : "C Mg_" } },
@@ -4205,19 +4206,21 @@ void testMinecartGateAdmitsCartsAndCharactersAndRejectsBlocks()
                 CHECK(returnTrip->players[1].cell == cell(2, 0, 1 + riderHeight));
             }
         }
-        for (TileType block : { TileType::Rock, TileType::Ice,
-                 TileType::TurretEast, TileType::MagicMirrorNorthWest }) {
+        for (const auto& type : tileTypeDefinitions()) {
+            if (!tileTypeIsMovableObject(type.type)) continue;
+            // The turret facing the button would shoot the hero on it.
+            if (type.type == TileType::TurretWest) continue;
             for (int height : { 0, 1 }) {
                 GameState loaded = start;
                 loaded.movables.push_back({
-                    .id = 3, .type = block, .cell = cell(2, 0, 1 + height),
+                    .id = 3, .type = type.type, .cell = cell(2, 0, 1 + height),
                 });
-                const auto blocked = rules::activate(puzzle, loaded);
-                CHECK(blocked.has_value());
-                if (blocked) {
-                    CHECK(blocked->minecarts == loaded.minecarts);
-                    CHECK(blocked->movables[0].cell == loaded.movables[0].cell);
-                }
+                const auto sent = rules::activate(puzzle, loaded);
+                CHECK(sent.has_value());
+                if (!sent) continue;
+                CHECK(sent->minecarts[0].cell == cell(4, 0, 1));
+                CHECK(sent->movables[0].cell == cell(4, 0, 1 + height));
+                CHECK(!sent->movables[0].dead);
             }
         }
     }
@@ -4227,7 +4230,7 @@ void testMinecartGateAdmitsCartsAndCharactersAndRejectsBlocks()
     const GameState walker = rules::initialState(walking);
     CHECK(rules::step(walking, walker, MoveDirection::Right).players[0].cell ==
         walker.players[0].cell);
-    for (TileType block : { TileType::Rock, TileType::Ice,
+    for (TileType block : { TileType::Rock, TileType::Ice, TileType::Crystal,
              TileType::TurretEast, TileType::MagicMirrorNorthWest }) {
         std::string row = "C g";
         row[1] = tileTypeToChar(block);
@@ -7581,7 +7584,7 @@ int main()
     testClosedGateBlocksMovementAndLinkedPlateOpensIt();
     testClosedGateIsAFloorAndOpeningDropsTheStackOnIt();
     testHeroWalksOnClosedGateAndFallsThroughOpenOne();
-    testClosingGateCrushesKillableUnitsButNotBlocks();
+    testClosingGateDestroysWhateverIsInside();
     testStartOpenGateInvertsAndClosesWhenPressed();
     testStartOpenGateDropsWhatRestsOnItWhenReleased();
     testGateDropJoinsClosureWithoutTakingInput();
@@ -7612,7 +7615,7 @@ int main()
     testMinecartLoopKeepsCirclingInSelectedDirection();
     testScopedHeroActivatesAuthoredMinecartLoop();
     testStateDeltaCarriesMinecarts();
-    testMinecartGateAdmitsCartsAndCharactersAndRejectsBlocks();
+    testMinecartGateAdmitsCartsWithAnyLoad();
     testPlayerCanWalkIntoWaterAndDrown();
     testPlayerCanSlideIntoWater();
     testRockFillsWater();

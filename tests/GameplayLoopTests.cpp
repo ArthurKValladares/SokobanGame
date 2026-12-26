@@ -1402,13 +1402,13 @@ void testGateSoundsFollowOpenState()
     }
 }
 
-void testBlockedGateDoesNotPlayClosingSound()
+void testGateClosesAudiblyOnARock()
 {
-    TEST("blockedGateDoesNotPlayClosingSound");
+    TEST("gateClosesAudiblyOnARock");
     const auto puzzle = Puzzle::loadFromDefinition({
         .layers = { { "....." }, { "PC G " }, { "   R " } },
         .gates = { { .cell = { 3, 0, 1 }, .pressurePlates = { { 0, 0, 1 } } } },
-    }, "blocked gate audio");
+    }, "occupied gate audio");
     GameplaySession session;
     session.reset(puzzle);
     session.setStepDurationSeconds(0.1f);
@@ -1424,10 +1424,13 @@ void testBlockedGateDoesNotPlayClosingSound()
     CHECK(std::ranges::count(released.sounds,
         GameplaySound::PressurePlateRelease, &GameplaySoundEvent::sound) == 1);
     CHECK(std::ranges::count(released.sounds,
-        GameplaySound::GateClose, &GameplaySoundEvent::sound) == 0);
+        GameplaySound::GateClose, &GameplaySoundEvent::sound) == 1);
+    CHECK(std::ranges::count(released.sounds,
+        GameplaySound::UnitDestroyed, &GameplaySoundEvent::sound) == 1);
     CHECK(std::ranges::count(released.sounds,
         GameplaySound::GateOpen, &GameplaySoundEvent::sound) == 0);
-    CHECK(rules::isGateOpen(puzzle, session.state(), puzzle.gates()[0]));
+    CHECK(session.state().movables[0].dead);
+    CHECK(!rules::isGateOpen(puzzle, session.state(), puzzle.gates()[0]));
 }
 
 void testRotatorSoundRequiresAnActualTurn()
@@ -2191,7 +2194,7 @@ int main()
     testButtonCyclesRepeatWithoutHoldingTheCapDown();
     testLeverMotionPersistsAndReversesThroughUndoAndRestart();
     testGateSoundsFollowOpenState();
-    testBlockedGateDoesNotPlayClosingSound();
+    testGateClosesAudiblyOnARock();
     testRotatorSoundRequiresAnActualTurn();
     testMinecartGateSoundFollowsTheMovingCart();
     testButtonMinecartAnimatesRiderRepeatedPulsesAndUndo();

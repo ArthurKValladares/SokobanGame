@@ -88,20 +88,28 @@ public:
         }
     }
 
-    // Everything the action destroys, except what sinks and what turns into a
-    // crystal, which carries on under the same id.
+    // Everything the action destroys, except what sinks, what turns into a
+    // crystal, which carries on under the same id, and a gem somebody picks up.
     void addDeaths()
     {
         const auto addDeathsOf = [&]<typename T>(const std::vector<T>& before, const std::vector<T>& after) {
             rules::forEachPair(before, after, [&](std::size_t index, const T& unit, const T& remains) {
+                bool present = rules::isLive(unit);
                 bool elsewhere = false;
-                if constexpr (requires { remains.drowned; }) elsewhere = remains.drowned;
-                else elsewhere = remains.fallen;
-                if constexpr (!std::same_as<T, GameState::Movable>) {
+                if constexpr (std::same_as<T, GameState::Movable>) {
+                    // A gate also closes on what had sunk into its water.
+                    present = !unit.dead;
+                    elsewhere = remains.fallen != unit.fallen ||
+                        std::ranges::any_of(action_.after.players, [&](const auto& hero) {
+                            return contains(hero.carriedGems, unit.id);
+                        });
+                } else {
+                    if constexpr (requires { remains.drowned; }) elsewhere = remains.drowned;
+                    else elsewhere = remains.fallen;
                     const auto* crystal = rules::findUnit(action_.after.movables, unit.id);
                     elsewhere = elsewhere || (crystal && crystal->crystalOrigin);
                 }
-                if (rules::isLive(unit) && remains.dead && !elsewhere) {
+                if (present && remains.dead && !elsewhere) {
                     addDeath(rules::targetAt(before, index), unit, remains.cell);
                 }
             });
@@ -170,18 +178,20 @@ private:
         constexpr bool hero = std::same_as<T, GameState::Player>;
         const GameplaySound sound = hero ? GameplaySound::HeroDeath : GameplaySound::UnitDestroyed;
         SoundMaterial material = SoundMaterial::Unknown;
-        // Of what can be moved only a turret is heard breaking, but anything
-        // is heard falling off the board.
-        bool breaks = true;
         if constexpr (std::same_as<T, GameState::Movable>) {
             material = soundMaterialOf(unit.type);
-            breaks = tileTypeIsTurret(unit.type);
+            // A stone that yellow light broke has been heard already.
+            if (std::ranges::any_of(cues_, [&](const GameplaySoundCue& cue) {
+                    return cue.sound == sound && cue.source.entity == target;
+                })) {
+                return;
+            }
         }
         if (const auto hit = fatalShot(target)) {
-            if (breaks) add(sound, target, toVec3(hit->cell), hit->seconds, material);
+            add(sound, target, toVec3(hit->cell), hit->seconds, material);
             return;
         }
-        if (addVoidFall(target, material) || !breaks) return;
+        if (addVoidFall(target, material)) return;
         const float time = (hero ? deathAnimationStart(target) : std::nullopt)
             .value_or(destructionSeconds(target, cell));
         add(sound, target, positionAt(target, time, cell), time, material);

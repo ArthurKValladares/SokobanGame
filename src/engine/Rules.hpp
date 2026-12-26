@@ -483,6 +483,9 @@ struct MirrorFaces {
     const Puzzle::Gate& gate);
 [[nodiscard]] bool isLockPlateEnabled(
     const Puzzle& puzzle, const GameState& state, const Puzzle::LockPlate& plate);
+// Whether what stands in `cell` is held in place, by an enabled lock plate or
+// because it is an object, which nothing moves out of the terrain a Witch left
+// it in.
 [[nodiscard]] bool isUnitLocked(
     const Puzzle& puzzle, const GameState& state, GridPosition3 cell);
 

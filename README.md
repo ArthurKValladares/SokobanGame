@@ -14,9 +14,9 @@ pipeline, and a headless editor model exposed through ImGui developer tools.
   switchable hero control, and pushable magic mirrors that create hero copies.
 - Ice, ladders, conveyors, floating lily pads, directional water streams,
   falling, configurable water layers, and two kinds of pushable mirror in four
-  directions each: the Magic Mirror reflects organic units (characters and
-  crystals) as well as beams of light, and the plain Mirror reflects beams
-  only.
+  directions each: the Magic Mirror reflects organic units (characters,
+  crystals and turrets) as well as beams of light, and the plain Mirror
+  reflects beams only.
 - Four color-paired edge portals transport heroes and movable units from
   their front, rotating movement and sightlines to the exit orientation while
   preserving slide or conveyor momentum. Swirling sparks mark the front.
@@ -1120,10 +1120,11 @@ open). Set it with the Start Open checkbox under Gates in the puzzle editor's
 Tiles palette, where such gates are drawn faded. An open Gate is empty space:
 units pass through it and fall through it. An open Gate with water beside it,
 directly or through neighbouring Gates, fills with that water: heroes drown in
-it, and a rock that sinks there makes a way across and holds the Gate open. When a Gate opens, the column of
+it, and a rock that sinks there makes a way across until the Gate closes. When a Gate opens, the column of
 units resting on top of it drops at once (bottom first), and can land on
-further plates. A Gate that closes on a hero, enemy or turret kills it; a rock
-or ice block in its cell cannot be destroyed and holds it open until it leaves.
+further plates. A Gate that closes destroys whatever is in its cell: a hero, an
+enemy, or any object, including one that sank into its water. Nothing but the
+extended head of a piston holds a Gate open.
 A unit with nothing below an opened Gate to land on stays where it is, as a
 move into a bottomless column is refused. The gate and its linked plates share
 the configured color in the game. Links are authored with link colors in the
@@ -1207,9 +1208,9 @@ moved onto an unoccupied plate.
 Minecart Gates use `g` in board grids. Paint one onto any rail piece to keep
 the track underneath, or paint the rail beneath an existing gate. The editor
 saves that rail in an `@plate` record. The striped horizontal barrier aligns
-with the track and lifts as a cart passes, closing once it clears. Empty carts
-and carts carrying characters can pass in either direction; walking characters
-and loose blocks cannot. A block loaded onto a cart also stops it at the gate.
+with the track and lifts as a cart passes, closing once it clears. A cart can
+pass in either direction whatever it carries, or empty; nothing gets through on
+foot or by being pushed.
 A cart parked inside a gate holds it open until it departs. Gates need no
 pressure links, and removing one leaves its rail in place.
 
@@ -1224,7 +1225,8 @@ nothing else: Activate does nothing to it, and to a magic mirror's reflection
 it is a solid object like a rock.
 
 Characters (heroes and enemies), Crystal, Skipping Crystal, and turrets are organic;
-organic-only effects share this classification. Magic mirrors
+organic-only effects share this classification: magic mirrors, beam powers and
+turret fire. Magic mirrors
 reflect only organic units from their current position. Other objects,
 plain mirrors among them, can still
 block their rays. Each magic mirror reflects only the closest visible organic unit
@@ -1332,8 +1334,10 @@ cross. A beam changes nothing about how terrain is drawn: it shows
 faintly over the rock it is inside, and a hero in there is hidden by the
 rock, marked by the cloud the light raises round it. A crystal,
 an enemy, a turret or another hero that is pushed goes into the wall in the
-same way; a rock still meets it. If the light leaves terrain
-while one of them is inside it (a rock pushed across the beam, an emitter or a
+same way; a rock still meets it. A Witch standing in there can swap places with
+a rock or any other object, which is then stuck: nothing moves it out of the
+terrain again, with or without the light, and it stops the beam like any rock.
+If the light leaves terrain while an organic unit is inside it (a rock pushed across the beam, an emitter or a
 mirror moved or turned, a gate closing on it) the terrain closes on the unit
 and kills it, as a closing gate would.
 
@@ -1430,7 +1434,7 @@ directly behind it into every cell it vacates. When the witch moves toward the
 nearest visible movable unit in a cardinal line, it swaps positions with that
 unit instead; other heroes and walls block the spell's line of sight. Rocks,
 ice blocks, turrets, and enemies are all movable units for these abilities,
-mirrors, pressure plates, conveyors, and ice momentum. Hazards and enemy
+pressure plates, conveyors, and ice momentum, organic or not. Hazards and enemy
 attacks still resolve normally after forced movement.
 
 Druid has zero push power. Bumping a living hero or enemy transforms it in
