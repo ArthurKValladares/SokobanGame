@@ -5,6 +5,7 @@
 // The tunables in BeamConfig.hpp are read here as they are, since the ribbon
 // is placed by them; nothing below depends on a particular value of one.
 
+#include "BeamPower.hpp"
 #include "TestHarness.hpp"
 
 #include "engine/BeamConfig.hpp"
@@ -47,7 +48,7 @@ constexpr uint32_t east = 1;
 
 Puzzle makePuzzle(const Layers& layers)
 {
-    return Puzzle::loadFromDefinition(
+    return loadWithBeamPower(
         { .layers = layers, .character = CharacterType::Rogue }, "beam effects test");
 }
 

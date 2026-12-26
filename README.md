@@ -22,9 +22,10 @@ pipeline, and a headless editor model exposed through ImGui developer tools.
   preserving slide or conveyor momentum. Swirling sparks mark the front.
 - Beams of light from pushable emitters. A beam passes through terrain and
   organic units, is turned by mirrors of either kind and stopped by everything else, and a
-  hero standing in one gains its power. Green lets heroes walk through
-  terrain and fences when both ends of the step are lit. Each orange beam
-  doubles step distance. Pink-purple beams teleport heroes toward their endpoints.
+  everything organic standing in one gains its power: heroes, enemies, crystals
+  and turrets. Green lets them through terrain and fences when both ends of the
+  step are lit. Each orange beam doubles their step distance. Pink-purple beams
+  teleport them toward their endpoints.
 - Animated enemies that track and attack adjacent players, participate in
   physical movement rules, and support skeleton-driven held-item attachments.
 - Animated mirror beams, destination ghosts, sound, and particle effects.
@@ -975,9 +976,9 @@ An `@fence {"cell":[2,2,1],"edge":"east"}` record before `@layer 0`
 blocks the crossing between (2,2,1) and (3,2,1). Use `north`, `east`,
 `south` or `west` on the character's layer. Several edges can share the
 same cell, including one with a start, an End or a pressure plate. Record
-a shared edge only once. A hero can walk or slide through a fence when green
-light reaches the cells on both sides. A fence still stops a shove. Beams,
-mirror reflections and teleportation pass through. In
+a shared edge only once. A hero, an enemy, a crystal or a turret can go through
+a fence, by itself or pushed, when green light reaches the cells on both sides.
+Rocks and other objects cannot. Beams, mirror reflections and teleportation pass through. In
 [edge_fences.scr](docs/examples/edge_fences.scr), step west through the
 green-lit fence onto the goal, or activate the mirror and step north
 through the fence on the reflected beam.
@@ -1117,7 +1118,9 @@ painted red and unlocked by a hero in red light. An optional
 not all active, closed while they are (an unlinked start-open Gate is always
 open). Set it with the Start Open checkbox under Gates in the puzzle editor's
 Tiles palette, where such gates are drawn faded. An open Gate is empty space:
-units pass through it and fall through it. When a Gate opens, the column of
+units pass through it and fall through it. An open Gate with water beside it,
+directly or through neighbouring Gates, fills with that water: heroes drown in
+it, and a rock that sinks there makes a way across and holds the Gate open. When a Gate opens, the column of
 units resting on top of it drops at once (bottom first), and can land on
 further plates. A Gate that closes on a hero, enemy or turret kills it; a rock
 or ice block in its cell cannot be destroyed and holds it open until it leaves.
@@ -1258,9 +1261,9 @@ from the emitter. What a beam meets decides what happens to it:
   and every other solid thing (a closed gate, a minecart or its gate, a
   lectern) stops it at its near face. Light passes over elevator platforms.
 
-All beams on a board share gem-receiver power. They are on while every
-Gem Receiver holds a Gem, and switch off as soon as any receiver is empty.
-Boards without receivers keep their beams on. Only a living gem in the
+All beams on a board share gem-receiver power. They are on while the board has
+at least one Gem Receiver and every one holds a Gem, and switch off as soon as
+any receiver is empty. Without a receiver they stay off. Only a living gem in the
 receiver's own cell activates it; characters, rocks and organic crystals do
 not. Gems are pushable, non-organic blue gemstones. They stop beams and turret
 sightlines, cannot be reflected by magic mirrors, and are not broken by Yellow
@@ -1314,17 +1317,24 @@ blue emitter and its rock over the wall and turn both emitters to the right.
 Follow the cleared passage down to the green beam and walk through the wall.
 [force_push.scr](docs/examples/force_push.scr) shows a two-rock chain.
 
-A hero standing in a beam has that color's power.
+Everything organic standing in a beam has that color's power: heroes, enemies,
+Crystals, Skipping Crystals and turrets, including a unit a Druid turned into a
+crystal. It has it whether it moves itself or something moves it: a push, a
+pull, a bard's pulse, a robot, a piston, a linked object or a Force Push. Rocks,
+ice, mirrors, gems and every other object move the same in any light. What a
+lit unit carries goes where it goes, and uses no light of its own on the way.
+Slides and belts use green and orange light only.
+
 In a green beam a hero may walk through terrain and fences as long as each
 step starts and ends in green light. This works along a direct beam, along
 a stretch a mirror has turned, or across to another green beam where two
 cross. A beam changes nothing about how terrain is drawn: it shows
 faintly over the rock it is inside, and a hero in there is hidden by the
-rock, marked by the cloud the light raises round it. Only heroes have the
-power, and only when they move themselves: a rock a hero pushes still meets
-the wall, and so does a hero another hero shoves. If the light leaves terrain
-while a hero is inside it (a rock pushed across the beam, an emitter or a
-mirror moved or turned, a gate closing on it) the terrain closes on the hero
+rock, marked by the cloud the light raises round it. A crystal,
+an enemy, a turret or another hero that is pushed goes into the wall in the
+same way; a rock still meets it. If the light leaves terrain
+while one of them is inside it (a rock pushed across the beam, an emitter or a
+mirror moved or turned, a gate closing on it) the terrain closes on the unit
 and kills it, as a closing gate would.
 
 Each orange beam lighting a hero doubles that hero's step distance: one
@@ -1334,9 +1344,20 @@ and devices between them. The ordinary destination rules still apply,
 including pushing a rock there when the hero has enough pushing power.
 Leaving the orange light restores the ordinary one-tile step. Orange and
 green powers combine when both colors light the hero.
+
+A crystal, an enemy, a turret or a shoved hero goes twice as far for each
+orange beam lighting it every time it moves, whatever moves it, including a
+slide, a belt and each hop of a Skipping Crystal over water. Its distance is
+read where it stands, not where the hero stands, and only its destination
+matters: it leaps what is between, and does not move at all when that
+destination is blocked. A Thief therefore only pulls a lit unit with a step at
+least as long. Pushing a line of units takes the one standing where the lit
+unit lands.
+
 Longer steps appear as a teleport, with a brief orange electric poof at both
-endpoints. Carried riders jump with the hero; any fall after arrival is still
-shown normally. Undo reverses the jump without replaying its particles.
+endpoints. Carried riders jump with the unit; any fall after
+arrival is still shown normally. Undo reverses the jump without replaying its
+particles.
 
 In a pink-purple beam, walking along the light teleports the hero to its true
 endpoint, following that same beam through every mirror turn and portal.
@@ -1355,6 +1376,10 @@ pull another unit, regardless of the hero's powers. A unit already at the
 endpoint blocks the teleport even if it moves away in the same world step.
 Carried riders travel with the hero. Pink jumps use the same electric endpoint
 poofs, colored pink-purple.
+A crystal, an enemy, a turret or another hero moved along the light it stands
+in teleports by the same rules: to the endpoint, never pushing what is there,
+and into the void at an open end. Moved across the light, it takes an ordinary
+step.
 Blocked pink attempts lean briefly in the requested direction and return,
 with a red rejection burst marking the destination.
 
@@ -1362,7 +1387,9 @@ Each cyan-blue beam lighting a hero adds one point of pushing power. The
 bonus is added to the hero's existing power, so a hero with one point can
 push two units in one blue beam, three in two, and so on. A hero with no
 pushing power gains one point per beam; the Knight keeps unlimited power.
-Leaving the blue light removes its bonus. Blue beams follow the same paths,
+Leaving the blue light removes its bonus. Blue light on a unit in a pushed line
+adds to that push from there on: a hero with one point can push a crystal in one
+blue beam together with the unit ahead of it. Blue beams follow the same paths,
 mirrors, portals and blockers as the other colors, and combine with their
 powers.
 
@@ -1370,14 +1397,17 @@ A hero standing in yellow light first tries to push a rock or crystal using
 their usual pushing power. If the push fails, the directly targeted stone
 shatters while the hero stays in place. Entering the cleared tile requires
 another step; units the stone supported fall normally. This includes ordinary
-and round rocks, Crystal and Skipping Crystal. Yellow only changes direct
-walking attempts; automatic movement does not break stones, and pink
+and round rocks, Crystal and Skipping Crystal. A lit unit that is pushed against
+a stone it cannot move breaks that stone in the same way, and everything stays
+in place. In a line of units the farthest one the push reaches acts first, and
+the hero last. Automatic movement does not break stones, and pink
 teleports still require an empty endpoint.
 
 A hero standing in red light can unlock a closed regular gate painted red by
 trying to walk toward it. Unlocking finishes that attempt in place: entering
 the gate's cell takes another input. The unlocked gate stays open after the
 hero leaves the beam, until the action is undone or the puzzle is restarted.
+Pushing a unit that stands in red light against such a gate unlocks it too.
 Other gate colors and enemy gates keep their normal activation rules.
 
 Because a beam reaches as far as a pressure plate's signal does, an action

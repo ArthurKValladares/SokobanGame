@@ -70,8 +70,9 @@ std::optional<TileType> plateIn(const Definition& board, GridPosition3 cell)
     return tileTypeIsPlate(tile) ? std::optional { tile } : std::nullopt;
 }
 
-// Whether every gem receiver has its gem, which is what powers the emitters.
-bool gemReceiversFilled(const Definition& board)
+// rules::beamsPowered for the document: it has a gem receiver, and every one
+// has its gem. A receiver written in a layer is one with nothing on it.
+bool beamsPowered(const Definition& board)
 {
     const char receiver = tileTypeToChar(TileType::GemReceiver);
     for (const auto& layer : board.layers) {
@@ -79,9 +80,13 @@ bool gemReceiversFilled(const Definition& board)
             if (row.find(receiver) != std::string::npos) return false;
         }
     }
-    return std::ranges::all_of(board.plates, [&](const Puzzle::Plate& plate) {
-        return plate.tile != TileType::GemReceiver || tileIn(board, plate.cell) == TileType::Gem;
-    });
+    bool powered = false;
+    for (const Puzzle::Plate& plate : board.plates) {
+        if (plate.tile != TileType::GemReceiver) continue;
+        if (tileIn(board, plate.cell) != TileType::Gem) return false;
+        powered = true;
+    }
+    return powered;
 }
 
 // The document under edit and what the editor's view and tools make of it.
@@ -495,7 +500,7 @@ public:
             .definition = board_.definition,
             .screen = input.overworldScreen,
             .character = input.editor.character(),
-            .beamsPowered = gemReceiversFilled(board_.definition),
+            .beamsPowered = beamsPowered(board_.definition),
             .edited = true,
         }
     {
@@ -972,7 +977,7 @@ private:
             .origin = neighbor.origin,
             .character = input_.editor.editingOverworld()
                 ? CharacterType::Lorekeeper : definition.character.value_or(CharacterType::Rogue),
-            .beamsPowered = gemReceiversFilled(definition),
+            .beamsPowered = beamsPowered(definition),
         };
         GridPosition3 cell;
         for (cell.z = 0; std::cmp_less(cell.z, definition.layers.size()); ++cell.z) {

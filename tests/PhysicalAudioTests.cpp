@@ -234,6 +234,20 @@ void testSkipsShareRippleTimeAndExcludeMouthsAndMountedLandings()
     }
     action.reversed = true;
     CHECK(waterSkipContacts(puzzle, action).empty());
+
+    // A hop that orange light lengthens arrives halfway through its jump. A
+    // Force Push jump is no hop.
+    action.reversed = false;
+    action.presentation.motions = {
+        { .target = rock, .from = { 0, 0, 1 }, .to = { 2, 0, 1 },
+          .startSeconds = 0.25f, .durationSeconds = 0.5f, .teleport = true,
+          .teleportBeam = BeamColor::Orange },
+        { .target = rock, .from = { 0, 0, 1 }, .to = { 2, 0, 1 },
+          .durationSeconds = 0.5f, .teleport = true, .teleportBeam = BeamColor::Blue },
+    };
+    const auto leaps = waterSkipContacts(puzzle, action);
+    CHECK(leaps.size() == 1);
+    if (!leaps.empty()) checkNear(leaps[0].triggerSeconds, 0.5f, "skip lands mid-jump");
 }
 
 void testWaterEntryIncludesEarlierPlatformLegTravel()

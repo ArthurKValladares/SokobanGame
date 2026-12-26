@@ -5,6 +5,7 @@
 // that separation: the planners decide everything except the running move
 // total, and re-planning the same inputs gives the same answer.
 
+#include "BeamPower.hpp"
 #include "TestHarness.hpp"
 
 #include "engine/ActionPlan.hpp"
@@ -34,7 +35,7 @@ using namespace sokoban;
     const std::vector<std::vector<std::string>>& layers,
     CharacterType character = CharacterType::Rogue)
 {
-    return Puzzle::loadFromDefinition(
+    return loadWithBeamPower(
         { .layers = layers, .character = character }, "test puzzle");
 }
 
@@ -195,7 +196,7 @@ void testRedUnlockPlansAnInPlaceActionBeforeWalkingThroughTheGate()
         const GridPosition3 gateCell { longStep ? 3 : 2, 1, 1 };
         layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterRedSouth);
         if (longStep) layers[1][2][1] = tileTypeToChar(TileType::BeamEmitterOrangeNorth);
-        const auto puzzle = Puzzle::loadFromDefinition({
+        const auto puzzle = loadWithBeamPower({
             .layers = layers,
             .gates = { { .cell = gateCell, .color = { 1, 0, 0 } } },
         }, "red gate unlock plan");
@@ -227,6 +228,50 @@ void testRedUnlockPlansAnInPlaceActionBeforeWalkingThroughTheGate()
     }
 }
 
+void testLightOnAPushedUnitPlansTheSameInPlaceActions()
+{
+    TEST("lightOnAPushedUnitPlansTheSameInPlaceActions");
+    // The crystal is lit and the hero is not. A second one between them, or a
+    // step that orange light on it lengthens, puts the target further away.
+    for (const bool red : { false, true }) {
+        for (const bool far : { false, true }) {
+            std::vector<std::vector<std::string>> layers {
+                { "........", "........", "........" }, { "        ", " C      ", "        " },
+            };
+            const GridPosition3 target { far ? 5 : 3, 1, 1 };
+            const int lit = far ? 3 : 2;
+            layers[1][1][2] = tileTypeToChar(TileType::Crystal);
+            layers[1][1][static_cast<std::size_t>(lit)] = tileTypeToChar(TileType::Crystal);
+            layers[1][1][static_cast<std::size_t>(target.x)] =
+                tileTypeToChar(red ? TileType::Gate : TileType::Rock);
+            layers[1][1][static_cast<std::size_t>(target.x) + 1] = tileTypeToChar(TileType::Wall);
+            layers[1][0][static_cast<std::size_t>(lit)] =
+                tileTypeToChar(red ? TileType::BeamEmitterRedSouth : TileType::BeamEmitterYellowSouth);
+            if (far) {
+                layers[1][2][static_cast<std::size_t>(lit)] =
+                    tileTypeToChar(TileType::BeamEmitterOrangeNorth);
+            }
+            Puzzle::Definition definition { .layers = layers, .character = CharacterType::Knight };
+            if (red) definition.gates = { { .cell = target, .color = { 1, 0, 0 } } };
+            const auto puzzle = loadWithBeamPower(definition, "light on a pushed unit");
+            auto before = rules::initialState(puzzle);
+            before.players[0].character = CharacterType::Knight;
+            const auto planned = plans::planPlayerStep(
+                puzzle, before, MoveDirection::Right, {}, 0.25f);
+            CHECK(planned.has_value());
+            if (!planned) continue;
+            CHECK(planned->action.after.players[0].cell == before.players[0].cell);
+            CHECK(!planned->action.playerPushing);
+            const auto stone = plans::stoneBrokenByPlayer(puzzle, planned->action, 0);
+            const auto gate = plans::redGateUnlockedByPlayer(puzzle, planned->action, 0);
+            CHECK(stone.has_value() == !red);
+            CHECK(gate == (red ? std::optional(target) : std::nullopt));
+            if (stone) CHECK(before.movables[*stone].cell == target);
+            CHECK(!plans::stoneBrokenByPlayer(puzzle, plans::inverted(planned->action), 0));
+        }
+    }
+}
+
 void testOccupiedPinkEndpointDoesNotProduceAPushPlan()
 {
     TEST("occupiedPinkEndpointDoesNotProduceAPushPlan");
@@ -249,10 +294,11 @@ void testPinkTeleportDoesNotBorrowBardMovementAsPushOrPullEffort()
         std::vector<std::vector<std::string>> layers {
             { "..........", "..........", ".........." },
             { pulling ? "   C      " : "      C   ", "          ",
-                pulling ? "   C   R  " : "  C    R  " },
+                pulling ? "  RC      " : "  C   R   " },
         };
-        layers[1][2][0] = tileTypeToChar(TileType::BeamEmitterPinkEast);
-        layers[1][2][pulling ? 2 : 6] = tileTypeToChar(TileType::Crystal);
+        // Only the hero is in the light: the rock beside the Bard ends it.
+        layers[1][2][pulling ? 7 : 0] = tileTypeToChar(
+            pulling ? TileType::BeamEmitterPinkWest : TileType::BeamEmitterPinkEast);
         const Puzzle puzzle = makePuzzle(layers);
         GameState before = rules::initialState(puzzle);
         before.players[0].character = CharacterType::Bard;
@@ -266,12 +312,12 @@ void testPinkTeleportDoesNotBorrowBardMovementAsPushOrPullEffort()
         if (!planned) continue;
         CHECK(!planned->action.playerPushing);
         CHECK(!planned->action.playerPulling);
-        CHECK(planned->action.after.players[1].cell == cell(pulling ? 6 : 2, 2, 1));
-        const auto crystal = std::ranges::find(before.movables, TileType::Crystal,
+        CHECK(planned->action.after.players[1].cell == cell(pulling ? 6 : 5, 2, 1));
+        const auto rock = std::ranges::find(before.movables, TileType::Rock,
             &GameState::Movable::type);
-        CHECK(crystal != before.movables.end());
-        if (crystal != before.movables.end()) {
-            const auto index = static_cast<std::size_t>(crystal - before.movables.begin());
+        CHECK(rock != before.movables.end());
+        if (rock != before.movables.end()) {
+            const auto index = static_cast<std::size_t>(rock - before.movables.begin());
             CHECK(planned->action.after.movables[index].cell == cell(pulling ? 3 : 7, 2, 1));
         }
     }
@@ -1453,6 +1499,7 @@ int main()
     testYellowBreakPlanDoesNotReportAPush();
     testBluePoweredPushUsesPushMetadataForANonPushingHero();
     testPinkEndpointPlanReservesOnlyTheTeleportEndpoints();
+    testLightOnAPushedUnitPlansTheSameInPlaceActions();
     testOccupiedPinkEndpointDoesNotProduceAPushPlan();
     testPinkTeleportDoesNotBorrowBardMovementAsPushOrPullEffort();
     testLongStepPushUsesOnlyItsEndpoints();

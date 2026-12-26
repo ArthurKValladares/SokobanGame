@@ -491,6 +491,9 @@ public:
     [[nodiscard]] const std::vector<Powerup>& powerups() const { return powerups_; }
     [[nodiscard]] const std::vector<Gate>& gates() const { return gates_; }
     [[nodiscard]] const Gate* gateAt(GridPosition3 cell) const;
+    // Whether water stands beside a gate, directly or through the gates next
+    // to it. Such a gate is water while it is open: see rules::liveTileAt.
+    [[nodiscard]] bool gateHoldsWater(GridPosition3 cell) const;
     [[nodiscard]] const Gate* gateForPressurePlate(GridPosition3 cell) const;
     [[nodiscard]] const std::vector<Rotator>& rotators() const { return rotators_; }
     [[nodiscard]] const Rotator* rotatorAt(GridPosition3 cell) const;
@@ -572,6 +575,7 @@ public:
 private:
     void readTiles(const Definition& definition);
     void requireRecords() const;
+    void findWaterGates();
     void findMinecartRoutes();
     void finishLecterns();
     [[nodiscard]] std::size_t tileIndex(GridPosition3 cell) const
@@ -595,6 +599,8 @@ private:
     std::vector<GridPosition3> gemReceivers_;
     std::vector<Powerup> powerups_;
     std::vector<Gate> gates_;
+    // The cells of the gates for which gateHoldsWater is true.
+    std::vector<GridPosition3> waterGates_;
     std::vector<Rotator> rotators_;
     std::vector<Piston> pistons_;
     std::vector<LockPlate> lockPlates_;

@@ -2,6 +2,7 @@
 // replay of every recorded solution against the current rules and puzzles.
 
 #include "ScopedTestDirectory.hpp"
+#include "BeamPower.hpp"
 #include "TestHarness.hpp"
 
 #include "engine/AtomicFile.hpp"
@@ -448,7 +449,7 @@ void testRedGateUnlockStateSurvivesSolutionRoundTrip()
         .gates = { { .cell = { 1, 1, 1 }, .color = { 1, 0, 0 } } },
     };
     definition.layers[1][0][0] = tileTypeToChar(TileType::BeamEmitterRedSouth);
-    const auto puzzleBoard = Puzzle::loadFromDefinition(definition, "red gate solution");
+    const auto puzzleBoard = loadWithBeamPower(definition, "red gate solution");
     const std::vector<PlayerInput> inputs { PlayerInput::Right, PlayerInput::Right, PlayerInput::Right };
     const auto recording = solution::recordTimed(puzzleBoard, definition, timedMoves(inputs, 0.5f), "red gate solution");
     CHECK_MESSAGE(recording.solved, recording.error.c_str());

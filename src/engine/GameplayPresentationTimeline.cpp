@@ -1,5 +1,6 @@
 #include "engine/GameplayPresentation.hpp"
 
+#include "engine/Beams.hpp"
 #include "engine/EntityPose.hpp"
 #include "engine/Lookup.hpp"
 #include "engine/MotionTracks.hpp"
@@ -287,6 +288,7 @@ private:
         for (std::size_t index = 0; index < teleports_.size(); ++index) {
             teleports_[index] = forcedJump(before_.players[index].cell, heroWalkedTo(index));
             if (!teleports_[index]) teleports_[index] = ownTeleport(index);
+            if (!teleports_[index]) teleports_[index] = lightJump(before_.players, index, heroWalkedTo(index));
         }
         // A stack follows its carrier through the same discontinuity, including
         // heroes with ordinary step distance riding above the boosted hero.
@@ -314,7 +316,7 @@ private:
                 return attempted.teleportBeam;
             }
         }
-        const bool strides = gridDistance(xy(hero.cell), xy(to)) > 1 && !crossesPortal(index, to) &&
+        const bool strides = gridDistance(xy(hero.cell), xy(to)) > 1 && !crossesPortal(before_.players, index, to) &&
             rules::heroStepDistance(*puzzle_, before_, index) > 1;
         return strides ? std::optional(BeamColor::Orange) : std::nullopt;
     }
@@ -324,17 +326,49 @@ private:
         return rules::findUnit(after_.players, rules::idAt(before_.players, index), index) != nullptr;
     }
 
-    [[nodiscard]] bool crossesPortal(std::size_t index, GridPosition3 to) const
+    template <rules::Unit T>
+    [[nodiscard]] bool crossesPortal(const std::vector<T>& units, std::size_t index, GridPosition3 to) const
     {
-        const auto& hero = before_.players[index];
+        const T& unit = units[index];
         if (transits_) {
-            return contains(*transits_, rules::targetAt(before_.players, index), &rules::PortalTransit::target);
+            return contains(*transits_, rules::targetAt(units, index), &rules::PortalTransit::target);
         }
-        const auto direction = hero.sliding ? hero.sliding : action_.facingDirection;
+        const auto direction = unit.sliding ? unit.sliding : action_.facingDirection;
         const auto crossing = direction
-            ? puzzle_->portalCrossing(hero.cell, rules::directionOffset(*direction))
+            ? puzzle_->portalCrossing(unit.cell, rules::directionOffset(*direction))
             : std::nullopt;
         return crossing && xy(crossing->exit) == xy(to);
+    }
+
+    // The light that sent a unit something else moved past the next cell: orange
+    // lengthens the step and pink takes it to the end of the beam. A Witch that
+    // trades places with a unit also moves it further than that.
+    template <rules::Unit T>
+    [[nodiscard]] std::optional<BeamColor> lightJump(
+        const std::vector<T>& units, std::size_t index, GridPosition3 to) const
+    {
+        const T& unit = units[index];
+        const rules::UnitAt at { rules::targetAt(units, index).kind, index };
+        if (!puzzle_ || !rules::isLive(unit) || !rules::unitIsOrganic(before_, at) ||
+            xy(unit.cell) == xy(to) || crossesPortal(units, index, to)) {
+            return std::nullopt;
+        }
+        bool swapped = false;
+        rules::forEachPair(before_.players, after_.players, [&](std::size_t, const auto& hero, const auto& moved) {
+            swapped = swapped || (xy(hero.cell) == xy(to) && xy(moved.cell) == xy(unit.cell));
+        });
+        const bool far = gridDistance(xy(unit.cell), xy(to)) > 1;
+        if (far && swapped) return std::nullopt;
+        // Slides and belts do not use pink light.
+        if (!unit.sliding && (far || !rules::conveyorDirectionAt(*puzzle_, before_, unit.cell))) {
+            for (const auto direction : { MoveDirection::Up, MoveDirection::Right,
+                     MoveDirection::Down, MoveDirection::Left }) {
+                const auto end = rules::unitTeleportTarget(*puzzle_, before_, at, direction);
+                if (end && xy(end->cell) == xy(to)) return BeamColor::Pink;
+            }
+        }
+        return far && rules::unitStepDistance(*puzzle_, before_, at) > 1
+            ? std::optional(BeamColor::Orange) : std::nullopt;
     }
 
     // Only the group that took input pushes. A hero that another control
@@ -390,8 +424,21 @@ private:
         return jump;
     }
 
+    // The jump of whatever carries a unit: a hero, or a lit movable anywhere
+    // below it in the stack.
     [[nodiscard]] std::optional<BeamColor> carriersTeleport(GridPosition3 before, GridPosition3 after) const
     {
+        if (xy(before) != xy(after)) {
+            std::optional<BeamColor> jump;
+            rules::forEachPair(before_.movables, after_.movables,
+                [&](std::size_t index, const auto& carrier, const auto& carrierAfter) {
+                    if (!jump && xy(carrier.cell) == xy(before) && carrier.cell.z < before.z &&
+                        xy(carrierAfter.cell) == xy(after)) {
+                        jump = lightJump(before_.movables, index, carrierAfter.cell);
+                    }
+                });
+            if (jump) return jump;
+        }
         const auto carrier = puzzle_ ? rules::carryingPlayer(*puzzle_, before_, before) : std::nullopt;
         if (!carrier || !teleports_[*carrier]) return std::nullopt;
         const GridPosition3 travel = heroWalkedTo(*carrier) - before_.players[*carrier].cell;
@@ -585,15 +632,18 @@ private:
         if (!step.moves()) return;
         const bool forced = forced_ && contains(forced_->forcePushedMovables, step.target.id) &&
             gridDistance(xy(step.before.cell), xy(step.walkedTo)) > 1;
+        const auto jump = forced ? std::optional(BeamColor::Blue)
+                                 : lightJump(before_.movables, step.index, step.walkedTo);
         addWalk(step, skipsOverWater(step) ? 0.16f : 0.0f,
-            forced ? BeamColor::Blue : carriersTeleport(step.before.cell, step.walkedTo));
+            jump ? jump : carriersTeleport(step.before.cell, step.walkedTo));
     }
 
     [[nodiscard]] bool skipsOverWater(const UnitStep<GameState::Movable>& step) const
     {
         const GridPosition3 from = step.before.cell;
         const auto overWater = [&](GridPosition3 cell) {
-            return tileTypeIsWater(puzzle_->supportingTileAt(cell).value_or(TileType::Air));
+            return tileTypeIsWater(
+                rules::supportingTileAt(*puzzle_, before_, cell).value_or(TileType::Air));
         };
         if (!puzzle_ || !tileTypeIsSkippingStone(step.before.type) || step.before.fallen ||
             step.after.fallen || step.lost || xy(from) == xy(step.walkedTo) ||
@@ -611,8 +661,9 @@ private:
             shown ? shown->clipTimeFor(AnimationUse::EnemyIdle) : 0.0f);
         addRide(step);
         if (step.moves()) {
-            const auto forced = forcedJump(step.before.cell, step.walkedTo);
-            addWalk(step, 0.0f, forced ? forced : carriersTeleport(step.before.cell, step.walkedTo));
+            auto jump = forcedJump(step.before.cell, step.walkedTo);
+            if (!jump) jump = lightJump(before_.enemies, step.index, step.walkedTo);
+            addWalk(step, 0.0f, jump ? jump : carriersTeleport(step.before.cell, step.walkedTo));
         }
 
         std::optional<IntentId> attack;

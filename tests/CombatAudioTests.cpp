@@ -1,4 +1,5 @@
 #include "TestAssetRoot.hpp"
+#include "BeamPower.hpp"
 #include "TestHarness.hpp"
 
 #include "engine/ActionPlan.hpp"
@@ -98,7 +99,7 @@ void testYellowStoneBreakHasOneMaterialDestructionContact()
         };
         layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterYellowSouth);
         layers[1][1][2] = tileTypeToChar(type);
-        const auto puzzle = Puzzle::loadFromLayers(layers, "yellow shatter sound");
+        const auto puzzle = loadWithBeamPower({ .layers = layers }, "yellow shatter sound");
         auto action = presentedStep(puzzle, nullptr);
         std::vector<GameplaySoundCue> cues;
         appendCombatCues(cues, puzzle, action);

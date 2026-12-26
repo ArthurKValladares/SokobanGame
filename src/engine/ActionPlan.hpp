@@ -49,8 +49,9 @@ struct ActionPlan {
 // fills those in. Everything else about the action is settled here.
 namespace plans {
 
-// Derive Yellow's successful stationary break from the two boards. This
-// keeps presentation and sound independent of persisted action metadata.
+// Derive Yellow's successful stationary break from the two boards, by the
+// light on the hero or on a unit it pushed in vain. This keeps presentation
+// and sound independent of persisted action metadata.
 // `direction` is the step's input. An undone action breaks nothing.
 [[nodiscard]] std::optional<std::size_t> stoneBrokenByPlayer(
     const Puzzle& puzzle, const GameState& before, const GameState& after,

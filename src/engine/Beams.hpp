@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/Rules.hpp"
+#include "engine/StateUnits.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -12,10 +13,10 @@ namespace sokoban::rules {
 // Beams of light.
 //
 // A beam emitter is a pushable unit that casts one beam along its facing,
-// along the layer it stands on while every gem receiver holds a gem. Puzzles
-// without receivers keep their beams on. Nothing about a beam is stored: like a gate's
-// openness it is a function of the board and the state, traced when asked
-// for, so pushing an emitter, turning a mirror or sliding a rock across a
+// along the layer it stands on while the puzzle has a gem receiver and every
+// one holds a gem (see beamsPowered). Nothing about a beam is stored: like a
+// gate's openness it is a function of the board and the state, traced when
+// asked for, so pushing an emitter, turning a mirror or sliding a rock across a
 // beam changes it in the same step and undo needs no record of it.
 //
 // What a beam meets decides what it does:
@@ -30,15 +31,19 @@ namespace sokoban::rules {
 //     emitters) and every other solid thing (a closed gate, a minecart or its
 //     gate, a lectern) stops it. Elevator plates sit below the ray.
 //
-// A hero standing in a beam has that color's power. Green: the hero may walk
-// into terrain the same beam passes through, and stand inside it for as long
-// as a green beam lights that cell (see beamAdmitsHero and heroesLostInTerrain).
-// Orange: each beam lighting the hero doubles its ordinary step distance.
-// Blue: each beam lighting the hero adds one to its pushing power.
-// Yellow: failed ordinary pushes break the directly targeted rock or crystal.
-// Red: attempting to walk into a closed red gate unlocks it in place.
-// Pink: walking along the light attempts the connected beam's endpoint,
-// following every mirror and portal turn. An open end sends the hero into the void.
+// Every organic unit in a beam has that color's power: a hero, an enemy, a
+// crystal or a turret, whether it takes the step itself or something moves it.
+// Green: it goes into terrain the same beam passes through, and stays inside it
+// for as long as a green beam lights that cell (see beamAdmits and
+// unitsLostInTerrain).
+// Orange: each beam lighting it doubles how far it goes (see unitStepDistance).
+// The other colors act on a direct attempt: a hero's walk, or a push, a pull or
+// a pulse that moves the unit. Slides and belts do not use them.
+// Blue: each beam lighting it adds one to the units it can push ahead of it.
+// Yellow: a rock or crystal that it fails to push breaks.
+// Red: an attempt to enter a closed red gate unlocks it in place.
+// Pink: a move along the light goes to the connected beam's endpoint, following
+// every mirror and portal turn. An open end sends the unit into the void.
 
 // What ends one straight run of a beam.
 enum class BeamEnd : uint8_t {
@@ -139,27 +144,56 @@ void traceBeams(const Puzzle& puzzle, const GameState& state, BeamTrace& trace);
 [[nodiscard]] bool cellIsBeamTerrain(
     const Puzzle& puzzle, const GameState& state, GridPosition3 cell);
 
-// The green power. A hero standing at `from` may step into the terrain at
-// `to` when a green beam lights both cells.
-[[nodiscard]] bool beamAdmitsHero(
+// The green power. An organic unit at `from` may go into the terrain at `to`
+// when a green beam lights both cells.
+[[nodiscard]] bool beamAdmits(
     const BeamTrace& trace, GridPosition3 from, GridPosition3 to);
 // The same question without a trace in hand: traces only when the board has
 // an emitter and `to` is terrain.
-[[nodiscard]] bool beamAdmitsHero(
+[[nodiscard]] bool beamAdmits(
     const Puzzle& puzzle, const GameState& state,
     GridPosition3 from, GridPosition3 to);
 
+// What beams act on: every hero and enemy, and the movables that are organic.
+[[nodiscard]] bool unitIsOrganic(const GameState& state, UnitAt unit);
+
+// The powers of the beams that light one cell, on top of whatever the unit
+// there can do by itself.
+struct LightPowers {
+    int stepDistance = 1;
+    int pushPower = 0;
+    bool breaksStones = false;
+    bool unlocksRedGates = false;
+
+    bool operator==(const LightPowers&) const = default;
+};
+[[nodiscard]] LightPowers lightPowersAt(
+    const Puzzle& puzzle, const GameState& state, GridPosition3 cell);
+// The same for a unit, which has none unless it is live and organic.
+[[nodiscard]] LightPowers lightPowersOf(
+    const Puzzle& puzzle, const GameState& state, UnitAt unit);
+
+// How far a unit goes when something moves it: one tile, or twice as far for
+// each orange beam lighting it if it is organic. Sampled at its own cell.
+[[nodiscard]] int unitStepDistance(
+    const Puzzle& puzzle, const GameState& state, UnitAt unit);
+// Where pink light takes a unit that something moves, if it is organic and the
+// move runs along the beam.
+[[nodiscard]] std::optional<HeroMovementTarget> unitTeleportTarget(
+    const Puzzle& puzzle, const GameState& state, UnitAt unit, MoveDirection direction);
+
 // Whether two boards differ in what their beams light. A beam reaches as far
 // as a pressure plate's signal does: moving one thing across it changes what
-// a hero may walk through, and whether one lives, anywhere along its path.
+// a unit may go through, and whether one lives, anywhere along its path.
 // Actions that change a beam are therefore held exclusive, like actions that
 // change a plate (see ActionReservations::pressurePlateActivityChanged).
 [[nodiscard]] bool beamsChanged(
     const Puzzle& puzzle, const GameState& before, const GameState& after);
 
-// Players alive inside terrain that no green beam lights any more. The rules
-// kill them where they stand, as a closing gate kills what is in its cell.
-[[nodiscard]] std::vector<std::size_t> heroesLostInTerrain(
+// Organic units alive inside terrain that no green beam lights any more. The
+// rules kill them where they stand, as a closing gate kills what is in its
+// cell.
+[[nodiscard]] std::vector<UnitAt> unitsLostInTerrain(
     const Puzzle& puzzle, const GameState& state);
 
 } // namespace sokoban::rules

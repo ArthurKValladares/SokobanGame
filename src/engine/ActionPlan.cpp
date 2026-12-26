@@ -96,8 +96,9 @@ template <typename Accepts>
 }
 
 // A pull is a movable unit that began directly behind a moving player and
-// ended in the column of the cell that player vacated. The z coordinate may
-// differ when the pulled unit falls or sinks after entering the vacated cell.
+// ended in the column of the cell that player vacated, or past it when orange
+// light lengthened its step. The z coordinate may differ when the
+// pulled unit falls or sinks after entering that cell.
 [[nodiscard]] bool derivePlayerPulling(
     const Puzzle& puzzle,
     const GameState& before,
@@ -122,7 +123,9 @@ template <typename Accepts>
         const GridPosition3 behind =
             rules::movementTarget(player.cell, rules::rotateDirection(*direction, 2));
         if (anyUnitLeft(before, after, behind, [&](GridPosition3 cell) {
-                return xy(cell) == xy(player.cell);
+                return xy(cell) == xy(player.cell) ||
+                    (movementDirection(behind, cell) == direction &&
+                        (cell.x == behind.x || cell.y == behind.y));
             })) {
             return true;
         }
@@ -306,6 +309,34 @@ void addChanged(
     return attempted.teleportBeam ? std::nullopt : std::optional { attempted.cell };
 }
 
+// Calls `uses(light, cell)` for the hero whose effort reached for `cell`, and
+// then for each unit in line ahead of it, which a push that fails leaves to
+// use its own light on the cell that it would have gone to. Stops at the first
+// that answers.
+template <typename Uses>
+[[nodiscard]] auto firstUseInLine(const Puzzle& puzzle, const GameState& before,
+    MoveDirection direction, std::size_t playerIndex, GridPosition3 cell, Uses uses)
+    -> decltype(uses(rules::LightPowers {}, cell))
+{
+    if (auto used = uses(rules::lightPowersAt(puzzle, before, before.players[playerIndex].cell), cell)) {
+        return used;
+    }
+    const std::size_t units = before.players.size() + before.movables.size() + before.enemies.size();
+    for (std::size_t link = 0; link < units; ++link) {
+        const auto unit = rules::liveUnitAt(before, cell);
+        if (!unit || puzzle.portalCrossing(cell, rules::directionOffset(direction)) ||
+            rules::unitTeleportTarget(puzzle, before, *unit, direction)) {
+            break;
+        }
+        const auto light = rules::lightPowersOf(puzzle, before, *unit);
+        cell = rules::movementTarget(cell, direction, light.stepDistance);
+        if (auto used = uses(light, cell)) {
+            return used;
+        }
+    }
+    return std::nullopt;
+}
+
 } // namespace
 
 std::optional<std::size_t> stoneBrokenByPlayer(
@@ -313,16 +344,23 @@ std::optional<std::size_t> stoneBrokenByPlayer(
     std::optional<MoveDirection> direction, std::size_t playerIndex)
 {
     const auto target = stationaryEffortCell(puzzle, before, after, direction, playerIndex);
-    if (!target || !rules::heroAbilities(puzzle, before, playerIndex).breaksStones) {
+    if (!target) {
         return std::nullopt;
     }
-    for (std::size_t index = 0; index < before.movables.size(); ++index) {
-        const auto& stone = before.movables[index];
-        if (!isLive(stone) || !tileTypeIsStone(stone.type) || stone.cell != *target) continue;
-        const auto* remains = rules::findUnit(after.movables, idAt(before.movables, index), index);
-        if (remains && remains->dead && !remains->fallen && remains->cell == stone.cell) return index;
-    }
-    return std::nullopt;
+    return firstUseInLine(puzzle, before, *direction, playerIndex, *target,
+        [&](const rules::LightPowers& light, GridPosition3 cell) -> std::optional<std::size_t> {
+            if (!light.breaksStones) return std::nullopt;
+            for (std::size_t index = 0; index < before.movables.size(); ++index) {
+                const auto& stone = before.movables[index];
+                if (!isLive(stone) || !tileTypeIsStone(stone.type) || stone.cell != cell) continue;
+                const auto* remains =
+                    rules::findUnit(after.movables, idAt(before.movables, index), index);
+                if (remains && remains->dead && !remains->fallen && remains->cell == stone.cell) {
+                    return index;
+                }
+            }
+            return std::nullopt;
+        });
 }
 
 std::optional<std::size_t> stoneBrokenByPlayer(
@@ -337,16 +375,17 @@ std::optional<GridPosition3> redGateUnlockedByPlayer(
     std::optional<MoveDirection> direction, std::size_t playerIndex)
 {
     const auto target = stationaryEffortCell(puzzle, before, after, direction, playerIndex);
-    const auto* gate = target ? puzzle.gateAt(*target) : nullptr;
-    const auto unlockedIn = [&](const GameState& state) {
-        return contains(state.unlockedGates, gate->cell);
-    };
-    if (!gate || !rules::redBeamCanUnlockGate(*gate) || unlockedIn(before) || !unlockedIn(after) ||
-        rules::isGateOpen(puzzle, before, *gate) ||
-        !rules::heroAbilities(puzzle, before, playerIndex).unlocksRedGates) {
+    if (!target) {
         return std::nullopt;
     }
-    return gate->cell;
+    return firstUseInLine(puzzle, before, *direction, playerIndex, *target,
+        [&](const rules::LightPowers& light, GridPosition3 cell) -> std::optional<GridPosition3> {
+            const auto* gate = light.unlocksRedGates ? puzzle.gateAt(cell) : nullptr;
+            const bool unlocked = gate && rules::redBeamCanUnlockGate(*gate) &&
+                !contains(before.unlockedGates, cell) && contains(after.unlockedGates, cell) &&
+                !rules::isGateOpen(puzzle, before, *gate);
+            return unlocked ? std::optional(cell) : std::nullopt;
+        });
 }
 
 std::optional<GridPosition3> redGateUnlockedByPlayer(
@@ -373,11 +412,11 @@ float stoneBreakContactSeconds(
     return contact;
 }
 
-bool stoneSkipsWater(const Puzzle& puzzle,
+bool stoneSkipsWater(const Puzzle& puzzle, const GameState& state,
     const GameState::Movable& before, const GameState::Movable& after)
 {
     const auto overWater = [&](GridPosition3 cell) {
-        return tileTypeIsWater(puzzle.supportingTileAt(cell).value_or(TileType::Air));
+        return tileTypeIsWater(rules::supportingTileAt(puzzle, state, cell).value_or(TileType::Air));
     };
     return tileTypeIsSkippingStone(before.type) && isLive(before) &&
         (before.sliding || after.sliding) &&
@@ -391,7 +430,7 @@ bool movesOnWater(const Puzzle& puzzle, const PlannedAction& planned)
              index < std::min(before.movables.size(), after.movables.size());
              ++index) {
             if (rules::lilyPadDrivenByRock(puzzle, before, after, index) ||
-                stoneSkipsWater(puzzle, before.movables[index], after.movables[index])) {
+                stoneSkipsWater(puzzle, before, before.movables[index], after.movables[index])) {
                 return true;
             }
         }
@@ -425,7 +464,7 @@ float stepDurationWeight(
         const auto below = rules::liveIndexAt(
             before.movables, { from.cell.x, from.cell.y, from.cell.z - 1 });
         if (below && before.movables[*below].type == TileType::LilyPad) return 1.0f;
-        skipping = skipping || stoneSkipsWater(*puzzle, from, to);
+        skipping = skipping || stoneSkipsWater(*puzzle, before, from, to);
     }
     return skipping ? 0.5f : 1.0f;
 }

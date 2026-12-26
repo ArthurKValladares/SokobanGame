@@ -1,6 +1,7 @@
 // Headless tests for gameplay orchestration between input commands and the
 // pure Rules module. No SDL, Vulkan, rendering, or animation dependencies.
 
+#include "BeamPower.hpp"
 #include "TestHarness.hpp"
 
 #include "engine/GameplaySession.hpp"
@@ -151,7 +152,7 @@ void testEngineerGemInventoryCommitsRestoresUndoesAndRestarts()
     moveRight();
     handleGem();
     CHECK(session.state().players[0].carriedGems.empty());
-    CHECK(rules::gemReceiversFilled(puzzle, session.state()));
+    CHECK(rules::beamsPowered(puzzle, session.state()));
     session.queueRestart();
     CHECK(session.tryStartNextAction(puzzle, {}));
     finishAction(session);
@@ -321,7 +322,7 @@ void testCombinedPowerupsUseOneActivationAndUndo()
         definition.layers[1][0][1] = tileTypeToChar(TileType::PowerupRotator);
         definition.layers[1][0][2] = tileTypeToChar(TileType::PowerupForcePush);
         definition.layers[1][0][3] = tileTypeToChar(TileType::BeamEmitterGreenWest);
-        const auto puzzle = Puzzle::loadFromDefinition(definition, "rotating launch");
+        const auto puzzle = loadWithBeamPower(definition, "rotating launch");
         GameplaySession session;
         session.reset(puzzle);
         session.setStepDurationSeconds(0.25f);
@@ -347,6 +348,7 @@ void testCombinedPowerupsUseOneActivationAndUndo()
         CHECK(session.inputLog().back() == PlayerInput::Interact);
         CHECK(session.state().players == ready.players);
         for (const auto& unit : session.state().movables) {
+            if (unit.type == TileType::Gem) continue;
             CHECK(unit.cell.x == (blocked ? 3 : 4));
             CHECK(unit.quarterTurns == 2);
         }
@@ -374,7 +376,7 @@ void testStationaryYellowBreakCompletesBeforeTheNextMoveAndRestores()
     };
     layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterYellowSouth);
     layers[1][1][2] = tileTypeToChar(TileType::Crystal);
-    const Puzzle puzzle = makePuzzle(layers);
+    const Puzzle puzzle = loadWithBeamPower({ .layers = layers }, "yellow break");
     GameplaySession session;
     session.reset(puzzle);
     // Arrive in Yellow already facing the crystal: the breaking action
@@ -424,7 +426,7 @@ void testRedGateUnlockSurvivesLeavingLightRestoreUndoAndRestart()
     definition.layers[1][2][5] = tileTypeToChar(TileType::EnemyGate);
     definition.gates.push_back({ .cell = cell(5, 2, 1), .color = { 1, 0, 0 },
         .enemyGate = true });
-    const Puzzle puzzle = Puzzle::loadFromDefinition(definition, "red gate checkpoint");
+    const Puzzle puzzle = loadWithBeamPower(definition, "red gate checkpoint");
     GameplaySession session;
     session.reset(puzzle);
     const auto before = session.state();
@@ -508,7 +510,7 @@ void testLongStepLecternInteractionUsesTheDestination()
         };
         layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterOrangeSouth);
         layers[1][2][destinationBook ? 3 : 2] = tileTypeToChar(TileType::Lectern);
-        const Puzzle puzzle = Puzzle::loadFromDefinition(
+        const Puzzle puzzle = loadWithBeamPower(
             { .layers = layers }, "long step lectern");
         GameplaySession session;
         session.reset(puzzle);
@@ -543,7 +545,7 @@ void testPinkEndpointDoesNotReadTheLecternBeyondIt()
         };
         layers[1][2][0] = tileTypeToChar(TileType::BeamEmitterPinkEast);
         layers[1][2][bookX] = tileTypeToChar(TileType::Lectern);
-        const Puzzle puzzle = Puzzle::loadFromDefinition({ .layers = layers }, "pink lectern endpoint");
+        const Puzzle puzzle = loadWithBeamPower({ .layers = layers }, "pink lectern endpoint");
         GameplaySession session;
         session.reset(puzzle);
         session.queueMove(MoveDirection::Right);
@@ -574,7 +576,7 @@ void testPinkBlockedReportsIdentifyTheHeroAndAttemptedEndpoint()
         };
         layers[1][1][0] = tileTypeToChar(TileType::BeamEmitterPinkEast);
         if (sharedCopyMoves) layers[1][3][2] = tileTypeToChar(TileType::Player);
-        const Puzzle puzzle = Puzzle::loadFromDefinition({ .layers = layers }, "pink blocked reports");
+        const Puzzle puzzle = loadWithBeamPower({ .layers = layers }, "pink blocked reports");
         GameState initial = rules::initialState(puzzle);
         initial.players[0].character = CharacterType::Knight;
         const EntityId controller = initial.players[0].controller;
@@ -1381,7 +1383,7 @@ void testReflectedPinkEndpointPersistsAndUndoes()
         layers[1][5][6] = tileTypeToChar(TileType::PlainMirrorNorthWest);
         layers[1][5][3] = tileTypeToChar(TileType::PlainMirrorNorthEast);
         if (!open) layers[1][2][3] = tileTypeToChar(TileType::Rock);
-        const Puzzle puzzle = Puzzle::loadFromDefinition({ .layers = layers }, "reflected pink save");
+        const Puzzle puzzle = loadWithBeamPower({ .layers = layers }, "reflected pink save");
         GameplaySession session;
         session.reset(puzzle);
         const GameState before = session.state();
@@ -1427,7 +1429,7 @@ void testReflectedPinkRejectionReportsTheFinalEndpoint()
         layers[1][5][6] = tileTypeToChar(TileType::PlainMirrorNorthWest);
         layers[1][5][3] = tileTypeToChar(TileType::PlainMirrorNorthEast);
         layers[1][2][3] = tileTypeToChar(TileType::Rock);
-        const Puzzle puzzle = Puzzle::loadFromDefinition({ .layers = layers }, "reflected pink blocked report");
+        const Puzzle puzzle = loadWithBeamPower({ .layers = layers }, "reflected pink blocked report");
         GameplaySession session;
         session.reset(puzzle);
         const GameState before = session.state();
@@ -1451,7 +1453,7 @@ void testPinkOpenEndpointDeathPersistsAndUndoesOutsideTheScreen()
         std::vector<std::vector<std::string>> layers { { "......." }, { "  C    " } };
         layers[1][0][left ? 6 : 0] = tileTypeToChar(
             left ? TileType::BeamEmitterPinkWest : TileType::BeamEmitterPinkEast);
-        const Puzzle puzzle = Puzzle::loadFromDefinition({ .layers = layers }, "pink open endpoint save");
+        const Puzzle puzzle = loadWithBeamPower({ .layers = layers }, "pink open endpoint save");
         GameplaySession session;
         session.reset(puzzle);
         const GameState before = session.state();

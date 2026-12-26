@@ -1,6 +1,7 @@
 // Headless tests for the step-based gameplay rules engine. No SDL/Vulkan
 // dependencies: this file compiles against Puzzle, TileTypes, and Rules only.
 
+#include "BeamPower.hpp"
 #include "TestHarness.hpp"
 
 #include "engine/Beams.hpp"
@@ -325,7 +326,7 @@ void testEngineerCarriesSeveralGemsAndPlacesOnlyInEmptySlots()
     const auto atOtherSlot = rules::step(puzzle, *placed, MoveDirection::Right);
     const auto final = rules::handleGem(puzzle, atOtherSlot);
     CHECK(final && final->players[0].carriedGems.empty());
-    CHECK(final && rules::gemReceiversFilled(puzzle, *final));
+    CHECK(final && rules::beamsPowered(puzzle, *final));
     const auto pickedBackUp = rules::handleGem(puzzle, *placed);
     CHECK(pickedBackUp && pickedBackUp->players[0].carriedGems.size() == 2);
     CHECK(pickedBackUp && !rules::isGemReceiverActive(puzzle, *pickedBackUp, cell(4, 0, 1)));
@@ -356,12 +357,12 @@ void testEngineerPickupWithdrawsGemPoweredTerrainProtection()
     state.players[0].cell = cell(1, 0, 1);
     state.players.push_back({ .id = 50, .cell = cell(3, 1, 1),
         .character = CharacterType::Rogue, .controller = 50 });
-    CHECK(rules::gemReceiversFilled(puzzle, state));
+    CHECK(rules::beamsPowered(puzzle, state));
     const auto handled = rules::handleGem(puzzle, state);
     CHECK(handled.has_value());
     CHECK(handled && handled->players[1].dead);
     CHECK(handled && !handled->players[0].dead);
-    CHECK(handled && !rules::gemReceiversFilled(puzzle, *handled));
+    CHECK(handled && !rules::beamsPowered(puzzle, *handled));
 }
 
 Puzzle enemyGatePuzzle(Puzzle::LayerRows layers, GridPosition3 gate,
@@ -459,6 +460,52 @@ void testEnemyGatesReactToDeathsAndCrystallizationInTheSameStep()
     state = rules::step(water, state, MoveDirection::Right);
     CHECK(state.enemies[0].fallen || state.enemies[0].dead);
     CHECK(!rules::isGateOpen(water, state, water.gates()[0]));
+}
+
+void testOpenGatesBesideWaterFillWithIt()
+{
+    // Two gates in a row between the hero's bank and the water, over a bed.
+    const auto gated = [](std::string channel, bool startOpen) {
+        return Puzzle::loadFromDefinition({
+            .layers = { { "......", "......" }, { channel, "......" }, { "CR    ", std::string("     ") + tileTypeToChar(TileType::PressurePlate) } },
+            .gates = { { .cell = cell(2, 0, 1), .pressurePlates = { cell(5, 1, 2) }, .startOpen = startOpen },
+                { .cell = cell(3, 0, 1), .pressurePlates = { cell(5, 1, 2) }, .startOpen = startOpen } },
+        }, "gates in water");
+    };
+    const GridPosition3 near = cell(2, 0, 1);
+
+    TEST("an open gate is water when water reaches it, also through another gate");
+    const auto puzzle = gated("..GGW.", true);
+    auto state = rules::initialState(puzzle);
+    CHECK(puzzle.gateHoldsWater(near) && puzzle.gateHoldsWater(cell(3, 0, 1)));
+    CHECK(rules::liveTileAt(puzzle, state, near) == TileType::Water);
+    CHECK(rules::isUnfilledWater(puzzle, state, cell(2, 0, 2)));
+
+    TEST("a hero drowns in an open gate that holds water");
+    auto wading = state;
+    wading.movables.clear();
+    wading = rules::step(puzzle, wading, MoveDirection::Right);
+    wading = rules::step(puzzle, wading, MoveDirection::Right);
+    CHECK(wading.players[0].drowned && wading.players[0].cell == cell(2, 0, 2));
+
+    TEST("a rock fills it, makes a way across and holds the gate open");
+    state = rules::step(puzzle, state, MoveDirection::Right);
+    CHECK(state.movables[0].fallen && state.movables[0].cell == cell(2, 0, 2));
+    CHECK(!rules::isUnfilledWater(puzzle, state, cell(2, 0, 2)));
+    state = rules::step(puzzle, state, MoveDirection::Right);
+    CHECK(!state.players[0].dead && !state.players[0].drowned && state.players[0].cell == cell(2, 0, 2));
+    state.players.push_back({ .id = 50, .cell = cell(5, 1, 2), .controller = 50 });
+    CHECK(rules::isGateOpen(puzzle, state, puzzle.gates()[0]));
+    CHECK(!rules::isGateOpen(puzzle, state, puzzle.gates()[1]));
+
+    TEST("a closed gate in water is solid, and an open one on dry land is empty");
+    const auto closed = gated("..GGW.", false);
+    CHECK(tileTypeIsGate(rules::liveTileAt(closed, rules::initialState(closed), near)));
+    CHECK(!rules::isUnfilledWater(closed, rules::initialState(closed), cell(2, 0, 2)));
+    const auto dry = gated("..GG.W", true);
+    state = rules::step(dry, rules::initialState(dry), MoveDirection::Right);
+    CHECK(!dry.gateHoldsWater(near));
+    CHECK(!state.movables[0].fallen && state.movables[0].cell == near);
 }
 
 void testClericCannotPushAndResistsAttacks()
@@ -3855,7 +3902,7 @@ void testHeroRidesAnElevatorAndTurretsSeeTheArrival()
     TEST("a turret sees a hero arrive on an elevator");
     auto definition = elevatorBoard();
     definition.layers[3][0][5] = 'w';
-    const auto puzzle = Puzzle::loadFromDefinition(definition, "elevator turret");
+    const auto puzzle = loadWithBeamPower(definition, "elevator turret");
     auto state = rules::initialState(puzzle);
     state.players[0].cell = cell(3, 0, 1);
     const auto result = rules::stepWithEvents(puzzle, state, MoveDirection::Right);
@@ -3866,7 +3913,7 @@ void testHeroRidesAnElevatorAndTurretsSeeTheArrival()
     if (!result.turretShots.empty()) CHECK(result.turretShots.front().targetCell == cell(4, 0, 3));
 
     TEST("a mirror can land a hero on a suspended elevator and trigger a ride");
-    const auto mirror = Puzzle::loadFromDefinition({
+    const auto mirror = loadWithBeamPower({
         .layers = { { ".. ", "..." }, { "  =", " C1" }, { "   ", "   " } },
         .elevators = { { .cell = cell(2, 0, 1), .levels = { 1, 2 } } },
     }, "reflected rider");
@@ -3877,7 +3924,7 @@ void testHeroRidesAnElevatorAndTurretsSeeTheArrival()
     TEST("an empty elevator plate lets light through");
     definition = elevatorBoard();
     definition.layers[1][0][2] = tileTypeToChar(TileType::BeamEmitterGreenEast);
-    const auto beam = Puzzle::loadFromDefinition(definition, "light above elevator");
+    const auto beam = loadWithBeamPower(definition, "light above elevator");
     const auto trace = rules::traceBeams(beam, rules::initialState(beam));
     CHECK(rules::beamLights(trace, cell(4, 0, 1), BeamColor::Green));
     CHECK(rules::beamLights(trace, cell(5, 0, 1), BeamColor::Green));
@@ -7425,6 +7472,7 @@ int main()
     testEngineerInventorySurvivesCrystalsAndMirrorMerging();
     testEnemyGatesCountLivingEnemiesAndTurrets();
     testEnemyGatesReactToDeathsAndCrystallizationInTheSameStep();
+    testOpenGatesBesideWaterFillWithIt();
     testClericCannotPushAndResistsAttacks();
     testClericWalksOverWaterAndAirOnlyWhileAttacked();
     testClericProtectsOnlyCardinalAlliesAndDoesNotRelay();

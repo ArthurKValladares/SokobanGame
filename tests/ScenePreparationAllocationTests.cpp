@@ -1,3 +1,4 @@
+#include "BeamPower.hpp"
 #include "TestHarness.hpp"
 
 #include "engine/BeamEffects.hpp"
@@ -693,7 +694,7 @@ void testEffectAllocations()
     const auto board = [](TileType near, TileType far) {
         const std::string row = std::string("C ") + tileTypeToChar(near) + "   " +
             tileTypeToChar(far);
-        return Puzzle::loadFromLayers({ { "......." }, { row } }, "effects");
+        return loadWithBeamPower({ .layers = { { "......." }, { row } } }, "effects");
     };
     const Puzzle beamBoard = board(TileType::BeamEmitterGreenEast, TileType::Crystal);
     const GameState beamState = rules::initialState(beamBoard);

@@ -1,6 +1,8 @@
 @character engineer
 @powerup {"cell":[1,1,1],"type":"force-push"}
 @powerup {"cell":[2,1,1],"type":"rotator"}
+@gem {"cell":[0,4,2]}
+@plate {"cell":[0,4,2],"tile":"Gem Receiver"}
 @beam {"cell":[5,2,1],"color":"blue"}
 @beam {"cell":[4,4,1],"color":"green"}
 
@@ -23,4 +25,4 @@ CDD #######
           #
      R    #
           #
-          #
+R         #

@@ -466,15 +466,20 @@ void appendSelectors(RenderFrameData& frame, const Input& input)
     }
 }
 
+// How far a gate has opened, from 0 to 1. The projected state includes deferred
+// slides before they start. Hold the committed pose until the gate's own track
+// takes over.
+float gateOpenness(const Input& input, const Puzzle::Gate& gate)
+{
+    return input.presentation.controlActivation(gate.cell).value_or(
+        rules::isGateOpen(input.puzzle, input.state, gate) ? 1.0f : 0.0f);
+}
+
 void appendGates(RenderFrameData& frame, const Input& input)
 {
     for (const Puzzle::Gate& gate : input.puzzle.gates()) {
         if (!cellVisible(input, gate.cell)) continue;
-        // The projected state includes deferred slides before they start.
-        // Hold the committed pose until the gate's own track takes over.
-        const float openness = input.presentation.controlActivation(gate.cell).value_or(
-            rules::isGateOpen(input.puzzle, input.state, gate) ? 1.0f : 0.0f);
-        appendGateEffect(frame, gate, input.manifest, 1.0f - openness,
+        appendGateEffect(frame, gate, input.manifest, 1.0f - gateOpenness(input, gate),
             input.presentation.worldAnimationTimeSeconds());
     }
 }
@@ -662,6 +667,9 @@ void appendWaterAndLadders(RenderFrameData& frame, const Input& input)
         // Only spent slabs alter the static shoreline. Keep the authored
         // water and ladder queries independent of moving platform positions.
         const TileType tile = puzzle.tileAt(cell);
+        if (tileTypeIsGate(tile) && puzzle.gateHoldsWater(cell)) {
+            return gateOpenness(input, *puzzle.gateAt(cell)) >= 1.0f ? TileType::Water : tile;
+        }
         return tile == TileType::CrumblingFloor
             ? rules::liveTileAt(puzzle, input.state, cell) : tile;
     };
@@ -680,6 +688,14 @@ void appendWaterAndLadders(RenderFrameData& frame, const Input& input)
         const TileType tile = boardTileAt(cell);
         if (tileTypeIsWater(tile) && cellVisible(input, cell)) {
             appendWaterCell(frame, cell, shorelineAt, surfaceTileAt);
+        } else if (tileTypeIsGate(tile) && puzzle.gateHoldsWater(cell) && cellVisible(input, cell)) {
+            // The water rises in a gate as it opens. Until it is level with
+            // the water around it, that has sides here as at any open edge.
+            const float openness = gateOpenness(input, *puzzle.gateAt(cell));
+            if (openness <= 0.0f) return;
+            if (auto* const water = appendWaterCell(frame, cell, shorelineAt, surfaceTileAt)) {
+                water->elevation = lerp(static_cast<float>(cell.z), water->elevation, openness);
+            }
         } else if (tile == TileType::Ladder && cellVisible(input, cell)) {
             appendLadderSegmentsForCell(frame, cell, boardTileAt, input.manifest);
         }
@@ -1080,7 +1096,7 @@ void appendMovables(RenderFrameData& frame, const Input& input, float turnProgre
             .facetedInteractionOutline = crystal,
             .model = emitter
                 ? beamEmitterModel(input.manifest, movable.type,
-                      rules::gemReceiversFilled(input.puzzle, input.state))
+                      rules::beamsPowered(input.puzzle, input.state))
                 : input.manifest.modelForTile(movable.type),
             .renderableId = visual.target.id,
         };

@@ -12,9 +12,9 @@ Sokoban 3D is a C++20, SDL3, Vulkan 1.3 project. Runtime content is declared by
 
 Gameplay includes six puzzle hero types, pushable mirrors of two kinds and hero copies, linked movable
 objects, portals, buttons, persistent levers, rotators, lock plates, elevators, minecarts,
-lecterns, and beams of light from pushable emitters. Green allows terrain phasing;
-each orange beam doubles a hero's step distance, and pink-purple beams teleport
-heroes toward their endpoints. Gameplay and solution replay
+lecterns, and beams of light from pushable emitters, which act on everything organic: heroes,
+enemies, crystals and turrets. Green allows terrain phasing; each orange beam doubles the step
+distance, and pink-purple beams teleport toward their endpoints. Gameplay and solution replay
 share the production action planner.
 Developer builds expose transactional puzzle, asset and animation editors, live tuning,
 shader reload, profiling and source watching.
@@ -121,6 +121,12 @@ Small helpers that several of them share: `Math.hpp` (vectors, curves, angles,
   wants less). `python_regressions` reached its limit of 60 seconds with the
   other tests beside it and has 120 now. Not run: the Linux presets, and
   playing by hand.
+- Open gates fill with water, 2026-12-25, at the owner's asking. A gate with
+  water beside it, directly or through the gates next to it, is water while it
+  is open, in how it looks and in how it plays: heroes drown in it, rocks sink
+  and make a way across, and a sunken rock holds it open. The bed put under the
+  water of puzzle 60 had left its open gates as dry pits. The editors still
+  draw a start-open gate as a faded cube over the bed.
 - Weather, 2026-12-25, at the owner's asking: fifteen kinds, chosen for each
   level under **Level > Weather** in the Maker, built after three rounds of
   mockups. Fifteen campaign puzzles have one, each kind once: rain 16, storm
@@ -2321,11 +2327,18 @@ local edits to the bundled campaign under the save directory.
   `mirrorFaces` names (the sides Activate reflects between in a magic
   mirror) and stops it at its back, a portal
   carries it on, and every other unit and solid thing stops it. Give a new
-  tile or unit its answer there. A beam's power is asked of the trace:
-  `beamAdmitsHero` is the green one, consulted by `resolvePlayer` only when
-  the cell would otherwise refuse the hero, so nothing changes on a board
-  without an emitter. `applySupportChanges` kills a hero that
-  `heroesLostInTerrain` finds, in the loop that closes gates, which is how
+  tile or unit its answer there. A beam acts on every unit that
+  `unitIsOrganic` accepts (heroes, enemies, crystals, turrets; the owner's
+  rule of 2026-12-26), whatever moves it. Its powers are asked of the trace in
+  one place each: `beamAdmits` (green), `unitStepDistance` (orange),
+  `unitTeleportTarget` (pink) and `lightPowersOf` (blue, yellow, red). In
+  `MicroStepResolver`, `displacementOf` says where a unit that something moves
+  goes and `displacementOpen` whether it may; a new way to move a unit must ask
+  those two, and offer `pushByLight` or `useLightInLine` the push it refuses.
+  Light is read before anything in a push moves. Slides, belts and motors pass
+  `automatic`, which leaves pink out, and use no blue, yellow or red.
+  `applySupportChanges` kills a unit that
+  `unitsLostInTerrain` finds, in the loop that closes gates, which is how
   cutting the light and closing a gate come to the same end. A beam's reach
   is not local, so `PressurePlateActivityTracker` sets
   `pressurePlateActivityChanged` when `beamsChanged` does, and
@@ -2333,7 +2346,7 @@ local edits to the bundled campaign under the save directory.
   changes what any beam lights is scheduled alone. Read that flag as "a
   signal crossed the board". A new color is a `BeamColor`, four emitter
   tiles, its name in `beamColorName`, its colors in `BeamConfig.hpp` and
-  its power beside `beamAdmitsHero`.
+  its power beside `beamAdmits`.
 - `StateDelta` owns canonical player, movable, and enemy entity order, append,
   and overlap interpretation. Scheduling and gameplay validation must use it
   instead of rebuilding changed-ID lists.
@@ -2374,8 +2387,13 @@ local edits to the bundled campaign under the save directory.
   that moves, crops or deletes cells must update them like gate records.
 - Gates are full-tile blocks: closed is solid (blocks entry and sight,
   supports units above through `cellAllowsEntity` in `fallTarget`), open is
-  Air. `rules::isGateOpen` is `activated != Gate::startOpen`, except that a
-  live rock or ice block in the cell holds the gate open (they cannot die).
+  Air, or Water where `Puzzle::gateHoldsWater`. That is worked out once, when
+  the puzzle is loaded; ask `rules::liveTileAt` and `rules::supportingTileAt`
+  for what is there now, not `Puzzle::supportingTileAt`. While such a gate
+  opens or closes, the frame builder raises or lowers its water.
+  `rules::isGateOpen` is `activated != Gate::startOpen`, except that a
+  live rock or ice block in the cell holds the gate open (they cannot die),
+  and so does a movable sunk in its water, whose cell is the one above.
   Gate state stays derived (nothing in `GameState`). `applyGateChanges`
   applies the consequences: a gate that was closed when last sampled and is
   open now drops the live column on top of it, and a closed gate with a live

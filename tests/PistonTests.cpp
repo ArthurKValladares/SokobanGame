@@ -1,3 +1,4 @@
+#include "BeamPower.hpp"
 #include "TestHarness.hpp"
 
 #include "engine/Beams.hpp"
@@ -254,7 +255,7 @@ void testHeadsBlockLight()
     TEST("A piston base and its extended head both stop beams");
     auto definition = fixture();
     paint(definition, { 7, 3, 1 }, TileType::BeamEmitterGreenWest);
-    const auto puzzle = Puzzle::loadFromDefinition(definition, "piston light blocker");
+    const auto puzzle = loadWithBeamPower(definition, "piston light blocker");
     const auto retracted = rules::traceBeams(puzzle, rules::initialState(puzzle));
     const auto extended = rules::traceBeams(puzzle, power(puzzle));
     CHECK(retracted.segments.size() == 1);

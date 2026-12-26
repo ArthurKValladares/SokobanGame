@@ -1,3 +1,4 @@
+#include "BeamPower.hpp"
 #include "TestHarness.hpp"
 
 #include "engine/GameplayAudioMotion.hpp"
@@ -187,7 +188,7 @@ void testRedUnlockHasOneGateOpenSoundWithoutMovementOrBlockedFeedback()
         { ".....", "....." }, { "     ", " CG  " },
     };
     layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterRedSouth);
-    Board board(Puzzle::loadFromDefinition({
+    Board board(loadWithBeamPower({
         .layers = layers,
         .gates = { { .cell = { 2, 1, 1 }, .color = { 1, 0, 0 } } },
     }, "red gate opening audio"));
@@ -288,7 +289,7 @@ void testRobotReversalAndBardPulseRequireActualRuleOutcomes()
     TEST("robotReversalAndBardPulseRequireActualRuleOutcomes");
     auto layers = Puzzle::LayerRows { { "...." }, { "C   " }, { " }  " } };
     layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterBlueWest);
-    const auto board = Puzzle::loadFromLayers(layers, "rotator audio");
+    const auto board = loadWithBeamPower({ .layers = layers }, "rotator audio");
     auto before = rules::initialState(board);
     before.players[0].facing = MoveDirection::Right;
     before.players[0].abilityGrants.grant(CharacterAbility::Rotator);

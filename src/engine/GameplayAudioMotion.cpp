@@ -157,9 +157,9 @@ MovementLoopState movementLoopState(
         loops.iceSlide |= onIce(visual.renderPosition) || (unit->sliding && onIce(travel.track->from));
         visit(*unit, travel);
     };
-    const auto onWater = [&](Vec3 position) {
+    const auto onWater = [&](const GameState& state, Vec3 position) {
         return tileTypeIsWater(
-            puzzle.supportingTileAt(nearestCell(position)).value_or(TileType::Air));
+            rules::supportingTileAt(puzzle, state, nearestCell(position)).value_or(TileType::Air));
     };
     for (const EntityVisual& visual : presentation.movables()) {
         withTraveller(visual, [](const GameState& state) -> const auto& { return state.movables; },
@@ -167,7 +167,8 @@ MovementLoopState movementLoopState(
                 loops.robotTravel |= tileTypeIsRobot(unit.type);
                 loops.iceSlide |= unit.type == TileType::Ice;
                 loops.lilyDrift |= unit.type == TileType::LilyPad &&
-                    (onWater(visual.renderPosition) || onWater(travel.track->from));
+                    (onWater(travel.plan->before, visual.renderPosition) ||
+                        onWater(travel.plan->before, travel.track->from));
             });
     }
     const auto nothingMore = [](const auto&, const Travel&) {};

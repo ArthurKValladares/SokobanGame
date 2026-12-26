@@ -2,6 +2,8 @@
 @fence {"cell":[2,2,1],"edge":"north"}
 @fence {"cell":[2,2,1],"edge":"east"}
 @fence {"cell":[4,1,1],"edge":"north"}
+@gem {"cell":[0,0,2]}
+@plate {"cell":[0,0,2],"tile":"Gem Receiver"}
 @beam {"cell":[0,2,1],"color":"green"}
 
 @layer 0
@@ -15,3 +17,9 @@
      #
 e EQ1
      #
+
+@layer 2
+R     
+      
+      
+      

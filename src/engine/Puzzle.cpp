@@ -62,6 +62,7 @@ Puzzle Puzzle::loadFromDefinition(Definition definition, std::string_view source
         puzzle.tileRotations_ = std::move(definition.tileRotations);
 
         puzzle.requireRecords();
+        puzzle.findWaterGates();
         puzzle.findMinecartRoutes();
         puzzle.finishLecterns();
         return puzzle;
@@ -190,6 +191,29 @@ void Puzzle::requireRecords() const
             fail("Ladder tile 'L' must be next to a ground tile on the same layer");
         }
     });
+}
+
+void Puzzle::findWaterGates()
+{
+    const auto isWater = [this](GridPosition3 cell) {
+        // Past the board's edge its water layer goes on as open sea.
+        return inBounds(cell) ? tileTypeIsWater(tileAt(cell)) || gateHoldsWater(cell)
+            : waterLayer_ == static_cast<uint32_t>(cell.z);
+    };
+    // Each pass lets the water one gate further in.
+    for (bool found = true; found;) {
+        found = false;
+        for (const Gate& gate : gates_) {
+            const auto [x, y, z] = gate.cell;
+            if (gateHoldsWater(gate.cell) ||
+                (!isWater({ x - 1, y, z }) && !isWater({ x + 1, y, z }) &&
+                    !isWater({ x, y - 1, z }) && !isWater({ x, y + 1, z }))) {
+                continue;
+            }
+            waterGates_.push_back(gate.cell);
+            found = true;
+        }
+    }
 }
 
 void Puzzle::findMinecartRoutes()
@@ -375,6 +399,11 @@ const Puzzle::Wardrobe* Puzzle::wardrobeAt(GridPosition3 cell) const
 const Puzzle::Gate* Puzzle::gateAt(GridPosition3 cell) const
 {
     return findIn(gates_, cell, &Gate::cell);
+}
+
+bool Puzzle::gateHoldsWater(GridPosition3 cell) const
+{
+    return contains(waterGates_, cell);
 }
 
 const Puzzle::Rotator* Puzzle::rotatorAt(GridPosition3 cell) const

@@ -192,7 +192,7 @@ void traceBeams(const Puzzle& puzzle, const GameState& state, BeamTrace& trace)
 {
     trace.segments.clear();
     trace.cells.clear();
-    if (!gemReceiversFilled(puzzle, state)) return;
+    if (!beamsPowered(puzzle, state)) return;
     for (std::size_t index = 0; index < state.movables.size(); ++index) {
         const GameState::Movable& movable = state.movables[index];
         const std::optional<MoveDirection> direction = beamEmitterDirection(movable);
@@ -218,36 +218,72 @@ bool redBeamCanUnlockGate(const Puzzle::Gate& gate)
         gate.color.x >= 2.0f * gate.color.z;
 }
 
-CharacterAbilities heroAbilities(
-    const Puzzle& puzzle, const GameState& state, std::size_t playerIndex)
+namespace {
+
+// What one orange beam makes of a step.
+int doubledStep(int distance)
 {
-    const auto& player = state.players[playerIndex];
-    auto abilities = player.abilities(puzzle.character());
-    if (player.dead || !std::ranges::any_of(state.movables, [](const auto& unit) {
+    constexpr int maximum = std::numeric_limits<int>::max();
+    return distance > maximum / 2 ? maximum : distance * 2;
+}
+
+} // namespace
+
+bool unitIsOrganic(const GameState& state, UnitAt unit)
+{
+    return unit.kind != EntityKind::Movable ||
+        tileTypeIsOrganic(state.movables[unit.index].type);
+}
+
+LightPowers lightPowersAt(
+    const Puzzle& puzzle, const GameState& state, GridPosition3 cell)
+{
+    LightPowers powers;
+    if (!std::ranges::any_of(state.movables, [](const auto& unit) {
             if (unit.dead || unit.fallen) return false;
             const auto color = beamColorForTile(unit.type);
             return color == BeamColor::Orange || color == BeamColor::Blue ||
                 color == BeamColor::Yellow || color == BeamColor::Red;
         })) {
-        return abilities;
+        return powers;
     }
     for (const BeamCell& lit : traceBeams(puzzle, state).cells) {
-        if (lit.cell != player.cell) continue;
-        if (lit.color == BeamColor::Orange) {
-            constexpr int maximum = std::numeric_limits<int>::max();
-            abilities.stepDistance = abilities.stepDistance > maximum / 2
-                ? maximum : abilities.stepDistance * 2;
-        } else if (lit.color == BeamColor::Blue) {
-            if (abilities.pushPower != CharacterAbilities::unlimitedPush) {
-                ++abilities.pushPower;
-            }
-            abilities.grant(CharacterAbility::PushEnemy);
-        } else if (lit.color == BeamColor::Yellow) {
-            abilities.breaksStones = true;
-        } else if (lit.color == BeamColor::Red) {
-            abilities.unlocksRedGates = true;
-        }
+        if (lit.cell != cell) continue;
+        if (lit.color == BeamColor::Orange) powers.stepDistance = doubledStep(powers.stepDistance);
+        else if (lit.color == BeamColor::Blue) ++powers.pushPower;
+        else if (lit.color == BeamColor::Yellow) powers.breaksStones = true;
+        else if (lit.color == BeamColor::Red) powers.unlocksRedGates = true;
     }
+    return powers;
+}
+
+LightPowers lightPowersOf(
+    const Puzzle& puzzle, const GameState& state, UnitAt unit)
+{
+    return isLive(state, unit) && unitIsOrganic(state, unit)
+        ? lightPowersAt(puzzle, state, unitCell(state, unit)) : LightPowers {};
+}
+
+CharacterAbilities heroAbilities(
+    const Puzzle& puzzle, const GameState& state, std::size_t playerIndex)
+{
+    const auto& player = state.players[playerIndex];
+    auto abilities = player.abilities(puzzle.character());
+    if (player.dead) return abilities;
+    const LightPowers light = lightPowersAt(puzzle, state, player.cell);
+    if (light.stepDistance > 1) {
+        abilities.stepDistance =
+            abilities.stepDistance > std::numeric_limits<int>::max() / light.stepDistance
+            ? std::numeric_limits<int>::max() : abilities.stepDistance * light.stepDistance;
+    }
+    if (light.pushPower > 0) {
+        if (abilities.pushPower != CharacterAbilities::unlimitedPush) {
+            abilities.pushPower += light.pushPower;
+        }
+        abilities.grant(CharacterAbility::PushEnemy);
+    }
+    abilities.breaksStones = abilities.breaksStones || light.breaksStones;
+    abilities.unlocksRedGates = abilities.unlocksRedGates || light.unlocksRedGates;
     return abilities;
 }
 
@@ -255,6 +291,19 @@ int heroStepDistance(
     const Puzzle& puzzle, const GameState& state, std::size_t playerIndex)
 {
     return heroAbilities(puzzle, state, playerIndex).stepDistance;
+}
+
+int unitStepDistance(
+    const Puzzle& puzzle, const GameState& state, UnitAt unit)
+{
+    return lightPowersOf(puzzle, state, unit).stepDistance;
+}
+
+std::optional<HeroMovementTarget> unitTeleportTarget(
+    const Puzzle& puzzle, const GameState& state, UnitAt unit, MoveDirection direction)
+{
+    return isLive(state, unit) && unitIsOrganic(state, unit)
+        ? beamTeleportTarget(puzzle, state, unitCell(state, unit), direction) : std::nullopt;
 }
 
 std::optional<HeroMovementTarget> beamTeleportTarget(
@@ -346,7 +395,7 @@ bool cellIsBeamTerrain(
     return isBeamTerrain(liveTileAt(puzzle, state, cell));
 }
 
-bool beamAdmitsHero(const BeamTrace& trace, GridPosition3 from, GridPosition3 to)
+bool beamAdmits(const BeamTrace& trace, GridPosition3 from, GridPosition3 to)
 {
     return beamLights(trace, from, BeamColor::Green) &&
         std::ranges::any_of(trace.cells, [&](const BeamCell& lit) {
@@ -354,12 +403,12 @@ bool beamAdmitsHero(const BeamTrace& trace, GridPosition3 from, GridPosition3 to
         });
 }
 
-bool beamAdmitsHero(
+bool beamAdmits(
     const Puzzle& puzzle, const GameState& state,
     GridPosition3 from, GridPosition3 to)
 {
     return hasLiveBeamEmitter(state) && cellIsBeamTerrain(puzzle, state, to) &&
-        beamAdmitsHero(traceBeams(puzzle, state), from, to);
+        beamAdmits(traceBeams(puzzle, state), from, to);
 }
 
 bool beamsChanged(
@@ -371,22 +420,28 @@ bool beamsChanged(
     return traceBeams(puzzle, before).cells != traceBeams(puzzle, after).cells;
 }
 
-std::vector<std::size_t> heroesLostInTerrain(const Puzzle& puzzle, const GameState& state)
+std::vector<UnitAt> unitsLostInTerrain(const Puzzle& puzzle, const GameState& state)
 {
-    std::vector<std::size_t> lost;
+    std::vector<UnitAt> lost;
     std::optional<BeamTrace> trace;
-    for (std::size_t index = 0; index < state.players.size(); ++index) {
-        const GameState::Player& player = state.players[index];
-        if (player.dead || !cellIsBeamTerrain(puzzle, state, player.cell)) {
-            continue;
+    const auto check = [&](EntityKind kind, const auto& units) {
+        for (std::size_t index = 0; index < units.size(); ++index) {
+            const UnitAt unit { kind, index };
+            if (!isLive(units[index]) || !unitIsOrganic(state, unit) ||
+                !cellIsBeamTerrain(puzzle, state, units[index].cell)) {
+                continue;
+            }
+            if (!trace) {
+                trace = traceBeams(puzzle, state);
+            }
+            if (!beamLights(*trace, units[index].cell, BeamColor::Green)) {
+                lost.push_back(unit);
+            }
         }
-        if (!trace) {
-            trace = traceBeams(puzzle, state);
-        }
-        if (!beamLights(*trace, player.cell, BeamColor::Green)) {
-            lost.push_back(index);
-        }
-    }
+    };
+    check(EntityKind::Player, state.players);
+    check(EntityKind::Movable, state.movables);
+    check(EntityKind::Enemy, state.enemies);
     return lost;
 }
 

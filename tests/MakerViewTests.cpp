@@ -2647,7 +2647,7 @@ void testOverworldMakerControls(const FontAtlas& font)
     CHECK(makerTileGuide::forTile(TileType::BeamEmitterPinkWest).description.find(
         "pink-purple beam") != std::string_view::npos);
     CHECK(makerTileGuide::forTile(TileType::BeamEmitterOrangeWest).description.find(
-        "doubles that hero's step distance") != std::string_view::npos);
+        "lighting an organic unit doubles how far it moves") != std::string_view::npos);
 }
 
 void testMakerAreaToolControls(const FontAtlas& font)

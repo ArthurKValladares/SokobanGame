@@ -1,4 +1,5 @@
 #include "TestAssetRoot.hpp"
+#include "BeamPower.hpp"
 #include "TestHarness.hpp"
 
 #include "engine/ActionFeedbackConfig.hpp"
@@ -666,7 +667,7 @@ void testLongStepBumpsAtItsDestination()
         { ".....", "....." }, { "     ", "C #  " },
     };
     layers[1][0][0] = tileTypeToChar(TileType::BeamEmitterOrangeSouth);
-    Board board(Puzzle::loadFromDefinition(
+    Board board(loadWithBeamPower(
         { .layers = layers }, "long step bump"));
     const auto feedback = board.update(pressRight, frameSeconds);
     CHECK(count(feedback, GameplayFeedback::Bump) == 1);
@@ -688,7 +689,7 @@ void testBlockedPinkTeleportLeansBackAndMarksItsDestination()
             { "........", "........" }, { "        ", wall ? " K   #R " : " K   QR " },
         };
         layers[1][1][0] = tileTypeToChar(TileType::BeamEmitterPinkEast);
-        Board board(Puzzle::loadFromDefinition({ .layers = layers }, "pink blocked feedback"));
+        Board board(loadWithBeamPower({ .layers = layers }, "pink blocked feedback"));
         const GameState before = board.session.state();
         CHECK(before.players[0].abilities(board.puzzle.character()).pushPower ==
             CharacterAbilities::unlimitedPush);
@@ -1084,7 +1085,7 @@ void testYellowBreakFeedbackTargetsOnlyTheDestroyedStone()
         };
         layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterYellowSouth);
         if (longStep) layers[1][2][1] = tileTypeToChar(TileType::BeamEmitterOrangeNorth);
-        const auto puzzle = Puzzle::loadFromLayers(layers, "yellow break feedback");
+        const auto puzzle = loadWithBeamPower({ .layers = layers }, "yellow break feedback");
         const auto before = rules::initialState(puzzle);
         auto plan = plans::planPlayerStep(puzzle, before, MoveDirection::Right, {}, 0.25f);
         CHECK(plan.has_value());

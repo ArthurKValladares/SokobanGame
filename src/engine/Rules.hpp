@@ -438,6 +438,11 @@ struct MirrorFaces {
 [[nodiscard]] const GameState::Enemy* enemyAt(const GameState& state, GridPosition3 position);
 [[nodiscard]] const GameState::Enemy* fallenEnemyAt(const GameState& state, GridPosition3 position);
 
+// What is right below `position`. A gate that stands in water is water while
+// it is open.
+[[nodiscard]] std::optional<TileType> supportingTileAt(
+    const Puzzle& puzzle, const GameState& state, GridPosition3 position);
+
 // Water that has not been filled by a fallen movable. A drowned player remains
 // below the water surface and does not displace it.
 [[nodiscard]] bool isUnfilledWater(const Puzzle& puzzle, const GameState& state, GridPosition3 position);
@@ -450,8 +455,9 @@ struct MirrorFaces {
 // Gem receivers accept only a live, non-sunken gem in their own cell.
 [[nodiscard]] bool isGemReceiverActive(
     const Puzzle& puzzle, const GameState& state, GridPosition3 cell);
-// All receivers power every beam together. Without receivers, beams are on.
-[[nodiscard]] bool gemReceiversFilled(const Puzzle& puzzle, const GameState& state);
+// All receivers power every beam together, so beams are on while every
+// receiver holds a gem. A puzzle without receivers has nothing to power them.
+[[nodiscard]] bool beamsPowered(const Puzzle& puzzle, const GameState& state);
 
 // A pressure plate is pressed by a live hero, movable or enemy, or a mirror
 // standing on it. Gem receivers accept only gems. Buttons pulse; levers

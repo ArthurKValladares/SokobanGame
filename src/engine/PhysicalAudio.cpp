@@ -23,9 +23,9 @@ GameplaySound impactSound(SoundMaterial material)
     }
 }
 
-bool overWater(const Puzzle& puzzle, GridPosition3 cell)
+bool overWater(const Puzzle& puzzle, const GameState& state, GridPosition3 cell)
 {
-    return tileTypeIsWater(puzzle.supportingTileAt(cell).value_or(TileType::Air));
+    return tileTypeIsWater(rules::supportingTileAt(puzzle, state, cell).value_or(TileType::Air));
 }
 
 bool onGround(const Puzzle& puzzle, Vec3 position)
@@ -92,7 +92,7 @@ std::vector<WaterContact> waterEntryContacts(
         const auto addEntries = [&](const auto& before, const auto& after) {
             for (std::size_t index = 0; index < after.size(); ++index) {
                 const auto& unit = after[index];
-                if (!isSunk(unit) || !overWater(puzzle, unit.cell)) continue;
+                if (!isSunk(unit) || !overWater(puzzle, leg.after, unit.cell)) continue;
                 const EntityTarget target = rules::targetAt(after, index);
                 const auto* previous = rules::findUnit(before, target.id, index);
                 if (previous && isSunk(*previous)) continue;
@@ -127,7 +127,10 @@ std::vector<WaterContact> waterSkipContacts(const Puzzle& puzzle, const ActionPl
     std::vector<WaterContact> contacts;
     if (action.reversed) return contacts;
     for (const auto& track : action.presentation.motions) {
-        if (track.teleport || track.arcHeight <= 0.0f || track.durationSeconds <= 0.0f ||
+        // A stone skips in an arc, or in a jump where light takes it further.
+        const bool leaps = track.teleport && (track.teleportBeam == BeamColor::Orange ||
+            track.teleportBeam == BeamColor::Pink);
+        if ((!leaps && (track.teleport || track.arcHeight <= 0.0f)) || track.durationSeconds <= 0.0f ||
             track.target.kind != EntityKind::Movable) {
             continue;
         }
@@ -136,14 +139,16 @@ std::vector<WaterContact> waterSkipContacts(const Puzzle& puzzle, const ActionPl
         const GridPosition3 cell = nearestCell(track.to);
         // Portal mouths and mounted landings do not strike exposed water.
         if (std::abs(track.to.x - static_cast<float>(cell.x)) > 0.001f ||
-            std::abs(track.to.y - static_cast<float>(cell.y)) > 0.001f || !overWater(puzzle, cell)) {
+            std::abs(track.to.y - static_cast<float>(cell.y)) > 0.001f ||
+            !overWater(puzzle, action.before, cell)) {
             continue;
         }
         contacts.push_back({
             .position = { track.to.x + 0.5f, track.to.y + 0.5f,
                 static_cast<float>(cell.z) - config::waterDepthBelowGround },
             .target = track.target,
-            .triggerSeconds = endOf(track),
+            .triggerSeconds = leaps
+                ? track.startSeconds + track.durationSeconds * 0.5f : endOf(track),
             .skip = true,
             .intensity = 0.75f,
         });

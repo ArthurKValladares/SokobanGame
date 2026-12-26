@@ -1,6 +1,7 @@
 // Headless tests for mutable presentation settings, entity interpolation, and
 // render-frame construction.
 
+#include "BeamPower.hpp"
 #include "TestHarness.hpp"
 
 #include "engine/AmbientMotesConfig.hpp"
@@ -1959,7 +1960,7 @@ void testShovedHeroWalksWhileItsPusherPushes()
         if (distance == 2) {
             layers[1][0][0] = tileTypeToChar(TileType::BeamEmitterOrangeSouth);
         }
-        const auto puzzleBoard = Puzzle::loadFromDefinition(
+        const auto puzzleBoard = loadWithBeamPower(
             { .layers = layers }, "shoved Knight presentation");
         GameplaySession session;
         session.reset(puzzleBoard);
@@ -1988,7 +1989,7 @@ void testBluePoweredHeroPlaysThePushAnimation()
         { ".....", "....." }, { "     ", " CR  " },
     };
     layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterBlueSouth);
-    const auto puzzleBoard = Puzzle::loadFromDefinition(
+    const auto puzzleBoard = loadWithBeamPower(
         { .layers = layers, .character = CharacterType::Cleric },
         "blue powered Cleric presentation");
     GameplaySession session;
@@ -2076,7 +2077,7 @@ void testYellowBreakingHeroShowsEffortWithoutPushMetadata()
         { ".....", "....." }, { "     ", " CR# " },
     };
     layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterYellowSouth);
-    const auto puzzleBoard = Puzzle::loadFromDefinition(
+    const auto puzzleBoard = loadWithBeamPower(
         { .layers = layers, .character = CharacterType::Cleric }, "yellow breaking effort");
     GameplaySession session;
     session.reset(puzzleBoard);
@@ -2112,7 +2113,7 @@ void testRedUnlockShowsStationaryEffortAndAReversibleGateFade()
         const GridPosition3 gateCell { longStep ? 3 : 2, 1, 1 };
         layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterRedSouth);
         if (longStep) layers[1][2][1] = tileTypeToChar(TileType::BeamEmitterOrangeNorth);
-        const auto puzzleBoard = Puzzle::loadFromDefinition({
+        const auto puzzleBoard = loadWithBeamPower({
             .layers = layers,
             .gates = { { .cell = gateCell, .color = { 1, 0, 0 } } },
             .character = CharacterType::Cleric,
@@ -5478,6 +5479,37 @@ void testInvalidMirrorPreviewsUseRedRaysAndGhosts()
     }
 }
 
+void testOpenGatesInWaterDrawWater()
+{
+    TEST("an open gate in water draws a level surface, and a closed one none");
+    for (const bool open : { false, true }) {
+        const auto puzzle = Puzzle::loadFromDefinition({
+            .layers = { { "....", "....", "...." }, { "....", ".GW.", "...." }, { "C   ", "    ", "    " } },
+            .gates = { { .cell = { 1, 1, 1 }, .startOpen = open } },
+        }, "gate in water");
+        const GameState state = rules::initialState(puzzle);
+        GameplayPresentation presentation;
+        presentation.resetEntities(state);
+        const PresentationSettings settings;
+        const GameplaySession::Action action;
+        const auto frame = RenderFrameBuilder::buildGameplay({
+            .manifest = testManifest(),
+            .puzzle = puzzle,
+            .state = state,
+            .moving = false,
+            .projectedState = action.after,
+            .presentation = presentation,
+            .settings = settings,
+        });
+        CHECK(frame.waterSurfaces.size() == (open ? 2 : 1));
+        // The water has a side at the closed gate alone.
+        for (const auto& water : frame.waterSurfaces) {
+            CHECK((water.exposedSides != 0) != open);
+            CHECK(water.elevation == frame.waterSurfaces.front().elevation);
+        }
+    }
+}
+
 void testGameplayFrameBuildsProceduralWaterSurface()
 {
     TEST("gameplayFrameBuildsProceduralWaterSurface");
@@ -6316,7 +6348,7 @@ void testRotatorTurnsBothEmittersAndTheirRidersTogether()
     };
     layers[1][0][4] = tileTypeToChar(TileType::BeamEmitterBlueSouth);
     layers[1][1][3] = tileTypeToChar(TileType::BeamEmitterGreenEast);
-    const auto board = Puzzle::loadFromLayers(layers, "Rotator with a stacked emitter");
+    const auto board = loadWithBeamPower({ .layers = layers }, "Rotator with a stacked emitter");
     auto before = rules::initialState(board);
     before.players[0].abilityGrants.grant(CharacterAbility::Rotator);
     before.players[0].facing = MoveDirection::Left;
@@ -6339,6 +6371,7 @@ void testRotatorTurnsBothEmittersAndTheirRidersTogether()
                 .projectedState = plan.after, .presentation = presentation, .settings = {},
             });
             for (const auto& unit : plan.before.movables) {
+                if (unit.type == TileType::Gem) continue;
                 const auto tile = std::ranges::find(frame.tiles, unit.id, &RenderFrameData::Tile::renderableId);
                 CHECK(tile != frame.tiles.end());
                 if (tile == frame.tiles.end()) continue;
@@ -8241,7 +8274,7 @@ void testOrangeLongStepsTeleportAndReverseAtTheirEndpoints()
         { "       ", "       ", " C#    " },
     };
     layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterOrangeSouth);
-    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({ .layers = layers }, "orange teleport");
+    const Puzzle puzzleBoard = loadWithBeamPower({ .layers = layers }, "orange teleport");
     const GameState before = rules::initialState(puzzleBoard);
     GameplaySession::Action action {
         .before = before,
@@ -8293,7 +8326,7 @@ void testTeleportingHeroStillPushesTheDestinationRockPhysically()
         { ".....", "....." }, { "     ", "C R  " },
     };
     layers[1][0][0] = tileTypeToChar(TileType::BeamEmitterOrangeSouth);
-    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({ .layers = layers }, "teleport push");
+    const Puzzle puzzleBoard = loadWithBeamPower({ .layers = layers }, "teleport push");
     const GameState before = rules::initialState(puzzleBoard);
     GameplaySession::Action action {
         .before = before,
@@ -8335,7 +8368,7 @@ void testTeleportCarriesRidersWithoutInterpolatingThem()
         { "......", "......" }, { "      ", " C    " }, { "      ", " R    " },
     };
     layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterOrangeSouth);
-    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({ .layers = layers }, "teleport rider");
+    const Puzzle puzzleBoard = loadWithBeamPower({ .layers = layers }, "teleport rider");
     const GameState before = rules::initialState(puzzleBoard);
     GameplaySession::Action action {
         .before = before,
@@ -8374,7 +8407,7 @@ void testTeleportLegDoesNotReplaceFollowingOrdinaryWalking()
         { "......", "......" }, { "      ", " C    " },
     };
     layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterOrangeSouth);
-    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({ .layers = layers }, "teleport chain");
+    const Puzzle puzzleBoard = loadWithBeamPower({ .layers = layers }, "teleport chain");
     const GameState before = rules::initialState(puzzleBoard);
     const GameState first = rules::step(puzzleBoard, before, MoveDirection::Right);
     const GameState second = rules::step(puzzleBoard, first, MoveDirection::Right);
@@ -8401,6 +8434,94 @@ void testTeleportLegDoesNotReplaceFollowingOrdinaryWalking()
     CHECK(presentation.players()[0].animationUse == AnimationUse::PlayerMove);
 }
 
+void testLitCrystalsJumpWithTheOrangeFlash()
+{
+    TEST("litCrystalsJumpWithTheOrangeFlash");
+    // The hero walks; the crystal it pushes is the one in the light, and what
+    // is stacked on it goes along.
+    std::vector<std::vector<std::string>> layers {
+        { "WWW...W", "......." }, { "       ", " C     " }, { "       ", "  R    " },
+    };
+    layers[1][0][2] = tileTypeToChar(TileType::BeamEmitterOrangeSouth);
+    layers[1][1][2] = tileTypeToChar(TileType::Crystal);
+    layers[0][0][2] = '.';
+    const Puzzle puzzleBoard = loadWithBeamPower({ .layers = layers }, "crystal leap");
+    const GameState before = rules::initialState(puzzleBoard);
+    GameplaySession::Action action {
+        .before = before,
+        .after = rules::step(puzzleBoard, before, MoveDirection::Right),
+        .durationSeconds = 1.0f,
+        .playerPushing = true,
+        .facingDirection = MoveDirection::Right,
+    };
+    GameplayPresentation presentation;
+    presentation.resetEntities(before);
+    action.presentation = presentation.buildActionPresentation(action, &puzzleBoard);
+    CHECK(action.presentation.motions.size() == 3);
+    std::size_t jumps = 0;
+    for (const auto& motion : action.presentation.motions) {
+        const bool stone = motion.target.kind == EntityKind::Movable;
+        CHECK(motion.teleport == stone);
+        if (!stone) continue;
+        ++jumps;
+        CHECK(motion.teleportBeam == BeamColor::Orange);
+        CHECK(near(motion.from.x, 2.0f) && near(motion.to.x, 4.0f));
+    }
+    CHECK(jumps == 2);
+    const auto cues = presentation.buildActionFeedbackCues(puzzleBoard, action);
+    CHECK(std::ranges::count(cues, GameplayFeedback::Teleport, &GameplayFeedbackCue::kind) == 4);
+    CHECK(std::ranges::none_of(cues, [](const auto& cue) {
+        return cue.kind == GameplayFeedback::PushOff;
+    }));
+}
+
+void testLightJumpsEveryOrganicUnitItMoves()
+{
+    TEST("lightJumpsEveryOrganicUnitItMoves");
+    // A robot moves the unit beside it, so only that unit is in the light:
+    // orange from its column, or pink from the far end of its row.
+    for (const TileType tile : { TileType::Player, TileType::Enemy, TileType::Crystal,
+             TileType::SkippingCrystal, TileType::TurretNorth, TileType::Rock }) {
+        for (const BeamColor color : { BeamColor::Orange, BeamColor::Pink, BeamColor::Blue }) {
+            std::vector<std::vector<std::string>> layers {
+                { "........", "........", "........" }, { "        ", "        ", "       C" },
+            };
+            layers[1][1][1] = tileTypeToChar(TileType::RobotEast);
+            layers[1][1][2] = tileTypeToChar(tile);
+            if (color == BeamColor::Pink) {
+                layers[1][1][7] = tileTypeToChar(beamEmitterTile(color, 3));
+            } else {
+                layers[1][0][2] = tileTypeToChar(beamEmitterTile(color, 2));
+            }
+            const Puzzle puzzle = loadWithBeamPower({ .layers = layers }, "light jump");
+            GameState before = rules::initialState(puzzle);
+            for (auto& player : before.players) {
+                player.abilityGrants.grant(CharacterAbility::AttackImmunity);
+            }
+            GameplaySession::Action action {
+                .before = before,
+                .after = rules::step(puzzle, before),
+                .durationSeconds = 1.0f,
+            };
+            GameplayPresentation presentation;
+            presentation.resetEntities(before);
+            action.presentation = presentation.buildActionPresentation(action, &puzzle);
+            const bool jumps = tile != TileType::Rock && color != BeamColor::Blue;
+            const float end = !jumps ? 3.0f : color == BeamColor::Pink ? 6.0f : 4.0f;
+            const auto motion = std::ranges::find_if(action.presentation.motions,
+                [](const auto& track) { return near(track.from.x, 2.0f) && near(track.from.y, 1.0f); });
+            CHECK(motion != action.presentation.motions.end());
+            if (motion == action.presentation.motions.end()) continue;
+            CHECK(near(motion->to.x, end));
+            CHECK(motion->teleport == jumps);
+            CHECK(motion->teleportBeam == (jumps ? std::optional(color) : std::nullopt));
+            const auto cues = presentation.buildActionFeedbackCues(puzzle, action);
+            CHECK(std::ranges::count(cues, GameplayFeedback::Teleport, &GameplayFeedbackCue::kind) ==
+                (jumps ? 2 : 0));
+        }
+    }
+}
+
 void testOrangeTeleportReachesTheLedgeBeforeFallingVertically()
 {
     TEST("orangeTeleportReachesTheLedgeBeforeFallingVertically");
@@ -8410,7 +8531,7 @@ void testOrangeTeleportReachesTheLedgeBeforeFallingVertically()
         { "      ", " C    " },
     };
     layers[2][0][1] = tileTypeToChar(TileType::BeamEmitterOrangeSouth);
-    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({ .layers = layers }, "teleport drop");
+    const Puzzle puzzleBoard = loadWithBeamPower({ .layers = layers }, "teleport drop");
     const GameState before = rules::initialState(puzzleBoard);
     GameplaySession::Action action {
         .before = before,
@@ -8453,7 +8574,7 @@ void testPinkEndpointsTeleportEvenWhenTheyAreOneTileAway()
         layers[1][1][0] = tileTypeToChar(TileType::BeamEmitterPinkEast);
         layers[1][1][destination + 1] = tileTypeToChar(TileType::Rock);
         if (destination == 5) layers[1][1][3] = tileTypeToChar(TileType::Wall);
-        const Puzzle puzzleBoard = Puzzle::loadFromDefinition({ .layers = layers }, "pink endpoint pose");
+        const Puzzle puzzleBoard = loadWithBeamPower({ .layers = layers }, "pink endpoint pose");
         const GameState before = rules::initialState(puzzleBoard);
         GameplaySession::Action action {
             .before = before,
@@ -8512,7 +8633,7 @@ void testPinkTeleportColorFollowsCarriedRiders()
         { "........", "........" }, { "        ", "  C   R " }, { "        ", "  R     " },
     };
     layers[1][1][0] = tileTypeToChar(TileType::BeamEmitterPinkEast);
-    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({ .layers = layers }, "pink rider pose");
+    const Puzzle puzzleBoard = loadWithBeamPower({ .layers = layers }, "pink rider pose");
     const GameState before = rules::initialState(puzzleBoard);
     GameplaySession::Action action {
         .before = before,
@@ -8561,7 +8682,7 @@ void testPinkOpenEndTeleportsBeforeItsVoidFall()
         { ".......", "......." }, { "       ", "  C    " },
     };
     layers[1][1][0] = tileTypeToChar(TileType::BeamEmitterPinkEast);
-    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({ .layers = layers }, "pink open end pose");
+    const Puzzle puzzleBoard = loadWithBeamPower({ .layers = layers }, "pink open end pose");
     const GameState before = rules::initialState(puzzleBoard);
     GameplaySession::Action action {
         .before = before,
@@ -8620,7 +8741,7 @@ void testReflectedPinkBeamTeleportsDirectlyToItsTrueEndpoint()
         layers[1][5][6] = tileTypeToChar(TileType::PlainMirrorNorthWest);
         layers[1][5][3] = tileTypeToChar(TileType::PlainMirrorNorthEast);
         if (!open) layers[1][2][3] = tileTypeToChar(TileType::Rock);
-        const Puzzle puzzleBoard = Puzzle::loadFromDefinition({ .layers = layers }, "reflected pink pose");
+        const Puzzle puzzleBoard = loadWithBeamPower({ .layers = layers }, "reflected pink pose");
         GameState before = rules::initialState(puzzleBoard);
         if (backward) before.players[0].cell = { 6, 3, 1 };
         const auto origin = before.players[0].cell;
@@ -8693,7 +8814,7 @@ void testReflectedPinkBlockedFeedbackMarksTheFinalEndpoint()
     layers[1][5][6] = tileTypeToChar(TileType::PlainMirrorNorthWest);
     layers[1][5][3] = tileTypeToChar(TileType::PlainMirrorNorthEast);
     layers[1][2][3] = tileTypeToChar(TileType::Rock);
-    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({ .layers = layers }, "reflected pink rejection");
+    const Puzzle puzzleBoard = loadWithBeamPower({ .layers = layers }, "reflected pink rejection");
     const auto state = rules::initialState(puzzleBoard);
     GameplayPresentation presentation;
     presentation.resetEntities(state);
@@ -8717,7 +8838,7 @@ void testPinkPortalEndpointTeleportsVerticallyAtTheSameXY()
         { "    ", " qR ", "    " },
     };
     layers[1][1][0] = tileTypeToChar(TileType::BeamEmitterPinkEast);
-    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({
+    const Puzzle puzzleBoard = loadWithBeamPower({
         .layers = layers,
         .portals = {
             { .cell = { 2, 1, 1 }, .color = { 0.2f, 0.4f, 1.0f } },
@@ -9594,6 +9715,8 @@ int main()
     testTeleportingHeroStillPushesTheDestinationRockPhysically();
     testTeleportCarriesRidersWithoutInterpolatingThem();
     testTeleportLegDoesNotReplaceFollowingOrdinaryWalking();
+    testLitCrystalsJumpWithTheOrangeFlash();
+    testLightJumpsEveryOrganicUnitItMoves();
     testOrangeTeleportReachesTheLedgeBeforeFallingVertically();
     testPinkEndpointsTeleportEvenWhenTheyAreOneTileAway();
     testPinkTeleportColorFollowsCarriedRiders();
@@ -9691,6 +9814,7 @@ int main()
     testInactiveHeroesKeepTheirFacing();
     testMirrorDuplicationPreviewsEveryDestination();
     testMirrorCloneMergeShowsOneGhostAndSyncsSurvivor();
+    testOpenGatesInWaterDrawWater();
     testGameplayFrameBuildsProceduralWaterSurface();
     testRaisedWaterHasOnlyExteriorSides();
     testWaterStreamCornersAndConnectedBoundaries();

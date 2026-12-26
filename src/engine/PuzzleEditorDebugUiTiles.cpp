@@ -268,7 +268,7 @@ constexpr TileNote tileNotes[] {
     { is<TileType::Gem>,
         "Gems are pushable, non-organic objects. Push one onto each gem receiver to power every beam in the puzzle. Only gems fill receivers; ordinary rocks and crystals do not." },
     { is<TileType::GemReceiver>,
-        "Every gem receiver must contain a gem for beams to turn on. Paint a receiver beneath a gem, or a gem on a receiver, in either order. Receivers need no signal links; puzzles with no receivers keep their beams on." },
+        "Every gem receiver must contain a gem for beams to turn on. Paint a receiver beneath a gem, or a gem on a receiver, in either order. Receivers need no signal links; beams stay off in a puzzle with no receivers." },
     { tileTypeIsPowerup,
         "Paint beneath a hero or object in either order. A hero keeps each "
         "powerup they walk over for the rest of the puzzle. Activate uses them all at once." },

@@ -1,3 +1,4 @@
+#include "BeamPower.hpp"
 #include "TestHarness.hpp"
 
 #include "engine/GameplayLoop.hpp"
@@ -57,10 +58,10 @@ void testEngineerGemInputIsSeparateFromActivate()
     CHECK(session.state().movables[0].dead);
     (void)update({ .right = { .pressed = true } });
     (void)update({ .interactPressed = true });
-    CHECK(!rules::gemReceiversFilled(puzzle, session.state()));
+    CHECK(!rules::beamsPowered(puzzle, session.state()));
     (void)update({ .handleGemPressed = true });
     CHECK(session.state().players[0].carriedGems.empty());
-    CHECK(rules::gemReceiversFilled(puzzle, session.state()));
+    CHECK(rules::beamsPowered(puzzle, session.state()));
 }
 
 void testHeldPinkTeleportRejectsOnlyAfterTheSuccessfulJumpCommits()
@@ -70,7 +71,7 @@ void testHeldPinkTeleportRejectsOnlyAfterTheSuccessfulJumpCommits()
         { ".......", "......." }, { "       ", " C    R" },
     };
     layers[1][1][0] = tileTypeToChar(TileType::BeamEmitterPinkEast);
-    const Puzzle puzzle = Puzzle::loadFromDefinition({ .layers = layers }, "pink held teleport feedback");
+    const Puzzle puzzle = loadWithBeamPower({ .layers = layers }, "pink held teleport feedback");
     GameplaySession session;
     session.reset(puzzle);
     session.setStepDurationSeconds(0.2f);
