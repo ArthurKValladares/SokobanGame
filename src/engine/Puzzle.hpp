@@ -373,7 +373,9 @@ public:
         bool operator==(const PlayerStart&) const = default;
     };
 
-    // A traversable character exchanger. The authored character is copied
+    // A character exchanger to walk through: from side to side, or from top to
+    // bottom when its tile is turned by a quarter (rules::leadsThroughWardrobe).
+    // From the other sides it is only in the way. The authored character is copied
     // into GameState and becomes mutable there so undo, replay and saves can
     // preserve which character the wardrobe currently offers.
     struct Wardrobe {

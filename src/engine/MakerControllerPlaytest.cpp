@@ -20,6 +20,21 @@ namespace sokoban {
 
 using namespace makerController;
 
+namespace {
+
+// A held key steps again after a while, and then faster.
+constexpr float firstRepeatSeconds = 0.35f;
+constexpr float repeatSeconds = 0.12f;
+
+BindingDeviceClass promptDevice(const InputState& input)
+{
+    return input.activeDevice() == ActiveInputDevice::Gamepad
+        ? BindingDeviceClass::Gamepad
+        : BindingDeviceClass::Keyboard;
+}
+
+} // namespace
+
 OverworldScreenId makerPlaytestScreen(
     const OverworldMap& map,
     const GameState& state)
@@ -42,12 +57,17 @@ CameraAngles makerPlaytestAngles(
     return puzzleBoard.cameraAngles().value_or(CameraAngles {});
 }
 
-void MakerController::startPlaytest()
+void MakerController::finishEditsForPlaytest()
 {
     finishMeshDrag();
     finishLevelDrag();
     session_->cancelMove();
     updateAutosave(*session_, true);
+}
+
+void MakerController::startPlaytest()
+{
+    finishEditsForPlaytest();
     std::optional<OverworldMap> world;
     std::optional<Puzzle> puzzleBoard;
     std::optional<solution::SolveToStore> capture;
@@ -55,7 +75,7 @@ void MakerController::startPlaytest()
         world = session_->buildOverworldPlaytestMap();
         if (world) puzzleBoard = world->board();
     } else {
-        if (!host_.sourceCampaignPublishRoot().empty()) {
+        if (host_.recordsSolutions()) {
             capture.emplace();
             capture->name = session_->draftName().empty()
                 ? "Maker puzzle draft"
@@ -73,8 +93,38 @@ void MakerController::startPlaytest()
     playtest.board.solutionCapture = std::move(capture);
     playtest.overworld = std::move(world);
     if (playtest.overworld) findPlaytestTargets(playtest);
+    openPlaytest(std::move(*puzzleBoard));
+}
+
+void MakerController::startSolution()
+{
+    finishEditsForPlaytest();
+    Puzzle::Definition definition;
+    auto puzzleBoard = islandBaking(*session_).buildPlaytestPuzzle(&definition);
+    if (!puzzleBoard) {
+        queueSound(UiSound::Error);
+        return;
+    }
+    auto recordings = host_.recordedSolutions(definition, session_->draftName());
+    std::optional<solution::Playback> playback;
+    for (auto& recording : recordings) {
+        playback = solution::Playback::of(*puzzleBoard, std::move(recording), host_.animations());
+        if (playback) break;
+    }
+    if (!playback) {
+        session_->setStatus(tr(recordings.empty() ? MakerText::NoSolutionRecordedYet
+                                                  : MakerText::RecordedSolutionNoLongerWorks));
+        queueSound(UiSound::Error);
+        return;
+    }
+    playtest_.emplace().solution = std::move(playback);
+    openPlaytest(std::move(*puzzleBoard));
+}
+
+void MakerController::openPlaytest(Puzzle puzzleBoard)
+{
     initializePlaytestBoard(
-        playtest.board, std::move(*puzzleBoard), playtest.activeOverworld());
+        playtest_->board, std::move(puzzleBoard), playtest_->activeOverworld());
     host_.blurTextInput();
     ui_.cancelPointerInteraction();
     viewport_.reset();
@@ -122,6 +172,62 @@ void MakerController::endPlaytest()
     ui_.cancelPointerInteraction();
     viewport_.reset();
     hover_.reset();
+}
+
+void MakerController::playSolution(
+    GameplayLoop::InputFrame& input, const InputRouter::NavigationKeys& keys, float& dt)
+{
+    if (!playtest_->solution) return;
+    auto& board = playtest_->board;
+    auto& held = playtest_->heldSeconds;
+    const auto either = [](GameplayLoop::ButtonState move, GameplayLoop::ButtonState arrow) {
+        return GameplayLoop::ButtonState { move.pressed || arrow.pressed, move.down || arrow.down };
+    };
+    const auto left = either(input.left, keys.left);
+    const auto right = either(input.right, keys.right);
+    const bool back = left.down && !right.down;
+    const bool forward = right.down && !left.down;
+    held = back || forward ? held + dt : 0.0f;
+    const bool again = held >= firstRepeatSeconds;
+    if (again) held -= repeatSeconds;
+    if (input.restartPressed) {
+        controlSolution({ MakerCommand::ShowSolutionStart });
+        controlSolution({ MakerCommand::PlayOrPauseSolution });
+    } else if (input.interactPressed || keys.activatePressed) {
+        controlSolution({ MakerCommand::PlayOrPauseSolution });
+    } else if (left.pressed || input.undoPressed || (again && back)) {
+        controlSolution({ MakerCommand::StepSolutionBack });
+    } else if (right.pressed || (again && forward)) {
+        controlSolution({ MakerCommand::StepSolutionForward });
+    }
+    playtest_->solution->advance({ board.puzzle, board.session, board.presentation }, input, dt);
+}
+
+void MakerController::controlSolution(const MakerPlaytestAction& action)
+{
+    auto& solution = *playtest_->solution;
+    auto& board = playtest_->board;
+    const solution::Playback::Board shown { board.puzzle, board.session, board.presentation };
+    bool jumped = false;
+    switch (action.command) {
+    case MakerCommand::PlayOrPauseSolution:
+        if (solution.playing()) solution.pause();
+        else jumped = solution.play(shown);
+        break;
+    case MakerCommand::StepSolutionBack: jumped = solution.stepBack(shown); break;
+    case MakerCommand::StepSolutionForward: jumped = solution.stepForward(shown); break;
+    case MakerCommand::ShowSolutionStart: jumped = solution.show(shown, 0); break;
+    case MakerCommand::ShowSolutionEnd: jumped = solution.show(shown, solution.moves().size()); break;
+    case MakerCommand::ShowSolutionMove: jumped = solution.show(shown, action.made); break;
+    default: return;
+    }
+    if (jumped) {
+        board.particles.reset();
+        board.turretFlames.reset();
+        board.beams.reset();
+    }
+    board.solved = solution.made() == solution.moves().size() &&
+        rules::isAtUnlockedEnd(board.puzzle, board.session.state());
 }
 
 GameplayLoop::UpdateResult MakerController::updatePlaytestGameplay(
@@ -219,7 +325,7 @@ bool MakerController::tryEnterPlaytestSelector()
         auto& puzzle = playtest.puzzle.emplace();
         puzzle.id = target.id;
         initializePlaytestBoard(puzzle.board, std::move(puzzleBoard), nullptr);
-        if (!host_.sourceCampaignPublishRoot().empty()) {
+        if (host_.recordsSolutions()) {
             puzzle.board.solutionCapture = solution::SolveToStore{
                 .name = target.name, .definition = std::move(definition),
             };
@@ -276,9 +382,7 @@ void MakerController::drawPlaytestSelectorPrompt(
     if (!host_.sceneCamera()) return;
     const auto bounds = host_.primaryPlayerBounds();
     if (!bounds) return;
-    const auto device = input_.activeDevice() == ActiveInputDevice::Gamepad
-        ? BindingDeviceClass::Gamepad
-        : BindingDeviceClass::Keyboard;
+    const auto device = promptDevice(input_);
     const auto* binding = SelectorPrompt::bindingView(
         input_.bindings(), InputAction::MenuConfirm, device);
     if (!binding) return;
@@ -313,22 +417,34 @@ void MakerController::drawPlaytestWorkspace(
     const InputRouter::Frame& input,
     float userScale)
 {
-    const MakerLayout layout = MakerView::playtestLayout(viewport, scale);
+    const MakerLayout layout =
+        MakerView::playtestLayout(viewport, scale, playtest_->solution.has_value());
     const UiRect scene = MakerView::sceneViewport(layout.board, viewport);
     ui_.setSceneViewport(scene);
     if (host_.optionsOpen()) return;
     auto& playtest = *playtest_;
     auto& board = playtest.activeBoard();
     const auto* selector = currentPlaytestSelector();
-    if (input.toggleMakerPlaytestPressed ||
-        view_.drawPlaytest(
-            ui_,
-            layout,
-            board.solved,
-            tr(playtest.puzzle ? MakerText::ReturnToOverworld
-                               : MakerText::ReturnToMaker),
-            selector ? playtestSelectorHint(*selector)
-                     : std::string_view {}) == MakerCommand::ReturnToMaker) {
+    MakerPlaytestState state {
+        .solved = board.solved,
+        .returnLabel = tr(playtest.puzzle ? MakerText::ReturnToOverworld : MakerText::ReturnToMaker),
+    };
+    if (selector) state.hint = playtestSelectorHint(*selector);
+    if (const auto& solution = playtest.solution) {
+        state.title = tr(MakerText::Solution);
+        state.hint = trf(ui_.frameArena(), MakerText::HowToStepThroughTheSolution,
+            { { "control", SelectorPrompt::bindingLabel(input_.bindings(), InputAction::MenuConfirm,
+                  promptDevice(input_), ui_.frameArena()) } });
+        state.timeline = { .moves = solution->moves(), .made = solution->made(), .playing = solution->playing() };
+    }
+    const auto action = view_.drawPlaytest(ui_, layout, state);
+    if (action.command != MakerCommand::None && action.command != MakerCommand::ReturnToMaker) {
+        // A drag along the moves is one gesture.
+        if (action.command != MakerCommand::ShowSolutionMove) queueSound(UiSound::Navigate);
+        else if (ui_.firstAdjustmentOfGesture()) queueSound(UiSound::Adjust);
+        controlSolution(action);
+    }
+    if (input.toggleMakerPlaytestPressed || action.command == MakerCommand::ReturnToMaker) {
         exitPlaytestBoard();
     } else if (const auto cell = board.session.readingLectern()) {
         host_.drawLectern(board.lecternDialog, board.puzzle, *cell, viewport);

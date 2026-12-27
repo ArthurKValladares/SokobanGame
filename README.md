@@ -26,8 +26,9 @@ pipeline, and a headless editor model exposed through ImGui developer tools.
   and turrets. Green lets them through terrain and fences when both ends of the
   step are lit. Each orange beam doubles their step distance. Pink-purple beams
   teleport them toward their endpoints.
-- Animated enemies that track and attack adjacent players, participate in
-  physical movement rules, and support skeleton-driven held-item attachments.
+- Animated enemies that track adjacent players, attack them, each other and
+  turrets, participate in physical movement rules, and support skeleton-driven
+  held-item attachments.
 - Animated mirror beams, destination ghosts, sound, and particle effects.
 - Pushed and pulled rocks leave uneven ground scratches that deepen with
   repeated passes and fade over five minutes. Undoing a move, restarting, or loading another board clears the trails.
@@ -959,7 +960,9 @@ other group sizes stay inactive. An upright elongated oval marks the tile's
 cardinal edge, with animated light rings around a dark cool-purple center.
 A soft horizontal glow fades into the owning tile, carrying tiny scattered
 points of light that are densest near the center. The rings and glow use the
-pair's color. Units can stand on or enter that tile normally.
+pair's color. Seen from the back, which leads nowhere, a portal is an empty
+hoop in a duller tint of that color, and the board shows through it.
+Units can stand on or enter that tile normally.
 Only moving outward through its portal edge transports a unit, emerging into
 the paired portal's owning tile from its edge. Crossing from the back is an
 ordinary move. Direction rotates to point away from the exit edge, preserving
@@ -1422,6 +1425,13 @@ enemies), crystals and other turrets. Moving into or exposing a clear cardinal
 line of sight triggers a shot. Walls and non-organic objects, including beam
 emitters, block sight without drawing fire.
 
+Enemies attack the four cells beside them on their own level: heroes, other
+enemies and turrets. All blows of a moment land together, so two enemies that
+come to stand beside each other both die. A turret beside an enemy is destroyed.
+If it points at the enemy, it fires in the same moment and both die. From further
+away a turret shoots first, and an enemy that dies like this strikes nothing.
+Units that start a level beside each other fight before the first move.
+
 Paladin and Ranger have one point of push power. Lorekeeper uses the same
 push rules in the overworld. The knight can push any-length contiguous chains containing rocks,
 ice blocks, turrets, enemies, and other heroes, provided the entire chain has a
@@ -1712,7 +1722,15 @@ the menu.
 
 In a puzzle, choose **Objects → Wardrobe** and use its variation dot to pick
 the character inside. You can also search for a specific wardrobe by name,
-such as **Wardrobe Engineer**. A hero who enters it swaps characters with it.
+such as **Wardrobe Engineer**. A wardrobe leads one way: from left to right, or
+from top to bottom after **Rotate**. Its carpet and the arrows on it show which,
+and **Direction** in the tile's settings changes it later. A hero who walks
+through it that way, in either direction, swaps characters with it on stepping
+out at the other end. Going in and back out changes nothing. The two sides,
+where a rail with a curtain joins the arches, are closed to heroes, also when
+something pushes or carries them. Rocks and other objects, and enemies, still
+pass there. In a board file the way is the tile's
+`@tilerotation`: an odd number of quarter turns leads from top to bottom.
 
 Choose **Terrain → Fence** on the character's layer (usually layer 1).
 Use **Rotate** (`R` by default) to pick a side, then click or drag to place it.
@@ -1751,7 +1769,9 @@ posts and slats keep their positions, rotations, scales, and attached lights.
 One **Undo** restores the previous variations.
 
 In either Maker editor, open **Layers → Show Debug View** to inspect the
-current board. Amber silhouettes reveal hidden pieces. Colored links show
+current board. Every hidden part of a piece is filled with amber. Without the
+debug view, a piece shows a light outline once three quarters of it are hidden.
+Colored links show
 which mechanisms are connected. Lines show turret sightlines, arrows show
 travel directions, and circles mark stops. Configurable objects show their grid
 coordinates. **Show Only This Layer** narrows the view to the active layer.
@@ -1764,8 +1784,9 @@ editor commands but does not own document or filesystem policy.
 
 Choose **Resume Campaign** at the top of the Puzzle Editor or in the **Session**
 menu to return to the campaign. Press `F11` to toggle the full-window game view.
-Enable **Show Debug View** to reveal hidden heroes, objects, and plates as amber
-silhouettes through solid geometry in the 3D editor.
+Heroes, objects and plates that are at least three quarters hidden show a light
+outline through whatever stands in front of them, as they do in the game. Enable
+**Show Debug View** to fill every hidden part with amber instead.
 
 - **Terrain tiles:** open **Tiles > Terrain** for the **Ground** and **Cliff
   Wall** groups. **Randomize Ground** and **Randomize Walls** sit directly
@@ -2017,6 +2038,11 @@ silhouettes through solid geometry in the 3D editor.
   tested editor/project APIs.
 
 ## Developer Iteration Tools
+
+To make a level from a terminal, use `sokoban_level_tool` and the game's
+`--board` option. They turn a small text drawing into a board, check it, play
+moves on it, solve it, take pictures of it and add it to the Maker.
+See [docs/level-tools.md](docs/level-tools.md).
 
 The current ground kit and cliff walls share the six-shape neighbor resolver.
 Only same-height, opaque, unit-scale tiles in their own terrain family join.
@@ -2320,6 +2346,19 @@ published puzzle ID. **Save** and **Save Campaign for Play** keep Maker changes
 local. Saving a matching layout to the repository from the developer Puzzle
 Editor also promotes its recording. Shipping builds use **Test Play** to try
 drafts and keep the repository solution store untouched.
+
+In a developer build, **Play Solution** beside **Test Play** in Maker plays the
+recorded solution of the open puzzle. It leaves out what was undone, started over
+or walked in vain. The timeline below the board has a cell for each move: click
+one, or drag along them, to see the board after that move. The buttons under it,
+from left to right, go to the start, step back, play or pause, step forward and go
+to the end. The left and right arrows and the move keys step too, and repeat while
+held, **Undo** steps back, **Confirm** plays or pauses, and **Restart** plays it
+from the start. If the layout has no
+recording of its own, it tries the ones made under the same draft name, and says
+so when none of them solves the puzzle. A board that never comes to rest, such as
+one with a current that goes round, is shown exactly as it was recorded, and
+stands still while it is paused.
 
 When a new recording takes the filename of an older layout,
 the older recording moves to `drafts/` and can return if the layout is

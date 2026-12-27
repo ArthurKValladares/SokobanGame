@@ -21,6 +21,36 @@ stays transparent. Faceted crystals use a depth mask to keep their contours
 around the silhouette. Contours draw before output processing and do not cast
 shadows or affect picking.
 
+### Hidden pieces
+
+A piece that is at least three quarters hidden shows through what stands in
+front of it, as a light line with a faint fill, so that nothing in a level goes
+unseen. With less than that hidden, enough of the piece is in sight and it shows
+no line. This covers every piece that has a contour, and the hoop of a portal.
+Walls, other pieces and the front of a portal hide a piece; the back of a portal
+does not. `RenderFrameData::occludedPieces` turns it on. The debug view uses it
+to fill pieces with amber, however little of them is hidden. The colors, the
+widths and the share are `occludedPieceOutline` and `occludedPieceHighlight` in
+the same header. The line fades in between 75% and 80%, so that it does not
+flicker while a hero breathes at the limit.
+
+`SceneRecordingSession::drawOccludedPieces` draws each piece flat, at the depth
+of its near side, and only where the scene is nearer. This happens in the last
+outline pass, on a copy of the scene's depth. The openings of portals are
+written into that copy first, because translucent faces leave no depth behind.
+Pieces in one cell, or standing on each other, do not hide each other: a rock on
+a plate is no reason to outline the plate.
+
+The share is counted by the GPU in the same frame, so it fits every shape and
+animation and has no delay. `countHiddenSamples` draws each object twice with
+no color under precise occlusion queries, first where something hides it and
+then all of it. The GPU copies both counts into draw instances, and the shaders
+of the pass that follows read them (`OccludedObject.glsl`) and drop what shows
+too much of itself. The pieces of one object, those with the same cell and
+`renderableId`, share their counts: a gate is hidden or not as a whole. A device
+without precise queries, or a frame with more than 1024 objects, outlines every
+hidden part instead.
+
 ## Live tuning
 
 Open the **Lighting** panel in a developer build. Start with **Sun Color**,

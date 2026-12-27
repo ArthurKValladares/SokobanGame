@@ -641,6 +641,7 @@ add_library(sokoban_core STATIC
     src/engine/CampaignContent.cpp
     src/engine/CampaignSession.cpp
     src/engine/BoardLayout.cpp
+    src/engine/BoardSketch.cpp
     src/engine/CrashDiagnostics.cpp
     src/engine/DecorationAssetRegistry.cpp
     src/engine/DetachedCamera.cpp
@@ -660,6 +661,8 @@ add_library(sokoban_core STATIC
     src/engine/GameplayPresentationEffects.cpp
     src/engine/GameplayPresentationTimeline.cpp
     src/engine/MotionTracks.cpp
+    src/engine/MoveScript.cpp
+    src/engine/PieceVisibility.cpp
     src/engine/GameplayLoop.cpp
     src/engine/GameplaySession.cpp
     src/engine/Input.cpp
@@ -728,6 +731,7 @@ add_library(sokoban_core STATIC
     src/engine/SaveStore.cpp
     src/engine/Solution.cpp
     src/engine/SolutionCoverage.cpp
+    src/engine/SolutionPlayback.cpp
     src/engine/SolutionStore.cpp
     src/engine/SourceWatcher.cpp
     src/engine/SettingsCoordinator.cpp
@@ -836,6 +840,27 @@ endif()
 
 add_subdirectory(cmake/text)
 
+# Makes, checks, plays and solves boards from a terminal (docs/level-tools.md).
+# A library of its own, so that the game cannot have the solver.
+add_library(sokoban_level_tools STATIC
+    src/engine/BoardMover.cpp
+    src/engine/BoardPositions.cpp
+    src/engine/BoardSolver.cpp
+    src/engine/LevelTool.cpp
+)
+target_link_libraries(sokoban_level_tools PUBLIC Sokoban::core)
+sokoban_enable_warnings(sokoban_level_tools)
+sokoban_enable_lto(sokoban_level_tools)
+if(NOT SOKOBAN_HEADLESS_TESTS_ONLY)
+    add_executable(sokoban_level_tool tools/LevelTool.cpp)
+    target_link_libraries(sokoban_level_tool PRIVATE sokoban_level_tools)
+    set_target_properties(sokoban_level_tool PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/tools/$<CONFIG>"
+    )
+    sokoban_enable_warnings(sokoban_level_tool)
+    sokoban_enable_lto(sokoban_level_tool)
+endif()
+
 # Compile filled SVG paths once. The resulting immutable tables are linked
 # into the UI, including in headless tests. Python is only used at build time.
 find_package(Python3 3.9 COMPONENTS Interpreter REQUIRED)
@@ -886,6 +911,7 @@ add_library(sokoban_ui STATIC
     src/engine/ui/MakerViewPalette.cpp
     src/engine/ui/MakerViewPanels.cpp
     src/engine/ui/MakerViewParts.cpp
+    src/engine/ui/MakerViewTimeline.cpp
     src/engine/ui/MakerViewToolbar.cpp
     src/engine/ui/MakerViewVariations.cpp
     src/engine/ui/MakerElevatorPlacement.cpp
@@ -952,6 +978,7 @@ add_library(sokoban_render_vulkan STATIC
     src/engine/render/VulkanMemoryAllocator.cpp
     src/engine/render/VulkanMemoryAllocatorImplementation.cpp
     src/engine/render/VulkanModelResources.cpp
+    src/engine/render/VulkanOcclusionQueries.cpp
     src/engine/render/VulkanTextureUploader.cpp
     src/engine/render/VulkanUploadRing.cpp
     src/engine/render/VulkanPipelineCache.cpp
@@ -1044,6 +1071,7 @@ set(SOKOBAN_APPLICATION_SOURCES
     src/main.cpp
     src/engine/Application.cpp
     src/engine/ApplicationCampaign.cpp
+    src/engine/ApplicationBoardPictures.cpp
     src/engine/ApplicationEvidence.cpp
     src/engine/ApplicationFrames.cpp
     src/engine/ApplicationMakerHost.cpp
@@ -2313,6 +2341,16 @@ if(SOKOBAN_BUILD_TESTS)
     sokoban_add_test(NAME source_watcher
         LIBS sokoban_core
         SOURCES tests/SourceWatcherTests.cpp
+    )
+    sokoban_add_test(NAME level_tool
+        LIBS sokoban_level_tools
+        SOURCES tests/LevelToolTests.cpp
+        DEFINITIONS SOKOBAN_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+    )
+    sokoban_add_test(NAME board_solver
+        LIBS sokoban_level_tools
+        SOURCES tests/BoardSolverTests.cpp
+        DEFINITIONS SOKOBAN_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
     )
     # Requires a passing current recording or an explicit current draft
     # exception for every puzzle screen, in all test/CI configurations.

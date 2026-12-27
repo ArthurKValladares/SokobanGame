@@ -3,14 +3,31 @@
 #include "engine/ui/MakerView.hpp"
 #include "engine/ui/UiTheme.hpp"
 
+#include <array>
+
 // What the parts of the Maker's view share. Only the MakerView*.cpp files
 // include this.
 namespace sokoban::makerView {
 
 inline constexpr float margin = 12.0f;
 inline constexpr float wideToolbarHeight = 62.0f;
-inline constexpr float wideToolbarWidth = 1370.0f;
-inline constexpr float toolbarOverflowWidth = 640.0f;
+inline constexpr float timelineHeight = 88.0f;
+inline constexpr float solutionButtonWidth = 116.0f;
+inline constexpr float toolbarControlGap = 6.0f;
+// How wide the toolbar has to be for one row, and for all of its controls.
+[[nodiscard]] constexpr float wideToolbarWidth(bool solutionButton)
+{
+    // Most of the room comes from a shorter Resize button.
+    return solutionButton ? 1410.0f : 1370.0f;
+}
+[[nodiscard]] constexpr float toolbarOverflowWidth(bool solutionButton)
+{
+    return 640.0f + (solutionButton ? solutionButtonWidth + toolbarControlGap : 0.0f);
+}
+[[nodiscard]] inline bool toolbarOverflows(const MakerLayout& layout)
+{
+    return layout.toolbar.size.x < toolbarOverflowWidth(layout.solutionButton) * layout.scale;
+}
 inline constexpr float screenBoundariesWidth = 160.0f;
 inline constexpr float tileUsageWidth = 84.0f;
 inline constexpr float searchTop = 48.0f;
@@ -109,7 +126,7 @@ struct ToolbarControl {
 // does not apply or does not fit has empty bounds.
 class Toolbar {
 public:
-    static constexpr std::size_t capacity = 40;
+    static constexpr std::size_t capacity = 41;
 
     void add(const ToolbarControl& control) { controls_[size_++] = control; }
     // The command must be one of the toolbar's.
@@ -168,6 +185,22 @@ struct PaletteSplit {
 
     [[nodiscard]] bool guideOnly() const { return compact && reveal == 1.0f; }
 };
+
+// The buttons to go through a solution, from left to right.
+struct TimelineButton {
+    MakerCommand command = MakerCommand::None;
+    std::string_view icon;
+    UiRect bounds;
+    bool enabled = true;
+};
+using TimelineButtons = std::array<TimelineButton, 5>;
+[[nodiscard]] TimelineButtons timelineButtons(const MakerLayout& layout, const MakerTimeline& timeline);
+[[nodiscard]] MakerPlaytestAction drawTimeline(
+    UiContext& ui,
+    const MakerLayout& layout,
+    const MakerTimeline& timeline,
+    const TimelineButtons& buttons,
+    const UiInteraction& interaction);
 
 // Marks over the board.
 

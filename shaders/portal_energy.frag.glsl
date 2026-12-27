@@ -6,9 +6,22 @@ layout(location = 2) in float inFaceCoordV;
 layout(location = 7) flat in uint inDrawInstance;
 layout(location = 0) out vec4 outColor;
 
+#include "SceneFrame.glsl"
 #include "DrawInstance.glsl"
+#include "OccludedObject.glsl"
 
 #define draw drawInstances.instances[inDrawInstance]
+
+// Which side of the doorway is seen. It transports only what leaves through it
+// from its own cell, and that is the side its normal points away from.
+bool seenFromBehind()
+{
+    return dot(frame.cameraPositionAndNearPlane.xyz - draw.vertices[0].xyz,
+        draw.normalAndAmbientRed.xyz) > 0.0;
+}
+
+const float portalOpeningRadius = 0.85;
+const float portalHoopRadius = 0.87;
 
 float lightStroke(float distanceToCurve, float width, float pixelWidth)
 {
@@ -77,7 +90,7 @@ vec4 portalRings(vec2 uv, vec3 tint, float time, float phase)
     float travellingLight = pow(
         0.5 + 0.5 * cos(angle - time * 1.8 + phase), 12.0);
     float pulse = 0.92 + 0.08 * sin(time * 2.1 + phase);
-    float interior = 1.0 - smoothstep(0.79, 0.85, radius);
+    float interior = 1.0 - smoothstep(0.79, portalOpeningRadius, radius);
     float centerDensity = pow(max(1.0 - radius * radius, 0.0), 1.7);
     float motes = energyMotes(uv, time, phase, vec2(13.0, 19.0),
         centerDensity * 0.45) * interior;
@@ -96,6 +109,27 @@ vec4 portalRings(vec2 uv, vec3 tint, float time, float phase)
     vec3 color = mix(darkCenter, lightColor, rimMix) +
         mix(tint, vec3(0.78, 0.82, 1.0), 0.45) * motes * 2.0;
     return vec4(color, alpha);
+}
+
+// The back leads nowhere: whoever crosses it walks on to the next tile. So it
+// is an empty hoop with the board in plain sight through it, outlined like the
+// pieces of a level. It has none of the front's dark opening, white-hot loops
+// and motes.
+vec4 portalBack(vec2 uv, vec3 tint, float time, float phase)
+{
+    const vec3 outline = vec3(0.018, 0.030, 0.075);
+    float radius = length(uv * 2.0 - 1.0);
+    float pixelWidth = max(fwidth(radius) * 0.70, 0.001);
+    float hoop = lightStroke(radius - portalHoopRadius, 0.030, pixelWidth);
+    float rim = lightStroke(radius - portalHoopRadius, 0.058, pixelWidth);
+    float film = 1.0 - smoothstep(
+        portalOpeningRadius - 0.35, portalHoopRadius, radius);
+    float shade = 0.80 + 0.20 * (uv.y * 2.0 - 1.0) +
+        0.05 * sin(time * 1.1 + phase);
+    vec3 dull = mix(tint, vec3(dot(tint, vec3(0.333))), 0.30) * shade;
+    float inside = radius < portalHoopRadius ? 0.10 * (1.0 - film) : 0.0;
+    vec3 color = mix(mix(tint, outline, rim), dull, hoop);
+    return vec4(color, clamp(draw.color.a * max(rim * 0.92, inside), 0.0, 1.0));
 }
 
 vec4 portalBeam(vec2 uv, vec3 tint, float time, float phase)
@@ -127,14 +161,57 @@ vec4 portalBeam(vec2 uv, vec3 tint, float time, float phase)
 void main()
 {
     vec2 uv = vec2(inFaceCoordU, inFaceCoordV);
+    float mode = draw.passData[0].x;
+    if (mode > 3.5) {
+        // The opening from either side, to count its samples.
+        if (length(uv * 2.0 - 1.0) > portalOpeningRadius) {
+            discard;
+        }
+        outColor = vec4(0.0);
+        return;
+    }
+    if (mode > 2.5) {
+        // The style of occluded pieces, as a hoop: x = 3, y and z = how far
+        // the line and its border reach, in pixels, then their colors.
+        vec2 p = uv * 2.0 - 1.0;
+        float radius = length(p);
+        // The floor it stands on is not in front of it. Down there the two
+        // share pixels.
+        if (p.y + 1.0 < 3.0 * fwidth(p.y)) {
+            discard;
+        }
+        float pixels = abs(radius - portalHoopRadius) / max(fwidth(radius), 0.00001);
+        float line = 1.0 - smoothstep(
+            draw.passData[0].y - 0.5, draw.passData[0].y + 0.5, pixels);
+        float border = 1.0 - smoothstep(
+            draw.passData[0].z - 0.5, draw.passData[0].z + 0.5, pixels);
+        vec4 around = radius < portalHoopRadius
+            ? mix(draw.passData[2], draw.passData[1], border)
+            : vec4(draw.passData[1].rgb, draw.passData[1].a * border);
+        outColor = mix(around, draw.color, line);
+        outColor.a *= occludedObjectOpacity(draw.passData[3]);
+        if (outColor.a < 0.0015) {
+            discard;
+        }
+        return;
+    }
+    if (mode > 1.5) {
+        // The depth of the opening alone, for what looks for hidden pieces.
+        // Nothing is hidden by the back.
+        if (seenFromBehind() || length(uv * 2.0 - 1.0) > portalOpeningRadius) {
+            discard;
+        }
+        outColor = vec4(0.0);
+        return;
+    }
     // Use the same scene clock as the other energy materials. The face's
     // origin supplies a stable phase for neighbouring rings and portals.
     float time = draw.materialOptions.w;
     float phase = dot(draw.vertices[0].xyz, vec3(1.71, 2.37, 17.3));
     vec3 tint = max(draw.color.rgb, vec3(0.0));
     tint /= max(max(tint.r, tint.g), max(tint.b, 0.001));
-    outColor = draw.passData[0].x > 0.5
-        ? portalBeam(uv, tint, time, phase)
+    outColor = mode > 0.5 ? portalBeam(uv, tint, time, phase)
+        : seenFromBehind() ? portalBack(uv, tint, time, phase)
         : portalRings(uv, tint, time, phase);
     if (outColor.a < 0.0015) {
         discard;

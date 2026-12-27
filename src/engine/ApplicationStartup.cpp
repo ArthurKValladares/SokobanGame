@@ -1,5 +1,6 @@
 #include "engine/Application.hpp"
 
+#include "engine/ApplicationBoardPictures.hpp"
 #include "engine/Log.hpp"
 #include "engine/PerformanceFixtures.hpp"
 #include "engine/Profiler.hpp"
@@ -607,6 +608,9 @@ void Application::openFirstWorld()
     } else if (gameplayRouteMode() ||
         (options_.smokeFrames == 0 && options_.evidenceOutputDirectory.empty())) {
         applyLaunchRequest();
+    } else if (!options_.boardFile.empty()) {
+        startNewGame();
+        openPicturedBoard();
     } else if (options_.smokeFrames > 0) {
         log::info(log::Category::Application)
             << "Smoke run: starting a new game and rendering "

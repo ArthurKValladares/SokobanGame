@@ -201,13 +201,13 @@ inline constexpr int maxChainedSteps = 512;
     const rules::StepRates& rates,
     float stepDurationSeconds);
 
-// Resolves one stationary volley for turrets that have unobstructed, mutual
-// line of sight. This is an ambient action so it gets ordinary presentation,
+// Resolves one fight between `units` (see rules::unitsAtStandoff), none of
+// which moves. This is an ambient action so it gets ordinary presentation,
 // history, save replay, and undo behavior.
-[[nodiscard]] std::optional<PlannedAction> planTurretVolley(
+[[nodiscard]] std::optional<PlannedAction> planStandoff(
     const Puzzle& puzzle,
     const GameState& state,
-    std::vector<EntityId> turrets,
+    std::vector<EntityId> units,
     const rules::StepRates& rates,
     float stepDurationSeconds);
 

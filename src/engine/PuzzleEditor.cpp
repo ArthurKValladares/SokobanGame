@@ -296,6 +296,8 @@ void PuzzleEditor::rotateSelectedTile(int quarterTurns)
         document_.selectedTileQuarterTurns = 0;
     } else if (tile != TileType::Air) {
         document_.selectedTileQuarterTurns = turned(document_.selectedTileQuarterTurns, quarterTurns);
+        // Half a turn leaves a wardrobe leading the same way.
+        if (tileTypeIsWardrobe(tile)) document_.selectedTileQuarterTurns %= 2;
     }
     document_.status = "Rotated " + std::string(tileTypeDisplayName(tile)) + ".";
 }

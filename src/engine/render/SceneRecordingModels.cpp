@@ -428,17 +428,4 @@ void SceneRecordingSession::drawModelInstances(
     }
 }
 
-// Counts a growth, so that a frame that reallocates recorder scratch shows up
-// in the statistics.
-template <typename T>
-void SceneRecordingSession::clearAndReserveScratch(std::vector<T>& values, std::size_t size)
-{
-    const std::size_t oldCapacity = values.capacity();
-    values.clear();
-    values.reserve(size);
-    if (values.capacity() != oldCapacity) {
-        ++stats_.recorderScratchGrowths;
-    }
-}
-
 } // namespace sokoban

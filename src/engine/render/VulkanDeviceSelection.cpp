@@ -88,6 +88,8 @@ VulkanFeatureTier chooseVulkanFeatureTier(
             releaseCompatible && support.fillModeNonSolid && support.wideLines,
         .anisotropicFilteringSupported =
             releaseCompatible && support.samplerAnisotropy,
+        .preciseOcclusionQueriesSupported =
+            releaseCompatible && support.occlusionQueryPrecise,
         .partiallyBoundDescriptorsSupported =
             support.descriptorBindingPartiallyBound,
         .rejection = rejection,

@@ -1,6 +1,7 @@
 #include "engine/Application.hpp"
 
 #include "engine/AtomicFile.hpp"
+#include "engine/BoardSketch.hpp"
 #include "engine/Log.hpp"
 #include "engine/PathText.hpp"
 #include "engine/text/ShellText.hpp"
@@ -37,12 +38,14 @@ void Application::loadCurrentWorld(bool previewEmptySlot)
     const std::optional<PuzzleId> location = campaign_.inOverworld()
         ? std::nullopt
         : std::optional<PuzzleId> { campaign_.currentPuzzle() };
-    const std::filesystem::path path = campaign_.inOverworld()
-        ? (overworldMap_ ? overworldRoot() : overworldPath())
-        : puzzlePath(campaign_.currentPuzzle());
+    // Stands in for the puzzle that the campaign takes it for.
+    const bool pictured = boardPictures_ && location;
+    const std::filesystem::path path = pictured ? std::filesystem::path(options_.boardFile)
+        : campaign_.inOverworld() ? (overworldMap_ ? overworldRoot() : overworldPath())
+                                  : puzzlePath(campaign_.currentPuzzle());
 
-    auto puzzleDefinition = location
-        ? std::optional { Puzzle::loadDefinitionFromFile(path) } : std::nullopt;
+    auto puzzleDefinition = pictured ? std::optional { boardSketch::load(path) }
+        : location ? std::optional { Puzzle::loadDefinitionFromFile(path) } : std::nullopt;
     Puzzle loadedPuzzle = puzzleDefinition
         ? Puzzle::loadFromDefinition(*puzzleDefinition, pathText(path))
         : catalogOverworldBoard();
@@ -50,9 +53,9 @@ void Application::loadCurrentWorld(bool previewEmptySlot)
     const bool restored = applyPuzzle(
         std::move(loadedPuzzle),
         restore.snapshot ? &*restore.snapshot : nullptr,
-        shippedPuzzles_ ? location : std::nullopt,
+        shippedPuzzles_ && !pictured ? location : std::nullopt,
         campaign_.inOverworld() && overworldMap_.has_value());
-    if (shippedPuzzles_) {
+    if (shippedPuzzles_ && !pictured) {
         playedGround_.open((campaign_.inOverworld() && overworldMap_
             ? path / "layout.json" : path).lexically_relative(activeCampaign_.contentRoot));
     }

@@ -108,12 +108,33 @@ void Application::publishSourceCampaign(const CampaignLibrary& library, const Ca
 }
 #endif
 
+bool Application::recordsSolutions() const
+{
+#if SOKOBAN_ENABLE_DEBUG_UI
+    return developerFilesWritable();
+#else
+    return false;
+#endif
+}
+
 void Application::savePlaytestSolution(solution::SolveToStore solve)
 {
 #if SOKOBAN_ENABLE_DEBUG_UI
     if (developerFilesWritable()) tools_->solutions.save(std::move(solve));
 #else
     (void)solve;
+#endif
+}
+
+std::vector<solution::Solution> Application::recordedSolutions(
+    const Puzzle::Definition& definition, std::string_view name)
+{
+#if SOKOBAN_ENABLE_DEBUG_UI
+    return tools_->solutions.find(definition, name);
+#else
+    (void)definition;
+    (void)name;
+    return {};
 #endif
 }
 
@@ -214,14 +235,17 @@ void Application::restoreAtmosphere()
     audioSystem_->setAtmosphericBoard(played_.puzzle);
 }
 
-void Application::updateMakerPlaytest(float dt, const InputRouter::Frame& input)
+void Application::updateMakerPlaytest(float wallSeconds, const InputRouter::Frame& input)
 {
     if (optionsMenu_.isOpen() ||
         (input.gameplay.interactPressed && maker_.tryEnterPlaytestSelector())) {
-        audioSystem_->update(dt);
+        audioSystem_->update(wallSeconds);
         return;
     }
 
+    GameplayLoop::InputFrame gameplay = input.gameplay;
+    float dt = wallSeconds;
+    maker_.playSolution(gameplay, input.navigationKeys, dt);
     auto& playtest = *maker_.playtest();
     auto& board = playtest.activeBoard();
     auto& session = board.session;
@@ -229,14 +253,14 @@ void Application::updateMakerPlaytest(float dt, const InputRouter::Frame& input)
         board.puzzle, playtest.activeOverworld(), session.state());
     board.presentation.advanceClocks(dt, session.moving() && session.activeAction().reversed);
     board.presentation.updateCameraPitch(input.showTopDownView ? 0.0f : angles.pitchDegrees,
-        dt, config::cameraPitchTransitionSeconds);
-    board.presentation.updateCameraYaw(angles.yawDegrees, dt, config::cameraPitchTransitionSeconds);
+        wallSeconds, config::cameraPitchTransitionSeconds);
+    board.presentation.updateCameraYaw(angles.yawDegrees, wallSeconds, config::cameraPitchTransitionSeconds);
 
     const auto reading = session.readingLectern();
-    const auto result = maker_.updatePlaytestGameplay(input.gameplay, dt);
-    if (reading && (input.gameplay.interactPressed || input.gameplay.dismissPressed)) {
+    const auto result = maker_.updatePlaytestGameplay(gameplay, dt);
+    if (reading && (gameplay.interactPressed || gameplay.dismissPressed)) {
         playGameplaySounds(result.sounds);
-        audioSystem_->update(dt);
+        audioSystem_->update(wallSeconds);
         return;
     }
     const auto nowReading = session.readingLectern();
@@ -246,13 +270,13 @@ void Application::updateMakerPlaytest(float dt, const InputRouter::Frame& input)
     if (!reading || !nowReading || session.moving() || result.stateCommitted) {
         board.particles.update(dt);
     }
-    if (input.gameplay.restartPressed && !reading) {
+    if (gameplay.restartPressed && !reading) {
         board.solved = false;
     }
     if (result.draftSolved && playtest.puzzle) playtest.progress.recordCompletion(playtest.puzzle->id);
     board.solved |= result.draftSolved;
-    presentGameplayEffects(board, result, input.gameplay, dt);
-    updateGameplayAudio(dt, board);
+    presentGameplayEffects(board, result, gameplay, dt);
+    updateGameplayAudio(wallSeconds, board);
 }
 
 } // namespace sokoban

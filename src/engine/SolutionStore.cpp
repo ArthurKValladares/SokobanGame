@@ -367,4 +367,32 @@ std::vector<StoreChange> reconcileStore(
     return changes;
 }
 
+std::vector<Solution> findRecordings(const std::filesystem::path& solutionsDir,
+    const Puzzle::Definition& definition, std::string_view name)
+{
+    const auto digest = puzzleDigest(definition);
+    std::vector<Stored> found;
+    for (const auto& directory : { solutionsDir, solutionsDir / "drafts" }) {
+        for (Stored& stored : readRecordings(directory)) {
+            const auto& solution = stored.solution;
+            if (solution.puzzleDigest == digest || (!name.empty() && solution.recordedFor == name))
+                found.push_back(std::move(stored));
+        }
+    }
+    const auto age = [](const Stored& stored) {
+        std::error_code ignored;
+        return std::filesystem::last_write_time(stored.path, ignored);
+    };
+    std::ranges::sort(found, [&](const Stored& left, const Stored& right) {
+        const bool leftExact = left.solution.puzzleDigest == digest;
+        const bool rightExact = right.solution.puzzleDigest == digest;
+        if (leftExact != rightExact) return leftExact;
+        if (leftExact) return left.solution.run.inputCount < right.solution.run.inputCount;
+        return age(left) > age(right);
+    });
+    std::vector<Solution> solutions;
+    for (Stored& stored : found) solutions.push_back(std::move(stored.solution));
+    return solutions;
+}
+
 } // namespace sokoban::solution

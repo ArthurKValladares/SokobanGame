@@ -53,6 +53,10 @@ struct GameState {
         // authored turns applied. Carried units turn by changes in this heading.
         std::optional<MoveDirection> facing;
 
+        // The way the hero went into the wardrobe it stands in, when that is
+        // one of the two ways through it. Going on that way changes the hero.
+        std::optional<MoveDirection> enteredWardrobe {};
+
         // Gem identities in pickup order. Held gems remain indexed in movables
         // with dead set, so they do not occupy or render in the world.
         std::vector<EntityId> carriedGems {};
@@ -410,11 +414,22 @@ struct MirrorFaces {
 [[nodiscard]] TileType liveTileAt(
     const Puzzle& puzzle, const GameState& state, GridPosition3 position);
 
-// Live turret ids participating in at least one unobstructed pair where both
-// barrels face the other turret. These pairs fire without requiring movement.
-[[nodiscard]] std::vector<EntityId> mutuallyFacingTurrets(
+// Whether a hero that goes this way goes through the wardrobe in `cell`: from
+// side to side, or from top to bottom when the tile is turned by a quarter. The
+// other two sides are closed to heroes.
+[[nodiscard]] bool leadsThroughWardrobe(
+    const Puzzle& puzzle, GridPosition3 cell, MoveDirection direction);
+
+// The live units that fight without anything having to move: turrets in an
+// unobstructed pair where both barrels face the other, and enemies beside
+// another enemy or a turret, with whatever they stand beside.
+[[nodiscard]] std::vector<EntityId> unitsAtStandoff(
     const Puzzle& puzzle,
     const GameState& state);
+// The enemy or turret that died beside this enemy between two states of an
+// action, which is what the enemy came to blows with.
+[[nodiscard]] std::optional<EntityTarget> foeKilledBeside(
+    const GameState& before, const GameState& after, EntityId enemy);
 
 // A cell entities may occupy, ignoring movables. The plane directly above the
 // top layer (z == depth) is intentionally allowed so entities can stand on
@@ -615,7 +630,9 @@ struct InvalidMirrorPreview {
 
 // Each magic mirror reflects the closest visible live unit across its two
 // rays; equally close units conflict. Plain mirrors take no part. All
-// reflections form one atomic transaction.
+// reflections form one atomic transaction. A gate lets a reflection through if
+// it is open before the transaction or after it; everything else is in the way
+// as it stands before.
 // Returns no state when nothing is reflected or any
 // reflected destination/chain is invalid.
 [[nodiscard]] std::optional<GameState> activateMirrors(

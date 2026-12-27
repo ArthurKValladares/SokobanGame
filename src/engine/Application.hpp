@@ -337,7 +337,10 @@ private:
     void publishSourceCampaign(const CampaignLibrary& library, const CampaignInfo& campaign,
         const std::filesystem::path& root) override;
 #endif
+    [[nodiscard]] bool recordsSolutions() const override;
     void savePlaytestSolution(solution::SolveToStore solve) override;
+    [[nodiscard]] std::vector<solution::Solution> recordedSolutions(
+        const Puzzle::Definition& definition, std::string_view name) override;
     [[nodiscard]] std::vector<std::filesystem::path> unregisteredDecorationMeshes() override;
     [[nodiscard]] std::optional<std::string> registerDecorationMesh(const std::filesystem::path& path) override;
     [[nodiscard]] SDL_Window* window() override;
@@ -351,11 +354,12 @@ private:
     void blurTextInput() override;
     void refreshTextInput() override;
     void configurePlaytest(GameplaySession& session, GameplayPresentation& presentation) override;
+    [[nodiscard]] const AnimationCatalog* animations() const override { return &animationCatalog_; }
     void ensurePuzzleAssets(const Puzzle& puzzle) override;
     void setAtmosphere(const Puzzle& puzzle) override;
     void restoreAtmosphere() override;
     void drawLectern(LecternDialog& dialog, const Puzzle& puzzle, GridPosition3 cell, Vec2 viewport) override;
-    void updateMakerPlaytest(float dt, const InputRouter::Frame& input);
+    void updateMakerPlaytest(float wallSeconds, const InputRouter::Frame& input);
 
 #if SOKOBAN_ENABLE_DEBUG_UI
     // --- ApplicationAuthoring.cpp
@@ -433,6 +437,11 @@ private:
     void captureEvidenceScene();
     void finishEvidenceCapture();
     void writeEvidenceReport(std::ostream& report) const;
+    // A run that takes pictures of one board (ApplicationBoardPictures.cpp).
+    void openPicturedBoard();
+    // Presses the next key, if it is time for it. Returns the seconds to pass.
+    [[nodiscard]] float advanceBoardPictures(GameplayLoop::InputFrame& input);
+    void takeBoardPictureIfDue();
     // The end of a smoke run, if this frame is the one that ends it.
     void finishSmokeRunIfDue(std::uint64_t renderedFrames);
 
@@ -573,6 +582,8 @@ private:
     bool routeFinalized_ = false;
     bool routeStopRequested_ = false;
     bool routeAborted_ = false;
+    struct BoardPictures;
+    std::unique_ptr<BoardPictures> boardPictures_;
     std::unique_ptr<SolutionRoutePlan> solutionRoutePlan_;
     std::size_t solutionRouteSegment_ = 0;
     std::size_t solutionRouteFrame_ = 0;

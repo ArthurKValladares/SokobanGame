@@ -2,11 +2,15 @@
 
 #include "engine/render/GroundDebris.hpp"
 #include "engine/render/IsoScenePreparer.hpp"
-#include "engine/render/OutlineConfig.hpp"
 #include "engine/render/SceneDrawLanes.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
+#include <optional>
+#include <tuple>
+#include <utility>
 
 namespace sokoban {
 namespace {
@@ -18,11 +22,11 @@ enum class OutlineMode : uint8_t {
     BoxEdges = 1,
     SurfaceContour = 2,
     FacetedHull = 3,
-    // The shape itself, all of it at one depth.
+    // The shape at one depth, as it is, narrower or wider.
     Silhouette = 4,
 };
 
-// `width` is in pixels of the view. A silhouette has its depth there.
+// `width` is in pixels of the view.
 [[nodiscard]] constexpr Vec4 outlineOptions(Vec2 view, float width, OutlineMode mode)
 {
     return { view.x, view.y, width, static_cast<float>(mode) };
@@ -51,6 +55,60 @@ enum class OutlineMode : uint8_t {
         nearest = std::min(nearest, clip.z / clip.w);
     }
     return nearest;
+}
+
+// Whether one stands on or in the other: a rock on a plate, a rider on an
+// elevator. Neighbours that only touch do not.
+[[nodiscard]] bool shareColumn(const Aabb& left, const Aabb& right)
+{
+    constexpr float margin = 0.1f;
+    return left.minimum.x + margin < right.maximum.x && right.minimum.x + margin < left.maximum.x &&
+        left.minimum.y + margin < right.maximum.y && right.minimum.y + margin < left.maximum.y &&
+        left.minimum.z < right.maximum.z + margin && right.minimum.z < left.maximum.z + margin;
+}
+
+// Before the bounds of an occludable piece, whose corners are worked out here
+// and not where the surfaces are, and then from layer to layer of its outline.
+// A detached camera sees a whole level within a few hundred thousandths.
+constexpr float occludedDepthBias = 0.00001f;
+constexpr float occludedDepthStep = 0.000001f;
+
+// Draws all of a piece at one depth; see Outline.glsl.
+[[nodiscard]] Vec4 silhouetteOptions(
+    const RenderFrameData::Tile& tile, float depth, bool shaded = false)
+{
+    // Pushed away from the middle, hard corners stay closed.
+    const bool radial = tile.model.isCube() || tile.facetedInteractionOutline;
+    return { depth, radial ? 1.0f : 0.0f, shaded ? 1.0f : 0.0f, 0.0f };
+}
+
+// What the pieces of one object have in common. Whatever moves has a name of
+// its own; what is built into a cell has none.
+[[nodiscard]] auto occludableObject(const RenderFrameData::Tile& tile)
+{
+    return std::tuple { tile.cell.z, tile.cell.y, tile.cell.x, tile.renderableId };
+}
+
+[[nodiscard]] const config::OccludedPieceStyle& occludedPieceStyle(const RenderFrameData& frame)
+{
+    return frame.occludedPieces == RenderFrameData::OccludedPieces::Highlighted
+        ? config::occludedPieceHighlight : config::occludedPieceOutline;
+}
+
+[[nodiscard]] bool isPortalOpening(const PreparedIsoFace& face)
+{
+    return face.material == PreparedSurfaceMaterial::PortalEnergy;
+}
+
+[[nodiscard]] GpuDrawInstance portalOpening(const PreparedIsoFace& face, PortalDrawMode mode)
+{
+    return {
+        .vertices = quadVertices(face.worldVertices, worldSpaceQuad),
+        .passData = { Vec4 { shaderValue(mode), 0.0f, 0.0f, 0.0f } },
+        .normalAndAmbientRed = toVec4(face.normal, 0.0f),
+        // One face, from corner to corner, as drawFaces has it.
+        .materialOptions = { 0.0f, 1.0f, 1.0f, 0.0f },
+    };
 }
 
 // Cuts a segment to the view, before the division by w: a detached debug
@@ -101,10 +159,26 @@ bool SceneRecordingSession::hasFacetedOutlines(const RenderFrameData& frame) con
         });
 }
 
-// A crystal has blended over the scene already. The depth of its front masks
-// the expanded back faces, so that the contour does not paint over the glass.
-// That depth goes into a copy: later effects sample the scene's own.
-void SceneRecordingSession::recordFacetedOutlines(ScenePass pass)
+bool SceneRecordingSession::showsOccludedPieces(const RenderFrameData& frame) const
+{
+    return frame.occludedPieces != RenderFrameData::OccludedPieces::Hidden &&
+        frame.viewMode == RenderViewMode::Isometric3D && !configuration_.wireframeEnabled &&
+        std::ranges::any_of(frame.tiles, hasInteractionOutline);
+}
+
+// Widths are given in pixels of the display.
+float SceneRecordingSession::renderPixelsPerDisplayPixel() const
+{
+    return toVec2(swapchain_.renderExtent()).x /
+        std::max(toVec2(swapchain_.displayExtent()).x, 1.0f);
+}
+
+// The outlines that write depth of their own, over a scene that is complete.
+// A crystal has blended over it already, and the depth of its front masks the
+// expanded back faces, so that the contour does not paint over the glass.
+// Occluded pieces need the depth of everything that can stand before them.
+// All of it goes into a copy: later effects sample the scene's own.
+void SceneRecordingSession::recordLastOutlines(ScenePass pass)
 {
     pass.outlineDepth = swapchain_.copyDepthForOutline(commandBuffer_, pass.area, stats_);
     const VkMemoryBarrier2 colorWritten {
@@ -120,6 +194,12 @@ void SceneRecordingSession::recordFacetedOutlines(ScenePass pass)
         .memoryBarrierCount = 1,
         .pMemoryBarriers = &colorWritten,
     };
+    sampleCounts_.reset();
+    if (showsOccludedPieces(pass.scene.frameData)) {
+        collectOccludablePieces(pass);
+        vkCmdPipelineBarrier2(commandBuffer_, &dependency);
+        countHiddenSamples(pass);
+    }
     vkCmdPipelineBarrier2(commandBuffer_, &dependency);
     recordScenePass(pass);
 }
@@ -131,10 +211,7 @@ void SceneRecordingSession::drawInteractionOutlines(const ScenePass& pass, Outli
     }
     const RenderFrameData& frame = pass.scene.frameData;
     const Vec2 view = toVec2(pass.area.extent);
-    // The width is given in pixels of the display.
-    const float width = config::interactionOutlineWidthPixels *
-        toVec2(swapchain_.renderExtent()).x /
-        std::max(toVec2(swapchain_.displayExtent()).x, 1.0f);
+    const float width = config::interactionOutlineWidthPixels * renderPixelsPerDisplayPixel();
     for (std::size_t index = 0; index < frame.tiles.size(); ++index) {
         const Tile& tile = frame.tiles[index];
         if (!hasInteractionOutline(tile) ||
@@ -203,9 +280,6 @@ void SceneRecordingSession::drawBlurredSolidDepth(const ScenePass& pass)
 void SceneRecordingSession::drawDebugView(const ScenePass& pass)
 {
     const RenderFrameData& frame = pass.scene.frameData;
-    if (frame.showOccludedEntities && !configuration_.wireframeEnabled) {
-        drawOccludedEntities(pass);
-    }
     for (const Tile& tile : frame.debugItemOutlines) {
         if (outlineReady(tile)) {
             const bool box = tile.model.isCube();
@@ -226,20 +300,64 @@ void SceneRecordingSession::drawDebugView(const ScenePass& pass)
     }
 }
 
-// Entities that something stands in front of, seen through it.
-void SceneRecordingSession::drawOccludedEntities(const ScenePass& pass)
+// A portal's opening is as good as solid from the front, but it is drawn with
+// the translucent faces, which write no depth. What stands behind one is
+// occluded all the same. The shader keeps the oval, and drops the back.
+//
+// An opening can be hidden itself, by a wall. Its line then goes round the
+// hoop.
+void SceneRecordingSession::drawPortalOpenings(const ScenePass& pass, PortalDrawMode mode)
 {
-    constexpr float depthBias = 0.00001f;
-    constexpr Vec4 highlightColor { 1.0f, 0.63f, 0.12f, 0.8f };
+    const PreparedRenderScene& scene = pass.scene.prepared;
+    const bool depth = mode == PortalDrawMode::OpeningDepth;
+    const config::OccludedPieceStyle& style = occludedPieceStyle(pass.scene.frameData);
+    const float line = 0.5f * style.lineWidthPixels * renderPixelsPerDisplayPixel();
+    const float border = line + style.borderWidthPixels * renderPixelsPerDisplayPixel();
+    QuadRun run(*this);
+    uint32_t portal = 0;
+    for (const std::size_t index : scene.translucentFaceIndices) {
+        const PreparedIsoFace& face = scene.isoFaces[index];
+        if (!isPortalOpening(face)) {
+            continue;
+        }
+        bindPipeline(RenderPipeline::PortalEnergy);
+        setDrawState({
+            .depthWrite = depth,
+            .depthCompare = depth ? VK_COMPARE_OP_LESS_OR_EQUAL : VK_COMPARE_OP_GREATER,
+        });
+        countQuad();
+        GpuDrawInstance instance = portalOpening(face, mode);
+        instance.passData = {
+            Vec4 { shaderValue(mode), line, border, 0.0f }, style.border, style.fill,
+            occlusionRule(style, portal++),
+        };
+        instance.color = style.line;
+        run.add(writeDrawInstance(instance));
+    }
+    run.flush();
+}
+
+// When an object shows, for OccludedObject.glsl. The portals come first.
+Vec4 SceneRecordingSession::occlusionRule(
+    const config::OccludedPieceStyle& style, uint32_t object) const
+{
+    return sampleCounts_
+        ? Vec4 { static_cast<float>(*sampleCounts_ + 2 * object),
+              style.shownFrom, style.shownInFull, 0.0f }
+        : Vec4 {};
+}
+
+// The pieces that can be occluded, those of one object after each other.
+void SceneRecordingSession::collectOccludablePieces(const ScenePass& pass)
+{
     const RenderFrameData& frame = pass.scene.frameData;
     const PreparedRenderScene& scene = pass.scene.prepared;
     const Mat4 clipFromWorld = isoClipFromWorld(scene.isoLayout, scene.renderExtent);
-    setDrawState({
-        .cullMode = VK_CULL_MODE_BACK_BIT,
-        .frontFace = VK_FRONT_FACE_CLOCKWISE,
-        .depthWrite = false,
-        .depthCompare = VK_COMPARE_OP_GREATER,
-    });
+
+    using Piece = Scratch::OccludablePiece;
+    std::vector<Piece>& pieces = recorder_.scratch_->occludablePieces;
+    clearAndReserveScratch(pieces, static_cast<std::size_t>(
+        std::ranges::count_if(frame.tiles, hasInteractionOutline)));
     for (std::size_t index = 0; index < frame.tiles.size(); ++index) {
         const Tile& tile = frame.tiles[index];
         if (!hasInteractionOutline(tile) || !scene.renderables[index].mainSceneVisible ||
@@ -255,13 +373,215 @@ void SceneRecordingSession::drawOccludedEntities(const ScenePass& pass)
         if (!bounds.valid()) {
             continue;
         }
-        // Compare at the near side of the entity's bounds so overlapping parts
-        // of its own mesh cannot trigger the highlight.
         const float depth = nearestDepth(bounds, clipFromWorld);
-        if (depth > depthBias && depth < 1.0f) {
-            drawOutlineShape(tile, frame.effectAnimationTimeSeconds,
-                outlineOptions({}, depth - depthBias, OutlineMode::Silhouette), highlightColor);
+        if (depth > occludedDepthBias + 2.0f * occludedDepthStep && depth < 1.0f) {
+            pieces.push_back({ &tile, bounds, depth, depth });
         }
+    }
+    for (Piece& piece : pieces) {
+        for (const Piece& other : pieces) {
+            // The parts of a gate or a turret are in one cell.
+            if (other.ownDepth < piece.depth &&
+                (piece.tile->cell == other.tile->cell || shareColumn(piece.bounds, other.bounds))) {
+                piece.depth = other.ownDepth;
+            }
+        }
+    }
+    std::ranges::sort(pieces, {}, [](const Piece& piece) {
+        return occludableObject(*piece.tile);
+    });
+    for (std::size_t index = 1; index < pieces.size(); ++index) {
+        const Piece& previous = pieces[index - 1];
+        pieces[index].object = previous.object +
+            (occludableObject(*pieces[index].tile) != occludableObject(*previous.tile) ? 1U : 0U);
+    }
+}
+
+template <typename Draw>
+void SceneRecordingSession::countSamples(uint32_t query, Draw&& draw)
+{
+    vkCmdBeginQuery(
+        commandBuffer_, occlusionQueries_.pool(), query, VK_QUERY_CONTROL_PRECISE_BIT);
+    draw();
+    vkCmdEndQuery(commandBuffer_, occlusionQueries_.pool(), query);
+}
+
+// Has the GPU count the samples of every object, those that something hides
+// and then all of them, and write both into draw instances. The shaders of the
+// next pass read them there and leave out what is in plain sight. So the
+// outlines follow what this very frame shows, and the CPU never waits.
+void SceneRecordingSession::countHiddenSamples(ScenePass pass)
+{
+    const RenderFrameData& frame = pass.scene.frameData;
+    const PreparedRenderScene& scene = pass.scene.prepared;
+    const std::vector<Scratch::OccludablePiece>& pieces = recorder_.scratch_->occludablePieces;
+    const auto isPortal = [&](std::size_t index) {
+        return isPortalOpening(scene.isoFaces[index]);
+    };
+    countedPortals_ = static_cast<uint32_t>(
+        std::ranges::count_if(scene.translucentFaceIndices, isPortal));
+    const uint32_t objects = countedPortals_ + (pieces.empty() ? 0 : pieces.back().object + 1);
+    const uint32_t counts = 2 * objects;
+    if (objects == 0 || occludedPieceStyle(frame).shownFrom <= 0.0f ||
+        models_.availableDrawInstances() < counts) {
+        return;
+    }
+    const std::optional<uint32_t> queries = occlusionQueries_.take(frameIndex_, counts);
+    if (!queries) {
+        return;
+    }
+
+    // One entry for each count, in a row. The first piece of an object is
+    // drawn with them.
+    constexpr std::array comparisons { VK_COMPARE_OP_GREATER, VK_COMPARE_OP_ALWAYS };
+    const Vec2 view = toVec2(pass.area.extent);
+    const auto writePiece = [&](const Scratch::OccludablePiece& piece) {
+        return writeOutlineShape(*piece.tile, frame.effectAnimationTimeSeconds,
+            outlineOptions(view, 0.0f, OutlineMode::Silhouette), {},
+            silhouetteOptions(*piece.tile, piece.depth - occludedDepthBias));
+    };
+    std::optional<uint32_t> first;
+    const auto writeTwice = [&](auto&& write) {
+        for (std::size_t copy = 0; copy < comparisons.size(); ++copy) {
+            const uint32_t instance = write();
+            first = first.value_or(instance);
+        }
+    };
+    for (const std::size_t index : scene.translucentFaceIndices) {
+        if (isPortal(index)) {
+            writeTwice([&] {
+                return writeDrawInstance(
+                    portalOpening(scene.isoFaces[index], PortalDrawMode::OpeningShape));
+            });
+        }
+    }
+    for (std::size_t index = 0; index < pieces.size(); ++index) {
+        if (index == 0 || pieces[index].object != pieces[index - 1].object) {
+            writeTwice([&] { return writePiece(pieces[index]); });
+        }
+    }
+
+    pass.counts = true;
+    pass.continued = true;
+    beginScenePass(pass);
+    drawPortalOpenings(pass, PortalDrawMode::OpeningDepth);
+    for (uint32_t which = 0; which < comparisons.size(); ++which) {
+        const DrawState state { .depthWrite = false, .depthCompare = comparisons[which] };
+        if (countedPortals_ > 0) {
+            bindPipeline(RenderPipeline::PortalEnergy);
+            setDrawState(state);
+        }
+        for (uint32_t portal = 0; portal < countedPortals_; ++portal) {
+            const uint32_t entry = 2 * portal + which;
+            countSamples(*queries + entry, [&] {
+                QuadRun run(*this);
+                countQuad();
+                run.add(*first + entry);
+                run.flush();
+            });
+        }
+        DrawState solid = state;
+        solid.cullMode = VK_CULL_MODE_BACK_BIT;
+        solid.frontFace = VK_FRONT_FACE_CLOCKWISE;
+        setDrawState(solid);
+        for (std::size_t begin = 0; begin < pieces.size();) {
+            const uint32_t object = pieces[begin].object;
+            const uint32_t entry = 2 * (countedPortals_ + object) + which;
+            countSamples(*queries + entry, [&] {
+                drawOutlineShape(*pieces[begin].tile, *first + entry);
+                for (++begin; begin < pieces.size() && pieces[begin].object == object; ++begin) {
+                    drawOutlineShape(*pieces[begin].tile, writePiece(pieces[begin]));
+                }
+            });
+        }
+    }
+    vkCmdEndRendering(commandBuffer_);
+
+    // The entries have been read as draws before they are written, and the
+    // depth of the openings stays for the pass after this one.
+    const VkMemoryBarrier2 drawn {
+        .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
+        .srcStageMask = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT |
+            VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT |
+            VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT |
+            VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+        .srcAccessMask = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+        .dstStageMask = VK_PIPELINE_STAGE_2_COPY_BIT |
+            VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT |
+            VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+        .dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT |
+            VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
+            VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+    };
+    const VkMemoryBarrier2 counted {
+        .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
+        .srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
+        .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
+        .dstStageMask = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT |
+            VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+        .dstAccessMask = VK_ACCESS_2_SHADER_STORAGE_READ_BIT,
+    };
+    const auto wait = [&](const VkMemoryBarrier2& barrier) {
+        const VkDependencyInfo dependency {
+            .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+            .memoryBarrierCount = 1,
+            .pMemoryBarriers = &barrier,
+        };
+        vkCmdPipelineBarrier2(commandBuffer_, &dependency);
+    };
+    constexpr VkDeviceSize entryBytes = sizeof(GpuDrawInstance);
+    constexpr VkDeviceSize countOffset =
+        offsetof(GpuDrawInstance, passData) + 3 * sizeof(Vec4);
+    wait(drawn);
+    vkCmdCopyQueryPoolResults(commandBuffer_, occlusionQueries_.pool(), *queries, counts,
+        models_.drawInstanceBuffer().buffer, *first * entryBytes + countOffset, entryBytes,
+        VK_QUERY_RESULT_WAIT_BIT);
+    wait(counted);
+    sampleCounts_ = first;
+}
+
+// Pieces that something stands in front of, seen through it.
+//
+// Each is drawn flat, at the depth of the near side of its bounds, so that a
+// piece cannot occlude a part of itself, and only where the scene is nearer
+// than that. The fill is narrower than the piece by the width of the line, and
+// leaves its depth behind. The line is the shape of the piece itself, a hair
+// nearer: that fails the test everywhere the fill passed it. The border is
+// wider and nearer still. So the line lies on what is hidden, and none shows
+// where a wall merely touches a piece. The nearest piece goes first: one that
+// is further away then draws over it, and both lines are whole.
+void SceneRecordingSession::drawOccludedPieces(const ScenePass& pass)
+{
+    const RenderFrameData& frame = pass.scene.frameData;
+    const Vec2 view = toVec2(pass.area.extent);
+    const float pixel = renderPixelsPerDisplayPixel();
+    const config::OccludedPieceStyle& style = occludedPieceStyle(frame);
+
+    using Piece = Scratch::OccludablePiece;
+    std::vector<Piece>& pieces = recorder_.scratch_->occludablePieces;
+    std::ranges::sort(pieces, {}, [](const Piece& piece) {
+        return std::pair { piece.depth, piece.ownDepth };
+    });
+    setDrawState({
+        .cullMode = VK_CULL_MODE_BACK_BIT,
+        .frontFace = VK_FRONT_FACE_CLOCKWISE,
+        .depthCompare = VK_COMPARE_OP_GREATER,
+    });
+    for (const Piece& piece : pieces) {
+        const Vec4 occlusion = occlusionRule(style, countedPortals_ + piece.object);
+        const auto draw = [&](Vec4 color, float widthPixels, float steps) {
+            if (color.w <= 0.0f) {
+                return;
+            }
+            drawOutlineShape(*piece.tile, frame.effectAnimationTimeSeconds,
+                outlineOptions(view, widthPixels * pixel, OutlineMode::Silhouette), color,
+                silhouetteOptions(*piece.tile,
+                    piece.depth - occludedDepthBias - steps * occludedDepthStep, style.shaded),
+                occlusion);
+        };
+        draw(style.fill, -style.lineWidthPixels, 0.0f);
+        draw(style.line, 0.0f, 1.0f);
+        draw(style.border, style.borderWidthPixels, 2.0f);
     }
 }
 
@@ -325,14 +645,26 @@ bool SceneRecordingSession::outlineReady(const Tile& tile) const
     return tile.model.isCube() || models_.tileReadyForDraw(tile, frameIndex_);
 }
 
-void SceneRecordingSession::drawOutlineShape(
-    const Tile& tile, float animationTimeSeconds, Vec4 options, Vec4 color)
+uint32_t SceneRecordingSession::writeOutlineShape(const Tile& tile, float animationTimeSeconds,
+    Vec4 options, Vec4 color, Vec4 silhouette, Vec4 occlusion)
 {
-    const uint32_t instance = writeDrawInstance({
+    return writeDrawInstance({
         .vertices = IsoScenePreparer::modelWorldTransform(tile),
-        .passData = { options, groundDebrisAnimationData(tile, animationTimeSeconds) },
+        .passData = {
+            options, groundDebrisAnimationData(tile, animationTimeSeconds), silhouette, occlusion },
         .color = color,
     });
+}
+
+void SceneRecordingSession::drawOutlineShape(const Tile& tile, float animationTimeSeconds,
+    Vec4 options, Vec4 color, Vec4 silhouette, Vec4 occlusion)
+{
+    drawOutlineShape(tile, writeOutlineShape(
+        tile, animationTimeSeconds, options, color, silhouette, occlusion));
+}
+
+void SceneRecordingSession::drawOutlineShape(const Tile& tile, uint32_t instance)
+{
     if (tile.model.isCube()) {
         constexpr uint32_t vertexCount = 36;
         bindPipeline(RenderPipeline::OutlineBox);

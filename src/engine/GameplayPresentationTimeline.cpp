@@ -213,6 +213,7 @@ public:
         , crystalChanges_(crystalChanges)
         , pushing_(firstLeg && action.playerPushing)
         , pulling_(firstLeg && action.playerPulling)
+        , catalog_(catalog)
         , builder_(catalog)
     {
         // Walking pushes carry a heading. Stationary Force Push is part of
@@ -667,18 +668,25 @@ private:
         }
 
         std::optional<IntentId> attack;
+        const auto strike = [&](std::optional<float> durationSeconds) {
+            attack = builder_.addAnimation({
+                .target = step.target,
+                .use = AnimationUse::EnemyAttack,
+                .completionUse = AnimationUse::EnemyIdle,
+                .fallbackUse = AnimationUse::EnemyIdle,
+                .durationSeconds = durationSeconds,
+            });
+        };
         rules::forEachPair(before_.players, after_.players, [&](std::size_t hero, const auto& before, const auto& after) {
             if (!attacks(step, before, after)) return;
-            if (!attack) {
-                attack = builder_.addAnimation({
-                    .target = step.target,
-                    .use = AnimationUse::EnemyAttack,
-                    .completionUse = AnimationUse::EnemyIdle,
-                    .fallbackUse = AnimationUse::EnemyIdle,
-                });
-            }
+            if (!attack) strike(std::nullopt);
             attacks_.push_back({ *attack, hero });
         });
+        // A blow between enemies, or at a turret, lasts until it lands: the
+        // action takes away whatever it kills, often the enemy itself.
+        if (!attack && rules::foeKilledBeside(before_, after_, step.target.id)) {
+            strike(catalog_ ? std::optional(catalog_->attackContactSeconds()) : std::nullopt);
+        }
     }
 
     // Whether the enemy strikes this hero: one that dies beside it, or one that
@@ -686,7 +694,8 @@ private:
     [[nodiscard]] bool attacks(const UnitStep<GameState::Enemy>& enemy,
         const GameState::Player& before, const GameState::Player& after)
     {
-        if (before.dead || after.drowned || lostToVoid(after_, after) || !rules::isLive(enemy.after) ||
+        if (before.dead || after.drowned || lostToVoid(after_, after) ||
+            (!rules::isLive(enemy.after) && !rules::foeKilledBeside(before_, after_, enemy.target.id)) ||
             after.cell.z != enemy.after.cell.z || gridDistance(after.cell, enemy.after.cell) != 1) {
             return false;
         }
@@ -735,6 +744,7 @@ private:
     // itself out, and would play the effort for the whole length of a slide.
     bool pushing_;
     bool pulling_;
+    const AnimationCatalog* catalog_;
     PresentationTransactionBuilder builder_;
     std::optional<rules::MirrorActivationPreview> forced_;
     std::vector<std::optional<BeamColor>> teleports_;

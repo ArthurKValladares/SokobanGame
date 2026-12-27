@@ -1039,7 +1039,14 @@ struct RenderFrameData {
     FrameArray<Particle> particles;
     FrameArray<FlameVolume> flameVolumes;
     FrameArray<OverworldFogVolume> overworldFogVolumes;
-    bool showOccludedEntities = false;
+    // What shows of a piece that something stands in front of. A game's frame
+    // draws its outline, the editors' debug view fills it.
+    enum class OccludedPieces : uint8_t {
+        Hidden,
+        Outlined,
+        Highlighted,
+    };
+    OccludedPieces occludedPieces = OccludedPieces::Hidden;
     // Separate draw-only geometry: it never participates in picking, camera
     // fitting, shadows or gameplay. Allocated only when the visualizer is on.
     FrameArray<Tile> debugItemOutlines;

@@ -567,14 +567,14 @@ std::optional<PlannedAction> planConveyorRides(
     return planMotionOf(std::move(riders), puzzle, state, rates, stepDurationSeconds);
 }
 
-std::optional<PlannedAction> planTurretVolley(
+std::optional<PlannedAction> planStandoff(
     const Puzzle& puzzle,
     const GameState& state,
-    std::vector<EntityId> turrets,
+    std::vector<EntityId> units,
     const rules::StepRates& rates,
     float stepDurationSeconds)
 {
-    return planMotionOf(std::move(turrets), puzzle, state, rates, stepDurationSeconds);
+    return planMotionOf(std::move(units), puzzle, state, rates, stepDurationSeconds);
 }
 
 std::optional<PlannedAction> planRobotPatrols(

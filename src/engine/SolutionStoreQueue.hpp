@@ -6,6 +6,7 @@
 #include <future>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace sokoban {
@@ -20,6 +21,8 @@ public:
     void requestReconcile();
     // Every frame: reports a finished job and starts the next one.
     void service() { service(false); }
+    // The recordings that may solve a puzzle, with those still being saved.
+    [[nodiscard]] std::vector<solution::Solution> find(const Puzzle::Definition& definition, std::string_view name);
     // Finishes active and queued recordings before the developer app exits.
     void flush() noexcept;
     // Puzzle Editor panel section: what the store did recently.

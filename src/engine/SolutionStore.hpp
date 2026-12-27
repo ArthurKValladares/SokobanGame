@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // Keeps `solutions/` in step with the puzzles under `campaign/puzzles/`.
@@ -52,5 +53,10 @@ struct SolveToStore {
     const std::filesystem::path& campaignRoot,
     const std::filesystem::path& solutionsDir,
     const std::optional<SolveToStore>& solve = std::nullopt);
+
+// The recordings that may solve a puzzle, the best first: those of exactly this
+// content, then those of the versions it had under the same name, newest first.
+[[nodiscard]] std::vector<Solution> findRecordings(const std::filesystem::path& solutionsDir,
+    const Puzzle::Definition& definition, std::string_view name);
 
 } // namespace sokoban::solution

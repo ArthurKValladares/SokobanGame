@@ -477,6 +477,17 @@ void testGreenFenceCrossingRequiresLightOnBothSides()
     outside.players[0].cell = cell(2, 0);
     CHECK(rules::step(puzzle, outside, MoveDirection::Down).players[0].cell == cell(2, 0));
 
+    TEST("the side of a wardrobe opens only where the light crosses it");
+    layers[1][1][2] = tileTypeToChar(TileType::WardrobeThief);
+    const auto wardrobe = loadWithBeamPower({ .layers = layers, .tileRotations = { { cell(2, 1), 1 } } }, "green wardrobe");
+    const auto beside = rules::initialState(wardrobe);
+    const auto within = rules::step(wardrobe, beside, MoveDirection::Right);
+    CHECK(within.players[0].cell == cell(2, 1));
+    CHECK(rules::step(wardrobe, within, MoveDirection::Right).players[0].cell == cell(3, 1));
+    auto dark = beside;
+    dark.movables.front().type = emitter(MoveDirection::Right, BeamColor::Blue);
+    CHECK(rules::step(wardrobe, dark, MoveDirection::Right).players[0].cell == cell(1, 1));
+
     TEST("turning the beam away closes the edge without trapping the hero in terrain");
     inside.movables.front().quarterTurns = 1;
     const auto held = rules::step(puzzle, inside, MoveDirection::Left);

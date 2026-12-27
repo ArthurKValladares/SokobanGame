@@ -3678,12 +3678,13 @@
       "name": "Wardrobe",
       "source": "custom/models/wardrobe.glb",
       "output": "custom/pbr/models/Wardrobe.glb",
-      "triangles": 480,
-      "source_vertices": 1440,
-      "output_vertices": 1440,
+      "triangles": 1176,
+      "source_vertices": 3528,
+      "output_vertices": 3528,
       "surface_triangles": {
-        "brass": 112,
-        "wood": 368
+        "brass": 184,
+        "cloth": 588,
+        "wood": 404
       }
     },
     {

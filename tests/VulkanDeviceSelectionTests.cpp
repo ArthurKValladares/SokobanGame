@@ -270,15 +270,18 @@ int main()
         "the Vulkan 1.3 release feature tier accepts its documented baseline");
     CHECK_MESSAGE(!releaseOnlyTier.wireframeSupported && !releaseOnlyTier.wideLinesSupported,
         "debug rasterization features do not gate the release tier");
+    CHECK_MESSAGE(!releaseOnlyTier.preciseOcclusionQueriesSupported,
+        "counting hidden samples does not gate the release tier");
     CHECK_MESSAGE(!releaseOnlyTier.partiallyBoundDescriptorsSupported,
         "fully populated descriptor heaps do not require partially-bound support");
 
     auto debugFeatureSupport = releaseFeatureSupport();
     debugFeatureSupport.fillModeNonSolid = true;
     debugFeatureSupport.wideLines = true;
+    debugFeatureSupport.occlusionQueryPrecise = true;
     const auto debugTier = chooseReleaseTier(debugFeatureSupport);
     CHECK_MESSAGE(debugTier.releaseCompatible && debugTier.wireframeSupported &&
-            debugTier.wideLinesSupported,
+            debugTier.wideLinesSupported && debugTier.preciseOcclusionQueriesSupported,
         "supported debug features augment but do not replace the release tier");
 
     auto oldApiSupport = releaseFeatureSupport();

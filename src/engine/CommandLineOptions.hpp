@@ -43,6 +43,9 @@ struct CommandLineOptions : LaunchOptions {
     bool malformed = false;
     std::string error;
 
+    // Far more than any list of moves needs.
+    static constexpr std::uint64_t boardPictureFrameLimit = 1'000'000;
+
     [[nodiscard]] bool smokeRun() const { return smokeFrames != 0; }
     [[nodiscard]] bool startLocationRequested() const
     {
@@ -63,6 +66,7 @@ struct CommandLineOptions : LaunchOptions {
     bool evidencePointLightSpecified = false;
     bool evidencePointLightStressSpecified = false;
     bool evidenceOptionSpecified = false;
+    std::string picturesDirectory;
     const auto reject = [&options](std::string message) {
         options.malformed = true;
         options.error = std::move(message);
@@ -182,6 +186,14 @@ struct CommandLineOptions : LaunchOptions {
                 options.performanceSessionDirectory.starts_with("--")) {
                 return reject("--performance-session needs a non-empty directory");
             }
+        } else if (argument == "--board" || argument == "--play" || argument == "--pictures") {
+            if (index + 1 >= arguments.size() || arguments[index + 1].empty() ||
+                arguments[index + 1].starts_with("--")) {
+                return reject(std::string(argument) + (argument == "--board" ? " needs a board file"
+                    : argument == "--play" ? " needs a list of moves" : " needs a directory"));
+            }
+            (argument == "--board" ? options.boardFile
+                : argument == "--play" ? options.boardMoves : picturesDirectory) = arguments[++index];
         } else if (argument == "--evidence-output") {
             if (index + 1 >= arguments.size()) {
                 return reject("--evidence-output needs a directory");
@@ -314,6 +326,25 @@ struct CommandLineOptions : LaunchOptions {
             return reject("Unknown argument '" + std::string(argument) + "'");
         }
     }
+    if (!options.boardFile.empty() || !options.boardMoves.empty() || !picturesDirectory.empty()) {
+        if (options.boardFile.empty() || picturesDirectory.empty()) {
+            return reject("--board and --pictures go together, and --play goes with them");
+        }
+        if (options.smokeRun() || evidenceOptionSpecified || options.continueGame || options.showTitle ||
+            options.startLocationRequested() || !options.editDocument.empty() || !options.recordRoute.empty() ||
+            !options.replayRoute.empty() || !options.solutionRoute.empty() || options.bakeTileThumbnails ||
+            options.bakeBackgroundIslands) {
+            return reject("--board takes pictures and exits; it cannot be combined with another kind of run");
+        }
+        // Works as an evidence run does: no window to look at, and nothing of
+        // the player's is read or written.
+        options.smokeFrames = CommandLineOptions::boardPictureFrameLimit;
+        options.evidenceVsyncEnabled = false;
+        options.evidenceProfilerEnabled = false;
+        if (options.saveDirectory.empty()) options.saveDirectory = picturesDirectory + "/run";
+        options.evidenceOutputDirectory = std::move(picturesDirectory);
+        return options;
+    }
     const bool recordingRoute = !options.recordRoute.empty();
     const bool replayingRoute = !options.replayRoute.empty();
     const bool solutionRoute = !options.solutionRoute.empty();
@@ -425,6 +456,7 @@ struct CommandLineOptions : LaunchOptions {
 inline constexpr std::string_view commandLineUsage =
     "Usage: sokoban [--continue | --title] "
     "[--puzzle <id> | --edit <puzzle document>] "
+    "[--board <board or drawing> --pictures <directory> [--play <moves>]] "
     "[--smoke-frames <positive integer>] "
     "[--save-directory <path>] [--require-validation] "
     "[--performance-session <directory>] "

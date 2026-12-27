@@ -295,6 +295,9 @@ bool MakerController::runCommand(MakerCommand command, WorkspaceFrame& frame)
     case MakerCommand::TestPlay:
         startPlaytest();
         return false;
+    case MakerCommand::PlaySolution:
+        startSolution();
+        return false;
     case MakerCommand::Undo:
     case MakerCommand::Redo: {
         const Framing before(maker);

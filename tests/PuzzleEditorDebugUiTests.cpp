@@ -889,11 +889,13 @@ void rotateControlKeepsArtAndBehaviorVariants()
              TileType::CliffWall02, TileType::WardrobeBard,
              TileType::RotatorCounterClockwise }) {
         panel.editor.setSelectedTile(tile);
+        // A wardrobe leads one way or the other.
+        const uint32_t turns = tileTypeIsWardrobe(tile) ? 2 : 4;
         for (uint32_t turn = 1; turn <= 4; ++turn) {
             panel.clickPaletteControl("Rotate");
             CHECK(panel.editor.selectedTile() == tile);
-            CHECK(panel.editor.selectedTileQuarterTurns() == turn % 4U);
-            CHECK(panel.shows("Rotation: " + std::to_string((turn % 4U) * 90U) + " degrees"));
+            CHECK(panel.editor.selectedTileQuarterTurns() == turn % turns);
+            CHECK(panel.shows("Rotation: " + std::to_string((turn % turns) * 90U) + " degrees"));
         }
         const auto* group = editorTilePalette::groupFor(tile);
         CHECK(group && !group->rotationOnly);

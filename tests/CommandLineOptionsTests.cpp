@@ -17,6 +17,26 @@ sokoban::CommandLineOptions parse(
     return sokoban::parseCommandLine(values);
 }
 
+void testBoardPictures()
+{
+    const auto options = parse({ "--board", "one.txt", "--pictures", "shots", "--play", "RR*D" });
+    CHECK_MESSAGE(!options.malformed, options.error.c_str());
+    CHECK(options.boardFile == "one.txt" && options.boardMoves == "RR*D" &&
+        options.evidenceOutputDirectory == "shots");
+    CHECK_MESSAGE(options.smokeRun(), "taking pictures opens no window and writes nothing of the player's");
+    CHECK(options.saveDirectory == "shots/run");
+    CHECK(parse({ "--board", "one.txt", "--pictures", "shots", "--save-directory", "mine" }).saveDirectory == "mine");
+
+    CHECK(parse({ "--board" }).malformed && parse({ "--board", "" }).malformed);
+    CHECK(parse({ "--board", "one.txt" }).malformed);
+    CHECK(parse({ "--pictures", "shots" }).malformed);
+    CHECK(parse({ "--play", "RR" }).malformed);
+    CHECK(parse({ "--board", "--pictures", "shots" }).malformed);
+    for (const std::string_view other : { "--title", "--continue", "--evidence-disable-ao" })
+        CHECK(parse({ "--board", "one.txt", "--pictures", "shots", other }).malformed);
+    CHECK(parse({ "--board", "one.txt", "--pictures", "shots", "--smoke-frames", "9" }).malformed);
+}
+
 void testEmptyIsANormalRun()
 {
     const sokoban::CommandLineOptions options = parse({});
@@ -570,6 +590,7 @@ int main()
         CHECK(!bounded.malformed && bounded.smokeFrames == 12);
     }
     testEmptyIsANormalRun();
+    testBoardPictures();
     testFlags();
     testMalformedInput();
     testLargeCountFits();

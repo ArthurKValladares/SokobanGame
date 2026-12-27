@@ -13,6 +13,7 @@
 #include "engine/PuzzleEditor.hpp"
 #include "engine/Solution.hpp"
 #include "engine/SolutionCoverage.hpp"
+#include "engine/SolutionPlayback.hpp"
 #include "engine/SolutionStore.hpp"
 #include "engine/TileTypes.hpp"
 
@@ -417,6 +418,12 @@ void testWardrobeStateSurvivesSolutionRoundTrip()
     const solution::Solution parsed = solution::parse(text);
     CHECK(parsed == recording.solution);
     CHECK(solution::replay(puzzleBoard, parsed).passed);
+
+    auto turned = definition;
+    turned.tileRotations = { { { 1, 0, 1 }, 2 }, { { 2, 0, 0 }, 1 } };
+    CHECK(solution::puzzleDigest(turned) == solution::puzzleDigest(definition));
+    turned.tileRotations[0].quarterTurns = 1;
+    CHECK(solution::puzzleDigest(turned) != solution::puzzleDigest(definition));
 }
 
 void testLeverStateSurvivesSolutionRoundTrip()
@@ -713,6 +720,299 @@ void testTimedSolveReplaysAndStoresWhileCurrentKeepsMoving()
     CHECK(promoted.puzzleDigest == draftDigest);
     CHECK(promoted.run == draftProof.run);
     CHECK(solution::auditCoverage(campaignRoot, solutions).passed());
+}
+
+solution::Solution recordedAs(const Puzzle::Definition& definition, std::vector<solution::TimedFrame> frames,
+    const std::string& name = "board")
+{
+    auto recorded = solution::recordTimed(Puzzle::loadFromDefinition(definition, name), definition, frames, name);
+    CHECK_MESSAGE(recorded.solved, recorded.error.c_str());
+    return std::move(recorded.solution);
+}
+
+std::vector<solution::TimedFrame> framesOf(std::string_view keys)
+{
+    std::vector<solution::TimedFrame> frames;
+    for (const char key : keys) {
+        solution::TimedFrame frame { .elapsedSeconds = 1.0f };
+        auto& input = frame.input;
+        switch (key) {
+        case 'U': input.up.pressed = true; break;
+        case 'D': input.down.pressed = true; break;
+        case 'L': input.left.pressed = true; break;
+        case 'R': input.right.pressed = true; break;
+        case 'Z': input.undoPressed = true; break;
+        case 'S': input.restartPressed = true; break;
+        default: break;
+        }
+        frames.push_back(frame);
+        frames.push_back({ .elapsedSeconds = 1.0f });
+    }
+    return frames;
+}
+
+void testKeysOfASolutionLeaveOutWhatWasInVain()
+{
+    TEST("the keys of a recorded solution leave out what was in vain");
+    const Puzzle::Definition definition { .layers = {
+        { ".....", "....." },
+        { "C R E", "     " },
+    } };
+    const auto board = Puzzle::loadFromDefinition(definition, "a rock on the way");
+    const auto keys = [&](std::string_view pressed) {
+        return solution::keysOf(board, recordedAs(definition, framesOf(pressed)));
+    };
+    CHECK(keys("DRRRRU") == "DRRRRU");
+    // Started over, taken back, walked up to and back, and against the edge.
+    CHECK(keys("RRSDRRRRU") == "DRRRRU");
+    CHECK(keys("RRZZDRRRRU") == "DRRRRU");
+    CHECK(keys("RLDRRRRU") == "DRRRRU");
+    CHECK(keys("DRRLRLLRRRRU") == "DRRRRU");
+
+    // The rock moved, so the way there is not in vain, even if the hero is
+    // back where it was.
+    CHECK(keys("RRLDRRRU") == "RRLDRRRU");
+
+    // An earlier version of the board, which it still solves.
+    auto edited = definition;
+    edited.layers[1][0] = "C   E";
+    const auto editedBoard = Puzzle::loadFromDefinition(edited, "nothing on the way");
+    const auto recording = recordedAs(definition, framesOf("RLDRRRRU"));
+    CHECK(solution::keysOf(editedBoard, recording) == "DRRRRU");
+    CHECK(solution::Playback::of(editedBoard, recording).has_value());
+    edited.layers[1][1] = "   # ";
+    const auto blocked = Puzzle::loadFromDefinition(edited, "a wall on the way");
+    CHECK(!solution::keysOf(blocked, recording));
+    CHECK(!solution::Playback::of(blocked, recording));
+}
+
+void testPlaybackOfABoardThatNeverRests()
+{
+    TEST("a board that never comes to rest is played as it was recorded");
+    const auto board = Puzzle::loadFromDefinition(circlingPadDefinition, "circling lily pad");
+    std::vector<solution::TimedFrame> frames(18, { .elapsedSeconds = 1.0f / 32.0f });
+    frames[2].input.right.pressed = true;
+    frames[6].input.right.pressed = true;
+    const auto recording = recordedAs(circlingPadDefinition, frames);
+    CHECK(!solution::keysOf(board, recording));
+    // On screens that are faster, as fast, and slower.
+    for (const float screen : { 1.0f / 144.0f, 1.0f / 32.0f, 1.0f / 20.0f }) {
+        auto playback = solution::Playback::of(board, recording);
+        CHECK(playback.has_value());
+        if (!playback) return;
+        GameplaySession session;
+        session.reset(board);
+        GameplayPresentation presentation;
+        presentation.resetEntities(session.state());
+        const solution::Playback::Board shown { board, session, presentation };
+        const auto watch = [&] {
+            for (int frame = 0; frame < 200; ++frame) {
+                GameplayLoop::InputFrame player { .left = { .pressed = true } };
+                float seconds = screen;
+                playback->advance(shown, player, seconds);
+                if (GameplayLoop::update(board, session, presentation, player, seconds, true).draftSolved) return true;
+            }
+            return false;
+        };
+        CHECK(playback->moves() == "RR" && playback->playing());
+        CHECK(watch());
+        CHECK(session.state() == recording.run.finalState);
+        CHECK(playback->made() == 2 && !playback->playing());
+        CHECK(playback->play(shown));
+        CHECK(playback->made() == 0);
+        CHECK(watch());
+        CHECK(session.state() == recording.run.finalState);
+
+        // Step by step. Nothing moves in between, not even the pad.
+        CHECK(playback->show(shown, 0));
+        const auto start = session.state();
+        CHECK(!watch());
+        CHECK(session.state() == start && playback->made() == 0);
+        CHECK(!playback->stepForward(shown));
+        CHECK(!watch());
+        const auto between = session.projectedState();
+        CHECK(playback->made() == 1 && !(between == start));
+        CHECK(!playback->stepForward(shown));
+        CHECK(watch());
+        CHECK(session.state() == recording.run.finalState);
+        CHECK(playback->stepBack(shown));
+        CHECK(playback->made() == 1 && session.projectedState() == between);
+        CHECK(playback->stepBack(shown));
+        CHECK(playback->made() == 0 && session.state() == start);
+        CHECK(!playback->stepBack(shown));
+    }
+}
+
+// A board that a solution is shown on, without a window.
+struct Screen {
+    Screen(const Puzzle& puzzle, solution::Playback shownSolution)
+        : board(puzzle)
+        , playback(std::move(shownSolution))
+    {
+        session.reset(board);
+        presentation.resetEntities(session.state());
+    }
+
+    [[nodiscard]] solution::Playback::Board shown() { return { board, session, presentation }; }
+    void frame()
+    {
+        GameplayLoop::InputFrame input;
+        float seconds = 1.0f / 60.0f;
+        playback.advance(shown(), input, seconds);
+        solved |= GameplayLoop::update(board, session, presentation, input, seconds, true).draftSolved;
+    }
+    // Until nothing has moved for a while.
+    void rest()
+    {
+        int resting = 0;
+        for (int frames = 0; frames < 900 && resting < 8; ++frames) {
+            frame();
+            resting = session.moving() ? 0 : resting + 1;
+        }
+        CHECK(resting == 8);
+    }
+
+    const Puzzle& board;
+    solution::Playback playback;
+    GameplaySession session;
+    GameplayPresentation presentation;
+    bool solved = false;
+};
+
+// Forward, back and straight to every move of a solution.
+void checkEveryMove(const Puzzle& board, const solution::Playback& playback, const char* name)
+{
+    Screen screen(board, playback);
+    auto& shown = screen.playback;
+    (void)shown.show(screen.shown(), 0);
+    std::vector<GameState> states { screen.session.state() };
+    const std::size_t moves = shown.moves().size();
+    for (std::size_t made = 1; made <= moves; ++made) {
+        CHECK_MESSAGE(!shown.stepForward(screen.shown()), name);
+        screen.rest();
+        CHECK_MESSAGE(shown.made() == made && !shown.playing(), name);
+        states.push_back(screen.session.state());
+    }
+    CHECK_MESSAGE(screen.solved, name);
+    for (std::size_t made = moves; made-- > 0;) {
+        CHECK_MESSAGE(!shown.stepBack(screen.shown()) || shown.moves()[made] == 'C', name);
+        CHECK_MESSAGE(shown.made() == made, name);
+        screen.rest();
+        CHECK_MESSAGE(screen.session.state() == states[made], name);
+    }
+    for (std::size_t made = 0; made <= moves; ++made) {
+        CHECK_MESSAGE(shown.show(screen.shown(), made), name);
+        CHECK_MESSAGE(screen.session.state() == states[made], name);
+        screen.rest();
+        CHECK_MESSAGE(screen.session.state() == states[made], name);
+    }
+}
+
+void testPlaybackStepsThroughTheMoves()
+{
+    TEST("a solution can be stepped through, forward and back");
+    const Puzzle::Definition definition { .layers = { { ".....", "....." }, { "C R E", "     " } } };
+    const auto board = Puzzle::loadFromDefinition(definition, "a rock on the way");
+    const auto playback = solution::Playback::of(board, recordedAs(definition, framesOf("RRLDRRRU")));
+    CHECK(playback.has_value());
+    if (!playback) return;
+    CHECK(playback->moves() == "RRLDRRRU" && playback->made() == 0 && playback->playing());
+    checkEveryMove(board, *playback, "a rock on the way");
+
+    // Asked for while the board is still moving.
+    Screen screen(board, *playback);
+    auto& shown = screen.playback;
+    (void)shown.show(screen.shown(), 1);
+    const auto afterOne = screen.session.state();
+    CHECK(!shown.stepForward(screen.shown()));
+    for (int frame = 0; frame < 8; ++frame) screen.frame();
+    CHECK(screen.session.moving());
+    CHECK(shown.stepBack(screen.shown()));
+    for (int frame = 0; frame < 4; ++frame) screen.frame();
+    CHECK(screen.session.moving() && screen.session.activeAction().reversed);
+    CHECK(shown.stepForward(screen.shown()));
+    CHECK(shown.stepForward(screen.shown()));
+    CHECK(shown.stepBack(screen.shown()));
+    CHECK(shown.stepBack(screen.shown()));
+    screen.rest();
+    CHECK(shown.made() == 1 && screen.session.state() == afterOne);
+
+    // Goes on from where it stands, and from the start after the end.
+    CHECK(!shown.play(screen.shown()));
+    CHECK(shown.playing());
+    while (shown.made() < 3) screen.frame();
+    shown.pause();
+    screen.rest();
+    CHECK(shown.made() == 3 && !screen.solved);
+    CHECK(!shown.play(screen.shown()));
+    for (int frame = 0; frame < 600 && shown.playing(); ++frame) screen.frame();
+    CHECK(screen.solved && !shown.playing() && shown.made() == shown.moves().size());
+    CHECK(!shown.stepForward(screen.shown()));
+    CHECK(shown.play(screen.shown()));
+    CHECK(shown.made() == 0 && shown.playing());
+}
+
+void testPlaybackStepsThroughTheCampaign()
+{
+    TEST("every solution of the campaign can be stepped through");
+    const std::filesystem::path root(SOKOBAN_TEST_SOURCE_DIR);
+    std::size_t resting = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(root / "solutions")) {
+        const auto name = entry.path().stem().string();
+        if (entry.path().extension() != ".solution" || !name.starts_with("puzzle")) continue;
+        const auto board = Puzzle::loadFromFile(root / "campaign" / "puzzles" / (name + ".scr"));
+        const auto playback = solution::Playback::of(board, solution::parse(readText(entry.path())));
+        CHECK_MESSAGE(playback.has_value(), name.c_str());
+        if (!playback) continue;
+        if (name == "puzzle21") {
+            // Never comes to rest, so it plays as it was recorded.
+            Screen screen(board, *playback);
+            auto& shown = screen.playback;
+            // After the last move it goes on by itself.
+            for (std::size_t made = 1; made < shown.moves().size(); ++made) {
+                CHECK(shown.show(screen.shown(), made));
+                const auto after = screen.session.projectedState();
+                CHECK(shown.stepBack(screen.shown()));
+                CHECK(shown.made() == made - 1);
+                CHECK(!shown.stepForward(screen.shown()));
+                for (int frame = 0; frame < 900; ++frame) screen.frame();
+                CHECK(shown.made() == made && screen.session.projectedState() == after);
+            }
+            CHECK(!shown.stepForward(screen.shown()));
+            for (int frame = 0; frame < 900 && !screen.solved; ++frame) screen.frame();
+            CHECK(screen.solved);
+            continue;
+        }
+        checkEveryMove(board, *playback, name.c_str());
+        ++resting;
+    }
+    CHECK(resting >= 25);
+}
+
+void testRecordingsOfAPuzzleAreFound()
+{
+    TEST("recordings of a puzzle are found by its content and by its name");
+    ScopedTestDirectory temp("sokoban-find-recordings");
+    const auto solutions = temp.path() / "solutions";
+    const Puzzle::Definition definition { .layers = { { "...", "..." }, { "C E", "   " } } };
+    auto edited = definition;
+    edited.layers[1][1] = " W ";
+    CHECK(solution::findRecordings(solutions, definition, "Level").empty());
+    const auto write = [&](const char* file, const solution::Solution& recording) {
+        std::filesystem::create_directories((solutions / file).parent_path());
+        writeText(solutions / file, solution::serialize(recording));
+    };
+    const auto shortest = recordedAs(definition, framesOf("RR"), "puzzle4");
+    const auto longer = recordedAs(definition, framesOf("RLRR"), "Level");
+    const auto other = recordedAs(edited, framesOf("RR"), "Level");
+    write("drafts/a.solution", longer);
+    write("drafts/b.solution", other);
+    write("puzzle4.solution", shortest);
+    writeText(solutions / "drafts" / "broken.solution", "format 6\n");
+    CHECK((solution::findRecordings(solutions, definition, "Level") ==
+        std::vector { shortest, longer, other }));
+    CHECK((solution::findRecordings(solutions, definition, "") == std::vector { shortest, longer }));
+    CHECK((solution::findRecordings(solutions, edited, "Somewhere") == std::vector { other }));
 }
 
 void testCampaignTimedSolveStopsOnWinningCommit()
@@ -1187,6 +1487,11 @@ int main()
         testCoveredButtonDigestSurvivesPuzzleRoundTrip();
         testTimedSolveReplaysAndStoresWhileCurrentKeepsMoving();
         testCampaignTimedSolveStopsOnWinningCommit();
+        testKeysOfASolutionLeaveOutWhatWasInVain();
+        testPlaybackOfABoardThatNeverRests();
+        testPlaybackStepsThroughTheMoves();
+        testPlaybackStepsThroughTheCampaign();
+        testRecordingsOfAPuzzleAreFound();
         testStoreRejectsIncompleteTimedCapture();
         testStoreKeepsOneShortestRecordingPerPuzzle();
         testStorePrefersPassingRecordingsOverShorterInvalidOnes();

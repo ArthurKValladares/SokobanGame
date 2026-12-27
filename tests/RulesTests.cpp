@@ -5,6 +5,7 @@
 #include "TestHarness.hpp"
 
 #include "engine/Beams.hpp"
+#include "engine/BoardSketch.hpp"
 #include "engine/Puzzle.hpp"
 #include "engine/Rules.hpp"
 #include "engine/StateDelta.hpp"
@@ -1641,31 +1642,138 @@ void testEachAuthoredHeroKeepsItsOwnCharacterAbility()
     CHECK(knightMove.movables[3].cell == cell(3, 1, 1));
 }
 
+GameState walk(const Puzzle& puzzle, GameState state, std::initializer_list<MoveDirection> way)
+{
+    for (const MoveDirection direction : way) state = rules::step(puzzle, state, direction);
+    return state;
+}
+
 void testWardrobeSwapsCharactersAndRemembersThePreviousOne()
 {
+    using enum MoveDirection;
     TEST("wardrobeSwapsCharactersAndRemembersThePreviousOne");
     const Puzzle puzzle = makePuzzle({
-        { "..." },
-        { "C9 " },
+        { "...", "...", "..." },
+        { "   ", "C9 ", "   " },
     }, CharacterType::Lorekeeper);
     const GameState initial = rules::initialState(puzzle);
     CHECK(initial.players.size() == 1);
     CHECK(initial.players[0].character == CharacterType::Lorekeeper);
     CHECK(initial.wardrobes == (std::vector<GameState::Wardrobe> {
-        { .cell = cell(1, 0, 1), .character = CharacterType::Rogue },
+        { .cell = cell(1, 1, 1), .character = CharacterType::Rogue },
     }));
 
-    const GameState changed = rules::step(puzzle, initial, MoveDirection::Right);
-    CHECK(changed.players[0].cell == cell(1, 0, 1));
+    const GameState inside = walk(puzzle, initial, { Right });
+    CHECK(inside.players[0].cell == cell(1, 1, 1));
+    CHECK(inside.players[0].character == CharacterType::Lorekeeper);
+    CHECK(inside.players[0].enteredWardrobe == Right);
+    CHECK(inside.wardrobes == initial.wardrobes);
+    const GameState changed = walk(puzzle, inside, { Right });
+    CHECK(changed.players[0].cell == cell(2, 1, 1));
     CHECK(changed.players[0].character == CharacterType::Rogue);
+    CHECK(!changed.players[0].enteredWardrobe);
     CHECK(changed.wardrobes[0].character == CharacterType::Lorekeeper);
+    auto undone = changed;
+    StateDelta::between(inside, changed).inverted().applyTo(undone);
+    CHECK(undone == inside);
 
-    const GameState steppedAway =
-        rules::step(puzzle, changed, MoveDirection::Left);
-    const GameState restored =
-        rules::step(puzzle, steppedAway, MoveDirection::Right);
+    const GameState restored = walk(puzzle, changed, { Left, Left });
+    CHECK(restored.players[0].cell == initial.players[0].cell);
     CHECK(restored.players[0].character == CharacterType::Lorekeeper);
-    CHECK(restored.wardrobes[0].character == CharacterType::Rogue);
+    CHECK(restored.wardrobes == initial.wardrobes);
+}
+
+void testWardrobeOnlyChangesAHeroThatGoesTheWholeWayThrough()
+{
+    using enum MoveDirection;
+    // Which way each turn of the tile leads.
+    for (uint8_t turns = 0; turns < 4; ++turns) {
+        TEST("a wardrobe only changes a hero that goes the whole way through");
+        Puzzle::Definition definition {
+            .layers = { { "...", "...", "..." }, { "   ", "C9 ", "   " } },
+            .character = CharacterType::Lorekeeper,
+        };
+        if (turns != 0) definition.tileRotations = { { cell(1, 1, 1), turns } };
+        const Puzzle puzzle = Puzzle::loadFromDefinition(definition, "turned wardrobe");
+        const bool vertical = turns % 2 != 0;
+        CHECK(rules::leadsThroughWardrobe(puzzle, cell(1, 1, 1), Right) == !vertical);
+        CHECK(rules::leadsThroughWardrobe(puzzle, cell(1, 1, 1), Up) == vertical);
+        const GameState initial = rules::initialState(puzzle);
+        const auto changes = [&](std::initializer_list<MoveDirection> way) {
+            const GameState after = walk(puzzle, initial, way);
+            CHECK(after.players[0].cell != cell(1, 1, 1));
+            CHECK(!after.players[0].enteredWardrobe);
+            const bool changed = after.players[0].character == CharacterType::Rogue;
+            CHECK((after.wardrobes != initial.wardrobes) == changed);
+            return changed;
+        };
+        CHECK(changes({ Right, Right }) == !vertical);
+        CHECK(changes({ Up, Right, Down, Down }) == vertical);
+        CHECK(changes({ Down, Right, Up, Up }) == vertical);
+        // Back out where it came in, which only undoes the step in.
+        CHECK(!changes(vertical ? std::initializer_list { Up, Right, Down, Up }
+                                : std::initializer_list { Right, Left }));
+        CHECK(changes({ Right, Left, Right, Right }) == !vertical);
+
+        TEST("the sides of a wardrobe are closed to a hero on the way in and out");
+        for (const MoveDirection way : { Up, Right, Down, Left }) {
+            const bool open = (way == Up || way == Down) == vertical;
+            GameState beside = initial;
+            beside.players[0].cell = rules::movementTarget(cell(1, 1, 1), rules::rotateDirection(way, 2));
+            CHECK((rules::step(puzzle, beside, way).players[0].cell == cell(1, 1, 1)) == open);
+            GameState within = initial;
+            within.players[0].cell = cell(1, 1, 1);
+            CHECK((rules::step(puzzle, within, way).players[0].cell != cell(1, 1, 1)) == open);
+        }
+    }
+
+    TEST("nothing takes a hero through the side of a wardrobe");
+    const auto turned = [](std::vector<std::vector<std::string>> layers, GridPosition3 wardrobe,
+                            CharacterType character = CharacterType::Rogue) {
+        return Puzzle::loadFromDefinition({ .layers = std::move(layers), .character = character,
+            .tileRotations = { { wardrobe, 1 } } }, "wardrobe side");
+    };
+    // Another hero, and an object that carries it.
+    const Puzzle shoved = turned({ { "...." }, { "CK9 " } }, cell(2, 0, 1));
+    CHECK(walk(shoved, rules::initialState(shoved), { Right }).players[1].cell == cell(1, 0, 1));
+    const Puzzle ridden = turned({ { "...." }, { "CR  " }, { " C9 " }, { "    " } }, cell(2, 0, 2));
+    const GameState unmoved = rules::initialState(ridden);
+    CHECK(rules::scopedStep(ridden, unmoved, Right, {}, { .actors = { unmoved.players[0].id } }) == unmoved);
+    // Its own slide.
+    const Puzzle slippery = turned({ { "..I." }, { "C  9" } }, cell(3, 0, 1));
+    const GameState slid = walk(slippery, rules::initialState(slippery), { Right, Right });
+    CHECK(slid.players[0].cell == cell(2, 0, 1));
+    CHECK(!slid.players[0].sliding);
+
+    TEST("objects and enemies go through the side of a wardrobe");
+    for (const auto& row : { "CR9 ", "KN9 " }) {
+        const Puzzle side = turned({ { "...." }, { row } }, cell(2, 0, 1));
+        const GameState pushed = walk(side, rules::initialState(side), { Right });
+        CHECK(pushed.players[0].cell == cell(1, 0, 1));
+        CHECK((pushed.movables.empty() ? pushed.enemies[0].cell : pushed.movables[0].cell) == cell(2, 0, 1));
+        // The hero cannot follow, so it goes no further.
+        CHECK(walk(side, pushed, { Right }) == pushed);
+    }
+
+    TEST("a hero that waits in a wardrobe can still go on through it");
+    const Puzzle narrow = makePuzzle({ { "....", "...." }, { "####", "C9R#" } }, CharacterType::Lorekeeper);
+    const GameState waiting = walk(narrow, rules::initialState(narrow), { Right, Right, Up });
+    CHECK(waiting.players[0].cell == cell(1, 1, 1));
+    CHECK(waiting.players[0].enteredWardrobe == Right);
+    CHECK(waiting.players[0].character == CharacterType::Lorekeeper);
+
+    TEST("a hero that is carried through a wardrobe changes too");
+    const Puzzle high = makePuzzle({ { "......" }, { "K     " }, { "Q9    " } });
+    const GameState before = rules::initialState(high);
+    const rules::StepScope knight { .actors = { before.players[0].id } };
+    const auto once = rules::scopedStep(high, before, Right, {}, knight);
+    CHECK(once.players[1].cell == cell(1, 0, 2));
+    CHECK(once.players[1].enteredWardrobe == Right);
+    CHECK(once.players[1].character == before.players[1].character);
+    const auto twice = rules::scopedStep(high, once, Right, {}, knight);
+    CHECK(twice.players[1].cell == cell(2, 0, 2));
+    CHECK(twice.players[1].character == before.wardrobes[0].character);
+    CHECK(twice.wardrobes[0].character == before.players[1].character);
 }
 
 void testLorekeeperUsesRogueMovementRules()
@@ -1898,7 +2006,7 @@ void testDruidCrystallizesLivingUnitsWithoutPushing()
     TEST("druidCrystallizesLivingUnitsWithoutPushing");
     const Puzzle enemies = makePuzzle({
         { "....." },
-        { "RCNN " },
+        { "RCN N" },
     }, CharacterType::Druid);
     const auto initial = rules::initialState(enemies);
     CHECK(initial.players[0].abilities(enemies.character()).pushPower == 0);
@@ -2018,7 +2126,7 @@ void testKnightPushesAnUnlimitedMixedChain()
     TEST("knightPushesAnUnlimitedMixedChain");
     const Puzzle puzzle = makePuzzle({
         { "......" },
-        { "CRRnN " },
+        { "CRnRN " },
     }, CharacterType::Knight);
     const GameState initial = rules::initialState(puzzle);
     CHECK(initial.players[0].abilities(puzzle.character()).pushPower ==
@@ -2029,7 +2137,7 @@ void testKnightPushesAnUnlimitedMixedChain()
     CHECK(pushed.players[0].cell == cell(1, 0, 1));
     CHECK(pushed.movables[0].cell == cell(2, 0, 1));
     CHECK(pushed.movables[1].cell == cell(3, 0, 1));
-    CHECK(pushed.movables[2].type == TileType::TurretNorth);
+    CHECK(pushed.movables[1].type == TileType::TurretNorth);
     CHECK(pushed.movables[2].cell == cell(4, 0, 1));
     CHECK(pushed.enemies[0].cell == cell(5, 0, 1));
     CHECK(!pushed.players[0].dead);
@@ -4731,6 +4839,117 @@ void testEveryMirrorOrientationReflectsBothWays()
     }
 }
 
+void testSwapThroughAGateThatItOpens()
+{
+    TEST("swapThroughAGateThatItOpens");
+    // Where a swap leaves everyone, or nothing if it is refused.
+    const auto swapped = [](const Puzzle& puzzle, const GameState& state)
+        -> std::optional<std::vector<GridPosition3>> {
+        const auto after = rules::activateMirrors(puzzle, state);
+        const auto preview = rules::previewActivation(puzzle, state);
+        const auto refused = rules::previewInvalidMirrors(puzzle, state);
+        // What is shown is what happens.
+        CHECK(after.has_value() == (preview && !preview->entities.empty()));
+        CHECK(!after || (preview->after == *after && refused.entities.empty()));
+        if (!after) return std::nullopt;
+        CHECK(!rules::anyPlayerDead(*after));
+        std::vector<GridPosition3> cells { after->players[0].cell };
+        for (const auto& movable : after->movables) {
+            if (tileTypeIsCrystal(movable.type)) cells.push_back(movable.cell);
+        }
+        return cells;
+    };
+    const auto at = [](const Puzzle& puzzle, GridPosition3 hero, std::vector<GridPosition3> crystals) {
+        GameState state = rules::initialState(puzzle);
+        state.players[0].cell = hero;
+        std::size_t next = 0;
+        for (auto& movable : state.movables) {
+            if (tileTypeIsCrystal(movable.type)) movable.cell = crystals.at(next++);
+        }
+        return state;
+    };
+    using Cells = std::vector<GridPosition3>;
+
+    {
+        // The owner's board: three crystals land on the three plates while the
+        // hero lands behind the gate that they open.
+        const Puzzle puzzle = Puzzle::loadFromDefinition(boardSketch::parse(
+            "key c  crystal\n"
+            "key a  magic mirror north-west\nkey b  magic mirror north-east\n"
+            "key d  magic mirror south-west\nkey e  magic mirror south-east\n"
+            "board\n"
+            "###..C#####\n"
+            "....c......\n"
+            "...........\n"
+            "~~~....~~~~\n"
+            "~~~....~~~~\n"
+            "P~~.ab.~~GE\n"
+            "P~~.de.~~P~\n"
+            "~~~....~~~~\n"
+            "...........\n"
+            "...........\n"
+            "....cc.....\n"), "opened by the swap");
+        const GameState start = rules::initialState(puzzle);
+        const int z = start.players[0].cell.z;
+        const Cells there { { 10, 5, z }, { 0, 5, z }, { 0, 6, z }, { 9, 6, z } };
+        CHECK(!rules::isGateOpen(puzzle, start, puzzle.gates().front()));
+        CHECK(swapped(puzzle, start) == there);
+    }
+
+    const std::string keys = "key c  crystal\n"
+        "key m  magic mirror north-west\nkey M  magic mirror north-east\nboard\n";
+    const std::string above = "....C....\n.........\n......c..\n.........\n";
+    const auto board = [&](const char* row) {
+        return Puzzle::loadFromDefinition(boardSketch::parse(keys + above + row), row);
+    };
+    {
+        const Puzzle puzzle = board("E.G.m.M.P\n");
+        const GameState start = rules::initialState(puzzle);
+        const int z = start.players[0].cell.z;
+        const GridPosition3 heroNear { 4, 0, z }, heroFar { 0, 4, z };
+        const GridPosition3 crystalNear { 6, 2, z }, crystalFar { 8, 4, z };
+        CHECK(swapped(puzzle, start) == Cells({ heroFar, crystalFar }));
+        // The same way back. The gate is open before and closed after.
+        CHECK(swapped(puzzle, at(puzzle, heroFar, { crystalFar })) == Cells({ heroNear, crystalNear }));
+        // From behind the closed gate, as the crystal opens it.
+        CHECK(swapped(puzzle, at(puzzle, heroFar, { crystalNear })) == Cells({ heroNear, crystalFar }));
+        CHECK(swapped(puzzle, at(puzzle, heroNear, { crystalFar })) == Cells({ heroFar, crystalNear }));
+
+        // Nothing opens the gate, so the hero is held back and the swap with it.
+        const GameState alone = at(puzzle, heroNear, { { 5, 1, z } });
+        CHECK(!swapped(puzzle, alone));
+        const auto refused = rules::previewInvalidMirrors(puzzle, alone);
+        CHECK(refused.entities.size() == 1 && refused.entities[0].player &&
+            refused.entities[0].destination == heroFar && !refused.beamSegments.empty());
+        // Behind the closed gate no mirror sees the hero.
+        CHECK(!swapped(puzzle, at(puzzle, heroFar, { { 5, 1, z } })));
+        CHECK(rules::previewInvalidMirrors(puzzle, at(puzzle, heroFar, { { 5, 1, z } })).entities.empty());
+    }
+    {
+        // Both plates are needed, and one is where the hero lands.
+        const Puzzle puzzle = board("P.G.m.M.P\nE........\n");
+        const GameState start = rules::initialState(puzzle);
+        const int z = start.players[0].cell.z;
+        CHECK(swapped(puzzle, start) == Cells({ { 0, 4, z }, { 8, 4, z } }));
+        // The hero would shut the gate by leaving, so only the crystal goes.
+        CHECK(swapped(puzzle, at(puzzle, { 0, 4, z }, { { 6, 2, z } })) ==
+            Cells({ { 0, 4, z }, { 8, 4, z } }));
+    }
+    {
+        // Into the gate itself.
+        const Puzzle puzzle = board("G...m.M.P\nE........\n");
+        const GameState start = rules::initialState(puzzle);
+        const int z = start.players[0].cell.z;
+        CHECK(swapped(puzzle, start) == Cells({ { 0, 4, z }, { 8, 4, z } }));
+        CHECK(!swapped(puzzle, at(puzzle, { 4, 0, z }, { { 5, 1, z } })));
+    }
+    {
+        // A wall behind the gate is still a wall.
+        const Puzzle puzzle = board("E#G.m.M.P\n");
+        CHECK(!swapped(puzzle, rules::initialState(puzzle)));
+    }
+}
+
 void testPlainMirrorsReflectNothingOnActivate()
 {
     TEST("plainMirrorsReflectNothingOnActivate");
@@ -5917,7 +6136,7 @@ void testMutuallyFacingTurretsDestroyEachOtherWithoutMovement()
     });
     const GameState initial = rules::initialState(puzzle);
     const std::vector<EntityId> participants =
-        rules::mutuallyFacingTurrets(puzzle, initial);
+        rules::unitsAtStandoff(puzzle, initial);
     CHECK(participants.size() == 2);
     CHECK(rules::hasPendingMotion(puzzle, initial));
 
@@ -5936,8 +6155,118 @@ void testMutuallyFacingTurretsDestroyEachOtherWithoutMovement()
         { ".....", "....." },
         { "e R w", "  C  " },
     });
-    CHECK(rules::mutuallyFacingTurrets(
+    CHECK(rules::unitsAtStandoff(
               blocked, rules::initialState(blocked)).empty());
+}
+
+// An enemy kills whatever enemy or turret stands beside it. Only a turret that
+// points at the enemy takes it along.
+void testEnemiesFightEnemiesAndTurretsBesideThem()
+{
+    struct Fight {
+        const char* name;
+        const char* row;
+        bool enemyDies;
+        std::size_t shots;
+    };
+    for (const Fight& fight : {
+             Fight { "enemies side by side kill each other", "C  NN", true, 0 },
+             Fight { "an enemy kills a turret that looks away", "C  Ne", false, 0 },
+             Fight { "an enemy kills a turret that looks past it", "C  Nn", false, 0 },
+             Fight { "an enemy and a turret that looks at it kill each other", "C  Nw", true, 1 } }) {
+        TEST(fight.name);
+        const Puzzle puzzle = makePuzzle({ { "....." }, { fight.row } });
+        const GameState initial = rules::initialState(puzzle);
+        const auto fighters = rules::unitsAtStandoff(puzzle, initial);
+        CHECK(fighters.size() == 2);
+        CHECK(rules::hasPendingMotion(puzzle, initial));
+        const auto result = rules::scopedStepWithEvents(
+            puzzle, initial, std::nullopt, {}, { .actors = fighters });
+        CHECK(result.state.enemies[0].dead == fight.enemyDies);
+        CHECK(result.turretShots.size() == fight.shots);
+        if (result.state.enemies.size() == 2) CHECK(result.state.enemies[1].dead);
+        for (const auto& turret : result.state.movables) CHECK(turret.dead);
+        CHECK(!rules::hasPendingMotion(puzzle, result.state));
+        CHECK(rules::unitsAtStandoff(puzzle, result.state).empty());
+        // One that does not belong to the action leaves it to the next.
+        const auto elsewhere = rules::scopedStep(
+            puzzle, initial, MoveDirection::Right, {}, { .actors = { initial.players[0].id } });
+        CHECK(elsewhere.enemies == initial.enemies && elsewhere.movables == initial.movables);
+    }
+
+    TEST("enemies fight only beside each other, on one layer");
+    const Puzzle apart = makePuzzle({ { "....", "...." }, { "CN N", "  N " } });
+    CHECK(rules::unitsAtStandoff(apart, rules::initialState(apart)).empty());
+    const Puzzle stacked = makePuzzle({ { "...." }, { "C #N" }, { "  N " } });
+    CHECK(rules::unitsAtStandoff(stacked, rules::initialState(stacked)).empty());
+}
+
+void testPushedEnemiesFightAsTheyArrive()
+{
+    TEST("a pushed enemy and the one it reaches die in the same step");
+    const Puzzle pair = makePuzzle({ { "......" }, { "CN N  " } }, CharacterType::Knight);
+    auto state = rules::initialState(pair);
+    auto after = rules::scopedStep(
+        pair, state, MoveDirection::Right, {}, { .actors = { state.players[0].id } });
+    CHECK(after.enemies[0].dead && after.enemies[1].dead);
+    // The blows land at once, on a hero beside them as well.
+    CHECK(after.players[0].dead);
+
+    TEST("three enemies in a corner all die");
+    const Puzzle corner = makePuzzle({ { "......", "......" }, { "CN N  ", "  N   " } }, CharacterType::Knight);
+    state = rules::initialState(corner);
+    after = rules::scopedStep(
+        corner, state, MoveDirection::Right, {}, { .actors = { state.players[0].id } });
+    CHECK(std::ranges::all_of(after.enemies, &GameState::Enemy::dead));
+
+    TEST("a turret shoots an enemy that comes from afar before it strikes");
+    const Puzzle covered = makePuzzle({ { "......", "......", "......" },
+        { "C     ", " N N  ", "  n   " } }, CharacterType::Knight);
+    state = rules::initialState(covered);
+    // The enemy steps in front of the barrel, and beside the other enemy.
+    state.enemies[0].sliding = MoveDirection::Right;
+    const auto shot = rules::scopedStepWithEvents(
+        covered, state, std::nullopt, {}, { .actors = { state.enemies[0].id } });
+    CHECK(shot.turretShots.size() == 1);
+    CHECK(shot.state.enemies[0].dead);
+    CHECK(!shot.state.enemies[1].dead);
+    // It was shot from the next cell, so it took the turret with it.
+    CHECK(shot.state.movables[0].dead);
+
+    TEST("a turret that shoots from further away lives");
+    const Puzzle far = makePuzzle({ { "......", "......", "......", "......" },
+        { "C     ", " N N  ", "      ", "  n   " } }, CharacterType::Knight);
+    state = rules::initialState(far);
+    state.enemies[0].sliding = MoveDirection::Right;
+    after = rules::scopedStep(far, state, std::nullopt, {}, { .actors = { state.enemies[0].id } });
+    CHECK(after.enemies[0].dead);
+    CHECK(!after.enemies[1].dead);
+    CHECK(!after.movables[0].dead);
+
+    TEST("a turret pushed against an enemy dies, and kills it when it points there");
+    for (const char turret : { 'e', 'w' }) {
+        const Puzzle puzzle = makePuzzle({ { "......" },
+            { std::string("C") + turret + " N  " } }, CharacterType::Knight);
+        state = rules::initialState(puzzle);
+        // Turned the other way it would shoot at once.
+        if (turret == 'e') state.enemies[0].cell = cell(3, 0, 1);
+        after = rules::scopedStep(
+            puzzle, state, MoveDirection::Right, {}, { .actors = { state.players[0].id } });
+        CHECK(after.movables[0].dead);
+        CHECK(after.enemies[0].dead == (turret == 'e'));
+    }
+
+    TEST("an enemy that a mirror puts beside another or a turret fights in the swap");
+    for (const char other : { 'N', 's', 'n' }) {
+        const Puzzle puzzle = makePuzzle({ { ".....", ".....", "....." },
+            { "  N  ", std::string(1, other) + "   C", "  1  " } });
+        const auto swapped = rules::activate(puzzle, rules::initialState(puzzle));
+        CHECK(swapped.has_value());
+        if (!swapped) continue;
+        CHECK(swapped->enemies[0].cell == cell(0, 2, 1));
+        CHECK(swapped->enemies[0].dead == (other != 'n'));
+        CHECK(other == 'N' ? swapped->enemies[1].dead : swapped->movables[0].dead);
+    }
 }
 
 // A scope names the entities an action is allowed to move. These pin the two
@@ -7541,6 +7870,7 @@ int main()
     testInitialState();
     testEachAuthoredHeroKeepsItsOwnCharacterAbility();
     testWardrobeSwapsCharactersAndRemembersThePreviousOne();
+    testWardrobeOnlyChangesAHeroThatGoesTheWholeWayThrough();
     testLorekeeperUsesRogueMovementRules();
     testStepMovesPlayer();
     testStepIsPure();
@@ -7637,6 +7967,7 @@ int main()
     testHeadOnSlidesStopWithoutOverlap();
     testEveryLinkedPressurePlateMustHaveLiveOccupant();
     testEveryMirrorOrientationReflectsBothWays();
+    testSwapThroughAGateThatItOpens();
     testPlainMirrorsReflectNothingOnActivate();
     testPlainMirrorKeepsItsKindThroughPushesAndTurns();
     testPlainMirrorIsSolidToAMagicMirrorsReflection();
@@ -7671,6 +8002,8 @@ int main()
     testIgnoredBeamEmittersStillShieldOrganicTargetsFromTurrets();
     testTurretsShootBothCrystalItemsWhenTheyEnterTheSightline();
     testMutuallyFacingTurretsDestroyEachOtherWithoutMovement();
+    testEnemiesFightEnemiesAndTurretsBesideThem();
+    testPushedEnemiesFightAsTheyArrive();
     testEmptyScopeIsTheWholeWorldStep();
     testScopeLeavesAmbientMotionAlone();
     testOutOfScopeEntitiesStillBlock();

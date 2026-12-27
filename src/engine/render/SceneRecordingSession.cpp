@@ -131,6 +131,7 @@ SceneRecordingSession::SceneRecordingSession(
     , frameIndex_(configuration.descriptorFrameIndex)
     , device_(resources.device)
     , gpuProfiler_(resources.gpuProfiler)
+    , occlusionQueries_(resources.occlusionQueries)
     , swapchain_(resources.swapchain)
     , shadowPass_(resources.shadowPass)
     , cloudLightMap_(resources.cloudLightMap)
@@ -280,6 +281,7 @@ void SceneRecordingSession::recordFrameSetup()
     vulkanDebug::beginLabel(
         device_, commandBuffer_, "Sokoban frame", { 0.1f, 0.4f, 1.0f, 1.0f });
     gpuProfiler_.beginFrame(commandBuffer_, frameIndex_);
+    occlusionQueries_.beginFrame(commandBuffer_, frameIndex_);
     const RenderFrameData& mainFrame = inputs_.game.frameData;
     waterCellCache_.record(commandBuffer_, frameIndex_,
         pipelines_.waterCells(), pipelines_.waterCellsLayout(), descriptors_.set(frameIndex_),
@@ -485,14 +487,15 @@ void SceneRecordingSession::recordPreviewRendering(const SceneInput& preview)
 void SceneRecordingSession::recordTranslucentPasses(ScenePass pass)
 {
     swapchain_.copyResolvedSceneColor(commandBuffer_, stats_, std::nullopt, previewView_);
-    const bool outlines = hasFacetedOutlines(pass.scene.frameData);
+    const bool outlines = hasFacetedOutlines(pass.scene.frameData) ||
+        showsOccludedPieces(pass.scene.frameData);
     const bool mirrorPreviewFollows = pass.content == SceneContent::WithoutMirrorPreview;
     pass.opaque = false;
     pass.continued = outlines || mirrorPreviewFollows;
     recordScenePass(pass);
     if (outlines) {
         pass.continued = mirrorPreviewFollows;
-        recordFacetedOutlines(pass);
+        recordLastOutlines(pass);
     }
 }
 
@@ -507,8 +510,18 @@ void SceneRecordingSession::recordScenePass(const ScenePass& pass)
     }
     beginScenePass(pass);
     if (pass.outlineDepth) {
-        drawInteractionOutlines(pass, OutlinePass::FacetedDepthMask);
-        drawInteractionOutlines(pass, OutlinePass::FacetedContour);
+        const bool occluded = showsOccludedPieces(pass.scene.frameData);
+        if (occluded) {
+            drawPortalOpenings(pass, PortalDrawMode::OpeningDepth);
+        }
+        if (hasFacetedOutlines(pass.scene.frameData)) {
+            drawInteractionOutlines(pass, OutlinePass::FacetedDepthMask);
+            drawInteractionOutlines(pass, OutlinePass::FacetedContour);
+        }
+        if (occluded) {
+            drawPortalOpenings(pass, PortalDrawMode::OccludedOpening);
+            drawOccludedPieces(pass);
+        }
     } else if (!pass.isometric()) {
         drawTopDownTiles(pass);
     } else {
@@ -543,7 +556,8 @@ void SceneRecordingSession::beginScenePass(const ScenePass& pass)
     // board's opaque pass runs on the *blended* pipeline, which writes no
     // alpha at all, so the clear is the only value those pixels ever get.
     const Vec3 background = pass.scene.frameData.backgroundColor;
-    const VkImageView resolveColor = swapchain_.resolveColorView();
+    const VkImageView resolveColor =
+        pass.counts ? VK_NULL_HANDLE : swapchain_.resolveColorView();
     const VkRenderingAttachmentInfo color {
         .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
         .imageView = swapchain_.renderColorView(),
@@ -572,7 +586,8 @@ void SceneRecordingSession::beginScenePass(const ScenePass& pass)
         .loadOp = pass.opaque ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD,
         // A read-only attachment is stored with NONE. STORE declares a write,
         // and this pass samples the same image.
-        .storeOp = pass.outlineDepth ? VK_ATTACHMENT_STORE_OP_DONT_CARE
+        .storeOp = pass.counts ? VK_ATTACHMENT_STORE_OP_STORE
+            : pass.outlineDepth ? VK_ATTACHMENT_STORE_OP_DONT_CARE
             : sampled ? VK_ATTACHMENT_STORE_OP_NONE : VK_ATTACHMENT_STORE_OP_STORE,
         .clearValue = { .depthStencil = { .depth = 1.0f, .stencil = 0 } },
     };

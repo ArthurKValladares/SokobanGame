@@ -384,6 +384,22 @@ float AnimationCatalog::eventSourceTime(
     return clipDuration(binding.animation) * event->normalizedTime;
 }
 
+float AnimationCatalog::attackContactSeconds() const
+{
+    if (animation(AnimationUse::EnemyAttack).isNone()) return 0.0f;
+    // The event a hero's death waits for, including authoring edits that
+    // rename it, rather than a fixed fraction of the clip.
+    std::string_view marker = "attack-connected";
+    const auto& gate = startGate(AnimationUse::PlayerDeath);
+    if (gate && gate->sourceUse == AnimationUse::EnemyAttack) marker = gate->eventId;
+    const float speed = effectiveSpeed(AnimationUse::EnemyAttack);
+    if (!(speed > 0.0f) || std::ranges::find(events(AnimationUse::EnemyAttack), marker,
+                               &TimelineEvent::id) == events(AnimationUse::EnemyAttack).end()) {
+        return 0.0f;
+    }
+    return eventSourceTime(AnimationUse::EnemyAttack, marker) / speed;
+}
+
 void AnimationCatalog::setGlobalSpeed(RenderAnimation animation, float speed)
 {
     if (animation.isNone() || animation.index() >= clips_.size()) {

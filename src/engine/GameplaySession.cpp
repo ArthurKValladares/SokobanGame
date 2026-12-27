@@ -1394,14 +1394,14 @@ bool GameplaySession::actionUsesMovingPlatformSupport(const Action& action) cons
 GameplaySession::StartOutcome GameplaySession::planAmbientMotion(const Puzzle& puzzle)
 {
     const GameState& current = planningState();
-    if (std::optional<plans::PlannedAction> volley = plans::planTurretVolley(
+    if (std::optional<plans::PlannedAction> standoff = plans::planStandoff(
             puzzle,
             current,
             withoutEntitiesInFlight(
-                rules::mutuallyFacingTurrets(puzzle, current)),
+                rules::unitsAtStandoff(puzzle, current)),
             stepRates_,
             stepDurationSeconds_)) {
-        return beginUncountedAction(puzzle, std::move(*volley));
+        return beginUncountedAction(puzzle, std::move(*standoff));
     }
 
     // Momentum before belts, matching the order the rules resolve intents in:

@@ -239,6 +239,7 @@ bool Application::routeLoopInput(LoopFrame& frame)
         // Animated evidence advances by a fixed step, independent of GPU speed.
         // Otherwise freeze the scene for the existing image A/B workflow.
         frame.wallSeconds = options_.evidenceAnimate && frame.number < options_.smokeFrames ? 1.0f / 60.0f : 0.0f;
+        if (boardPictures_) frame.wallSeconds = advanceBoardPictures(frame.input.gameplay);
     }
     prepareGameplayRouteInput(frame.input, frame.wallSeconds);
     return routeFailure_.empty();
@@ -533,7 +534,8 @@ void Application::updateGameplay(float dt, const InputRouter::Frame& input)
 #if SOKOBAN_ENABLE_DEBUG_UI
     captureSolve(result);
 #endif
-    if (result.puzzleSolved && !solutionRoutePlan_) {
+    // A solved board stays for its last picture.
+    if (result.puzzleSolved && !solutionRoutePlan_ && !boardPictures_) {
         advanceScreen();
     } else if (!draft && result.stateCommitted && campaign_.deferCheckpoint()) {
         checkpointCurrentWorld(true);

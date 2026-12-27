@@ -213,6 +213,23 @@ enum class DrawMaterialMode : uint8_t {
     return static_cast<float>(static_cast<uint32_t>(mode));
 }
 
+// What portal_energy.frag.glsl draws; passData[0].x.
+enum class PortalDrawMode : uint32_t {
+    Opening = 0,
+    Beam = 1,
+    // No color, only the depth of an opening that is seen from the front.
+    OpeningDepth = 2,
+    // The line round an opening that something stands in front of.
+    OccludedOpening = 3,
+    // No color either, and the opening from both sides.
+    OpeningShape = 4,
+};
+
+[[nodiscard]] constexpr float shaderValue(PortalDrawMode mode)
+{
+    return static_cast<float>(static_cast<uint32_t>(mode));
+}
+
 // What a model draw puts in GpuDrawInstance::gridColor.w to say it is a model.
 //
 // Only the sign is the contract; the shaders test `< 0.0` and isModelDraw() in
@@ -305,6 +322,10 @@ struct GpuDrawInstance {
     // slot, for its border and ripple parameters; it had already been
     // squatting here, which is what the handoff meant about passes reusing
     // slots another path "leaves free".
+    //
+    // What outlines an occluded object says in passData[3] when it shows. The
+    // GPU writes the samples it counted into the same lane of other entries.
+    // See OccludedObject.glsl.
     std::array<Vec4, 4> passData;
     Vec4 color;
     Vec4 normalAndAmbientRed;

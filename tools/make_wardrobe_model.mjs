@@ -1,11 +1,14 @@
 #!/usr/bin/env node
-// Generate the traversable crossed-arch Wardrobe model.
+// Generate the Wardrobe model: a short passage that leads one way.
 //
 // Coordinates use the engine's tile space: x/y cover one cell and z points
-// upward. The GLB conversion below maps that to glTF's X/Y/Z convention. Two
-// perpendicular, diagonal archways meet at the centre, leaving all four
-// approaches open. A brass crown supports the separately rendered character
-// miniature.
+// upward. The GLB conversion below maps that to glTF's X/Y/Z convention. The
+// passage leads along x, from side to side of the board; a quarter turn of the
+// tile makes it lead from top to bottom. An arch stands at both of its ends. A
+// carpet with an arrow for each way runs through them, which shows them from
+// above. The two other sides are closed to heroes: a rail joins the arches there,
+// with a drawn curtain below it and not a wall, as a rock may still pass. A brass
+// crown on the ridge supports the separately rendered character miniature.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -59,75 +62,41 @@ class Primitive {
   }
 }
 
-const point = (axis, u, v, z) => axis === "x" ? [u, v, z] : [v, u, z];
+// An arch across the way through, `depth` thick, whose middle is at `x`.
+const spring = 0.57;
+const outer = 0.5;
+const inner = 0.415;
+const segments = 20;
 
-function rotateAroundTileCenter(mesh, angle) {
-  const cosine = Math.cos(angle);
-  const sine = Math.sin(angle);
-  mesh.positions = mesh.positions.map(([x, y, z]) => {
-    const centeredX = x - 0.5;
-    const centeredY = y - 0.5;
-    return [
-      0.5 + centeredX * cosine - centeredY * sine,
-      0.5 + centeredX * sine + centeredY * cosine,
-      z,
-    ];
-  });
-  mesh.normals = mesh.normals.map(([x, y, z]) => [
-    x * cosine - y * sine,
-    x * sine + y * cosine,
-    z,
-  ]);
-}
-
-function addArch(mesh, axis) {
-  const v0 = 0.455;
-  const v1 = 0.545;
-  const spring = 0.57;
-  const outer = 0.56;
-  const inner = 0.465;
-  const segments = 20;
-  const leftOuter = 0.5 - outer;
-  const leftInner = 0.5 - inner;
-  const rightInner = 0.5 + inner;
-  const rightOuter = 0.5 + outer;
-
-  if (axis === "x") {
-    mesh.box(leftOuter, v0, 0.03, leftInner, v1, spring);
-    mesh.box(rightInner, v0, 0.03, rightOuter, v1, spring);
-  } else {
-    mesh.box(v0, leftOuter, 0.03, v1, leftInner, spring);
-    mesh.box(v0, rightInner, 0.03, v1, rightOuter, spring);
-  }
-
-  const frontNormal = axis === "x" ? [0, -1, 0] : [-1, 0, 0];
-  const backNormal = frontNormal.map((value) => -value);
+function addArch(mesh, x, depth) {
+  const x0 = x - depth / 2;
+  const x1 = x + depth / 2;
+  mesh.box(x0, 0.5 - outer, 0.03, x1, 0.5 - inner, spring);
+  mesh.box(x0, 0.5 + inner, 0.03, x1, 0.5 + outer, spring);
   for (let i = 0; i < segments; ++i) {
     const a = Math.PI * i / segments;
     const b = Math.PI * (i + 1) / segments;
-    const ringPoint = (radius, angle, v) => point(
-      axis,
-      0.5 + radius * Math.cos(angle),
-      v,
-      spring + radius * Math.sin(angle),
-    );
-    const outerA0 = ringPoint(outer, a, v0);
-    const outerB0 = ringPoint(outer, b, v0);
-    const innerA0 = ringPoint(inner, a, v0);
-    const innerB0 = ringPoint(inner, b, v0);
-    const outerA1 = ringPoint(outer, a, v1);
-    const outerB1 = ringPoint(outer, b, v1);
-    const innerA1 = ringPoint(inner, a, v1);
-    const innerB1 = ringPoint(inner, b, v1);
-    mesh.quad(outerA0, innerA0, innerB0, outerB0, frontNormal);
-    mesh.quad(outerA1, outerB1, innerB1, innerA1, backNormal);
+    const ring = (radius, angle, along) =>
+      [along, 0.5 + radius * Math.cos(angle), spring + radius * Math.sin(angle)];
+    mesh.quad(ring(outer, a, x0), ring(inner, a, x0), ring(inner, b, x0), ring(outer, b, x0), [-1, 0, 0]);
+    mesh.quad(ring(outer, a, x1), ring(outer, b, x1), ring(inner, b, x1), ring(inner, a, x1), [1, 0, 0]);
     const middle = (a + b) * 0.5;
-    const radial = axis === "x"
-      ? [Math.cos(middle), 0, Math.sin(middle)]
-      : [0, Math.cos(middle), Math.sin(middle)];
-    mesh.quad(outerA0, outerB0, outerB1, outerA1, radial);
-    mesh.quad(innerA0, innerA1, innerB1, innerB0, radial.map((value) => -value));
+    const radial = [0, Math.cos(middle), Math.sin(middle)];
+    mesh.quad(ring(outer, a, x0), ring(outer, b, x0), ring(outer, b, x1), ring(outer, a, x1), radial);
+    mesh.quad(ring(inner, a, x0), ring(inner, a, x1), ring(inner, b, x1), ring(inner, b, x0),
+      radial.map((value) => -value));
   }
+}
+
+// A flat piece between z0 and z1 whose outline is the convex polygon `points`.
+function addPlate(mesh, points, z0, z1) {
+  const center = [0, 1].map((axis) => points.reduce((sum, p) => sum + p[axis], 0) / points.length);
+  points.forEach((a, index) => {
+    const b = points[(index + 1) % points.length];
+    mesh.triangle([...center, z1], [...a, z1], [...b, z1], [0, 0, 1]);
+    const outward = [(a[0] + b[0]) / 2 - center[0], (a[1] + b[1]) / 2 - center[1], 0];
+    mesh.quad([...a, z0], [...b, z0], [...b, z1], [...a, z1], outward);
+  });
 }
 
 function addCylinder(mesh, centerX, centerY, radius, z0, z1, segments = 16) {
@@ -146,17 +115,56 @@ function addCylinder(mesh, centerX, centerY, radius, z0, z1, segments = 16) {
   }
 }
 
+const archX = 0.37;
 const wood = new Primitive();
-addArch(wood, "x");
-addArch(wood, "y");
-rotateAroundTileCenter(wood, Math.PI / 4);
+for (const x of [0.5 - archX, 0.5 + archX]) addArch(wood, x, 0.11);
+// The ridge holds the arches together. Nothing else is above the carpet, so that
+// it and a hero on it are seen from above.
+wood.box(0.5 - archX, 0.455, 0.985, 0.5 + archX, 0.545, 1.07);
 
 const brass = new Primitive();
-for (const [x, y] of [[-0.0125, 0.5], [1.0125, 0.5], [0.5, -0.0125], [0.5, 1.0125]]) {
-  brass.box(x - 0.06, y - 0.06, 0.02, x + 0.06, y + 0.06, 0.09);
+for (const x of [0.5 - archX, 0.5 + archX]) {
+  for (const y of [0.0425, 0.9575]) brass.box(x - 0.075, y - 0.0625, 0.02, x + 0.075, y + 0.0625, 0.1);
 }
 addCylinder(brass, 0.5, 0.5, 0.135, 1.07, 1.17, 16);
-rotateAroundTileCenter(brass, Math.PI / 4);
+// The carpet's hems, and two arrows between the arches that point both ways.
+for (const y of [0.235, 0.765]) brass.box(0.0, y - 0.014, 0.02, 1.0, y + 0.014, 0.042);
+for (const side of [-1, 1]) {
+  const x = (along) => 0.5 + side * along;
+  for (const half of [-1, 1]) {
+    addPlate(brass, [[x(0.29), 0.5], [x(0.19), 0.5], [x(0.05), 0.5 + half * 0.17], [x(0.15), 0.5 + half * 0.17]],
+      0.034, 0.044);
+  }
+}
+
+const cloth = new Primitive();
+cloth.box(0.0, 0.235, 0.02, 1.0, 0.765, 0.036);
+
+// A drawn curtain whose folds sway about `y`.
+function addCurtain(mesh, y, x0, x1, z0, z1) {
+  const folds = 6;
+  const steps = folds * 8;
+  const half = 0.014;
+  const at = (i) => {
+    const x = x0 + (x1 - x0) * i / steps;
+    return [x, y + 0.021 * Math.sin(Math.PI * 2 * folds * i / steps)];
+  };
+  for (let i = 0; i < steps; ++i) {
+    const a = at(i);
+    const b = at(i + 1);
+    const normal = [a[1] - b[1], b[0] - a[0], 0];
+    const side = (p, s, z) => [p[0], p[1] + s * half, z];
+    mesh.quad(side(a, 1, z0), side(b, 1, z0), side(b, 1, z1), side(a, 1, z1), normal);
+    mesh.quad(side(a, -1, z0), side(b, -1, z0), side(b, -1, z1), side(a, -1, z1), normal.map((value) => -value));
+    mesh.quad(side(a, -1, z1), side(b, -1, z1), side(b, 1, z1), side(a, 1, z1), [0, 0, 1]);
+  }
+}
+
+// Low enough to see a hero between them.
+for (const y of [0.045, 0.955]) {
+  addCurtain(cloth, y, 0.18, 0.82, 0.0, 0.47);
+  wood.box(0.18, y - 0.04, 0.46, 0.82, y + 0.04, 0.53);
+}
 
 const materials = [
   {
@@ -173,6 +181,14 @@ const materials = [
       baseColorFactor: [0.78, 0.44, 0.09, 1],
       metallicFactor: 0.92,
       roughnessFactor: 0.27,
+    },
+  },
+  {
+    name: "Red Cloth",
+    pbrMetallicRoughness: {
+      baseColorFactor: [0.42, 0.022, 0.03, 1],
+      metallicFactor: 0,
+      roughnessFactor: 0.9,
     },
   },
 ];
@@ -237,6 +253,7 @@ function addPrimitive(primitive, material) {
 
 addPrimitive(wood, 0);
 addPrimitive(brass, 1);
+addPrimitive(cloth, 2);
 const binary = Buffer.concat(binaryParts);
 const document = {
   asset: { version: "2.0", generator: "tools/make_wardrobe_model.mjs" },
@@ -268,4 +285,4 @@ fs.mkdirSync(path.dirname(output), { recursive: true });
 if (!fs.existsSync(output) || !fs.readFileSync(output).equals(glb)) {
   fs.writeFileSync(output, glb);
 }
-console.log(`Wrote ${output} (${wood.positions.length + brass.positions.length} vertices)`);
+console.log(`Wrote ${output} (${wood.positions.length + brass.positions.length + cloth.positions.length} vertices)`);

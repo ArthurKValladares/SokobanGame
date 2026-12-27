@@ -193,13 +193,11 @@ bool ApplicationTools::bakeTileThumbnails(UiContext& ui, const PresentationSetti
                 .offset = { crop.x, crop.y },
                 .extent = { crop.width, crop.height },
             });
-            const auto* bytes = reinterpret_cast<const uint8_t*>(captured.rgba.data());
-            const std::vector<uint8_t> pixels(bytes, bytes + captured.rgba.size());
             const std::string relative = bake::assetPathFor(definition.type);
             for (const auto& root : assetRoots()) {
                 const std::filesystem::path file = root / relative;
                 std::filesystem::create_directories(file.parent_path());
-                writeRgbaPng(file, captured.width, captured.height, pixels);
+                writeRgbaPng(file, captured);
             }
             ++baked;
             log::info(log::Category::Assets)

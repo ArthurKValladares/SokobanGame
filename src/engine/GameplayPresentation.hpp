@@ -113,6 +113,9 @@ public:
         // the nearest hero but offset by this yaw, until the next action
         // begins, when it clears and the enemy turns back to face the hero.
         float rotatorYawOffsetRadians = 0.0f;
+        // The enemy or turret it is fighting, which it faces instead of the
+        // hero for as long as both are there.
+        std::optional<EntityTarget> foe;
     };
 
     void setAnimationCatalog(const AnimationCatalog* catalog)
@@ -348,6 +351,8 @@ private:
     void startRobotTreads(const GameplaySession::Action& action, const GameState& worldState);
     void faceHeroes(const GameplaySession::Action& action);
     void turnEnemies(const GameplaySession::Action& action);
+    // Where the living unit an enemy looks at is, seen from the enemy.
+    [[nodiscard]] std::optional<Vec2> enemyGaze(EnemyVisual& enemy, const GameState& state) const;
 
     // The parts of seekAction. `sourceTime` is a time of the timeline, which
     // undo plays backwards.

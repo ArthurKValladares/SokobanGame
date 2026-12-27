@@ -39,8 +39,13 @@ uint64_t ordinarySceneDrawInstanceReserve(
     }
     reserve = saturatedAdd(reserve, scene.particles.size());
     reserve = saturatedAdd(reserve, frame.waterSurfaces.size());
-    if (frame.showOccludedEntities && frame.viewMode == RenderViewMode::Isometric3D) {
-        reserve = saturatedAdd(reserve, static_cast<uint64_t>(
+    if (frame.occludedPieces != RenderFrameData::OccludedPieces::Hidden &&
+        frame.viewMode == RenderViewMode::Isometric3D) {
+        // The openings of portals and the pieces, each counted twice, then an
+        // opening twice more, and a piece with the two lines round it.
+        reserve = saturatedAdd(reserve,
+            saturatedMultiply(scene.translucentFaceIndices.size(), 4));
+        reserve = saturatedAdd(reserve, 5 * static_cast<uint64_t>(
             std::ranges::count(frame.tiles, true, &RenderFrameData::Tile::interactionOutline)));
     }
     reserve = saturatedAdd(reserve, frame.debugItemOutlines.size());

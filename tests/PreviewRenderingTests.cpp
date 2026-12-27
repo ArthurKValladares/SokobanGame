@@ -15,6 +15,7 @@
 #include "engine/PerformanceFixtures.hpp"
 #include "engine/PresentationSettings.hpp"
 #include "engine/RenderFrameBuilder.hpp"
+#include "engine/RenderFrameParts.hpp"
 #include "engine/RockScratchConfig.hpp"
 #include "engine/Rules.hpp"
 #include "engine/TileThumbnailBake.hpp"
@@ -2772,7 +2773,9 @@ void verifyInteractionOutlines(SDL_Window* window, const std::filesystem::path& 
         }
     }
 
-    const auto verifyDebugSilhouette = [&](TileType type, const std::string& label) {
+    using OccludedPieces = RenderFrameData::OccludedPieces;
+    const auto verifyOccludedPiece = [&](TileType type, OccludedPieces shown,
+                                         const std::string& label) {
         RenderFrameData debugFrame = makeFrame(false);
         debugFrame.tiles.erase(debugFrame.tiles.end() - 1);
         debugFrame.cameraOverride->position = { 1.5f, 1.5f, 10.0f };
@@ -2785,7 +2788,7 @@ void verifyInteractionOutlines(SDL_Window* window, const std::filesystem::path& 
         debugFrame.tiles.push_back(tile);
         renderer.waitForAssets(renderAssetRequirementsForFrame(debugFrame));
         const ImageData visible = captureFrame(debugFrame);
-        debugFrame.showOccludedEntities = true;
+        debugFrame.occludedPieces = shown;
         const ImageData visibleDebug = captureFrame(debugFrame);
 
         debugFrame.tiles.push_back({
@@ -2796,18 +2799,18 @@ void verifyInteractionOutlines(SDL_Window* window, const std::filesystem::path& 
             .height = 0.3f,
             .showGrid = false,
         });
-        debugFrame.showOccludedEntities = false;
+        debugFrame.occludedPieces = OccludedPieces::Hidden;
         const ImageData occluded = captureFrame(debugFrame);
-        debugFrame.showOccludedEntities = true;
+        debugFrame.occludedPieces = shown;
         const ImageData occludedDebug = captureFrame(debugFrame);
         debugFrame.tiles.erase(debugFrame.tiles.begin() + 1);
-        debugFrame.showOccludedEntities = false;
+        debugFrame.occludedPieces = OccludedPieces::Hidden;
         const ImageData wallOnly = captureFrame(debugFrame);
         saveRippleEvidence(evidence / (label + "-visible-baseline.png"), visible);
         saveRippleEvidence(evidence / (label + "-visible-debug.png"), visibleDebug);
         saveRippleEvidence(evidence / (label + "-hidden-baseline.png"), occluded);
         saveRippleEvidence(evidence / (label + "-hidden-debug.png"), occludedDebug);
-        std::cout << "Checking debug silhouette " << label << '\n';
+        std::cout << "Checking occluded piece " << label << '\n';
         verify(difference(visible, visibleDebug, 0, 0, visible.width, visible.height) == 0.0,
             "Debug silhouette changed a fully visible entity");
         verify(difference(wallOnly, occluded, 0, 0, occluded.width, occluded.height) == 0.0,
@@ -2840,9 +2843,148 @@ void verifyInteractionOutlines(SDL_Window* window, const std::filesystem::path& 
     for (const auto samples : { AntiAliasingMode::None, AntiAliasingMode::Msaa4x }) {
         renderer.setAntiAliasingMode(samples);
         const std::string suffix = samples == AntiAliasingMode::None ? "-1x" : "-msaa4x";
-        verifyDebugSilhouette(TileType::End, "occluded-end" + suffix);
-        verifyDebugSilhouette(TileType::Knight, "occluded-knight" + suffix);
+        for (const auto shown : { OccludedPieces::Outlined, OccludedPieces::Highlighted }) {
+            const std::string label =
+                (shown == OccludedPieces::Outlined ? "-outlined" : "-highlighted") + suffix;
+            verifyOccludedPiece(TileType::End, shown, "occluded-end" + label);
+            verifyOccludedPiece(TileType::Knight, shown, "occluded-knight" + label);
+        }
     }
+    // The front of a portal hides what is behind it, although it is drawn with
+    // the translucent faces. Its back is an empty hoop, and hides nothing.
+    const auto withPortal = [&](float side, OccludedPieces shown) {
+        constexpr GridPosition3 cell { 2, 1, 1 };
+        constexpr Vec3 opening { 2.5f, 1.0f, 1.8f };
+        RenderFrameData frame = makeFrame(false);
+        frame.tiles.erase(frame.tiles.end() - 1);
+        const Vec3 position = opening + Vec3 { 0.0f, side * 4.0f, 3.0f };
+        frame.cameraOverride = RenderFrameData::CameraOverride {
+            .position = position, .forward = normalize(opening - position) };
+        frame.lighting.shadows.enabled = false;
+        frame.occludedPieces = shown;
+        // Behind the opening as the camera sees it, whichever side that is on.
+        frame.tiles.push_back(tileVisual(TileType::PressurePlate,
+            { cell.x, side > 0.0f ? cell.y - 1 : cell.y, cell.z }, manifest, {}));
+        renderFrameParts::appendPortalVisual(frame,
+            tileVisual(TileType::PortalNorth, cell, manifest, {}), TileType::PortalNorth);
+        renderer.waitForAssets(renderAssetRequirementsForFrame(frame));
+        return captureFrame(frame);
+    };
+    const auto middleBrightness = [](const ImageData& image) {
+        uint64_t sum = 0;
+        uint64_t count = 0;
+        for (uint32_t row = image.height * 48 / 100; row < image.height * 52 / 100; ++row) {
+            for (uint32_t column = image.width * 48 / 100; column < image.width * 52 / 100; ++column) {
+                for (uint32_t channel = 0; channel < 3; ++channel, ++count) {
+                    sum += std::to_integer<uint32_t>(
+                        image.rgba[(row * image.width + column) * 4 + channel]);
+                }
+            }
+        }
+        return static_cast<double>(sum) / static_cast<double>(count);
+    };
+    const auto wholeDifference = [&](const ImageData& left, const ImageData& right) {
+        return difference(left, right, 0, 0, left.width, left.height);
+    };
+    for (const auto samples : { AntiAliasingMode::None, AntiAliasingMode::Msaa4x }) {
+        renderer.setAntiAliasingMode(samples);
+        const std::string suffix = samples == AntiAliasingMode::None ? "-1x.png" : "-msaa4x.png";
+        const ImageData front = withPortal(1.0f, OccludedPieces::Hidden);
+        const ImageData frontOutlined = withPortal(1.0f, OccludedPieces::Outlined);
+        const ImageData back = withPortal(-1.0f, OccludedPieces::Hidden);
+        const ImageData backOutlined = withPortal(-1.0f, OccludedPieces::Outlined);
+        saveRippleEvidence(evidence / ("portal-front-baseline" + suffix), front);
+        saveRippleEvidence(evidence / ("portal-front-outlined" + suffix), frontOutlined);
+        saveRippleEvidence(evidence / ("portal-back-baseline" + suffix), back);
+        saveRippleEvidence(evidence / ("portal-back-outlined" + suffix), backOutlined);
+        std::cout << "Portal middle: front=" << middleBrightness(front)
+                  << ", back=" << middleBrightness(back) << '\n';
+        verify(wholeDifference(front, frontOutlined) > 0.0,
+            "A plate behind the front of a portal was not outlined");
+        verify(wholeDifference(back, backOutlined) == 0.0,
+            "A plate in plain sight through the back of a portal was outlined");
+        verify(middleBrightness(back) > middleBrightness(front) + 40.0,
+            "The back of a portal looks like its front");
+    }
+
+    // An outline waits until three quarters of an object are hidden. A roof
+    // covers a block from the right, seen from straight above; `besides` adds a
+    // second block in plain sight.
+    enum class Besides : uint8_t { Nothing, PartOfIt, AnotherObject };
+    const auto underRoof = [&](float share, OccludedPieces shown, Besides besides) {
+        constexpr float cameraHeight = 10.0f;
+        constexpr float blockTop = 2.0f;
+        constexpr float roofTop = 3.3f;
+        RenderFrameData frame = makeFrame(false);
+        frame.tiles.erase(frame.tiles.end() - 1);
+        frame.cameraOverride->position = { 1.5f, 1.5f, cameraHeight };
+        frame.lighting.shadows.enabled = false;
+        frame.occludedPieces = shown;
+        RenderFrameData::Tile block {
+            .cell = { 1, 1, 1 },
+            .position = { 1.0f, 1.0f },
+            .color = { 0.4f, 0.2f, 0.1f, 1.0f },
+            .baseElevation = 1.0f,
+            .height = blockTop - 1.0f,
+            .showGrid = false,
+            .interactionOutline = true,
+        };
+        frame.tiles.push_back(block);
+        if (besides != Besides::Nothing) {
+            block.position.x -= 1.0f;
+            block.renderableId = besides == Besides::AnotherObject ? 7 : 0;
+            frame.tiles.push_back(block);
+        }
+        const float edge = (0.5f - share) * (cameraHeight - roofTop) / (cameraHeight - blockTop);
+        frame.tiles.push_back({
+            .position = { 1.5f + edge, 0.0f },
+            .size = { 1.5f, 3.0f },
+            .color = { 0.1f, 0.1f, 0.1f, 1.0f },
+            .baseElevation = 3.0f,
+            .height = roofTop - 3.0f,
+            .showGrid = false,
+        });
+        return captureFrame(frame);
+    };
+    const auto shownUnderRoof = [&](float share, OccludedPieces shown,
+                                     Besides besides = Besides::Nothing) {
+        return wholeDifference(underRoof(share, OccludedPieces::Hidden, besides),
+            underRoof(share, shown, besides));
+    };
+    for (const auto samples : { AntiAliasingMode::None, AntiAliasingMode::Msaa4x }) {
+        renderer.setAntiAliasingMode(samples);
+        verify(shownUnderRoof(0.70f, OccludedPieces::Outlined) == 0.0,
+            "A piece was outlined with less than three quarters of it hidden");
+        verify(shownUnderRoof(0.70f, OccludedPieces::Highlighted) > 0.0,
+            "The debug view left out a piece that is partly hidden");
+        const double fading = shownUnderRoof(0.775f, OccludedPieces::Outlined);
+        const double full = shownUnderRoof(0.85f, OccludedPieces::Outlined);
+        std::cout << "Outline under a roof: fading=" << fading << ", full=" << full << '\n';
+        verify(fading > 0.0 && full > fading * 1.3,
+            "An outline did not fade in from three quarters on");
+        verify(shownUnderRoof(0.95f, OccludedPieces::Outlined, Besides::PartOfIt) == 0.0,
+            "The hidden part of an object in plain sight was outlined");
+        verify(shownUnderRoof(0.95f, OccludedPieces::Outlined, Besides::AnotherObject) > 0.0,
+            "Another object in its cell kept a hidden piece from being outlined");
+    }
+
+    // From above, a rock covers only the foot of the one right behind it.
+    const auto withRocks = [&](OccludedPieces shown) {
+        RenderFrameData frame = makeFrame(false);
+        frame.tiles.erase(frame.tiles.end() - 1);
+        frame.cameraPitchDegrees = 30.0f;
+        frame.cameraOverride.reset();
+        frame.occludedPieces = shown;
+        for (const int row : { 1, 2 }) {
+            frame.tiles.push_back(tileVisual(TileType::Rock, { 1, row, 1 }, manifest, {}));
+        }
+        renderer.waitForAssets(renderAssetRequirementsForFrame(frame));
+        return captureFrame(frame);
+    };
+    verify(wholeDifference(withRocks(OccludedPieces::Hidden),
+               withRocks(OccludedPieces::Outlined)) == 0.0,
+        "A rock was outlined over the one in front of it");
+
     // A long label at the board's center should fill this narrow inset while
     // leaving the editor panels on both sides untouched.
     constexpr UiRect inset { {420, 96}, {80, 160} };

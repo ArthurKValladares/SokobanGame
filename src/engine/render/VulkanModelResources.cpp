@@ -2144,7 +2144,8 @@ void VulkanModelResources::createModelInstanceBuffer()
         drawInstanceBuffer_.create(
             *allocator_,
             size,
-            VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+            // The GPU writes the counts of occluded pieces into it.
+            VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
             "Static model instances");
         std::memset(
             drawInstanceBuffer_.mapped(), 0, static_cast<std::size_t>(size));

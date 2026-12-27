@@ -20,6 +20,7 @@ class VulkanModelResources;
 class VulkanGroundChunkCache;
 class VulkanUiResources;
 class VulkanGpuProfiler;
+class VulkanOcclusionQueries;
 class VulkanPipelineFactory;
 class VulkanSceneDescriptors;
 class VulkanShadowPass;
@@ -50,6 +51,7 @@ public:
     struct Resources {
         VkDevice device = VK_NULL_HANDLE;
         VulkanGpuProfiler& gpuProfiler;
+        VulkanOcclusionQueries& occlusionQueries;
         VulkanSwapchainResources& swapchain;
         VulkanShadowPass& shadowPass;
         VulkanColorTarget& cloudLightMap;

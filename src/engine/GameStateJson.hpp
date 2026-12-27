@@ -124,6 +124,7 @@ void fields(Archive& json, Field<Archive, GameState::Player>& player)
     json.sparse("quarterTurns", player.quarterTurns);
     json.optional("abilityGrants", player.abilityGrants);
     json.optional("facing", player.facing);
+    json.optional("enteredWardrobe", player.enteredWardrobe);
     json.optional("carriedGems", player.carriedGems);
     json.check(isTurn(player.quarterTurns), "'quarterTurns' has to be from 0 to 3");
     json.check(areGrants(player.abilityGrants), "'abilityGrants' has an unknown ability");

@@ -463,6 +463,7 @@ void testActivePuzzleCheckpointRoundTrip()
     // Rotator plates leave quarter turns on any unit.
     after.players[0].quarterTurns = 3;
     after.players[0].facing = sokoban::MoveDirection::Up;
+    after.players[0].enteredWardrobe = sokoban::MoveDirection::Right;
     after.players[0].abilityGrants.pushPower = 2;
     after.players[0].abilityGrants.grant(sokoban::CharacterAbility::Pull);
     after.players[0].abilityGrants.grant(sokoban::CharacterAbility::Crystallize);

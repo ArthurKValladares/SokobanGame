@@ -63,6 +63,14 @@ the file of its topic, not to the one with the class's name.
 | Developer windows | `ApplicationTools*.cpp`, `PuzzleEditorDebugUi*.cpp`, `*DebugUi.cpp`, `DebugUiWidgets.hpp` |
 | Packaged content | `ContentInventory.cpp`, `ContentStage.cpp`, `ContentPackage.cpp`, `GltfContent.cpp`, `AssetPublication.cpp` |
 
+What makes a good level, for whoever makes or changes a puzzle:
+[docs/level-design.md](docs/level-design.md). It has the owner's rules, what the
+test levels taught us and the checks to do first. Read it before touching a
+board, and add to it when the owner judges one.
+[docs/level-tools.md](docs/level-tools.md) has the tools for it: drawing a board
+as text, checking, playing, solving and photographing it, and adding it to the
+Maker, all from a terminal.
+
 Small helpers that several of them share: `Math.hpp` (vectors, curves, angles,
 `cellPoint`), `Geometry.hpp`, `Lookup.hpp` (`contains`, `findIn`),
 `Paths.hpp`, `JsonValues.hpp`, `Stopwatch.hpp`, `LinkColors.hpp` and
@@ -127,6 +135,34 @@ Small helpers that several of them share: `Math.hpp` (vectors, curves, angles,
   and make a way across, and a sunken rock holds it open. The bed put under the
   water of puzzle 60 had left its open gates as dry pits. The editors still
   draw a start-open gate as a faded cube over the bed.
+- Tools for making levels from a terminal, 2026-12-26, at the owner's asking,
+  for agents above all. [docs/level-tools.md](docs/level-tools.md) describes
+  them and says where their code is.
+  - Every campaign level was drawn as text and read back, and its recorded
+    solution still solves the result with the same final state. The suite
+    `level_tool` repeats that.
+  - The estimate of what is hidden was compared with pictures of the game: it
+    finds the plate behind a portal in an early New 13, of which one pixel
+    showed, and nothing in the 30 campaign levels or New 1 to 15. The closest is
+    a rock in puzzle 22 with 27% in sight; the pictures say 35 to 40%.
+  - A tile that a new mechanic needs more than a color for (a direction, a
+    list of layers) needs a word in `parseThing` and `settingsOf` of
+    `BoardSketch.cpp`, or drawings lose it.
+  - The solver (`BoardSolver`, 2026-12-26, with the owner's consent after an
+    older one was removed on 2026-11-12) is for whoever designs levels. It and
+    `LevelTool` are the library `sokoban_level_tools`, which the game must not
+    link. A move is `rules::scopedStep`, `activate` or `handleGem`, or
+    `GameplayLoop::update` when something goes on moving. Only steps over plain
+    ground are made without the rules (`BoardMover::plainStep`), and a new kind
+    of thing that notices a hero from afar has to be named there. `GameState`'s
+    own equality tells positions apart, so a new field counts by itself;
+    `BoardMover::played` drops what cannot matter, and a new rule that reads
+    where a hero looks has to be named in `headingsMatterOn`. The suite
+    `board_solver` checks all three. `BoardPositions` packs a position into about
+    fifty bytes. Beyond the limit a second search goes for what is new first
+    (`Frontier`), whose solutions may not be the shortest. All campaign levels
+    without robots are solved, except puzzle 21, which needs a step at the right
+    moment. The answers agree with the older solver's for New 1 to 15.
 - Weather, 2026-12-25, at the owner's asking: fifteen kinds, chosen for each
   level under **Level > Weather** in the Maker, built after three rounds of
   mockups. Fifteen campaign puzzles have one, each kind once: rain 16, storm
@@ -2053,8 +2089,26 @@ local edits to the bundled campaign under the save directory.
 - Drafts may be incomplete. Saving needs only a well-formed grid
   (`makerDraftCodec::validateDraftGrid`). `MakerSession::problems` reports
   what would stop play (missing start, unpaired portal, broken selector,
-  unwired device, unused signal source). Puzzle Test Play builds the draft with `buildPlaytestPuzzle`. An overworld
+  unwired device, unused signal source) and, in a puzzle, each piece that is
+  at least three quarters hidden from the game's camera (`PieceVisibility`,
+  which works with boxes: see `boxOf` when a tile's model changes its size).
+  Puzzle Test Play builds the draft with `buildPlaytestPuzzle`. An overworld
   selector opens only when its target loads as a playable puzzle.
+- **Play Solution** is a Test Play without a solution capture that
+  `solution::Playback` plays. The host finds the recordings
+  (`MakerHost::recordedSolutions`, in developer builds only), and `Playback::of`
+  turns the first that still solves the draft into keys for a `MoveScript`,
+  without detours. `MakerController::playSolution` replaces the frame's input
+  before `updatePlaytestGameplay`. `Application` must use that input and that time
+  for the board, and the frame's own time for sound and the camera.
+  `Playback::show`, `stepForward` and `stepBack` go to a move from the timeline
+  (`MakerView::drawPlaytest` with a `MakerTimeline`) and from the keys. A board
+  that comes to rest has the state before each move stored, and a jump sets the
+  session to it; a step back undoes one move, so that it can be seen. A board that
+  never rests has only its recorded frames, and a jump back plays them again from
+  the start. When one of these returns true the board has jumped, so effects that
+  are still in the air have to go (`MakerController::controlSolution`). The toolbar
+  has the button when `MakerLayout::solutionButton` is set, and wraps earlier.
 - Undo in a puzzle session is `PuzzleEditor`'s history (see Developer
   iteration contracts). An overworld session does not use it: the editor
   holds only the screen being edited, and `MakerSession` keeps whole-world
@@ -2372,6 +2426,19 @@ local edits to the bundled campaign under the save directory.
   An enemy's `quarterTurns` has no rule effect; `GameplayPresentation` holds
   the turn only until the next action begins, then the enemy faces the
   nearest hero again.
+- Enemies strike heroes, enemies and turrets beside them. `visitEnemyFoes` finds
+  the pairs of a fight; `MicroStepResolver::resolveAttacks` and
+  `resolveEnemyAttacks` land all blows of a moment together. Turrets that
+  shoot from a distance come first. `unitsAtStandoff` lists live units that
+  fight without a move, which `GameplaySession` plans as a standoff.
+  `foeKilledBeside` tells the presentation and the audio whom an enemy killed.
+- A wardrobe leads along the axis `rules::leadsThroughWardrobe` reads from its
+  tile rotation. `Player::enteredWardrobe` holds the way a hero came in,
+  and `passWardrobes` exchanges the characters when the hero leaves the same
+  way. Whatever else moves a hero (`setUnitCell`) clears it. Its two sides are
+  closed edges, like fences but for heroes only: `crossesClosedEdge` in
+  `Rules.cpp` answers for both, and everything that moves a unit across an edge
+  has to ask it with the unit's kind. Green light on both sides opens the edge.
 - Every unit carries `quarterTurns` (0-3, clockwise). Turret firing direction
   is `rules::turretDirection` (authored tile turned by `quarterTurns`); do not
   read turret direction from the tile type alone. Profiles write the field only
@@ -2414,6 +2481,17 @@ local edits to the bundled campaign under the save directory.
   `GameState::movables` and `StateDelta::movables`.
   Rules resolve orientation through `rules::mirrorTileAt`; callers must use
   live state for moved mirrors.
+- A gate lets a reflection through if it is open before the swap or after it
+  (owner's rule of 2026-12-26), so a crystal that lands on a plate can open the
+  gate that the hero passes in the same swap. This also makes a swap its own
+  inverse: a unit behind a closed gate is brought back by the swap that opens
+  it. Which gates are open afterwards depends on what is reflected, so
+  `activateThroughGates` in `Rules.cpp` tries, looks at the gates and tries
+  again until both agree. When they never do, as when a hero leaves the plate
+  that would let it through, only the gates open before count. Everything else
+  in the way, such as a piston head or another unit, counts as it stands before.
+  The preview and Activate share this, so what is shown is what happens.
+  `testSwapThroughAGateThatItOpens` has the cases.
 - There are two kinds of mirror, and they differ in one thing. A magic
   mirror (`MagicMirror*`) reflects organic units on Activate; a plain one
   (`PlainMirror*`) does not. Everything else is shared and asks
@@ -2745,7 +2823,10 @@ local edits to the bundled campaign under the save directory.
   cardinal edge; its horizontal face normal follows that edge's cardinal axis.
   Animated rings surround a nearly black cool-purple center, and a diffuse
   horizontal beam fades away from it without defined trails. Tiny subtle dots
-  concentrate near the center. The aperture uses `PortalEnergy`; twelve radial
+  concentrate near the center. That is the front, the side the face's normal
+  points away from and the only one that transports. From the other side the
+  same shader draws an empty hoop with a clear middle, so do not flip the
+  normal. The aperture uses `PortalEnergy`; twelve radial
   axial sheets use `PortalBeam`, with translucent, two-sided HDR rendering and
   no shadows. Composite `PortalEnergy` after the beam and other translucent
   faces so the dark core covers their intersections, while retaining depth
@@ -3421,8 +3502,11 @@ local edits to the bundled campaign under the save directory.
   inside terrain is drawn a second time over the scene, faintly
   (`beamInTerrainOpacity`), and so is the cloud of a unit touched there,
   which is all that marks a hero walking through a wall. Showing the hero
-  itself would need a pass that draws a unit over what hides it; the
-  editor's `showOccludedEntities` is one, compiled only with the debug UI.
+  itself would need a pass that draws a unit over what hides it. There is
+  one now: `RenderFrameData::occludedPieces` outlines a piece that is at
+  least three quarters hidden, in the game and the editors, and the debug
+  view fills every hidden part with amber. See "Hidden pieces" in
+  [docs/stylized-rendering.md](docs/stylized-rendering.md).
 - An effect light casts no shadow, and that is on purpose: a point light
   that does takes the whole frame's ground off its chunks
   (`prepareGroundChunkDraws`) and renders a cube of shadow maps. So the

@@ -17,6 +17,7 @@
 #include "engine/render/VulkanDeviceContext.hpp"
 #include "engine/render/VulkanDiagnostics.hpp"
 #include "engine/render/VulkanGpuProfiler.hpp"
+#include "engine/render/VulkanOcclusionQueries.hpp"
 #include "engine/render/VulkanGroundChunkCache.hpp"
 #include "engine/render/VulkanModelResources.hpp"
 #include "engine/render/VulkanPipelineCache.hpp"
@@ -494,6 +495,7 @@ private:
     VulkanDeviceContext deviceContext_;
     VulkanPipelineCache pipelineCache_;
     VulkanGpuProfiler gpuProfiler_;
+    VulkanOcclusionQueries occlusionQueries_;
 
     VkFormat depthFormat_ = VK_FORMAT_D32_SFLOAT;
     VkFormat shadowFormat_ = VK_FORMAT_D32_SFLOAT;

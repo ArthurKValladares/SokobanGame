@@ -22,8 +22,7 @@ void main()
 {
     vec4 position = vec4(0.0);
     vec3 normal = vec3(0.0);
-    vec3 sourceNormal = usesSurfaceContour() || usesOccludedSilhouette()
-        ? inNormal : inOutlineNormal;
+    vec3 sourceNormal = usesSurfaceNormals() ? inNormal : inOutlineNormal;
     if (inAttachmentNode != 0xffffffffu) {
         mat4 matrix = skinning.instances[gl_InstanceIndex]
             .palette[MAX_SKIN_JOINTS + inAttachmentNode];

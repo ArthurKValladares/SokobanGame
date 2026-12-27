@@ -16,7 +16,6 @@ namespace makerView {
 namespace {
 
 constexpr float controlHeight = 34.0f;
-constexpr float controlGap = 6.0f;
 constexpr float firstRowTop = 14.0f;
 constexpr float secondRowTop = 53.0f;
 constexpr float compactPaletteWidth = 236.0f;
@@ -24,7 +23,7 @@ constexpr float labelSize = 24.0f * 0.72f;
 
 // Where everything in the toolbar goes when it has room for all of it.
 struct ToolbarRows {
-    UiRect help, back, options, testPlay, load, save, newDraft;
+    UiRect help, back, options, testPlay, playSolution, load, save, newDraft;
     UiRect resize, camera, campaigns;
     std::array<UiRect, 7> tools;
     UiRect layerDown, layerUp;
@@ -34,10 +33,10 @@ ToolbarRows toolbarRows(const MakerLayout& layout, bool overworld)
 {
     const float scale = layout.scale;
     const float height = controlHeight * scale;
-    const float gap = controlGap * scale;
+    const float gap = toolbarControlGap * scale;
     const float inset = margin * scale;
     const float width = layout.toolbar.size.x;
-    const bool wide = width >= wideToolbarWidth * scale;
+    const bool wide = width >= wideToolbarWidth(layout.solutionButton) * scale;
     ToolbarRows rows;
 
     float right = width - inset;
@@ -53,6 +52,7 @@ ToolbarRows toolbarRows(const MakerLayout& layout, bool overworld)
     rows.back = placeLeftwards(58.0f);
     rows.options = placeLeftwards(72.0f);
     rows.testPlay = placeLeftwards(84.0f);
+    if (layout.solutionButton) rows.playSolution = placeLeftwards(solutionButtonWidth);
     rows.load = placeLeftwards(64.0f);
     rows.save = placeLeftwards(64.0f);
     rows.newDraft = placeLeftwards(100.0f);
@@ -60,8 +60,9 @@ ToolbarRows toolbarRows(const MakerLayout& layout, bool overworld)
     // The tools share the first row when it is wide enough, and otherwise have
     // the second for themselves.
     const float y = (wide ? firstRowTop : secondRowTop) * scale;
+    const bool shortResize = wide && layout.solutionButton && width < 1500.0f * scale;
     const float resizeWidth =
-        std::min((overworld ? 196.0f : 126.0f) * scale, width * 0.26f);
+        std::min((overworld ? 196.0f : shortResize ? 74.0f : 126.0f) * scale, width * 0.26f);
     const float resizeEnd = wide ? right : width - inset;
     rows.resize = { { resizeEnd - resizeWidth, y }, { resizeWidth, height } };
     const float cameraWidth = std::min(74.0f * scale, width * 0.14f);
@@ -115,7 +116,7 @@ struct ToolbarBuilder {
     bool wiring = connecting && !ordering;
     bool showingPalette = !connecting && state.panel == MakerPanel::Palette;
     // The narrowest toolbar keeps most of its controls in a menu.
-    bool narrow = layout.toolbar.size.x < toolbarOverflowWidth * scale;
+    bool narrow = toolbarOverflows(layout);
     Toolbar toolbar {};
 
     // One function for each group, in that order.
@@ -233,6 +234,10 @@ void ToolbarBuilder::addToolbarRows(const ToolbarRows& rows)
                   .bounds = rows.load,
                   .label = tr(MakerText::Load),
                   .enabled = state.campaignName.empty() || !state.overworld });
+    toolbar.add({ .command = MakerCommand::PlaySolution,
+                  .bounds = rows.playSolution,
+                  .label = tr(MakerText::PlaySolution),
+                  .enabled = layout.solutionButton });
     toolbar.add({ .command = MakerCommand::TestPlay,
                   .bounds = rows.testPlay,
                   .label = tr(MakerText::TestPlay),
@@ -394,7 +399,7 @@ void ToolbarBuilder::addPanelTabs()
 
 void ToolbarBuilder::addBoardControls()
 {
-    const float gap = controlGap * scale;
+    const float gap = toolbarControlGap * scale;
     const float inset = 10.0f * scale;
     const float space = std::max(0.0f, layout.board.size.x - 2.0f * inset);
     const float height =
@@ -462,7 +467,7 @@ void ToolbarBuilder::addFooterControls()
 void ToolbarBuilder::arrangeNarrow()
 {
     const float height = controlHeight * scale;
-    const float gap = controlGap * scale;
+    const float gap = toolbarControlGap * scale;
     const float inset = margin * scale;
     const float width = layout.toolbar.size.x;
     // Everything from the two rows goes into the menu, unless it is placed
@@ -470,8 +475,9 @@ void ToolbarBuilder::arrangeNarrow()
     for (auto& control : toolbar) {
         control.bounds = {};
         control.inOverflow =
-            control.command != MakerCommand::ConnectSelectors ||
-            state.overworld;
+            control.command == MakerCommand::ConnectSelectors ? state.overworld
+            : control.command == MakerCommand::PlaySolution   ? layout.solutionButton
+                                                              : true;
         if (control.command == MakerCommand::Help) break;
     }
     const auto place = [&](MakerCommand command, Vec2 at, float buttonWidth) {

@@ -80,6 +80,13 @@ void SolutionStoreQueue::flush() noexcept
     }
 }
 
+std::vector<solution::Solution> SolutionStoreQueue::find(
+    const Puzzle::Definition& definition, std::string_view name)
+{
+    flush();
+    return solution::findRecordings(std::filesystem::path(SOKOBAN_SOURCE_ROOT_DIR) / "solutions", definition, name);
+}
+
 void SolutionStoreQueue::reportFinishedJob()
 {
     const std::string name = std::move(jobName_);

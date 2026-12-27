@@ -45,10 +45,11 @@ namespace {
 
 [[nodiscard]] GpuDrawInstance portalFace(const PreparedIsoFace& face, float seconds)
 {
-    const bool beam = face.material == PreparedSurfaceMaterial::PortalBeam;
+    const PortalDrawMode mode = face.material == PreparedSurfaceMaterial::PortalBeam
+        ? PortalDrawMode::Beam : PortalDrawMode::Opening;
     return {
         .vertices = quadVertices(face.worldVertices, worldSpaceQuad),
-        .passData = { Vec4 { beam ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f } },
+        .passData = { Vec4 { shaderValue(mode), 0.0f, 0.0f, 0.0f } },
         .color = face.color,
         .normalAndAmbientRed = toVec4(face.normal, 0.0f),
         .materialOptions = { 0.0f, 1.0f, 1.0f, seconds },

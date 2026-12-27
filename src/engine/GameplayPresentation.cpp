@@ -351,19 +351,36 @@ void GameplayPresentation::advanceAnimations(float dt, const GameState& state)
     for (std::size_t index = 0; index < std::min(enemies_.size(), state.enemies.size()); ++index) {
         if (!rules::isLive(state.enemies[index])) continue;
         EnemyVisual& enemy = enemies_[index];
-        std::optional<Vec2> nearest;
-        for (std::size_t hero = 0; hero < std::min(players_.size(), state.players.size()); ++hero) {
-            if (state.players[hero].dead) continue;
-            const Vec2 offset = xy(players_[hero].motion.renderPosition) - xy(enemy.motion.renderPosition);
-            if (!nearest || lengthSquared(offset) < lengthSquared(*nearest)) nearest = offset;
-        }
-        if (!nearest || std::abs(nearest->x) + std::abs(nearest->y) <= 0.0001f) continue;
+        const std::optional<Vec2> gaze = enemyGaze(enemy, state);
+        if (!gaze || std::abs(gaze->x) + std::abs(gaze->y) <= 0.0001f) continue;
         // A rotator plate's turn holds until the next action begins (see
         // turnEnemies); otherwise the enemy faces the hero squarely.
         const Quat target = quatFromAxisAngle({ 0.0f, 0.0f, 1.0f },
-            std::atan2(-nearest->x, nearest->y) + enemy.rotatorYawOffsetRadians);
+            std::atan2(-gaze->x, gaze->y) + enemy.rotatorYawOffsetRadians);
         enemy.orientation = slerp(enemy.orientation, target, blend);
     }
+}
+
+std::optional<Vec2> GameplayPresentation::enemyGaze(EnemyVisual& enemy, const GameState& state) const
+{
+    const Vec2 from = xy(enemy.motion.renderPosition);
+    if (enemy.foe) {
+        const EntityId id = enemy.foe->id;
+        const auto* other = rules::findUnit(state.enemies, id);
+        const auto* turret = rules::findUnit(state.movables, id);
+        const EntityVisual* visual = visualOf(*enemy.foe);
+        if (visual && ((other && rules::isLive(*other)) || (turret && rules::isLive(*turret)))) {
+            return xy(visual->renderPosition) - from;
+        }
+        enemy.foe.reset();
+    }
+    std::optional<Vec2> nearest;
+    for (std::size_t hero = 0; hero < std::min(players_.size(), state.players.size()); ++hero) {
+        if (state.players[hero].dead) continue;
+        const Vec2 offset = xy(players_[hero].motion.renderPosition) - from;
+        if (!nearest || lengthSquared(offset) < lengthSquared(*nearest)) nearest = offset;
+    }
+    return nearest;
 }
 
 float GameplayPresentation::conveyorBeltScrollOffset(float stepDurationSeconds) const
@@ -516,12 +533,19 @@ void GameplayPresentation::faceHeroes(const GameplaySession::Action& action)
 // adds one; it just lets the enemy face the hero again.
 void GameplayPresentation::turnEnemies(const GameplaySession::Action& action)
 {
-    for (EnemyVisual& enemy : enemies_) enemy.rotatorYawOffsetRadians = 0.0f;
+    for (EnemyVisual& enemy : enemies_) {
+        enemy.rotatorYawOffsetRadians = 0.0f;
+        if (action.reversed) enemy.foe.reset();
+    }
     if (action.reversed) return;
     rules::forEachPair(action.before.enemies, action.after.enemies,
         [&](std::size_t index, const auto& before, const auto& after) {
+            const EntityId id = rules::idAt(action.before.enemies, index);
+            if (const auto foe = rules::foeKilledBeside(action.before, action.after, id)) {
+                if (EnemyVisual* fighter = enemy(id)) fighter->foe = foe;
+            }
             const auto turns = turned(after.quarterTurns, -static_cast<int>(before.quarterTurns));
-            EnemyVisual* visual = turns == 0 ? nullptr : enemy(rules::idAt(action.before.enemies, index));
+            EnemyVisual* visual = turns == 0 ? nullptr : enemy(id);
             // 3 clockwise quarter turns read as one counter-clockwise.
             if (visual) visual->rotatorYawOffsetRadians = (turns == 3 ? -1.0f : static_cast<float>(turns)) * (pi * 0.5f);
         });

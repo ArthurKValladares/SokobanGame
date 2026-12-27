@@ -80,7 +80,7 @@ void testBoardStaysOpen(const FontAtlas& font)
         std::vector<std::pair<UiRect, UiRect>> activeGlyphs;
         for (bool solved : { false, true }) {
             ui.beginFrame(viewport, UiPointerInput {});
-            CHECK(view.drawPlaytest(ui, playtest, solved) == MakerCommand::None);
+            CHECK(view.drawPlaytest(ui, playtest, { .solved = solved }).command == MakerCommand::None);
             ui.endFrame();
             std::vector<std::pair<UiRect, UiRect>> glyphs;
             for (const auto& command : ui.drawData().commands) {
@@ -341,9 +341,9 @@ void testPlaytestControls(const FontAtlas& font)
     };
     const auto drawTest = [&](UiPointerInput pointer = {}, bool solved = false) {
         ui.beginFrame(viewport, pointer);
-        const auto action = view.drawPlaytest(ui, playtest, solved);
+        const auto action = view.drawPlaytest(ui, playtest, { .solved = solved });
         ui.endFrame();
-        return action;
+        return action.command;
     };
     const Vec2 testPlay { viewport.x - 206.0f * scale, 31.0f * scale };
     const Vec2 returnToMaker { viewport.x - 100.0f * scale, 31.0f * scale };
@@ -1252,7 +1252,7 @@ void testPaletteGroupCollapse(const FontAtlas& font)
 
     CHECK(draw(click({ viewport.x - 206.0f, 31.0f })).command == MakerCommand::TestPlay);
     ui.beginFrame(viewport, click({ viewport.x - 100.0f, 31.0f }));
-    CHECK(view.drawPlaytest(ui, MakerView::playtestLayout(viewport), false) == MakerCommand::ReturnToMaker);
+    CHECK(view.drawPlaytest(ui, MakerView::playtestLayout(viewport), {}).command == MakerCommand::ReturnToMaker);
     ui.endFrame();
     (void)draw();
     CHECK(!row(TileType::Wall) && !row(TileType::CliffWall));
@@ -2800,6 +2800,18 @@ void testTilePropertyChoices(const FontAtlas& font)
     choose(TileType::WallStone08);
     const auto turn = click(156, 219);
     CHECK(turn.command == MakerCommand::SetTileRotation && turn.quarterTurns == 2);
+    // A wardrobe leads one way or the other, whichever quarter it was turned by.
+    for (const uint32_t turns : { 0U, 1U, 2U, 3U }) {
+        panel = { .cell = cell, .tile = TileType::WardrobeKnight, .rotationQuarterTurns = turns };
+        for (const uint32_t choice : { 0U, 1U }) {
+            const float x = choice == 0 ? 66.0f : 156.0f;
+            float y = 60.0f;
+            while (y < 400.0f && click(x, y).command != MakerCommand::SetTileRotation) y += 8.0f;
+            CHECK(click(x, y).command == MakerCommand::SetTileRotation && click(x, y).quarterTurns == choice);
+            (void)draw();
+            CHECK(selected(x, y) == (turns % 2 == choice));
+        }
+    }
     const auto grounds = makerPaletteVariants::tileVariants(TileType::Ground);
     panel = { .cell = cell, .tile = TileType::Ground, .variants = grounds };
     choose(TileType::GroundRock10);
@@ -3278,6 +3290,111 @@ void testMakerViewportAndOverworldMapControls(const FontAtlas& font)
     CHECK(click({ 710.0f, 68.0f }).command == Command::Close);
 }
 
+void testSolutionTimeline(const FontAtlas& font)
+{
+    TEST("the timeline of a solution reaches every move at any size");
+    UiContext ui(font);
+    MakerView view;
+    const std::string moves(300, 'R');
+    for (const Vec2 viewport : { Vec2 { 1920.0f, 1080.0f }, Vec2 { 1280.0f, 720.0f }, Vec2 { 480.0f, 600.0f } }) {
+        const auto layout = MakerView::playtestLayout(viewport, 1.0f, true);
+        CHECK(layout.board.position.y + layout.board.size.y == layout.footer.position.y);
+        CHECK(layout.footer.position.y + layout.footer.size.y == viewport.y);
+        CHECK(layout.board.size.y > 300.0f);
+        for (const std::size_t count : { std::size_t { 1 }, std::size_t { 76 }, moves.size() }) {
+            MakerTimeline timeline { .moves = std::string_view(moves).substr(0, count) };
+            const auto draw = [&](UiPointerInput pointer) {
+                ui.beginFrame(viewport, pointer);
+                const auto action = view.drawPlaytest(ui, layout, { .timeline = timeline });
+                ui.endFrame();
+                CHECK(std::ranges::all_of(ui.drawData().commands, [&](const UiDrawCommand& command) {
+                    return !intersects(command.rect, layout.board) ||
+                        (command.clip && !intersects(*command.clip, layout.board));
+                }));
+                return action;
+            };
+            const auto click = [&](Vec2 at) {
+                return draw({ .position = at, .pressedAt = at, .releasedAt = at });
+            };
+            // Pressed in the middle and dragged beyond both ends, over every
+            // move in turn.
+            const Vec2 middle { viewport.x * 0.5f, layout.footer.position.y + 25.0f };
+            (void)draw({ .position = middle, .down = true, .pressedAt = middle });
+            const auto drag = [&](float x) {
+                const auto action = draw({ .position = { x, 5.0f }, .down = true });
+                if (action.command == MakerCommand::ShowSolutionMove) timeline.made = action.made;
+                return timeline.made;
+            };
+            CHECK(drag(-50.0f) == 0);
+            std::size_t last = 0;
+            for (float x = 0.0f; x < viewport.x; x += viewport.x / 480.0f) {
+                const std::size_t made = drag(x);
+                CHECK(made == last || made == last + 1);
+                last = made;
+            }
+            CHECK(last == count);
+            const Vec2 away { 5.0f, 300.0f };
+            CHECK(draw({ .position = away, .releasedAt = away }).made == 0);
+            CHECK(draw({ .position = away }).command == MakerCommand::None);
+
+            const auto button = [&](int index) {
+                return click({ viewport.x * 0.5f + static_cast<float>(index - 2) * 50.0f,
+                                 layout.footer.position.y + 63.0f }).command;
+            };
+            timeline.made = 0;
+            CHECK(button(0) == MakerCommand::None && button(1) == MakerCommand::None);
+            CHECK(button(2) == MakerCommand::PlayOrPauseSolution);
+            CHECK(button(3) == MakerCommand::StepSolutionForward && button(4) == MakerCommand::ShowSolutionEnd);
+            timeline.made = count;
+            CHECK(button(0) == MakerCommand::ShowSolutionStart && button(1) == MakerCommand::StepSolutionBack);
+            CHECK(button(3) == MakerCommand::None && button(4) == MakerCommand::None);
+        }
+    }
+}
+
+void testPlaySolutionButton(const FontAtlas& font)
+{
+    TEST("the toolbar has room for Play Solution where there is a solution to play");
+    UiContext ui(font);
+    MakerView view;
+    // One row, two rows, two rows with nothing to spare, and a menu.
+    for (const float width : { 1920.0f, 1410.0f, 1409.0f, 762.0f, 480.0f }) {
+        const Vec2 viewport { width, 700.0f };
+        for (const bool shown : { true, false }) {
+            const auto layout = MakerView::layout(viewport, 1.0f, shown);
+            const auto click = [&](Vec2 at) {
+                ui.beginFrame(viewport, { .position = at, .pressedAt = at, .releasedAt = at });
+                const auto action = view.draw(ui, layout, {}, { .interactive = true });
+                ui.endFrame();
+                return action.command;
+            };
+            const auto has = [&](MakerCommand command, UiRect area) {
+                for (float y = area.position.y + 6.0f; y < area.position.y + area.size.y; y += 12.0f) {
+                    for (float x = area.position.x + 6.0f; x < area.position.x + area.size.x; x += 12.0f) {
+                        if (click({ x, y }) == command) return true;
+                    }
+                }
+                return false;
+            };
+            if (width >= 762.0f) {
+                CHECK(has(MakerCommand::PlaySolution, layout.toolbar) == shown);
+                for (const auto command : { MakerCommand::NewDraft, MakerCommand::Save, MakerCommand::Load,
+                         MakerCommand::TestPlay, MakerCommand::Campaigns, MakerCommand::Erase, MakerCommand::ResizeBoard })
+                    CHECK(has(command, layout.toolbar));
+                continue;
+            }
+            bool listed = false;
+            for (float y = 60.0f; y < viewport.y && !listed; y += 12.0f) {
+                if (!view.toolbarOverflowOpen()) (void)click({ 264.0f, 31.0f });
+                CHECK(view.toolbarOverflowOpen());
+                listed = click({ 230.0f, y }) == MakerCommand::PlaySolution;
+            }
+            CHECK(listed == shown);
+            (void)view.closeToolbarOverflow();
+        }
+    }
+}
+
 void testMakerToolbarOverflow(const FontAtlas& font)
 {
     TEST("makerToolbarOverflowOwnsInputAndRevealsCommands");
@@ -3500,6 +3617,8 @@ int main()
     testEditPlacedTileDecorations(font);
     testMakerProblems(font);
     testMakerViewportAndOverworldMapControls(font);
+    testPlaySolutionButton(font);
+    testSolutionTimeline(font);
     testMakerToolbarOverflow(font);
     testOverworldItemDialogs(font);
     std::cout << "MakerViewTests: " << checks - failures << " of " << checks

@@ -27,6 +27,7 @@
 #include "engine/PresentationSettings.hpp"
 #include "engine/PuzzleSelectorState.hpp"
 #include "engine/RenderFrameBuilder.hpp"
+#include "engine/SolutionPlayback.hpp"
 #include "engine/SolutionStore.hpp"
 #include "engine/SplatCanvas.hpp"
 #include "engine/render/RenderTypes.hpp"
@@ -112,7 +113,12 @@ public:
     {
         library.publishToSource(campaign, root, library.shipped().contentRoot);
     }
+    // A developer build records how each puzzle was solved in Test Play.
+    [[nodiscard]] virtual bool recordsSolutions() const { return false; }
     virtual void savePlaytestSolution(solution::SolveToStore solve) = 0;
+    // The ones that may solve the puzzle, the best first.
+    [[nodiscard]] virtual std::vector<solution::Solution> recordedSolutions(
+        const Puzzle::Definition&, std::string_view) { return {}; }
 
     // The window. A host without one returns null and zero sizes.
     [[nodiscard]] virtual SDL_Window* window() = 0;
@@ -135,6 +141,7 @@ public:
     virtual void configurePlaytest(
         GameplaySession& session,
         GameplayPresentation& presentation) = 0;
+    [[nodiscard]] virtual const AnimationCatalog* animations() const { return nullptr; }
     virtual void ensurePuzzleAssets(const Puzzle& puzzleBoard) = 0;
     virtual void setAtmosphere(const Puzzle& puzzleBoard) = 0;
     virtual void restoreAtmosphere() = 0;
@@ -196,6 +203,10 @@ public:
         PlaytestBoard board;
         std::optional<OverworldMap> overworld;
         std::optional<Puzzle> puzzle;
+        // Plays the board, when its solution is shown instead.
+        std::optional<solution::Playback> solution;
+        // How long the key for a step has been held.
+        float heldSeconds = 0.0f;
         std::unordered_map<uint32_t, MakerDraftStore::SavedPuzzle>
             selectorTargets;
         std::unordered_map<std::string, std::string> invalidPuzzles;
@@ -334,6 +345,11 @@ public:
         return playtest_ ? &*playtest_ : nullptr;
     }
     [[nodiscard]] bool tryEnterPlaytestSelector();
+    // While a solution is shown, this replaces what the player pressed, and how
+    // much time passes for the board. Left and right step through it, as do the
+    // arrow keys, confirm plays and pauses, and restart shows it from the start.
+    // Call before updatePlaytestGameplay().
+    void playSolution(GameplayLoop::InputFrame& input, const InputRouter::NavigationKeys& keys, float& dt);
     [[nodiscard]] GameplayLoop::UpdateResult updatePlaytestGameplay(
         const GameplayLoop::InputFrame& input,
         float dt);
@@ -746,6 +762,11 @@ private:
 
     // MakerControllerPlaytest.cpp.
     void startPlaytest();
+    void startSolution();
+    // Does what the timeline of a solution was asked for.
+    void controlSolution(const MakerPlaytestAction& action);
+    void finishEditsForPlaytest();
+    void openPlaytest(Puzzle puzzleBoard);
     void findPlaytestTargets(Playtest& playtest);
     void initializePlaytestBoard(
         PlaytestBoard& board,

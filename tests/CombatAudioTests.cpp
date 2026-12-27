@@ -90,6 +90,49 @@ void testMeleeContactAndDeathFollowTheProductionCatalog()
     }
 }
 
+void testFightsBetweenEnemiesAndTurretsEndAtTheBlow()
+{
+    const auto catalog = productionCatalog();
+    const float contact = catalog.attackContactSeconds();
+    CHECK(contact > 0.0f);
+    struct Fight {
+        const char* row;
+        std::size_t attacks;
+        std::size_t deaths;
+    };
+    for (const Fight& fight : { Fight { "C  NN", 2, 2 }, Fight { "C  Ne", 1, 1 }, Fight { "C  Nw", 1, 2 } }) {
+        TEST("a fight between enemies and turrets ends when the blow lands");
+        const auto puzzle = Puzzle::loadFromLayers({ { "....." }, { fight.row } }, "standoff audio");
+        const auto before = rules::initialState(puzzle);
+        const auto planned = plans::planStandoff(
+            puzzle, before, rules::unitsAtStandoff(puzzle, before), {}, 0.25f);
+        CHECK(planned.has_value());
+        if (!planned) continue;
+        ActionPlan action = planned->action;
+        GameplayPresentation presentation;
+        presentation.setAnimationCatalog(&catalog);
+        presentation.resetEntities(before);
+        action.presentation = presentation.buildActionPresentation(
+            action, planned->legs, &puzzle, &planned->portalTransits, 0.25f);
+        checkNear(action.presentation.durationSeconds, contact, "the action lasts until the blow");
+        std::vector<GameplaySoundCue> cues;
+        appendCombatCues(cues, puzzle, action, &catalog, planned->turretShots);
+        CHECK(count(cues, GameplaySound::EnemyAttack) == fight.attacks);
+        CHECK(count(cues, GameplaySound::UnitDestroyed) == fight.deaths);
+        for (const auto& cue : cues) checkNear(cue.triggerSeconds, contact, "everything is heard at the blow");
+
+        // The fighters look at each other and not at the hero, until it is over.
+        presentation.beginAction(action, before);
+        for (int frame = 0; frame < 200; ++frame) presentation.advanceAnimations(0.01f, before);
+        CHECK(presentation.enemies()[0].foe.has_value());
+        const auto east = quatFromAxisAngle({ 0.0f, 0.0f, 1.0f }, std::atan2(-1.0f, 0.0f));
+        const auto& turned = presentation.enemies()[0].orientation;
+        CHECK(std::abs(turned.x * east.x + turned.y * east.y + turned.z * east.z + turned.w * east.w) > 0.99f);
+        presentation.advanceAnimations(0.01f, action.after);
+        if (!action.after.enemies[0].dead) CHECK(!presentation.enemies()[0].foe.has_value());
+    }
+}
+
 void testYellowStoneBreakHasOneMaterialDestructionContact()
 {
     TEST("yellowStoneBreakHasOneMaterialDestructionContact");
@@ -544,6 +587,7 @@ void testLateSlideCombatCuesReachTheLiveLoopBeforeCommit()
 
 int main()
 {
+    testFightsBetweenEnemiesAndTurretsEndAtTheBlow();
     testYellowStoneBreakHasOneMaterialDestructionContact();
     testMeleeContactAndDeathFollowTheProductionCatalog();
     testProtectedMeleeContactIsAnImpactInsteadOfDeath();

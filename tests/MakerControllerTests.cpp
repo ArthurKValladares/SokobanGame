@@ -342,12 +342,13 @@ void testDebugViewTogglesEditorOverlays(const FontAtlas& font)
     const auto palette = MakerView::layout(viewportSize).palette;
     const auto layers = palette.position + Vec2 {70, palette.size.y - 19};
     const auto toggle = palette.position + Vec2 {100, 159};
-    CHECK(!build().showOccludedEntities);
+    using OccludedPieces = RenderFrameData::OccludedPieces;
+    CHECK(build().occludedPieces == OccludedPieces::Outlined);
     fixture.clickUi(layers);
     fixture.clickUi(toggle);
     {
         const auto frame = build();
-        CHECK(frame.showOccludedEntities);
+        CHECK(frame.occludedPieces == OccludedPieces::Highlighted);
         CHECK(std::ranges::any_of(frame.debugItemLabels, [&](const auto& label) { return label.cell == turret; }));
         CHECK(std::ranges::any_of(frame.debugItemLinks, [](const auto& link) {
             return link.style == RenderFrameData::DebugItemLink::Style::Sightline;
@@ -355,14 +356,14 @@ void testDebugViewTogglesEditorOverlays(const FontAtlas& font)
     }
     const auto switchMode = palette.position + Vec2 {palette.size.x - 40, 22};
     fixture.clickUi(switchMode);
-    CHECK(maker.session().overworld() && build().showOccludedEntities);
+    CHECK(maker.session().overworld() && build().occludedPieces == OccludedPieces::Highlighted);
     CHECK(!maker.session().hasUnsavedChanges() && !maker.session().canUndo());
     fixture.clickUi(switchMode);
     fixture.clickUi(layers);
     fixture.clickUi(toggle);
     {
         const auto frame = build();
-        CHECK(!frame.showOccludedEntities && frame.debugItemLabels.empty() && frame.debugItemLinks.empty());
+        CHECK(frame.occludedPieces == OccludedPieces::Outlined && frame.debugItemLabels.empty() && frame.debugItemLinks.empty());
     }
     CHECK(puzzle.editRevision() == revision && puzzle.editor().documentDefinition() == definition);
     CHECK(puzzle.undo() && tileAt(puzzle, turret) == TileType::Air && !puzzle.canUndo());
@@ -2278,7 +2279,7 @@ void testPuzzlePlaytestRecordsTheEditedDefinition(const FontAtlas& font)
     CHECK(maker.handleBack());
 
     const auto campaign = fixture.directory.root / "source" / "campaign";
-    fixture.host.repositoryRoot = campaign;
+    fixture.host.recording = true;
     startSolutionPlaytest(fixture);
     if (!maker.playing()) return;
     (void)maker.updatePlaytestGameplay({ .left = { .pressed = true } }, 0.0625f);
@@ -2322,11 +2323,144 @@ void testPuzzlePlaytestRecordsTheEditedDefinition(const FontAtlas& font)
     CHECK(report.passed() && report.puzzles == 1 && report.replayed == 1);
 }
 
+void testPlaySolutionShowsTheRecordedSolve(const FontAtlas& font)
+{
+    TEST("Play Solution plays the recorded solve of the open puzzle");
+    Fixture fixture(font);
+    auto& maker = fixture.maker;
+    auto& host = fixture.host;
+    const MakerDraftStore store(fixture.directory.root / "maker-drafts");
+    const Puzzle::Definition definition { .layers = { { "...." }, { "C  E" } } };
+    const auto saved = store.save("Straight On", definition);
+    CHECK(maker.session().loadDraft(store, saved.name, saved.id));
+    const Vec2 button = toolbarButton(font, MakerCommand::PlaySolution);
+
+    // A host that records nothing has no button there.
+    fixture.clickUi(button);
+    CHECK(!maker.playing());
+    CHECK(maker.handleBack());
+    host.recording = true;
+    fixture.frame({});
+    fixture.clickUi(button);
+    CHECK(!maker.playing());
+    CHECK(maker.session().status() == tr(MakerText::NoSolutionRecordedYet));
+
+    // The solve goes back once, which nobody has to see again.
+    const auto board = Puzzle::loadFromDefinition(definition, saved.name);
+    std::vector<solution::TimedFrame> frames;
+    for (const char key : std::string_view("RLRRR")) {
+        solution::TimedFrame frame { .elapsedSeconds = 1.0f };
+        (key == 'R' ? frame.input.right : frame.input.left).pressed = true;
+        frames.push_back(frame);
+        frames.push_back({ .input = {}, .elapsedSeconds = 1.0f });
+    }
+    auto recorded = solution::recordTimed(board, definition, frames, saved.name);
+    CHECK_MESSAGE(recorded.solved, recorded.error.c_str());
+    solution::Solution outdated;
+    outdated.run.frames.push_back({ .input = {}, .elapsedSeconds = 1.0f });
+    host.recordings = { outdated };
+    fixture.clickUi(button);
+    CHECK(!maker.playing());
+    CHECK(maker.session().status() == tr(MakerText::RecordedSolutionNoLongerWorks));
+
+    host.recordings.push_back(std::move(recorded.solution));
+    fixture.clickUi(button);
+    CHECK(maker.playing());
+    if (!maker.playing()) return;
+    const auto watch = [&](GameplayLoop::InputFrame player) {
+        for (int frame = 0; frame < 600; ++frame) {
+            float seconds = 1.0f / 60.0f;
+            maker.playSolution(player, {}, seconds);
+            if (maker.updatePlaytestGameplay(player, seconds).draftSolved) return true;
+            // Nobody else walks the hero.
+            player = { .up = { .pressed = true, .down = true }, .cycleHeroPressed = true };
+        }
+        return false;
+    };
+    CHECK(watch({}));
+    CHECK(maker.playtest()->board.session.playerMoveCount() == 3);
+    CHECK(watch({ .restartPressed = true }));
+    CHECK(maker.playtest()->board.session.playerMoveCount() == 3);
+    // Watching is not solving.
+    CHECK(host.playtestSolutions.empty());
+
+    // Its keys. A step ends by itself, and a held key goes on.
+    const auto& shown = *maker.playtest()->solution;
+    const auto& session = maker.playtest()->board.session;
+    const auto play = [&](GameplayLoop::InputFrame player, int frames, InputRouter::NavigationKeys keys = {}) {
+        for (int frame = 0; frame < frames; ++frame) {
+            float seconds = 1.0f / 60.0f;
+            auto input = player;
+            maker.playSolution(input, keys, seconds);
+            if (maker.updatePlaytestGameplay(input, seconds).draftSolved) maker.playtest()->board.solved = true;
+            player.left.pressed = player.right.pressed = player.interactPressed = false;
+            keys.left.pressed = keys.right.pressed = keys.activatePressed = false;
+        }
+    };
+    const auto heroAt = [&] { return session.state().players.front().cell.x; };
+    maker.playtest()->board.solved = true;
+    play({ .left = { .pressed = true } }, 60);
+    CHECK(shown.made() == 2 && heroAt() == 2 && !maker.playtest()->board.solved);
+    play({ .left = { .pressed = true, .down = true } }, 60);
+    CHECK(shown.made() == 0 && heroAt() == 0);
+    play({ .right = { .pressed = true } }, 60);
+    CHECK(shown.made() == 1 && heroAt() == 1);
+    // The arrow keys and Enter do the same, whatever the hero walks with.
+    play({}, 60, { .right = { .pressed = true } });
+    CHECK(shown.made() == 2 && heroAt() == 2);
+    play({}, 60, { .left = { .pressed = true, .down = true } });
+    CHECK(shown.made() == 0 && heroAt() == 0);
+    play({}, 5, { .activatePressed = true });
+    CHECK(shown.playing());
+    play({}, 60, { .activatePressed = true });
+    // From the start, it waits a moment before the first move.
+    CHECK(!shown.playing() && shown.made() == 0 && heroAt() == 0);
+    play({ .right = { .pressed = true } }, 60);
+    play({ .interactPressed = true }, 5);
+    CHECK(shown.playing());
+    play({ .interactPressed = true }, 60);
+    CHECK(!shown.playing() && shown.made() == 2 && heroAt() == 2);
+
+    // Its timeline: a cell for the start and one for each move, and the
+    // buttons below them.
+    fixture.frame({});
+    const auto bar = MakerView::playtestLayout(viewportSize, 1.0f, true).footer;
+    const float middle = bar.position.x + bar.size.x * 0.5f;
+    const auto clickCell = [&](float cell) {
+        fixture.clickUi({ middle + (cell - 1.5f) * 34.0f, bar.position.y + 25.0f });
+    };
+    const auto clickButton = [&](float button) {
+        fixture.clickUi({ middle + (button - 2.0f) * 50.0f, bar.position.y + 63.0f });
+    };
+    clickCell(3);
+    CHECK(shown.made() == 3 && heroAt() == 3 && maker.playtest()->board.solved);
+    clickCell(1);
+    CHECK(shown.made() == 1 && heroAt() == 1 && !maker.playtest()->board.solved);
+    clickButton(3);
+    play({}, 60);
+    CHECK(shown.made() == 2 && heroAt() == 2);
+    clickButton(1);
+    play({}, 60);
+    CHECK(shown.made() == 1 && heroAt() == 1);
+    clickButton(4);
+    CHECK(shown.made() == 3 && heroAt() == 3);
+    clickButton(0);
+    CHECK(shown.made() == 0 && heroAt() == 0);
+    clickButton(2);
+    CHECK(shown.playing());
+    play({}, 600);
+    CHECK(!shown.playing() && heroAt() == 3 && maker.playtest()->board.solved);
+
+    fixture.frame({});
+    CHECK(maker.handleBack());
+    CHECK(!maker.playing() && maker.editing());
+}
+
 void testSelectorPlaytestRecordsOnlyTheAttachedPuzzle(const FontAtlas& font)
 {
     TEST("selector playtest records the attached puzzle from each entry");
     Fixture fixture(font);
-    fixture.host.repositoryRoot = fixture.directory.root / "source" / "campaign";
+    fixture.host.recording = true;
     const MakerDraftStore store(fixture.directory.root / "maker-drafts");
     const auto saved = store.save("West Exit", { .layers = { { ".." }, { "EC" } } });
     auto& maker = fixture.maker;
@@ -3134,6 +3268,7 @@ int main()
     testBoardCursorMovesAndUsesTheTool(font);
     testTestPlayBorrowsTheHostAndReturns(font);
     testPuzzlePlaytestRecordsTheEditedDefinition(font);
+    testPlaySolutionShowsTheRecordedSolve(font);
     testSelectorPlaytestRecordsOnlyTheAttachedPuzzle(font);
     testEditFrameShowsTheBoardBeingEdited(font);
     testResizePanelChangesTheChosenSides(font);

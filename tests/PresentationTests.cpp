@@ -3840,8 +3840,8 @@ void testEditorOccludedEntityVisualization()
     };
     const auto disabled = build(false);
     const auto enabled = build(true);
-    CHECK(!disabled.showOccludedEntities);
-    CHECK(enabled.showOccludedEntities);
+    CHECK(disabled.occludedPieces == RenderFrameData::OccludedPieces::Outlined);
+    CHECK(enabled.occludedPieces == RenderFrameData::OccludedPieces::Highlighted);
     CHECK(std::ranges::equal(disabled.tiles, enabled.tiles));
     CHECK(std::ranges::count_if(enabled.tiles, [&](const auto& tile) {
         return tile.cell == end && tile.interactionOutline;

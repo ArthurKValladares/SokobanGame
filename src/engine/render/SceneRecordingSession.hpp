@@ -3,8 +3,10 @@
 #include "engine/render/BackgroundIslands.hpp"
 #include "engine/render/MaterialRenderPolicy.hpp"
 #include "engine/render/OpaqueDrawSorter.hpp"
+#include "engine/render/OutlineConfig.hpp"
 #include "engine/render/VulkanGpuProfiler.hpp"
 #include "engine/render/VulkanModelResources.hpp"
+#include "engine/render/VulkanOcclusionQueries.hpp"
 #include "engine/render/VulkanPipelineFactory.hpp"
 #include "engine/render/VulkanPostTargets.hpp"
 #include "engine/render/VulkanRenderConstants.hpp"
@@ -40,17 +42,31 @@ struct VulkanSceneRecorder::Scratch {
         bool mirrorGhost = false;
     };
 
+    // A piece that may show through what stands in front of it.
+    struct OccludablePiece {
+        const RenderFrameData::Tile* tile = nullptr;
+        Aabb bounds {};
+        // Of its own near side, and of the nearest piece that does not count
+        // as hiding it: whoever stands on a plate covers it, no more.
+        float ownDepth = 0.0f;
+        float depth = 0.0f;
+        // The pieces of one object, such as a gate, are hidden or not as one.
+        uint32_t object = 0;
+    };
+
     std::vector<ModelCandidate> modelCandidates;
     std::vector<ModelDraw> modelDraws;
     std::vector<OpaqueDrawSortItem> orderedModelDraws;
     std::vector<OpaqueDrawBatch> modelBatches;
+    std::vector<OccludablePiece> occludablePieces;
 
     [[nodiscard]] uint64_t capacityBytes() const
     {
         return modelCandidates.capacity() * sizeof(ModelCandidate) +
             modelDraws.capacity() * sizeof(ModelDraw) +
             orderedModelDraws.capacity() * sizeof(OpaqueDrawSortItem) +
-            modelBatches.capacity() * sizeof(OpaqueDrawBatch);
+            modelBatches.capacity() * sizeof(OpaqueDrawBatch) +
+            occludablePieces.capacity() * sizeof(OccludablePiece);
     }
 };
 
@@ -107,9 +123,11 @@ private:
         // The preview and the mirror replay share the code and must not
         // overwrite them later in the frame.
         bool timed = false;
-        // A copy of the scene's depth to draw faceted outlines against, for
+        // A copy of the scene's depth for the outlines that write to it, in
         // the pass that draws nothing else.
         VkImageView outlineDepth = VK_NULL_HANDLE;
+        // Draws no color: it counts samples, for the pass after it.
+        bool counts = false;
 
         [[nodiscard]] bool isometric() const
         {
@@ -208,6 +226,18 @@ private:
     void pushConstants(const GpuDrawInstance& constants) const
     {
         pushConstants(&constants, sizeof(constants));
+    }
+    // Counts a growth, so that a frame that reallocates recorder scratch shows
+    // up in the statistics.
+    template <typename T>
+    void clearAndReserveScratch(std::vector<T>& values, std::size_t size)
+    {
+        const std::size_t oldCapacity = values.capacity();
+        values.clear();
+        values.reserve(size);
+        if (values.capacity() != oldCapacity) {
+            ++stats_.recorderScratchGrowths;
+        }
     }
     // Records one draw's parameters and returns the index a shader reads them
     // back at. Only the shadow and the full-screen pipelines push them.
@@ -345,8 +375,6 @@ private:
     void drawModel(const VulkanModelResources::MeshView& mesh, uint32_t instance);
     void drawModelInstances(
         const VulkanModelResources::MeshView& mesh, uint32_t firstInstance, uint32_t count);
-    template <typename T>
-    void clearAndReserveScratch(std::vector<T>& values, std::size_t size);
 
     // ---- SceneRecordingOutlines.cpp ----
     enum class OutlinePass : uint8_t {
@@ -358,16 +386,28 @@ private:
     };
     [[nodiscard]] static bool hasInteractionOutline(const Tile& tile);
     [[nodiscard]] bool hasFacetedOutlines(const RenderFrameData& frame) const;
-    void recordFacetedOutlines(ScenePass pass);
+    [[nodiscard]] bool showsOccludedPieces(const RenderFrameData& frame) const;
+    void recordLastOutlines(ScenePass pass);
+    [[nodiscard]] float renderPixelsPerDisplayPixel() const;
     void drawInteractionOutlines(const ScenePass& pass, OutlinePass outlines);
     void drawBlurredSolidDepth(const ScenePass& pass);
     void drawDebugView(const ScenePass& pass);
-    void drawOccludedEntities(const ScenePass& pass);
+    void drawPortalOpenings(const ScenePass& pass, PortalDrawMode mode);
+    void collectOccludablePieces(const ScenePass& pass);
+    void countHiddenSamples(ScenePass pass);
+    template <typename Draw>
+    void countSamples(uint32_t query, Draw&& draw);
+    [[nodiscard]] Vec4 occlusionRule(
+        const config::OccludedPieceStyle& style, uint32_t object) const;
+    void drawOccludedPieces(const ScenePass& pass);
     void drawDebugLinks(const ScenePass& pass);
     [[nodiscard]] bool outlineReady(const Tile& tile) const;
     // The tile's shape in one of the outline shaders' modes; see Outline.glsl.
-    void drawOutlineShape(
-        const Tile& tile, float animationTimeSeconds, Vec4 options, Vec4 color);
+    void drawOutlineShape(const Tile& tile, float animationTimeSeconds,
+        Vec4 options, Vec4 color, Vec4 silhouette = {}, Vec4 occlusion = {});
+    [[nodiscard]] uint32_t writeOutlineShape(const Tile& tile, float animationTimeSeconds,
+        Vec4 options, Vec4 color, Vec4 silhouette = {}, Vec4 occlusion = {});
+    void drawOutlineShape(const Tile& tile, uint32_t instance);
 
     // ---- SceneRecordingUi.cpp ----
     struct OverlayTarget {
@@ -391,6 +431,7 @@ private:
 
     const VkDevice device_;
     VulkanGpuProfiler& gpuProfiler_;
+    VulkanOcclusionQueries& occlusionQueries_;
     VulkanSwapchainResources& swapchain_;
     VulkanShadowPass& shadowPass_;
     VulkanColorTarget& cloudLightMap_;
@@ -413,6 +454,10 @@ private:
     // Whether the main view keeps its mirror previews for after the fog.
     bool mirrorPreviewOverFog_ = false;
     uint64_t pointShadowDrawInstanceReserve_ = 0;
+    // Where the sample counts of the view's portals begin, and after them its
+    // objects', two draw instances for each. Nothing where none were counted.
+    std::optional<uint32_t> sampleCounts_;
+    uint32_t countedPortals_ = 0;
     // Filled afresh by every pass that draws the sky, in the frame's arena.
     BackgroundIslandField islands_;
 };

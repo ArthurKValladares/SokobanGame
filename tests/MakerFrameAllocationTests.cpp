@@ -304,6 +304,42 @@ void testPlaytest(const FontAtlas& font)
     checkFrames("maker_playtest", fixture);
 }
 
+void testSolution(const FontAtlas& font)
+{
+    Fixture fixture(font);
+    auto& maker = fixture.maker;
+    const MakerDraftStore store(fixture.directory.root / "maker-drafts");
+    const Puzzle::Definition definition { .layers = { { "......" }, { "C    E" } } };
+    const auto saved = store.save("Straight On", definition);
+    CHECK(maker.session().loadDraft(store, saved.name, saved.id));
+    const auto board = Puzzle::loadFromDefinition(definition, saved.name);
+    std::vector<solution::TimedFrame> frames(10, { .elapsedSeconds = 1.0f });
+    for (std::size_t i = 0; i < frames.size(); i += 2) frames[i].input.right.pressed = true;
+    auto recorded = solution::recordTimed(board, definition, frames, saved.name);
+    CHECK_MESSAGE(recorded.solved, recorded.error.c_str());
+    fixture.host.recording = true;
+    fixture.host.recordings.push_back(std::move(recorded.solution));
+    fixture.frame({});
+    fixture.clickUi(toolbarButton(font, MakerCommand::PlaySolution));
+    CHECK(maker.playing());
+    if (!maker.playing()) return;
+    checkFrames("maker_solution", fixture);
+    // Deciding what to press, from the first key to the last. A move itself
+    // is an event of the game, and not looked at here.
+    allocationTracker::reset();
+    bool solved = false;
+    for (std::uint64_t index = 1; index <= 600 && !solved; ++index) {
+        GameplayLoop::InputFrame input;
+        float seconds = 1.0f / 60.0f;
+        allocationTracker::beginFrame(index);
+        maker.playSolution(input, {}, seconds);
+        allocationTracker::endFrame();
+        solved = maker.updatePlaytestGameplay(input, seconds).draftSolved;
+    }
+    CHECK(solved);
+    CHECK_MESSAGE(allocationTracker::totals().count == 0, "maker_solution_keys");
+}
+
 } // namespace
 
 int main()
@@ -316,6 +352,7 @@ int main()
     testOverworldWorkspace(font);
     testTileUsage(font);
     testPlaytest(font);
+    testSolution(font);
     std::cout << "MakerFrameAllocationTests: " << checks - failures << " of " << checks << " checks passed\n";
     return failures != 0 ? 1 : 0;
 }

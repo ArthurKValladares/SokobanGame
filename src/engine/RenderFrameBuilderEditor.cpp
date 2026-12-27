@@ -167,7 +167,7 @@ public:
     EditorDebugView(const Input& input, const EditedBoard& board, RenderFrameData& frame, FrameArena* arena)
         : input_(input), board_(board), frame_(frame)
     {
-        frame.showOccludedEntities = true;
+        frame.occludedPieces = RenderFrameData::OccludedPieces::Highlighted;
         if (arena) {
             frame.debugItemOutlines = { *arena, RenderFrameData::tileCapacity };
             frame.debugItemLinks = { *arena, RenderFrameData::debugItemLinkCapacity };
@@ -1257,6 +1257,7 @@ private:
         const PresentationSettings& settings = input_.settings;
         RenderFrameData frame = arena_ ? RenderFrameData(*arena_) : RenderFrameData {};
         frame.viewMode = RenderViewMode::Isometric3D;
+        frame.occludedPieces = RenderFrameData::OccludedPieces::Outlined;
         const CameraAngles angles = document.cameraAngles.value_or(CameraAngles {});
         frame.cameraPitchDegrees = angles.pitchDegrees;
         frame.cameraYawDegrees = angles.yawDegrees;

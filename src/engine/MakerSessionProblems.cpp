@@ -2,6 +2,7 @@
 
 #include "engine/AuthoredRecords.hpp"
 #include "engine/LinkColors.hpp"
+#include "engine/PieceVisibility.hpp"
 #include "engine/TileTypes.hpp"
 #include "engine/text/MakerText.hpp"
 
@@ -85,6 +86,7 @@ public:
         reportLoose(devices_, ProblemKind::UnwiredDevice, MakerText::NoConnectedSignalSource);
         reportSelectors(nameExists, idExists);
         reportUnlockLinks();
+        reportHidden();
         return std::move(problems_);
     }
 
@@ -237,6 +239,19 @@ private:
         }
     }
 
+    // An overworld's camera follows the hero, so nothing on it stays hidden.
+    void reportHidden()
+    {
+        for (const Screen& screen : screens_) {
+            if (screen.id) continue;
+            for (const PieceView& piece : pieceViews(screen.definition)) {
+                if (!piece.hidden()) continue;
+                report(ProblemKind::HiddenPiece, std::nullopt, piece.cell,
+                    trf(MakerText::HiddenFromTheCamera, { { "tile", wiringTileName(piece.tile) } }));
+            }
+        }
+    }
+
     std::span<const Screen> screens_;
     std::vector<Problem> problems_;
     bool hasStart_ = false;
@@ -248,6 +263,12 @@ private:
 };
 
 } // namespace
+
+std::vector<MakerSession::Problem> MakerSession::problemsOf(const Puzzle::Definition& puzzle)
+{
+    const Screen screen { std::nullopt, {}, puzzle };
+    return ProblemFinder({ &screen, 1 }).find({}, {});
+}
 
 std::vector<MakerSession::Problem> MakerSession::problems(
     const std::function<bool(std::string_view)>& savedDraftExists,

@@ -1,0 +1,324 @@
+# What makes a good level
+
+For anyone, agent or person, who makes or changes a puzzle. It holds what the
+owner asked for, what twenty test levels taught us, and the checks a level has
+to pass before the owner sees it. Started 2026-12-26. Add to it when the owner
+judges a level, and keep apart what they said from what we concluded.
+
+[level-tools.md](level-tools.md) has the tools for the steps below: drawing a
+board as text, checking it, playing moves on it, taking pictures and adding it to
+the Maker.
+
+The evidence is small: twenty levels, fifteen of them judged, by one person. Treat the
+rules as settled and the findings as the best guess so far.
+
+## The owner's rules
+
+1. **One idea.** Every level has an idea it wants to communicate to the player,
+   and everything in the level is focused on it. This is the most important
+   rule.
+2. **No distractions** means exactly two things: no mechanic that has nothing
+   to do with the idea, and no geometry with a shape that does not matter to
+   the solution. It does not mean short or easy.
+   **It does not mean cramped either.** After twenty levels: "a lot of them feel a
+   bit cramped, maybe because we are taking the "no distractions" direction a bit
+   too far. We can still have a level with no distractions and no cheat solutions
+   while giving it a bit of room to breathe." Open floor in a plain shape is not a
+   distraction. Do not cut a board down to the cells its solution uses.
+3. **Explore the idea deeply.** Do not stop at showing the trick once. Combine
+   it with a second element that opens new possibilities, such as mirrors with
+   a green beam.
+4. **The solution is not obvious.** There should be many things to try, and the
+   right order should not be visible at once.
+5. **Use what the game has and the levels do not.** Prefer mechanics and pairs
+   of mechanics that few levels use. Tile Usage in the Maker shows the counts,
+   and `sokoban_level_tool usage` also says which pairs no level has.
+
+## The verdicts so far
+
+| Level | Idea | Moves | Changes | Luck | Dead ends | Verdict |
+| --- | --- | --- | --- | --- | --- | --- |
+| New 1 to 5 | one beam or throw trick each | 9 to 15 | 3 to 5 | 2 to 8 | 33 to 85% | "an okay start"; ideas not explored enough |
+| New 6 | orange beam, skipping crystals | 40 | 13 | 10 | 65% | obvious |
+| New 7 | pink beam, mirrors | 26 | 5 | 5 | 66% | obvious |
+| New 8 | yellow beam, a bridge of rocks | 39 | 10 | 12 | 91% | obvious |
+| New 9 | green beam, mirrors, a sealed room | 37 | 5 | 7 | 68% | the best of the first ten: "slightly more non-obvious" |
+| New 10 | throwing rocks along a line | 26 | 7 | 8 | 77% | obvious |
+| New 11 | the Thief on crumbling floor | 28 | 16 | 17 | 99% | great |
+| New 12 | the Bard, rocks and walls | 38 | 18 | 19 | 0% | great |
+| New 13 | portals that turn a push | 40 | 10 | 21 | 71% | "a bit simpler than the rest", but "still a very decent level" |
+| New 14 | two pistons on one plate | 40 | 11 | 22 | 49% | none yet |
+| New 15 | linked rocks and portals | 49 | 15 | 26 | 83% | great |
+| New 16 | the Bard, a green lamp and a rock | 46 | 29 | 18 | 11% | none yet |
+| New 17 | the Bard, enemies and turrets that fight each other | 60 | 46 | 34 | 37% | made again for new rules, none yet |
+| New 18 | ice, a lever, two lock plates that take turns | 65 | 18 | 34 | 62% | none yet |
+| New 19 | linked rocks, a lock plate and its switch | 65 | 26 | 34 | 31% | none yet |
+| New 20 | a wardrobe that leads one way (Paladin or Thief) | 76 | 24 | 34 | 54% | made again for new rules, none yet |
+| New 21 | the Cleric, a blue lamp and a mirror on turntables, enemies, a turret | 77 | 22 | 38 | 98% | none yet |
+| New 22 | two turrets on turntables, a rock, an enemy | 80 | 27 | 35 | 76% | none yet |
+| New 23 | two ice blocks, a piston, portals | 84 | 16 | 33 | 65% | none yet |
+| New 24 | the Thief, two pistons, ice and a rock | 70 | 28 | 26 | 5% | none yet |
+| New 25 | the Cleric and the Paladin, enemies, a turret, a gap | 65 | 5 | not measured | 71% | none yet |
+
+- **Moves** is the length of the shortest solution.
+- **Changes** is how often the board itself has to change on the way. Walking
+  does not count. Pushing a rock does, and so does a floor tile breaking.
+- **Luck** is how unlikely a player who changes things at random is to get
+  there: 10 means about 1 in 2^10.
+- **Dead ends** is the share of the reachable boards from which the level can
+  no longer be solved.
+
+`sokoban_level_tool solve` and `rate` measure all four.
+
+## What we learned
+
+- **Length is not difficulty.** New 6 and New 8 are longer than New 9 and were
+  obvious. Walking adds moves and no thought. Count changes instead.
+- **The three great levels have the most changes, 15 to 18, and a luck of at
+  least 17.** Aim there. It is a filter and not a proof: New 9 has 5 changes
+  and beat New 6, which has 13.
+- **In a great level the idea is at work all the time.** In New 12, a rock the
+  hero does not touch moves in 20 of the 28 steps that move a rock. In New 15
+  it is 12 of 15. In New 11 every crossing destroys floor, half of all changes.
+  In New 13, which the owner found simpler, a rock goes through the portals
+  once in 10 pushes. If the idea appears once or twice, the rest is an ordinary
+  block puzzle around it.
+- **The solution should have to go backwards.** In New 5 and New 10, both
+  obvious, no push ever takes the rocks further from the plates. In New 11 to
+  15 some do, even in the shortest solution: 8 of 28 in New 12, 6 of 15 in New
+  15. When every push that looks like progress is progress, the player only has
+  to follow it.
+- **Dead ends are not needed.** New 12 has none and is great. It is hard
+  because it has 957 arrangements and little that says which is closer.
+- **Bare rooms work, and they need not be small.** The great levels have about 20
+  to 30 floor cells, two or three things to move and two or three plates. The
+  difficulty comes from how the pieces interact, not from how many there are.
+  The owner then found many of the levels "a bit cramped". New 21 to 25 have 46
+  to 53 open cells with as few pieces, and score as well: in an open room the
+  pieces themselves are the walls. (The owner has not judged these yet.)
+- **More room gives more ways around the idea.** Most open boards we tried had a
+  short solution that skipped it, so check for that first. It also adds
+  walking: the first good boards took 120 moves. Ask the search for less than
+  about 85.
+- **A routine that repeats is not depth.** Some ice boards scored very well because
+  both blocks had to be taken round the same seven steps. Count how often the
+  same thing goes from the same cell to the same cell, and drop those boards.
+- **With two heroes, count the switches too.** On New 25 only five things ever
+  change, and it takes 19 switches between the heroes. What matters there is where
+  the two stand, which "changes" and "luck" do not see.
+- **Join mechanics that act on each other.** New 16 to 20 were asked to be more
+  complex, with more mechanics together, "but without going too far". What worked
+  was three or four kinds of thing of which each changes what another does: the
+  lever swaps which of two locks stops the ice, a linked rock on the switch
+  holds its twin still. Adding a mechanic that only stands beside the others
+  made boards longer and not harder. (Our conclusion. The owner has not judged
+  these five yet.)
+- **An idea is one sentence about a consequence**, not the name of a mechanic.
+  "Everything near you copies your steps, so use walls to change the distance"
+  is an idea. "A level with the Bard" is not.
+
+## What the great levels look like
+
+`#` wall, `~` crumbling floor, `R` rock, `P` plate, `G` gate, `E` goal, a space
+is a gap. All plates of a level open its one gate together.
+
+```text
+New 11 (T is the Thief)   New 12 (B is the Bard)   New 15 (C is the Paladin)
+
+  .~.~.                     ######                   a.s.  ....
+  .~T~.                     #.#RB#                   #...  .a..
+  P~R~P                     #....#                   w..P  ...P
+  R~P~R                     #...P#                         C...
+    G                       #....#                          G
+    E                       #P.#R#                          E
+                            ##G###
+                              E
+
+                                    a: linked rocks, which move together
+                                    s, w: a portal on the near edge of its
+                                          cell, and one on the left edge
+```
+
+Shortest solutions, in moves up, down, left and right:
+
+- New 11: `LLDUURRDURRDDULDDLULLDRRUDDD`
+- New 12: `DDDLULDDURRDUUULLLDDRRLLUUUDDDRRLUDDDD`
+- New 15: `UURURDRDLDLULURURDLDDRURULULDLDRDRURULULDLDRRDLDD`
+
+## The fourth set
+
+Not judged yet, so not examples to copy. The owner played it and changed two rules
+because of it: enemies fight each other and turrets, and a wardrobe has a
+direction and closed sides. New 17 and New 20 were made again for that. `L` lever, `i` ice, `K` a lock plate that
+is on, `k` one that is off, `s` the plate that switches the lock, `r` linked rocks,
+`w` the Thief's wardrobe, which leads from top to bottom, `N` enemy, `^` `>` turrets
+that shoot up and to the right, `l` a lamp that shines green light down. New 16 also has a gem out of reach, not drawn.
+
+```text
+New 16      New 17      New 18      New 19      New 20
+
+#######     #######     ..C.##.     #######     .R...
+###R..#     #>#N.##     .KLi...     #k.P..#     . w.
+#.....#     #.N..^#     .PiP.k.     #.C.s.#      P..P
+#...B.#     #.....#     .#.....     #Pr...#     ...RC
+#l..###     #..N#B#        G        #.r.#.#       G
+#######     ###G###        E        ###G###       E
+ E             E                       E
+```
+
+- New 16: `UUDLUDDRRUULLDDULLRRDRLDURRDDUULLLLDRRURDLLLDD`
+- New 17: `UDULURLUDDLDURUUDLDLRRULLDRRUUDDRLLDUUURDDLDLLRRULLDRUUDRDDD`
+- New 18, where `A` pulls the lever:
+  `DALDRUADRRULLAULDLDRURADDRRRURULLLLAULDLDRURADDRRURULLLAULDRDDRDD`
+- New 19: `LDRRURRDLLDLURUULLDRRRURDDLLDLUURULRRDRDLLULDLDRULURRRDRUDLLLDRDD`
+- New 20: `LLLURUURDDLUDDRURDLLUUURDDLDRUUULDDDLRRULUUDURDDDLLURRUULDDDRLLURUUDURDDLDDD`
+
+## The fifth set
+
+Asked for: harder, underused mechanics, even more of them together, and room to
+breathe. Not judged yet, so not examples to copy. `b` is the plate that turns every
+turntable (a clockwise rotator) by a quarter, or pushes out every piston. `N` enemy,
+`X` an enemy gate, `^` `>` `v` turrets, `[` `}` `{` pistons that push to the right, to
+the left and up, `I` ice, `o` and `u` portals on the upper and on the left edge of
+their cell, `T` the Thief, `c` the Cleric. In New 21, `l` is a blue lamp that shines to
+the right and `m` a mirror, both on turntables, and the gem is out of reach and not
+drawn. In New 22 both turrets are on turntables.
+
+```text
+New 21        New 22        New 23        New 24        New 25
+
+##########    ##########    ##########    ##########    .....   .....#
+#........#    #.C.....^#    #....o.P.#    #...P....#    .....   v....#
+#...N.c..#    #........#    #........#    #[.......#    ....N  ......XEE
+#.....lm.#    #.>..R...#    #.#...I..#    #....b...#    .cC..   .....#
+#...b....#    #........#    #......b##    #.....{..#    ......N .....#
+#.....>..#    #....b...#    #..C..}..#    #.......P#
+#...N....#    #....N.#.#    #u..P.I..#    #RIT.....#
+#####X####    #####X####    #####G####    #####G####
+     E             E             E             E
+```
+
+- New 21: she can push only in the light, so the light has to be turned to where the
+  work is. Then the lamp has to leave its turntable to the turret.
+  `RDDLLLRDDRULULURRLDLUDUDURURRRDDLLDLURRDLLLLDRRUULRRURDLLLURDLUDUDRRRULLDDDDD`
+- New 22: every step on the plate turns both turrets. They have to shoot the enemy,
+  and then each other.
+  `DDDRRRRULULDDLLLDDRUURRDLDRURUUULLLLDRRRRURRDLLDDUDUDUULLDDRRUDUDULLLUUDDDDRRRDD`
+- New 23: nothing stops the ice but the other ice, so each block is the brake of the
+  other.
+  `DLLLRDRDDDLLLUURRURDDRDLLLRRUULLLLLLDURRDDLLLDDRRDDLLRRUUUULLURULURDRDRRRRUULLLDRDDD`
+- New 24: the Thief cannot push anything. The pistons can, but only when something
+  holds the plate.
+  `ULUUUURDDDDDLRRRRULUUUURDRDRDLULLULDRDDLULLLURUURRRLLDDRRURDRRDDDLLLDD`
+- New 25: whatever attacks the two carries them over the gap, and all of it has to be
+  gone before the gate opens. `C` switches to the other hero, and the Cleric begins.
+  `CUCRRCDRRRRRURRUULDRDLCLCDLLLLDLCRCURRRDRRCDCLLLLCUCLUURCDDRCDCRCDRRCUCURUCUCRRRRRRR`
+
+`solve` does not come to an end on New 25: in the turret's line of fire the pair can
+walk out over the void for ever. We searched it with a border of two cells around the
+board, so its length is sure only within that, and its endings were not counted.
+
+## How to make one
+
+1. Count what the campaign and the newer levels use, and pick a mechanic or a
+   pair that is rare.
+2. Write the idea in one sentence, as a consequence the player will discover.
+3. Fix a clean outline with room to walk in: a room, or two islands. Keep the shape fixed and
+   move only the pieces.
+4. Search. Try many placements, `rate` them, and keep those with many
+   changes, a high luck number and few shortest solutions. A person is poor at
+   judging this by eye, and so is an agent.
+5. Require the idea in the search. Reject a board that can also be solved with
+   the mechanic taken out or replaced by a wall. Our first piston boards scored
+   very well, and the piston was only ever used as a wall.
+6. Read the solution step by step as a player would. If you cannot say what
+   each part has to do with the idea, drop the board.
+7. Do every check below, then show it.
+
+## Checks before the owner sees it
+
+- **Everything is needed.** Take away each piece and each wall in turn. The
+  level has to become unsolvable or clearly easier. Remove what changes nothing,
+  unless its absence would leave an odd shape. `sokoban_level_tool needs` does
+  this.
+- **The idea is needed.** Forbid it and solve again. No solution may be left.
+  `needs` does this for pieces, floors and what heroes can do.
+- **There is one way for it to end.** `solve` lists the different ways the board
+  can be when the level is solved. A second one is usually a way around the idea.
+  Water next to the goal is a common cause, as whatever sinks makes a bridge: a
+  gate was added to puzzle 17, and four of its five endings were bridges past it.
+- **Everything can be seen.** Look at the start of the level through the game's
+  own camera. In New 13 a portal ring stood in front of one of the two plates.
+  One pixel of the plate could be seen, and the gate looked broken. The game
+  now draws the outline of a piece through whatever hides it, once at least
+  three quarters of it are hidden. That is a safety net and not a reason to hide
+  things: a plate behind a wall still reads worse than one in plain sight.
+  Things that hide what is behind them: walls, rocks, and the front of a portal.
+  The back of a portal is an empty hoop and hides nothing. A portal on a side
+  edge is seen edge-on, so put it on the outer side of the board, facing the
+  middle.
+  `sokoban_level_tool check` and the Maker's Problems name each piece of which
+  a quarter or less shows. Only a picture tells whether a board reads well.
+- **It plays in the real game.** Play the shortest solution with
+  `sokoban_level_tool play`, which uses the game's rules and timing, and take
+  pictures of the start and the end with `sokoban --board`.
+- **It looks plain.** One ground, one family of walls, no decorations. Gaps
+  keep a board easier to read than walls do.
+
+## Rules of the game that matter here
+
+[README.md](../README.md) has all of them. These have cost us a board:
+
+- A gate opens only while **all** the plates linked to it are pressed. The hero
+  counts as a weight.
+- A gate that closes destroys whatever stands in it.
+- Enemies kill what stands beside them: heroes, turrets and each other. Two enemies
+  that meet both die. An enemy beside a turret lives, unless the turret points at
+  it: then both die. From further away the turret shoots first. An enemy gate waits
+  for the turrets too, so the last two have to fall together.
+- A wardrobe changes a hero that goes in at one end and out at the other. Who
+  turns back in it stays the same. Its sides are closed to heroes, but rocks can be
+  pushed and pulled through it any way, and may stand in it.
+- One rock that is pushed takes one enemy right behind it along, without extra
+  strength. A Paladin needs no blue light for that.
+- The Cleric cannot be hurt, and stops a turret's shot for whatever is behind her.
+  While something attacks her or a hero beside her, neither of them falls.
+- Pistons that share a plate fire one after the other, row by row, and each looks at
+  the plate again. Ice slides a cell at a time, and what it does to a plate on the way
+  counts before it slides on.
+- A hero who comes out of a portal cannot push what stands right there.
+- Beams are on only when the level has at least one gem receiver and every
+  receiver holds a gem.
+- Beams act on organic things only: heroes, enemies, crystals and turrets. Rocks,
+  mirrors and gems ignore them.
+- A thing pushed over an edge falls and is lost, in a gap inside the board too.
+  The Bard is the exception: what the Bard carries floats over a gap, but is
+  lost past the outer edge.
+- The Thief pulls whatever is directly behind, on every step, wanted or not.
+- Crumbling floor breaks when anything leaves it, not only the hero.
+- Linked things each move if they can. When one is blocked the others still
+  move, which is how the distance between them changes.
+
+## Tried and dropped
+
+Not proof that these cannot work, only that a search of a few minutes found
+nothing good: crystals carried into a sealed green room,
+beams through portals, the Witch inside a lit wall, crystals along a pink beam,
+heroes riding on heroes (puzzles 28 and 37 have it already).
+
+Tried for the fourth set, with the same caution: a green lamp on a minecart,
+whose buttons were never needed; the Rotator's power on a lamp, where the other
+pieces were only pushed out of the way; the Witch with linked rocks, belts or
+portals; two pairs of portals with belts. Worth another try: belts that move a
+rock while the hero walks. With linked rocks on an island out of reach they gave
+59 moves, 17 changes and a luck of 27, which was left out only because New 19 has
+linked rocks too.
+
+Tried for the fifth set: the Witch in an open room, who solves nearly anything in a
+few swaps; a Paladin with a lamp, who can do most of it in the dark; two pistons with
+ice and a rock through portals, where the pistons were not needed.
+
+A Bard level needs a closed room without gaps. What the Bard carries over a gap
+floats there, and the best boards with gaps all used that.
+
+No campaign or New level uses these yet: robots, fences and the Engineer.

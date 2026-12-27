@@ -62,6 +62,10 @@ struct LaunchOptions {
     std::vector<EvidenceMove> evidenceMoves;
     bool evidenceWaterDisabled = false;
     bool evidenceWaterReflectionsDisabled = false;
+    // --board, --play and --pictures: plays a list of moves (MoveScript) on
+    // any board file or drawing and saves what the game's camera sees.
+    std::string boardFile;
+    std::string boardMoves;
     // Diagnostic A/B switches for frame-preparation profiling.
     bool parallelScenePreparationEnabled = true;
     bool pointShadowOptimizationsEnabled = true;

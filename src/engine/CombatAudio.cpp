@@ -18,19 +18,9 @@ namespace {
 // How far into an attack the blow lands.
 float attackContactOffset(const ActionAnimationSegment& segment, const AnimationCatalog* catalog)
 {
-    if (!catalog || catalog->animation(AnimationUse::EnemyAttack).isNone()) return 0.0f;
-    // Follow the same marker as the death dependency, including authoring
-    // edits that rename it, rather than hard-coding a fraction of the clip.
-    std::string_view marker = "attack-connected";
-    const auto& gate = catalog->startGate(AnimationUse::PlayerDeath);
-    if (gate && gate->sourceUse == AnimationUse::EnemyAttack) marker = gate->eventId;
-    const float speed = catalog->effectiveSpeed(AnimationUse::EnemyAttack);
-    if (!(speed > 0.0f) || !contains(catalog->events(AnimationUse::EnemyAttack), marker,
-                               &AnimationCatalog::TimelineEvent::id)) {
-        return 0.0f;
-    }
-    const float markerTime = catalog->eventSourceTime(AnimationUse::EnemyAttack, marker) / speed;
-    return std::clamp(markerTime - segment.clipStartSeconds, 0.0f, segment.durationSeconds);
+    return catalog ? std::clamp(catalog->attackContactSeconds() - segment.clipStartSeconds,
+                         0.0f, segment.durationSeconds)
+                   : 0.0f;
 }
 
 class CombatCues {
@@ -156,6 +146,7 @@ private:
     void addAttack(EntityTarget attacker, float startSeconds, float contactSeconds)
     {
         const GameState& state = stateAt(startSeconds);
+        blows_.push_back({ attacker, startSeconds, contactSeconds });
         const auto* enemy = rules::findUnit(state.enemies, attacker.id);
         if (!enemy) enemy = rules::findUnit(action_.before.enemies, attacker.id);
         if (!enemy) return;
@@ -187,6 +178,13 @@ private:
                 return;
             }
         }
+        if constexpr (!hero) {
+            // Both sides of a fight go at once, also those that were shot.
+            if (const auto contact = fatalBlow(target)) {
+                add(sound, target, toVec3(cell), *contact, material);
+                return;
+            }
+        }
         if (const auto hit = fatalShot(target)) {
             add(sound, target, toVec3(hit->cell), hit->seconds, material);
             return;
@@ -195,6 +193,25 @@ private:
         const float time = (hero ? deathAnimationStart(target) : std::nullopt)
             .value_or(destructionSeconds(target, cell));
         add(sound, target, positionAt(target, time, cell), time, material);
+    }
+
+    // When an enemy's blow lands in the fight that kills this enemy or turret.
+    [[nodiscard]] std::optional<float> fatalBlow(EntityTarget target) const
+    {
+        for (const ActionLeg& leg : legs_) {
+            for (const Blow& blow : blows_) {
+                if (blow.startSeconds < leg.startSeconds - trackEpsilon ||
+                    blow.startSeconds >= leg.endSeconds - trackEpsilon) {
+                    continue;
+                }
+                const auto foe = rules::foeKilledBeside(leg.before, leg.after, blow.attacker.id);
+                const auto* attacker = rules::findUnit(leg.after.enemies, blow.attacker.id);
+                if (foe == target || (foe && blow.attacker == target && attacker && attacker->dead)) {
+                    return blow.contactSeconds;
+                }
+            }
+        }
+        return std::nullopt;
     }
 
     struct ShotImpact {
@@ -283,6 +300,12 @@ private:
     const std::vector<ActionMotionTrack>& motions_;
     std::span<const ActionLeg> legs_;
     std::span<const plans::TurretShotCue> shots_;
+    struct Blow {
+        EntityTarget attacker;
+        float startSeconds = 0.0f;
+        float contactSeconds = 0.0f;
+    };
+    std::vector<Blow> blows_;
 };
 
 } // namespace

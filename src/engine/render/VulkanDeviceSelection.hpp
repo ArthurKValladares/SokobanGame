@@ -32,6 +32,7 @@ struct VulkanDeviceFeatureSupport {
     bool fillModeNonSolid = false;
     bool wideLines = false;
     bool samplerAnisotropy = false;
+    bool occlusionQueryPrecise = false;
 };
 
 enum class VulkanFeatureTierRejection : uint8_t {
@@ -59,6 +60,9 @@ struct VulkanFeatureTier {
     // Optional quality feature, like wireframe: a device without it renders
     // correctly, just with more blurring on obliquely viewed surfaces.
     bool anisotropicFilteringSupported = false;
+    // Without it, a hidden piece shows its outline however little of it is
+    // hidden.
+    bool preciseOcclusionQueriesSupported = false;
     // The planned heap fills every allocated slot with a fallback descriptor,
     // so partially-bound access is useful capability information but is not a
     // release requirement and is not enabled by the current device chain.

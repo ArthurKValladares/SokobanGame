@@ -44,6 +44,8 @@ struct MakerLayout {
     UiRect board;
     UiRect footer;
     float scale = 1.0f;
+    // Where solutions are recorded, a puzzle has a button to play its own.
+    bool solutionButton = false;
 };
 
 struct MakerLinkInspector {
@@ -270,6 +272,7 @@ enum class MakerCommand : uint8_t {
     Undo,
     Redo,
     TestPlay,
+    PlaySolution,
     ReturnToMaker,
     Save,
     Load,
@@ -347,6 +350,13 @@ enum class MakerCommand : uint8_t {
     SetIslandBiome,
     SetWaterLook,
     SetWeather,
+    // Of a solution that is shown.
+    PlayOrPauseSolution,
+    StepSolutionBack,
+    StepSolutionForward,
+    ShowSolutionStart,
+    ShowSolutionEnd,
+    ShowSolutionMove,
 };
 
 struct MakerViewAction {
@@ -560,15 +570,41 @@ struct MakerBoardLength {
     BoardResizeSide side = BoardResizeSide::End;
 };
 
+// The solution that is shown on the board.
+struct MakerTimeline {
+    // A key for each move, as MoveScript has them.
+    std::string_view moves;
+    std::size_t made = 0;
+    bool playing = false;
+};
+
+struct MakerPlaytestState {
+    bool solved = false;
+    std::string_view title = tr(MakerText::TestPlay);
+    std::string_view hint;
+    std::string_view returnLabel = tr(MakerText::ReturnToMaker);
+    // Needs a layout that has room for it.
+    std::optional<MakerTimeline> timeline;
+};
+
+struct MakerPlaytestAction {
+    MakerCommand command = MakerCommand::None;
+    // How many moves ShowSolutionMove asks for.
+    std::size_t made = 0;
+};
+
 // Draws the Maker controls and leaves the board viewport open for the scene.
 // The same layout rectangle is shared by rendering and board hit testing.
 class MakerView {
 public:
-    [[nodiscard]] static MakerLayout layout(Vec2 viewport, float scale = 1.0f);
+    [[nodiscard]] static MakerLayout layout(
+        Vec2 viewport, float scale = 1.0f, bool solutionButton = false);
     [[nodiscard]] static UiRect sceneViewport(UiRect board, Vec2 viewport);
+    // The footer is where a timeline goes, if there is one.
     [[nodiscard]] static MakerLayout playtestLayout(
         Vec2 viewport,
-        float scale = 1.0f);
+        float scale = 1.0f,
+        bool timeline = false);
     [[nodiscard]] bool focusTileSearch();
     // Returns true when the platform should refresh its text input target.
     [[nodiscard]] bool handleTileSearchPress(
@@ -603,12 +639,10 @@ public:
         return variations_.tile || variations_.decoration;
     }
     bool closeVariationMenu();
-    [[nodiscard]] MakerCommand drawPlaytest(
+    [[nodiscard]] MakerPlaytestAction drawPlaytest(
         UiContext& ui,
         const MakerLayout& layout,
-        bool solved,
-        std::string_view returnLabel = tr(MakerText::ReturnToMaker),
-        std::string_view hint = {});
+        const MakerPlaytestState& state);
     void beginHelp();
     [[nodiscard]] bool drawHelp(
         UiContext& ui,

@@ -2827,7 +2827,8 @@
       "preserve_factors": true,
       "materials": {
         "Warm Wood": "wood",
-        "Brass": "brass"
+        "Brass": "brass",
+        "Red Cloth": "cloth"
       },
       "note": "Native procedural PBR materials; regenerate with make_wardrobe_model.mjs."
     },

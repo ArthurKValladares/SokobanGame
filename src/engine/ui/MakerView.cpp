@@ -6,6 +6,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <span>
+#include <tuple>
 
 // The frame of the Maker's view and what goes where in it. The parts are in
 // the other MakerView*.cpp files.
@@ -197,7 +199,7 @@ void drawFooter(
     if (state.overworld) {
         // The toolbar has controls at this end of the footer.
         const float buttons =
-            layout.toolbar.size.x >= toolbarOverflowWidth * scale
+            !toolbarOverflows(layout)
             ? (screenBoundariesWidth + tileUsageWidth + 12.0f) * scale
             : 0.0f;
         const float left = (margin + 121.0f) * scale + buttons;
@@ -279,14 +281,14 @@ UiRect MakerView::sceneViewport(UiRect bounds, Vec2 source)
     };
 }
 
-MakerLayout MakerView::layout(Vec2 viewport, float scale)
+MakerLayout MakerView::layout(Vec2 viewport, float scale, bool solutionButton)
 {
     scale = usableScale(scale);
     const float width = std::max(0.0f, viewport.x / scale);
     const float height = std::max(0.0f, viewport.y / scale);
     const float toolbar = std::min(
         height,
-        width >= wideToolbarWidth ? wideToolbarHeight : compactToolbarHeight);
+        width >= wideToolbarWidth(solutionButton) ? wideToolbarHeight : compactToolbarHeight);
     const float footer = std::min(height - toolbar, footerHeight);
     const float innerHeight =
         std::max(0.0f, height - toolbar - footer - margin * 2.0f);
@@ -305,18 +307,21 @@ MakerLayout MakerView::layout(Vec2 viewport, float scale)
               { std::max(0.0f, width - boardLeft - margin), innerHeight } }),
         .footer = pixels({ { 0.0f, height - footer }, { width, footer } }),
         .scale = scale,
+        .solutionButton = solutionButton,
     };
 }
 
-MakerLayout MakerView::playtestLayout(Vec2 viewport, float scale)
+MakerLayout MakerView::playtestLayout(Vec2 viewport, float scale, bool timeline)
 {
     scale = usableScale(scale);
     const float width = std::max(0.0f, viewport.x);
     const float height = std::max(0.0f, viewport.y);
     const float toolbar = std::min(height, wideToolbarHeight * scale);
+    const float footer = timeline ? std::min(height - toolbar, timelineHeight * scale) : 0.0f;
     return {
         .toolbar = { {}, { width, toolbar } },
-        .board = { { 0.0f, toolbar }, { width, height - toolbar } },
+        .board = { { 0.0f, toolbar }, { width, height - toolbar - footer } },
+        .footer = timeline ? UiRect { { 0.0f, height - footer }, { width, footer } } : UiRect {},
         .scale = scale,
     };
 }
@@ -334,8 +339,7 @@ MakerViewAction MakerView::draw(
     if (!input.interactive || state.panel != MakerPanel::Palette ||
         state.linkInspector)
         closeVariationMenu();
-    if (!input.interactive ||
-        layout.toolbar.size.x >= toolbarOverflowWidth * scale)
+    if (!input.interactive || !toolbarOverflows(layout))
         closeToolbarOverflow();
     const bool variationsWereOpen = variationMenuOpen();
     MakerViewInput editorInput = input;
@@ -459,12 +463,10 @@ MakerViewAction MakerView::drawSidePanel(
     return action;
 }
 
-MakerCommand MakerView::drawPlaytest(
+MakerPlaytestAction MakerView::drawPlaytest(
     UiContext& ui,
     const MakerLayout& layout,
-    bool solved,
-    std::string_view returnLabel,
-    std::string_view hint)
+    const MakerPlaytestState& state)
 {
     const UiContext::PlainStyle plain(ui);
     search_.hide();
@@ -475,45 +477,52 @@ MakerCommand MakerView::drawPlaytest(
         MakerCommand::ReturnToMaker,
         { { width - margin * scale - buttonWidth, 14.0f * scale },
           { buttonWidth, 34.0f * scale } },
-        returnLabel,
+        state.returnLabel,
         true,
         true,
     };
+    std::array<UiControlRegion, 1 + std::tuple_size_v<TimelineButtons>> regions;
+    std::size_t regionCount = 0;
+    regions[regionCount++] = { commandId(returnControl.command), returnControl.bounds, true, false };
+    TimelineButtons buttons;
+    if (state.timeline) {
+        buttons = timelineButtons(layout, *state.timeline);
+        for (const auto& button : buttons)
+            regions[regionCount++] = { commandId(button.command), button.bounds, button.enabled, false };
+    }
+    const UiInteraction interaction =
+        ui.resolveControls("Maker Test Play", std::span(regions).first(regionCount), 0);
+
     ui.paperRect(layout.toolbar, chrome, UiPaper::Strip, scale);
     ui.pushClip(layout.toolbar);
     ui.divider({ { 0.0f, std::max(0.0f, layout.toolbar.size.y - scale) },
                  { width, scale } });
     const std::string_view title =
-        solved ? tr(MakerText::DraftSolved) : tr(MakerText::TestPlay);
+        state.solved ? tr(MakerText::DraftSolved) : state.title;
     drawTitle(
         ui,
         layout,
         returnControl.bounds.position.x,
         title,
-        solved ? accentInk : ink);
+        state.solved ? accentInk : ink);
     const float hintLeft =
         ui.measureHeading(title, 24.0f * scale).x + 64.0f * scale;
     const float hintWidth =
         returnControl.bounds.position.x - 12.0f * scale - hintLeft;
-    if (!hint.empty() && hintWidth > 0.0f) {
+    if (!state.hint.empty() && hintWidth > 0.0f) {
         const UiRect hintBounds { { hintLeft, 0.0f },
                                   { hintWidth, layout.toolbar.size.y } };
         ui.pushClip(hintBounds);
-        ui.centeredText(hintBounds, hint, mutedInk, 16.0f * scale);
+        ui.centeredText(hintBounds, state.hint, mutedInk, 16.0f * scale);
         ui.popClip();
     }
-    const std::array regions {
-        UiControlRegion { commandId(returnControl.command),
-                          returnControl.bounds,
-                          true,
-                          false },
-    };
-    const UiInteraction interaction =
-        ui.resolveControls("Maker Test Play", regions, 0);
+    MakerPlaytestAction action;
     const bool returnToMaker =
         drawToolbarControl(ui, returnControl, interaction, false, scale);
     ui.popClip();
-    return returnToMaker ? returnControl.command : MakerCommand::None;
+    if (state.timeline) action = drawTimeline(ui, layout, *state.timeline, buttons, interaction);
+    if (returnToMaker) action = { returnControl.command };
+    return action;
 }
 
 } // namespace sokoban

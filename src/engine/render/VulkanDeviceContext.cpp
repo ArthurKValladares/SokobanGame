@@ -399,6 +399,11 @@ bool VulkanDeviceContext::wideLinesSupported() const
     return wideLinesSupported_;
 }
 
+bool VulkanDeviceContext::preciseOcclusionQueriesSupported() const
+{
+    return featureTier_.preciseOcclusionQueriesSupported;
+}
+
 float VulkanDeviceContext::maxSamplerAnisotropy() const
 {
     // 1.0 is the "disabled" value every sampler accepts, so callers can pass
@@ -630,6 +635,8 @@ void VulkanDeviceContext::createDevice()
         .wideLines = wideLinesSupported_ ? VK_TRUE : VK_FALSE,
         .samplerAnisotropy =
             featureTier_.anisotropicFilteringSupported ? VK_TRUE : VK_FALSE,
+        .occlusionQueryPrecise =
+            featureTier_.preciseOcclusionQueriesSupported ? VK_TRUE : VK_FALSE,
     };
     const VkDeviceCreateInfo createInfo {
         .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
@@ -875,6 +882,7 @@ VulkanDeviceFeatureSupport VulkanDeviceContext::queryFeatureSupport(
         .fillModeNonSolid = features.features.fillModeNonSolid == VK_TRUE,
         .wideLines = features.features.wideLines == VK_TRUE,
         .samplerAnisotropy = features.features.samplerAnisotropy == VK_TRUE,
+        .occlusionQueryPrecise = features.features.occlusionQueryPrecise == VK_TRUE,
     };
 }
 

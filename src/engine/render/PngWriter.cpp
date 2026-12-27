@@ -1,6 +1,7 @@
 #include "engine/render/PngWriter.hpp"
 
 #include "engine/AtomicFile.hpp"
+#include "engine/render/ImageData.hpp"
 
 #include <algorithm>
 #include <array>
@@ -467,6 +468,12 @@ void writeRgbaPng(
     const std::vector<uint8_t>& pixels)
 {
     writePng(path, width, height, 4, pixels);
+}
+
+void writeRgbaPng(const std::filesystem::path& path, const ImageData& image)
+{
+    const auto* bytes = reinterpret_cast<const uint8_t*>(image.rgba.data());
+    writeRgbaPng(path, image.width, image.height, { bytes, bytes + image.rgba.size() });
 }
 
 } // namespace sokoban

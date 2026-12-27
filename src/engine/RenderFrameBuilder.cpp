@@ -1654,6 +1654,7 @@ RenderFrameData initializeFrame(const Input& input, FrameArena* arena)
     const float time = input.presentation.worldAnimationTimeSeconds();
     RenderFrameData frame = arena ? RenderFrameData(*arena) : RenderFrameData {};
     frame.viewMode = RenderViewMode::Isometric3D;
+    frame.occludedPieces = RenderFrameData::OccludedPieces::Outlined;
     const CameraAngles angles = puzzle.cameraAngles().value_or(CameraAngles {});
     frame.cameraPitchDegrees = input.cameraPitchDegrees.value_or(angles.pitchDegrees);
     frame.cameraYawDegrees = input.cameraYawDegrees.value_or(angles.yawDegrees);

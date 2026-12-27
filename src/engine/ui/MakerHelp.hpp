@@ -258,6 +258,8 @@ inline constexpr Row draftRows[] {
     { MakerHelpText::TestPlay,
       MakerHelpText::PlayTheCurrentDraftReturnTo,
       InputAction::EditorPlayDraft },
+    { MakerHelpText::PlaySolution,
+      MakerHelpText::WatchTheRecordedSolution },
 };
 
 inline constexpr Row overworldRows[] {

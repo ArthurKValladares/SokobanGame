@@ -1,3 +1,5 @@
+#include "OccludedObject.glsl"
+
 // Shared by gameplay and debug static/skinned inverted-hull outlines. Width stays in pixels
 // as the camera, viewport and model scale change.
 bool usesSurfaceContour()
@@ -8,6 +10,16 @@ bool usesSurfaceContour()
 bool usesOccludedSilhouette()
 {
     return draw.passData[0].w > 3.5;
+}
+
+// What shades by the angle of the surface needs its true normals. A shape
+// that is made wider or narrower needs the ones that keep it closed.
+// A silhouette has a lane of its own: x = the depth all of it is at, y =
+// whether it grows from its middle, z = whether it is shaded.
+bool usesSurfaceNormals()
+{
+    return usesSurfaceContour() ||
+        (usesOccludedSilhouette() && draw.passData[2].z > 0.5);
 }
 
 // A hull vertex is pushed outward on the screen, which moves it in the plane
@@ -62,30 +74,53 @@ vec4 outlineRestingOnFloor(
         vec4(camera + (pushed - camera) * alongSight, 1.0);
 }
 
+// The way a vertex of a silhouette moves when the shape gets wider or
+// narrower. What a camera above a piece sees the edge of is its underside,
+// whose normals point straight down: across the screen they say nothing about
+// which way is out. Those go by the middle of the piece.
+vec3 silhouetteDirection(vec3 normal, vec3 fromMiddle)
+{
+    vec3 direction = normalize(normal);
+    float outward = length(fromMiddle.xy);
+    if (outward < 0.0001) {
+        return direction;
+    }
+    return mix(direction, vec3(fromMiddle.xy / outward, 0.0),
+        smoothstep(0.7, 0.95, abs(direction.z)));
+}
+
 void outlinePosition(vec3 position, vec3 normal)
 {
+    if (usesOccludedSilhouette() &&
+        occludedObjectOpacity(draw.passData[3]) <= 0.0) {
+        // Behind the far plane, all of it: too little of the object is hidden.
+        gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+        outFaceCoordU = 0.0;
+        outFaceCoordV = 0.0;
+        return;
+    }
     mat4 world = mat4(draw.vertices[0], draw.vertices[1],
                       draw.vertices[2], draw.vertices[3]);
     vec3 worldPosition = (world * vec4(position, 1.0)).xyz;
     vec4 clip = frame.clipFromWorld * vec4(worldPosition, 1.0);
-    bool faceted = draw.passData[0].w > 2.5 && !usesOccludedSilhouette();
+    bool faceted = usesOccludedSilhouette()
+        ? draw.passData[2].y > 0.5 : draw.passData[0].w > 2.5;
     // A radial direction keeps coincident vertices together at hard edges.
+    vec3 fromMiddle = worldPosition - (world * vec4(0.5, 0.5, 0.5, 1.0)).xyz;
     vec3 worldNormal = faceted
-        ? worldPosition - (world * vec4(0.5, 0.5, 0.5, 1.0)).xyz
-        : transpose(inverse(mat3(world))) * normal;
-    if (usesSurfaceContour() || usesOccludedSilhouette()) {
-        // The debug silhouette keeps the mesh's screen shape at the front
-        // depth of its bounds, so the entity cannot hide parts of itself.
-        if (usesOccludedSilhouette()) {
-            clip.z = draw.passData[0].z * clip.w;
-        }
-        gl_Position = clip;
+        ? fromMiddle : transpose(inverse(mat3(world))) * normal;
+    if (usesOccludedSilhouette() && !usesSurfaceNormals() && !faceted) {
+        worldNormal = silhouetteDirection(worldNormal, fromMiddle);
+    }
+    if (usesSurfaceNormals()) {
         outFaceCoordU = dot(normalize(worldNormal),
             normalize(frame.cameraPositionAndNearPlane.xyz - worldPosition));
         outFaceCoordV = 0.0;
+        gl_Position = usesOccludedSilhouette()
+            ? vec4(clip.xy / clip.w, draw.passData[2].x, 1.0) : clip;
         return;
     }
-    if (draw.passData[0].z <= 0.0) {
+    if (draw.passData[0].z <= 0.0 && !usesOccludedSilhouette()) {
         // No width: this draw is the depth of the solid itself, written for
         // the passes that come after it. The solid's own colour is drawn by
         // another shader, whose arithmetic need not round the way this one
@@ -105,8 +140,17 @@ void outlinePosition(vec3 position, vec3 normal)
         vec2 clipOffset = direction / magnitude *
             (2.0 * draw.passData[0].z / extent) * clip.w;
         clip.xy += clipOffset;
-        clip = outlineRestingOnFloor(
-            clip, clipOffset, worldPosition, world[3].z);
+        if (!usesOccludedSilhouette()) {
+            clip = outlineRestingOnFloor(
+                clip, clipOffset, worldPosition, world[3].z);
+        }
+    }
+    if (usesOccludedSilhouette()) {
+        // The shape of the piece on the screen, all of it at one depth, so
+        // that it cannot hide parts of itself. Divided here, because every
+        // vertex must have exactly that depth: the layers of an occluded
+        // piece are told apart by it.
+        clip = vec4(clip.xy / clip.w, draw.passData[2].x, 1.0);
     }
     gl_Position = clip;
     outFaceCoordU = 0.0;

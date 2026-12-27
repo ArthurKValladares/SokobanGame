@@ -78,7 +78,9 @@ struct FakeHost final : MakerHost {
     std::function<void(std::string_view)> removeFromLibrary;
     std::function<CampaignInfo(std::string_view, std::string_view)> renameInLibrary;
     fs::path repositoryRoot;
+    bool recording = false;
     std::vector<solution::SolveToStore> playtestSolutions;
+    std::vector<solution::Solution> recordings;
     Vec2 pixelSize = viewportSize;
     float pixelDensity = 1.0f;
     bool sceneReady = true;
@@ -173,6 +175,11 @@ struct FakeHost final : MakerHost {
     void saveMakerUiScale(int percent) override { savedMakerScales.push_back(percent); }
     void requestBack() override { ++backRequests; }
     fs::path sourceCampaignPublishRoot() const override { return repositoryRoot; }
+    bool recordsSolutions() const override { return recording; }
+    std::vector<solution::Solution> recordedSolutions(const Puzzle::Definition&, std::string_view) override
+    {
+        return recordings;
+    }
     void savePlaytestSolution(solution::SolveToStore solve) override
     {
         playtestSolutions.push_back(std::move(solve));
@@ -294,7 +301,7 @@ struct Fixture {
 // Where the toolbar has the button for `command`.
 [[maybe_unused]] Vec2 toolbarButton(const FontAtlas& font, MakerCommand command)
 {
-    const auto layout = MakerView::layout(viewportSize);
+    const auto layout = MakerView::layout(viewportSize, 1.0f, command == MakerCommand::PlaySolution);
     UiContext ui(font);
     MakerView view;
     for (float y = 8.0f; y < layout.toolbar.size.y; y += 12.0f) {

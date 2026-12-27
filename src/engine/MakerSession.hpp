@@ -97,6 +97,8 @@ public:
         BrokenPuzzleSelector,
         UnwiredDevice,
         UnusedSignalSource,
+        // Next to nothing of it shows from the game's own camera.
+        HiddenPiece,
     };
 
     struct Problem {
@@ -119,6 +121,7 @@ public:
     [[nodiscard]] const PuzzleEditor& editor() const { return editor_; }
     [[nodiscard]] Tool tool() const { return tool_; }
     [[nodiscard]] std::string_view status() const { return status_; }
+    void setStatus(std::string_view status) { status_ = status; }
     [[nodiscard]] std::string_view draftName() const { return draftName_; }
     [[nodiscard]] const std::optional<std::string>& draftId() const
     {
@@ -386,6 +389,8 @@ public:
         const std::function<bool(std::string_view)>& savedDraftExists = {},
         const std::function<bool(std::string_view)>& savedDraftIdExists = {})
         const;
+    // The same for a puzzle that is not open.
+    [[nodiscard]] static std::vector<Problem> problemsOf(const Puzzle::Definition& puzzle);
 
     [[nodiscard]] std::optional<GridPosition3> previewCell(
         GridPosition cell) const;

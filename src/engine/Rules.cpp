@@ -114,7 +114,12 @@ struct FallImpacts {
 
 void setUnitCell(GameState& state, UnitAt unit, GridPosition3 cell)
 {
-    visitUnit(state, unit, [&](auto& stored) { stored.cell = cell; });
+    visitUnit(state, unit, [&](auto& stored) {
+        stored.cell = cell;
+        if constexpr (requires { stored.enteredWardrobe; }) {
+            stored.enteredWardrobe.reset();
+        }
+    });
 }
 
 void stopUnit(GameState& state, UnitAt unit)
@@ -323,26 +328,44 @@ bool crossesFence(const Puzzle& puzzle, GridPosition3 from, GridPosition3 entry)
             puzzle.hasFenceBetween({ from.x, from.y, entry.z }, entry));
 }
 
-bool fenceBlocksStep(const Puzzle& puzzle, const GameState& state,
-    GridPosition3 from, GridPosition3 entry, bool organic)
+// The sides of a wardrobe are closed to heroes on their way in and out.
+// Everything else goes through them.
+bool crossesWardrobeSide(const Puzzle& puzzle, GridPosition3 from, GridPosition3 entry)
 {
-    if (!crossesFence(puzzle, from, entry)) return false;
-    // Like going through a wall, crossing a fence needs green light at both
-    // ends. A fence can border open floor, so neither cell need be solid.
-    if (!organic || !hasLiveBeamEmitter(state)) return true;
+    if (puzzle.wardrobes().empty() || (from.x == entry.x && from.y == entry.y)) return false;
+    const MoveDirection along = from.x == entry.x ? MoveDirection::Down : MoveDirection::Right;
+    return std::ranges::any_of(std::array { from, entry }, [&](GridPosition3 cell) {
+        return puzzle.wardrobeAt(cell) && !leadsThroughWardrobe(puzzle, cell, along);
+    });
+}
+
+bool crossesClosedEdge(
+    const Puzzle& puzzle, GridPosition3 from, GridPosition3 entry, EntityKind kind)
+{
+    return crossesFence(puzzle, from, entry) ||
+        (kind == EntityKind::Player && crossesWardrobeSide(puzzle, from, entry));
+}
+
+bool edgeBlocksStep(const Puzzle& puzzle, const GameState& state,
+    GridPosition3 from, GridPosition3 entry, UnitAt unit)
+{
+    if (!crossesClosedEdge(puzzle, from, entry, unit.kind)) return false;
+    // Like going through a wall, crossing such an edge needs green light at
+    // both ends. It can border open floor, so neither cell need be solid.
+    if (!unitIsOrganic(state, unit) || !hasLiveBeamEmitter(state)) return true;
     const auto trace = traceBeams(puzzle, state);
     return !beamLights(trace, from, BeamColor::Green) ||
         !beamLights(trace, entry, BeamColor::Green);
 }
 
 bool canStartSlide(const Puzzle& puzzle, const GameState& state, GridPosition3 from,
-    MoveDirection direction, int stepDistance, bool organic)
+    MoveDirection direction, int stepDistance, UnitAt unit)
 {
     if (const auto portal = puzzle.portalCrossing(from, directionOffset(direction))) {
         return cellAllowsEntity(puzzle, state, portal->exit);
     }
     const auto next = movementTarget(from, direction, stepDistance);
-    return !fenceBlocksStep(puzzle, state, from, next, organic) &&
+    return !edgeBlocksStep(puzzle, state, from, next, unit) &&
         cellAllowsEntity(puzzle, state, next);
 }
 
@@ -511,9 +534,40 @@ std::vector<std::size_t> dropLostClericProtection(
     return dropped;
 }
 
+bool turretHasLineOfSight(const Puzzle& puzzle, const GameState& state, GridPosition3 turret,
+    MoveDirection direction, GridPosition3 target, std::vector<TurretRaySegment>* segments = nullptr);
+
+// Calls `visit(enemy, foe)` for every live enemy and each enemy or turret it
+// stands beside, until one returns true. Such neighbours fight at once: the
+// enemies kill each other, and an enemy kills the turret, which only takes the
+// enemy with it when it points that way. Two enemies are visited both ways.
+template <typename Visitor>
+bool visitEnemyFoes(const GameState& state, Visitor visit)
+{
+    for (std::size_t i = 0; i < state.enemies.size(); ++i) {
+        if (!isLive(state.enemies[i])) continue;
+        const GridPosition3 cell = state.enemies[i].cell;
+        for (std::size_t foe = 0; foe < state.enemies.size(); ++foe) {
+            if (isLive(state.enemies[foe]) && besideCell(cell, state.enemies[foe].cell) &&
+                visit(i, UnitAt { EntityKind::Enemy, foe })) {
+                return true;
+            }
+        }
+        for (std::size_t foe = 0; foe < state.movables.size(); ++foe) {
+            const GameState::Movable& turret = state.movables[foe];
+            if (tileTypeIsTurret(turret.type) && isLive(turret) && besideCell(cell, turret.cell) &&
+                visit(i, UnitAt { EntityKind::Movable, foe })) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 void resolveEnemyAttacks(const Puzzle& puzzle, GameState& state, FallImpacts& impacts)
 {
     const auto protectedPlayers = clericAttackProtection(puzzle, state);
+    std::vector<UnitAt> struck;
     for (std::size_t i = 0; i < state.players.size(); ++i) {
         const GameState::Player& player = state.players[i];
         if (!player.dead && !protectedPlayers[i] &&
@@ -521,8 +575,23 @@ void resolveEnemyAttacks(const Puzzle& puzzle, GameState& state, FallImpacts& im
             std::ranges::any_of(state.enemies, [&](const GameState::Enemy& enemy) {
                 return isLive(enemy) && besideCell(enemy.cell, player.cell);
             })) {
-            killUnitAndQueueDrop(state, { EntityKind::Player, i }, impacts);
+            struck.push_back({ EntityKind::Player, i });
         }
+    }
+    visitEnemyFoes(state, [&](std::size_t enemy, UnitAt foe) {
+        struck.push_back(foe);
+        if (foe.kind == EntityKind::Movable) {
+            const auto direction = turretDirection(state.movables[foe.index]);
+            const GridPosition3 target = state.enemies[enemy].cell;
+            if (direction && turretHasLineOfSight(
+                    puzzle, state, state.movables[foe.index].cell, *direction, target)) {
+                struck.push_back({ EntityKind::Enemy, enemy });
+            }
+        }
+        return false;
+    });
+    for (const UnitAt unit : struck) {
+        if (isLive(state, unit)) killUnitAndQueueDrop(state, unit, impacts);
     }
 }
 
@@ -548,18 +617,53 @@ std::optional<GridPosition3> playerLadderClimbTarget(
     return top;
 }
 
-// Changes places with the character in the wardrobe the hero stands at.
-void swapWardrobe(const Puzzle& puzzle, GameState& state, std::size_t playerIndex)
+// How a hero that goes from one cell to the next meets the wardrobes in both. It
+// changes places with the character in the first one when it leaves the way it
+// came in, which is through the wardrobe. `wasInside` is its enteredWardrobe
+// from before the step, and `arriving` differs from `leaving` past a portal.
+void passWardrobes(const Puzzle& puzzle, GameState& state, std::size_t playerIndex,
+    GridPosition3 from, std::optional<MoveDirection> wasInside,
+    MoveDirection leaving, MoveDirection arriving)
 {
     GameState::Player& player = state.players[playerIndex];
-    const auto wardrobe =
-        std::ranges::find(state.wardrobes, player.cell, &GameState::Wardrobe::cell);
-    if (wardrobe != state.wardrobes.end()) {
-        player.character = std::exchange(wardrobe->character, characterOf(puzzle, player));
+    player.enteredWardrobe.reset();
+    if (player.dead) return;
+    const auto passed = std::ranges::find(state.wardrobes, from, &GameState::Wardrobe::cell);
+    if (passed != state.wardrobes.end() && wasInside == leaving) {
+        player.character = std::exchange(passed->character, characterOf(puzzle, player));
+    }
+    if (contains(state.wardrobes, player.cell, &GameState::Wardrobe::cell) &&
+        leadsThroughWardrobe(puzzle, player.cell, arriving)) {
+        player.enteredWardrobe = arriving;
     }
 }
 
+// Moves what a unit carries along with it.
+void carryRider(const Puzzle& puzzle, GameState& state, UnitAt rider, GridPosition3 cell)
+{
+    const GridPosition3 from = unitCell(state, rider);
+    if (rider.kind != EntityKind::Player) {
+        setUnitCell(state, rider, cell);
+        return;
+    }
+    const auto wasInside = state.players[rider.index].enteredWardrobe;
+    setUnitCell(state, rider, cell);
+    if (from.x != cell.x && from.y != cell.y) return;
+    if (from.x == cell.x && from.y == cell.y) return;
+    const MoveDirection direction = from.x != cell.x
+        ? (cell.x > from.x ? MoveDirection::Right : MoveDirection::Left)
+        : (cell.y > from.y ? MoveDirection::Down : MoveDirection::Up);
+    passWardrobes(puzzle, state, rider.index, from, wasInside, direction, direction);
+}
+
 } // namespace
+
+bool leadsThroughWardrobe(
+    const Puzzle& puzzle, GridPosition3 cell, MoveDirection direction)
+{
+    const bool vertical = direction == MoveDirection::Up || direction == MoveDirection::Down;
+    return vertical == (puzzle.tileRotationQuarterTurns(cell) % 2 != 0);
+}
 
 GameState initialState(const Puzzle& puzzle)
 {
@@ -1485,8 +1589,8 @@ bool ridersCanMove(
     for (const UnitAt rider : riders) {
         const GridPosition3 cell = unitCell(state, rider);
         if (isUnitLocked(puzzle, state, cell) ||
-            (!teleport && crossesFence(
-                puzzle, cell, riderLanding(from, { landing.x, landing.y, entry }, cell)))) {
+            (!teleport && crossesClosedEdge(puzzle, cell,
+                riderLanding(from, { landing.x, landing.y, entry }, cell), rider.kind))) {
             return false;
         }
         // Check the entry height and the entire fall for overhangs.
@@ -2027,7 +2131,7 @@ bool turretHasLineOfSight(
     GridPosition3 turret,
     MoveDirection direction,
     GridPosition3 target,
-    std::vector<TurretRaySegment>* segments = nullptr)
+    std::vector<TurretRaySegment>* segments)
 {
     // All portals are on the authored board. Beyond both the board and the
     // endpoints, an escaping ray cannot reach its target or turn back.
@@ -2172,19 +2276,48 @@ bool visitMutuallyFacingTurrets(
 
 } // namespace
 
-std::vector<EntityId> mutuallyFacingTurrets(const Puzzle& puzzle, const GameState& state)
+std::vector<EntityId> unitsAtStandoff(const Puzzle& puzzle, const GameState& state)
 {
     std::vector<EntityId> participants;
-    visitMutuallyFacingTurrets(puzzle, state, [&](std::size_t first, std::size_t second) {
-        for (std::size_t index : { first, second }) {
-            const EntityId id = unitId(state, { EntityKind::Movable, index });
-            if (!contains(participants, id)) {
-                participants.push_back(id);
-            }
+    const auto add = [&](UnitAt unit) {
+        const EntityId id = unitId(state, unit);
+        if (!contains(participants, id)) {
+            participants.push_back(id);
         }
+    };
+    visitMutuallyFacingTurrets(puzzle, state, [&](std::size_t first, std::size_t second) {
+        add({ EntityKind::Movable, first });
+        add({ EntityKind::Movable, second });
+        return false;
+    });
+    visitEnemyFoes(state, [&](std::size_t enemy, UnitAt foe) {
+        add({ EntityKind::Enemy, enemy });
+        add(foe);
         return false;
     });
     return participants;
+}
+
+std::optional<EntityTarget> foeKilledBeside(
+    const GameState& before, const GameState& after, EntityId enemy)
+{
+    const auto index = indexOfUnit(after.enemies, enemy);
+    if (!index) return std::nullopt;
+    const GridPosition3 cell = after.enemies[*index].cell;
+    std::optional<EntityTarget> killed;
+    const auto look = [&](const auto& units, const auto& unitsAfter) {
+        forEachPair(units, unitsAfter, [&](std::size_t i, const auto& unit, const auto& remains) {
+            if constexpr (requires { unit.type; }) {
+                if (!tileTypeIsTurret(unit.type)) return;
+            }
+            if (!killed && isLive(unit) && remains.dead && !remains.fallen && besideCell(cell, remains.cell)) {
+                killed = targetAt(units, i);
+            }
+        });
+    };
+    look(before.enemies, after.enemies);
+    look(before.movables, after.movables);
+    return killed;
 }
 
 bool hasPendingMotion(const Puzzle& puzzle, const GameState& state, bool includeRobots)
@@ -2201,7 +2334,8 @@ bool hasPendingMotion(const Puzzle& puzzle, const GameState& state, bool include
         std::ranges::any_of(state.movables, moves) ||
         std::ranges::any_of(state.enemies, moves) ||
         visitMutuallyFacingTurrets(
-            puzzle, state, [](std::size_t, std::size_t) { return true; });
+            puzzle, state, [](std::size_t, std::size_t) { return true; }) ||
+        visitEnemyFoes(state, [](std::size_t, UnitAt) { return true; });
 }
 
 namespace {
@@ -2299,6 +2433,37 @@ bool otherUnitAt(const GameState& state, GridPosition3 cell, UnitAt self)
         liveIndexAt(state.enemies, cell, ignored(EntityKind::Enemy));
 }
 
+// Which of the board's gates are open to light and units.
+std::vector<char> passableGates(const Puzzle& puzzle, const GameState& state)
+{
+    std::vector<char> passable;
+    passable.reserve(puzzle.gates().size());
+    for (const Puzzle::Gate& gate : puzzle.gates()) {
+        passable.push_back(static_cast<char>(cellAllowsEntity(puzzle, state, gate.cell)));
+    }
+    return passable;
+}
+
+// The board that reflections are traced on: everything as it stands before the
+// swap, except that `gates` says which gates let a reflection through.
+struct ReflectionBoard {
+    const Puzzle& puzzle;
+    const GameState& state;
+    const std::vector<char>& gates;
+
+    [[nodiscard]] bool isClosedGate(GridPosition3 cell) const
+    {
+        const Puzzle::Gate* gate = puzzle.gateAt(cell);
+        return gate != nullptr && !gates[static_cast<std::size_t>(gate - puzzle.gates().data())];
+    }
+
+    [[nodiscard]] bool admits(GridPosition3 cell) const
+    {
+        return puzzle.gateAt(cell) != nullptr
+            ? !isClosedGate(cell) : cellAllowsEntity(puzzle, state, cell);
+    }
+};
+
 struct MirrorHit {
     GridPosition3 cell {};
     GridPosition input {};
@@ -2312,9 +2477,10 @@ struct MirrorHit {
 // along one face and of no nearer unit along the other. Only the closest
 // count, in z/y/x order so that the copies of a hero are numbered the same
 // way however the mirrors moved there.
-std::vector<MirrorHit> nearestMirrors(
-    const Puzzle& puzzle, const GameState& state, UnitAt self)
+std::vector<MirrorHit> nearestMirrors(const ReflectionBoard& board, UnitAt self)
 {
+    const Puzzle& puzzle = board.puzzle;
+    const GameState& state = board.state;
     std::vector<MirrorHit> nearest;
     const GridPosition3 target = unitCell(state, self);
     if (target.z < 0 || target.z >= static_cast<int>(puzzle.depth())) {
@@ -2324,7 +2490,7 @@ std::vector<MirrorHit> nearestMirrors(
         ReflectionRay ray { puzzle, mirror, input };
         for (int step = 0; step < distance; ++step) {
             ray.advance();
-            if (otherUnitAt(state, ray.cell, self) || !cellAllowsEntity(puzzle, state, ray.cell)) {
+            if (otherUnitAt(state, ray.cell, self) || !board.admits(ray.cell)) {
                 return false;
             }
         }
@@ -2337,8 +2503,7 @@ std::vector<MirrorHit> nearestMirrors(
         ReflectionRay ray { puzzle, mirror, output };
         for (int step = 1; step <= distance; ++step) {
             ray.advance();
-            if (!cellAllowsEntity(puzzle, state, ray.cell) ||
-                magicMirrorTileAt(puzzle, state, ray.cell)) {
+            if (!board.admits(ray.cell) || magicMirrorTileAt(puzzle, state, ray.cell)) {
                 break;
             }
             if (otherUnitAt(state, ray.cell, self)) {
@@ -2382,14 +2547,17 @@ struct ReflectedPath {
     std::vector<MirrorBeamSegment> beamSegments;
     // Activation cannot commit this path. Warning previews still draw it.
     bool blocked = false;
+    // A closed gate is in the way, which the swap itself may open.
+    bool behindGate = false;
 };
 
 // Where the mirrors around `self` send it, following chains of mirrors. Only
 // a hero may take several reflections at once: it is copied.
-std::vector<ReflectedPath> reflectedPaths(
-    const Puzzle& puzzle, const GameState& state, UnitAt self)
+std::vector<ReflectedPath> reflectedPaths(const ReflectionBoard& board, UnitAt self)
 {
-    const std::vector<MirrorHit> hits = nearestMirrors(puzzle, state, self);
+    const Puzzle& puzzle = board.puzzle;
+    const GameState& state = board.state;
+    const std::vector<MirrorHit> hits = nearestMirrors(board, self);
     const bool ambiguous = self.kind != EntityKind::Player && hits.size() > 1;
     std::vector<ReflectedPath> paths;
     paths.reserve(hits.size());
@@ -2410,7 +2578,7 @@ std::vector<ReflectedPath> reflectedPaths(
         DrawnRay output { { puzzle, hit.cell, hit.output } };
         for (int step = 1; step <= hit.distance; ++step) {
             output.advance();
-            auto& [board, cell, direction] = output.ray;
+            auto& [ignored, cell, direction] = output.ray;
             // Only a magic mirror passes a reflection on. A plain one, or the
             // back of a magic one, is in the way like any other unit.
             if (const auto tile = magicMirrorTileAt(puzzle, state, cell)) {
@@ -2425,8 +2593,9 @@ std::vector<ReflectedPath> reflectedPaths(
                     continue;
                 }
             }
-            path.blocked = path.blocked || !cellAllowsEntity(puzzle, state, cell) ||
-                otherUnitAt(state, cell, self);
+            path.behindGate = path.behindGate || board.isClosedGate(cell);
+            path.blocked = path.blocked || otherUnitAt(state, cell, self) ||
+                (!board.admits(cell) && !board.isClosedGate(cell));
         }
         output.finishRun();
         path.beamSegments.insert(
@@ -2548,15 +2717,12 @@ bool forcePushMovable(
     movable.sliding = !movable.dead && (skipping ||
             (!fell && (movable.type == TileType::Ice || isIceFloor(puzzle, state, fall.cell)) &&
                 canStartSlide(puzzle, state, fall.cell, direction,
-                    unitStepDistance(puzzle, state, unit), organic)))
+                    unitStepDistance(puzzle, state, unit), unit)))
         ? std::optional(direction) : std::nullopt;
     recordMoved();
     for (const UnitAt rider : riders) {
-        setUnitCell(state, rider, riderLanding(from, fall.cell, unitCell(state, rider)));
+        carryRider(puzzle, state, rider, riderLanding(from, fall.cell, unitCell(state, rider)));
         stopUnit(state, rider);
-        if (rider.kind == EntityKind::Player) {
-            swapWardrobe(puzzle, state, rider.index);
-        }
     }
     if (movable.dead) queueUnsupportedRiders(state, fall.cell, impacts);
     plateActivity.observe(state);
@@ -2654,6 +2820,9 @@ struct Reflections {
     // Every displaced unit and new copy: heroes, movables, then enemies, each
     // in state order.
     std::vector<UnitAt> moved;
+    // Some of them went through a closed gate, so this only shows what the swap
+    // would do to the gates.
+    bool throughClosedGate = false;
 };
 
 // Reflections can reunite copies of one hero. Keep the first identity and
@@ -2697,8 +2866,9 @@ void mergeReunitedCopies(GameState& after, Reflections& reflections)
 // Moves every unit a magic mirror reflects. No value when any path is
 // blocked, since the reflections are one transaction.
 std::optional<Reflections> reflectUnits(
-    const Puzzle& puzzle, const GameState& before, const GameState& signals, GameState& after)
+    const ReflectionBoard& board, const GameState& before, GameState& after)
 {
+    const Puzzle& puzzle = board.puzzle;
     EntityId nextEntityId = 1;
     const auto reserveIds = [&](const auto& units) {
         for (const auto& unit : units) nextEntityId = std::max(nextEntityId, unit.id + 1);
@@ -2711,7 +2881,9 @@ std::optional<Reflections> reflectUnits(
     const auto canReflect = [&](UnitAt unit) {
         return isLive(before, unit) && !isUnitLocked(puzzle, before, unitCell(before, unit));
     };
-    const auto blocked = [](const std::vector<ReflectedPath>& paths) {
+    const auto blocked = [&](const std::vector<ReflectedPath>& paths) {
+        result.throughClosedGate = result.throughClosedGate ||
+            std::ranges::any_of(paths, &ReflectedPath::behindGate);
         return std::ranges::any_of(paths, &ReflectedPath::blocked);
     };
     for (std::size_t source = 0; source < before.players.size(); ++source) {
@@ -2719,7 +2891,7 @@ std::optional<Reflections> reflectUnits(
         if (!canReflect(hero)) {
             continue;
         }
-        auto paths = reflectedPaths(puzzle, signals, hero);
+        auto paths = reflectedPaths(board, hero);
         if (blocked(paths)) {
             return std::nullopt;
         }
@@ -2734,6 +2906,7 @@ std::optional<Reflections> reflectUnits(
             }
             after.players[resultPlayer].cell = paths[reflection].cell;
             after.players[resultPlayer].sliding.reset();
+            after.players[resultPlayer].enteredWardrobe.reset();
             result.moved.push_back({ EntityKind::Player, resultPlayer });
             result.entities.push_back({
                 .player = true,
@@ -2752,7 +2925,7 @@ std::optional<Reflections> reflectUnits(
 
     // Returns false when the unit's reflection is blocked.
     const auto reflect = [&](UnitAt unit) {
-        auto paths = reflectedPaths(puzzle, signals, unit);
+        auto paths = reflectedPaths(board, unit);
         if (blocked(paths)) {
             return false;
         }
@@ -2787,11 +2960,19 @@ std::optional<Reflections> reflectUnits(
     return result;
 }
 
-std::optional<MirrorActivationPreview> previewActivationImpl(
+struct ActivationAttempt {
+    MirrorActivationPreview preview;
+    // The attempt went through a closed gate and must not be committed.
+    bool throughClosedGate = false;
+};
+
+// `reflectionGates` says which gates let reflections through. Without it nothing
+// is reflected.
+std::optional<ActivationAttempt> attemptActivation(
     const Puzzle& puzzle,
     const GameState& state,
     const ActivationSignals& signals,
-    bool reflect,
+    const std::vector<char>* reflectionGates,
     bool usePowerups)
 {
     GameState after = signals.state;
@@ -2802,8 +2983,8 @@ std::optional<MirrorActivationPreview> previewActivationImpl(
         puzzle, state, &pressurePlateActivityChanged,
     };
     Reflections reflections;
-    if (reflect) {
-        auto reflected = reflectUnits(puzzle, state, signals.state, after);
+    if (reflectionGates) {
+        auto reflected = reflectUnits({ puzzle, signals.state, *reflectionGates }, state, after);
         if (!reflected) {
             return std::nullopt;
         }
@@ -2866,7 +3047,7 @@ std::optional<MirrorActivationPreview> previewActivationImpl(
             entity.fallen = after.movables[entity.movableIndex].fallen;
         }
     }
-    return MirrorActivationPreview {
+    return ActivationAttempt { {
         .after = std::move(after),
         .entities = std::move(entities),
         .pressurePlateActivityChanged = pressurePlateActivityChanged,
@@ -2876,7 +3057,49 @@ std::optional<MirrorActivationPreview> previewActivationImpl(
         .pistonChanges = std::move(pistonChanges),
         .pulsedButtons = signals.pulse ? signals.state.activeButtons
                                        : std::vector<GridPosition3> {},
-    };
+    }, reflections.throughClosedGate };
+}
+
+struct ReflectedActivation {
+    std::optional<MirrorActivationPreview> preview;
+    // The gates that let its reflections through.
+    std::vector<char> gates;
+};
+
+// A gate lets a reflection through when it is open before the swap or after it.
+// That makes a swap its own inverse: what brought a unit through a gate also
+// brings it back. Which gates are open afterwards depends on what is reflected,
+// so this tries, looks at the gates and tries again until the two agree. If they
+// never do, as when a unit leaves the plate that would let it through, only the
+// gates open before the swap count.
+ReflectedActivation activateThroughGates(
+    const Puzzle& puzzle, const GameState& state,
+    const ActivationSignals& signals, bool usePowerups)
+{
+    const std::vector<char> openBefore = passableGates(puzzle, signals.state);
+    std::optional<MirrorActivationPreview> withoutNewGates;
+    std::vector<char> gates = openBefore;
+    for (std::size_t round = 0; round <= puzzle.gates().size() + 1; ++round) {
+        auto attempt = attemptActivation(puzzle, state, signals, &gates, usePowerups);
+        if (!attempt) {
+            break;
+        }
+        std::vector<char> open = passableGates(puzzle, attempt->preview.after);
+        for (std::size_t gate = 0; gate < open.size(); ++gate) {
+            open[gate] = static_cast<char>(open[gate] || openBefore[gate]);
+        }
+        if (open == gates) {
+            if (attempt->throughClosedGate) {
+                break;
+            }
+            return { std::move(attempt->preview), std::move(gates) };
+        }
+        if (round == 0 && !attempt->throughClosedGate) {
+            withoutNewGates = std::move(attempt->preview);
+        }
+        gates = std::move(open);
+    }
+    return { std::move(withoutNewGates), openBefore };
 }
 
 } // namespace
@@ -2884,17 +3107,19 @@ std::optional<MirrorActivationPreview> previewActivationImpl(
 std::optional<MirrorActivationPreview> previewMirrorActivation(
     const Puzzle& puzzle, const GameState& state)
 {
-    return previewActivationImpl(puzzle, state, { .state = state }, true, false);
+    return activateThroughGates(puzzle, state, { .state = state }, false).preview;
 }
 
 std::optional<MirrorActivationPreview> previewActivation(
     const Puzzle& puzzle, const GameState& state)
 {
     const ActivationSignals signals = activationSignals(puzzle, state);
-    auto preview = previewActivationImpl(puzzle, state, signals, true, true);
+    auto preview = activateThroughGates(puzzle, state, signals, true).preview;
     // Invalid reflections do not discard independent switches or powerups.
     if (!preview) {
-        preview = previewActivationImpl(puzzle, state, signals, false, true);
+        if (auto attempt = attemptActivation(puzzle, state, signals, nullptr, true)) {
+            preview = std::move(attempt->preview);
+        }
     }
     return preview;
 }
@@ -2908,15 +3133,17 @@ InvalidMirrorPreview previewInvalidMirrors(
     const ActivationSignals signals = activationSignals(puzzle, state);
     // Validate the full reflection transaction, before the independent switch
     // fallback. This also detects unsupported landings and destination clashes.
-    const auto valid = previewActivationImpl(puzzle, state, signals, true, false);
+    // A powerup can push a rock onto the plate of a gate, so it takes part.
+    const auto [valid, gates] = activateThroughGates(puzzle, state, signals, true);
+    const ReflectionBoard board { puzzle, signals.state, gates };
     InvalidMirrorPreview result;
     std::size_t nextGhostPlayerIndex = valid
         ? valid->after.players.size() : state.players.size();
     const auto inspect = [&](const MirrorEntityPreview& source, UnitAt unit) {
-        const auto paths = reflectedPaths(puzzle, signals.state, unit);
+        const auto paths = reflectedPaths(board, unit);
         const bool allInvalid = !valid || isUnitLocked(puzzle, state, source.start);
         for (std::size_t index = 0; index < paths.size(); ++index) {
-            if (!allInvalid && !paths[index].blocked) {
+            if (!allInvalid && !paths[index].blocked && !paths[index].behindGate) {
                 continue;
             }
             MirrorEntityPreview entity = source;
@@ -3145,7 +3372,8 @@ public:
         turretSightlines_ = captureTurretSightlines();
         // A mutual face-off is itself an event; it does not need some unrelated
         // actor to move before both turrets fire.
-        while (resolveTurretShots()) {
+        // So is an enemy that stands beside another or beside a turret.
+        while (resolveTurretShots() || resolveAttacks(Blows::OnFoes)) {
         }
         markDeadEntitiesDone();
         for (;;) {
@@ -3317,6 +3545,8 @@ private:
         bool active = false;
         // Whether anything moved it since the action began.
         bool movedThisAction = false;
+        // Hit by the blows being resolved, which all land at once.
+        bool struck = false;
         bool crystallized = false;
         EntityId crystalRestorer = invalidEntityId;
 
@@ -3426,8 +3656,7 @@ private:
         const auto crossing =
             board_.portalCrossing(from, directionOffset(direction));
         return crossing ? !liveUnitAt(state, crossing->exit)
-                        : !fenceBlocksStep(board_, after_, from, destination,
-                              unitIsOrganic(after_, unit));
+                        : !edgeBlocksStep(board_, after_, from, destination, unit);
     }
 
     // Whether the way is clear, leaving what stands at the far end to the
@@ -3735,7 +3964,7 @@ private:
         }
         status.target = status.displacement.cell;
         if (!status.displacement.teleports) {
-            dropTargetAcrossFence(index);
+            dropTargetAcrossEdge(index);
         }
     }
 
@@ -3787,7 +4016,7 @@ private:
                     .value_or(attempted.cell);
             }
         }
-        dropTargetAcrossFence(indexOf({ EntityKind::Player, playerIndex }));
+        dropTargetAcrossEdge(indexOf({ EntityKind::Player, playerIndex }));
         if (status.target && !elevatorCalls_.empty() && besideCell(cell, *status.target) &&
             !board_.portalCrossing(cell, directionOffset(direction)) &&
             callMissingElevator(*status.target)) {
@@ -3799,12 +4028,12 @@ private:
     // Do not contest a destination across a blocked edge. Keep the intent so
     // settleBlocked can stop slides and turn robots. A portal transports a
     // unit without walking across the intervening edge.
-    void dropTargetAcrossFence(std::size_t index)
+    void dropTargetAcrossEdge(std::size_t index)
     {
         Status& status = status_[index];
         const UnitAt unit = unitAt(index);
         const GridPosition3 cell = unitCell(after_, unit);
-        if (fenceBlocksStep(board_, after_, cell, *status.target, unitIsOrganic(after_, unit)) &&
+        if (edgeBlocksStep(board_, after_, cell, *status.target, unit) &&
             !board_.portalCrossing(cell, directionOffset(*status.intent))) {
             status.target.reset();
         }
@@ -5327,7 +5556,7 @@ private:
         const bool slides = fall.restsAt(destination) &&
             (passage.carriesMomentum || isIceFloor(board_, after_, destination)) &&
             canStartSlide(board_, after_, destination, passage.direction,
-                unitStepDistance(board_, after_, unit), true);
+                unitStepDistance(board_, after_, unit), unit);
         enemy.sliding = slides ? std::optional(passage.direction) : std::nullopt;
         Status& status = statusOf(unit);
         ++status.consumed;
@@ -5461,7 +5690,7 @@ private:
                 (void)resolveSupportChanges();
             }
             changed = resolveTurretShots() || changed;
-            changed = resolveAttacks() || changed;
+            changed = resolveAttacks(Blows::OnEveryone) || changed;
             if (!fallImpacts_.lostSupports.empty()) {
                 (void)resolveSupportChanges();
             }
@@ -5470,7 +5699,8 @@ private:
     }
 
     // Movement and newly opened sightlines trigger shots. Mutually facing
-    // turrets remain an ambient event. Collect kills before applying them so
+    // turrets and enemies beside a barrel remain an ambient event. An enemy
+    // shot from the next cell strikes back as it falls. Collect kills before applying them so
     // the result never depends on turret iteration order within a volley.
     [[nodiscard]] bool resolveTurretShots()
     {
@@ -5507,12 +5737,18 @@ private:
                     const auto facing = turretDirection(after_.movables[target]);
                     fires = facing && turretHasLineOfSight(
                         board_, after_, targetCell, *facing, turret.cell);
+                } else if (unit.kind == EntityKind::Enemy && !fires) {
+                    fires = (status.active || status_[target].active) &&
+                        besideCell(turret.cell, targetCell);
                 }
                 if (!fires) {
                     continue;
                 }
                 if (!harmless) {
                     killed[target] = true;
+                }
+                if (unit.kind == EntityKind::Enemy && besideCell(turret.cell, targetCell)) {
+                    killed[turretIndex] = true;
                 }
                 if (events_.turretShots) {
                     events_.turretShots->push_back({
@@ -5557,7 +5793,11 @@ private:
         }
     }
 
-    // Enemies kill orthogonally adjacent players.
+    enum class Blows : uint8_t { OnFoes, OnEveryone };
+
+    // Enemies kill orthogonally adjacent players, enemies and turrets, all at
+    // once: two enemies side by side both die. Turrets have fired by then, so
+    // whatever an enemy still finds beside it here cannot shoot it.
     //
     // Scoping matters here in a way it does not elsewhere. Adjacency is a
     // standing fact about the board, so an unscoped sweep would have any action
@@ -5568,12 +5808,20 @@ private:
     // An action is answerable for a death only when it caused the adjacency:
     // either it moved the player, or it shoved the enemy into place. The second
     // case pulls the victim into the closure, because it is about to be
-    // written.
-    [[nodiscard]] bool resolveAttacks()
+    // written. Enemies and turrets do not stay side by side: they fight by
+    // themselves, as an action of their own.
+    [[nodiscard]] bool resolveAttacks(Blows blows)
     {
-        bool anyKilled = false;
+        visitEnemyFoes(after_, [&](std::size_t enemy, UnitAt foe) {
+            const Status& attacker = statusOf({ EntityKind::Enemy, enemy });
+            Status& status = statusOf(foe);
+            status.struck = status.struck || attacker.active || status.active ||
+                attacker.movedThisAction || status.movedThisAction;
+            return false;
+        });
         const auto protectedPlayers = clericAttackProtection(board_, after_);
-        for (std::size_t playerIndex = 0; playerIndex < playerCount_; ++playerIndex) {
+        const std::size_t players = blows == Blows::OnEveryone ? playerCount_ : 0;
+        for (std::size_t playerIndex = 0; playerIndex < players; ++playerIndex) {
             const UnitAt victim { EntityKind::Player, playerIndex };
             const GameState::Player& player = after_.players[playerIndex];
             if (player.dead || protectedPlayers[playerIndex] ||
@@ -5581,17 +5829,19 @@ private:
                 continue;
             }
             Status& status = statusOf(victim);
-            bool attacked = false;
-            for (std::size_t i = 0; i < after_.enemies.size() && !attacked; ++i) {
+            for (std::size_t i = 0; i < after_.enemies.size() && !status.struck; ++i) {
                 const GameState::Enemy& enemy = after_.enemies[i];
-                attacked = isLive(enemy) && besideCell(enemy.cell, player.cell) &&
+                status.struck = isLive(enemy) && besideCell(enemy.cell, player.cell) &&
                     (status.active || statusOf({ EntityKind::Enemy, i }).movedThisAction);
             }
-            if (!attacked) {
+        }
+        bool anyKilled = false;
+        for (std::size_t i = 0; i < status_.size(); ++i) {
+            if (!std::exchange(status_[i].struck, false)) {
                 continue;
             }
-            status.active = true;
-            killUnitAndQueueDrop(after_, victim, fallImpacts_);
+            status_[i].active = true;
+            killUnitAndQueueDrop(after_, unitAt(i), fallImpacts_);
             anyKilled = true;
         }
         plateActivity_.observe(after_);
@@ -5688,7 +5938,7 @@ private:
             isIceFloor(board_, after_, fall.cell);
         const bool slides = !boardingPad && !padInStream && (skipping || coasting ||
             (!fell && slippery && canStartSlide(board_, after_, fall.cell, passage.direction,
-                unitStepDistance(board_, after_, unit), unitIsOrganic(after_, unit))));
+                unitStepDistance(board_, after_, unit), unit)));
         movable.sliding = slides ? std::optional(passage.direction) : std::nullopt;
         if (boardingPad) {
             auto& pad = after_.movables[*boardingPad];
@@ -5773,14 +6023,11 @@ private:
                 }
                 continue;
             }
-            setUnitCell(after_, rider, riderLanding(from, to, unitCell(after_, rider)));
+            carryRider(board_, after_, rider, riderLanding(from, to, unitCell(after_, rider)));
             stopUnit(after_, rider);
             ++status.consumed;
             status.markMoved();
             status.done = true;
-            if (rider.kind == EntityKind::Player) {
-                swapWardrobe(board_, after_, rider.index);
-            }
         }
     }
 
@@ -5802,6 +6049,7 @@ private:
             ? PortalPassage { .direction = direction }
             : passPortal(unit, direction, target, stepDistance);
         status.inputDirection = passage.direction;
+        const auto wasInsideWardrobe = player.enteredWardrobe;
         player.cell = target;
         const FallResult fall = simultaneousLanding
             ? *simultaneousLanding
@@ -5812,10 +6060,13 @@ private:
         const bool slides = rests &&
             (passage.carriesMomentum || isIceFloor(board_, after_, fall.cell)) &&
             canStartSlide(board_, after_, fall.cell, passage.direction,
-                heroStepDistance(board_, after_, playerIndex), true);
+                heroStepDistance(board_, after_, playerIndex), unit);
         player.sliding = slides ? std::optional(passage.direction) : std::nullopt;
-        if (rests) {
-            swapWardrobe(board_, after_, playerIndex);
+        // Light that carries a hero off takes it past the doors.
+        if (beamTeleport) {
+            player.enteredWardrobe.reset();
+        } else {
+            passWardrobes(board_, after_, playerIndex, from, wasInsideWardrobe, direction, passage.direction);
         }
         if (!player.dead && elevatorPlatformAt(board_, after_, fall.cell)) {
             // Even a fast walk ends on the plate for this ride.

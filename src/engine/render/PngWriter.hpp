@@ -6,6 +6,8 @@
 
 namespace sokoban {
 
+struct ImageData;
+
 // Minimal 8-bit greyscale PNG encoder.
 //
 // The engine only reads images (stb_image); this is the one place that writes
@@ -43,5 +45,6 @@ void writeRgbaPng(
     uint32_t width,
     uint32_t height,
     const std::vector<uint8_t>& pixels);
+void writeRgbaPng(const std::filesystem::path& path, const ImageData& image);
 
 } // namespace sokoban

@@ -5,13 +5,15 @@ layout(location = 2) in float inFaceCoordV;
 layout(location = 7) flat in uint inDrawInstance;
 layout(location = 0) out vec4 outColor;
 #include "DrawInstance.glsl"
+#include "OccludedObject.glsl"
 #define draw drawInstances.instances[inDrawInstance]
 void main()
 {
     float coverage = 1.0;
     float mode = draw.passData[0].w;
     if (mode > 3.5) {
-        coverage = mix(1.0, 0.45, smoothstep(0.0, 0.65, abs(inFaceCoordU)));
+        coverage = occludedObjectOpacity(draw.passData[3]) *
+            mix(1.0, 0.45, smoothstep(0.0, 0.65, abs(inFaceCoordU)));
     } else if (mode > 1.5 && mode < 2.5) {
         float width = max(fwidth(inFaceCoordU) * draw.passData[0].z, 0.00001);
         coverage = 1.0 - smoothstep(0.0, width, abs(inFaceCoordU));

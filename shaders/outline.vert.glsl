@@ -16,5 +16,5 @@ void main()
 {
     outDrawInstance = uint(gl_InstanceIndex);
     outlinePosition(inPosition + groundDebrisOffset(inGroundDebris, draw.passData[1]),
-        usesSurfaceContour() || usesOccludedSilhouette() ? inNormal : inOutlineNormal);
+        usesSurfaceNormals() ? inNormal : inOutlineNormal);
 }

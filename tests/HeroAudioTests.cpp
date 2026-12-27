@@ -91,6 +91,9 @@ void testWardrobeArrivalAndRestartAreDistinct()
     const auto puzzle =
         Puzzle::loadFromLayers({ { "...." }, { "C+  " } }, "wardrobe audio");
     Play play(puzzle);
+    // Only the way out on the other side changes the hero.
+    CHECK(count(play.update(puzzle, { .right = { .pressed = true } }, 1.0f), GameplaySound::WardrobeChange) == 0);
+    CHECK(play.session.state().players[0].cell == GridPosition3({ 1, 0, 1 }));
     CHECK(
         count(
             play.update(puzzle, { .right = { .pressed = true } }, 0.02f),
@@ -194,7 +197,7 @@ void testVisibleCharacterChangesWaitForLongAnimationCompletion()
     ActionPlan action;
     action.durationSeconds = 0.1f;
     action.presentation.durationSeconds = 1.5f;
-    action.before = rules::initialState(puzzle);
+    action.before = rules::step(puzzle, rules::initialState(puzzle), MoveDirection::Right);
     action.after = rules::step(puzzle, action.before, MoveDirection::Right);
     std::vector<GameplaySoundCue> cues;
     appendHeroSoundCues(cues, puzzle, action, actionLegs(&puzzle, action, {}, 0.1f));

@@ -518,7 +518,8 @@ void MakerController::drawEditingWorkspace(
 bool MakerController::beginWorkspaceFrame(WorkspaceFrame& frame)
 {
     MakerSession& maker = *session_;
-    frame.layout = MakerView::layout(frame.viewport, frame.scale);
+    frame.layout = MakerView::layout(frame.viewport, frame.scale,
+        host_.recordsSolutions() && !session_->overworld());
     frame.scene = MakerView::sceneViewport(frame.layout.board, frame.viewport);
     ui_.setSceneViewport(frame.scene);
     // The previous prepared frame has the projection used by the scene the

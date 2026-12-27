@@ -62,6 +62,9 @@ public:
     [[nodiscard]] float eventSourceTime(
         AnimationUse use,
         std::string_view eventId) const;
+    // How long an enemy's attack plays before the blow lands. Zero without an
+    // attack animation, or without the event that marks the blow.
+    [[nodiscard]] float attackContactSeconds() const;
 
     void setGlobalSpeed(RenderAnimation animation, float speed);
     void setClipDuration(RenderAnimation animation, float durationSeconds);

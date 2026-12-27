@@ -5,6 +5,7 @@
 #include "engine/GameStateJson.hpp"
 #include "engine/LinkColors.hpp"
 #include "engine/Rules.hpp"
+#include "engine/TileTypes.hpp"
 #include "engine/Time.hpp"
 #include "engine/UserSettingsConfig.hpp"
 
@@ -184,6 +185,14 @@ std::uint64_t puzzleDigest(const Puzzle::Definition& definition)
     // first step.
     hashRecords(hash, "plate", definition.plates,
         [](const Puzzle::Plate& plate) { return std::string(tileTypeName(plate.tile)); });
+    // How a wardrobe is turned decides which way it leads. Nothing else that is
+    // turned plays differently.
+    auto verticalWardrobes = definition.tileRotations;
+    std::erase_if(verticalWardrobes, [&](const Puzzle::TileRotation& rotation) {
+        return rotation.quarterTurns % 2 == 0 ||
+            !tileTypeIsWardrobe(Puzzle::authoredTile(definition.layers, rotation.cell));
+    });
+    hashRecords(hash, "wardrobe", verticalWardrobes, [](const auto&) { return "vertical"; });
     return hash;
 }
 

@@ -266,6 +266,9 @@ VulkanRenderer::VulkanRenderer(
             deviceContext_.graphicsTimestampValidBits(),
             maxFramesInFlight_);
     }
+    if (deviceContext_.preciseOcclusionQueriesSupported()) {
+        occlusionQueries_.create(deviceContext_.device(), maxFramesInFlight_);
+    }
     const auto gpuProfilerMicroseconds = stopwatch.lap();
     createFrameResources();
     groundChunkGpuCache_.create(deviceContext_.memoryAllocator(), deviceContext_.device(),
@@ -377,6 +380,7 @@ VulkanRenderer::~VulkanRenderer()
     cloudLightMap_.destroy();
     weather_.destroy();
     gpuProfiler_.destroy();
+    occlusionQueries_.destroy();
     pipelineCache_.destroy();
 }
 
@@ -872,6 +876,7 @@ void VulkanRenderer::recordFrame(
         {
             .device = deviceContext_.device(),
             .gpuProfiler = gpuProfiler_,
+            .occlusionQueries = occlusionQueries_,
             .swapchain = *activeResources_.swapchain,
             .shadowPass = shadowPass_,
             .cloudLightMap = cloudLightMap_,

@@ -768,7 +768,7 @@ void IsoScenePreparer::prepare(
         !scene.translucentModelIndices.empty() ||
         !scene.particles.empty() ||
         !frameData.debugItemOutlines.empty() || !frameData.debugItemLinks.empty() ||
-        (frameData.showOccludedEntities && isometric);
+        (frameData.occludedPieces != RenderFrameData::OccludedPieces::Hidden && isometric);
 }
 
 } // namespace sokoban

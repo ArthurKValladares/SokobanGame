@@ -28,17 +28,6 @@
 namespace sokoban {
 namespace {
 
-void writeCapture(
-    const std::filesystem::path& path,
-    const ImageData& image)
-{
-    std::vector<uint8_t> pixels(image.rgba.size());
-    for (std::size_t index = 0; index < pixels.size(); ++index) {
-        pixels[index] = static_cast<uint8_t>(image.rgba[index]);
-    }
-    writeRgbaPng(path, image.width, image.height, pixels);
-}
-
 // A strip of water over the board's edge.
 void appendWaterFixture(RenderFrameData& frame)
 {
@@ -497,7 +486,7 @@ void Application::captureEvidenceScene()
         throw std::runtime_error(
             "Evidence water fixture did not exercise the SSAO color snapshot");
     }
-    writeCapture(
+    writeRgbaPng(
         options_.evidenceOutputDirectory / ("scene-" + evidenceSuffix() + ".png"),
         renderer_.captureRenderedFrame());
     evidenceSceneCaptured_ = true;
@@ -519,7 +508,7 @@ void Application::finishEvidenceCapture()
     const std::string suffix = evidenceSuffix();
     const std::string occlusionName = "occlusion-" + suffix + ".png";
     if (options_.evidenceAmbientOcclusionEnabled) {
-        writeCapture(
+        writeRgbaPng(
             options_.evidenceOutputDirectory / occlusionName,
             renderer_.captureRenderedFrame());
     }
@@ -639,6 +628,10 @@ void Application::writeEvidenceReport(std::ostream& report) const
 // finish, the residency report, and the stop.
 void Application::finishSmokeRunIfDue(std::uint64_t renderedFrames)
 {
+    if (boardPictures_) {
+        takeBoardPictureIfDue();
+        return;
+    }
     if (!options_.evidenceOutputDirectory.empty() &&
         renderedFrames + 1 == options_.smokeFrames) {
         captureEvidenceScene();

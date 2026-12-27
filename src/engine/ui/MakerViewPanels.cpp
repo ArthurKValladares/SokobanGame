@@ -269,13 +269,17 @@ void appendTileProperties(
     appendTileState(panel, state);
     if (properties.variants.size() > 1) appendTileVariants(panel, properties, input);
     if (properties.rotationQuarterTurns) {
-        rows.heading(tr(MakerText::Rotation));
-        constexpr std::array angles { "0\xc2\xb0", "90\xc2\xb0", "180\xc2\xb0", "270\xc2\xb0" };
-        std::array<Control, angles.size()> turns;
-        for (uint32_t i = 0; i < angles.size(); ++i)
-            turns[i] = panel.control(angles[i], { .command = MakerCommand::SetTileRotation, .quarterTurns = i },
-                { .tone = selectedTone(*properties.rotationQuarterTurns == i) });
-        rows.actionRow(turns, 43.0f);
+        // A wardrobe leads from side to side or from top to bottom.
+        const bool wardrobe = tileTypeIsWardrobe(tile);
+        rows.heading(tr(wardrobe ? MakerText::Direction : MakerText::Rotation));
+        const std::array<std::string_view, 4> names { wardrobe ? tr(MakerText::Horizontal) : "0\xc2\xb0",
+            wardrobe ? tr(MakerText::Vertical) : "90\xc2\xb0", "180\xc2\xb0", "270\xc2\xb0" };
+        std::array<Control, names.size()> turns;
+        const uint32_t choices = wardrobe ? 2 : 4;
+        for (uint32_t i = 0; i < choices; ++i)
+            turns[i] = panel.control(names[i], { .command = MakerCommand::SetTileRotation, .quarterTurns = i },
+                { .tone = selectedTone(*properties.rotationQuarterTurns % choices == i) });
+        rows.actionRow(std::span(turns).first(choices), wardrobe ? 76.0f : 43.0f);
     }
     if (tileTypeHasSplatTop(tile))
         rows.action(panel.control(tr(MakerText::GroundPaint), { .command = MakerCommand::ShowGroundPaint }));

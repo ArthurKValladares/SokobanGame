@@ -102,6 +102,8 @@ public:
         PuzzleId location,
         std::optional<uint32_t> selectorId = std::nullopt) const;
     [[nodiscard]] bool puzzleExists(PuzzleId puzzle) const;
+    // By number.
+    [[nodiscard]] const std::vector<PuzzleId>& puzzles() const { return puzzles_; }
     [[nodiscard]] OverworldScreenId activeOverworldScreen() const
     {
         return activeOverworldScreen_;
