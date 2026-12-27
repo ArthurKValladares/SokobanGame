@@ -13,17 +13,27 @@
 #include <cstdint>
 #include <functional>
 #include <iterator>
+#include <limits>
 #include <map>
 #include <queue>
 #include <ranges>
 #include <span>
 #include <stdexcept>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
 
 namespace sokoban {
 namespace {
+
+// More positions than this take too much memory once every move is recorded.
+constexpr std::size_t difficultyLimit = 1'000'000;
+
+int cellsBetween(GridPosition3 one, GridPosition3 other)
+{
+    return std::abs(one.x - other.x) + std::abs(one.y - other.y) + std::abs(one.z - other.z);
+}
 
 std::string placeOf(GridPosition3 cell)
 {
@@ -79,6 +89,42 @@ std::vector<std::string> eventsBetween(const Puzzle& puzzle, const GameState& be
     return events;
 }
 
+// Which things moved just as the hero did, as a number that is the same as long as
+// they stay in the same places beside the hero. Zero if anything else happened.
+std::uint32_t takenAlong(const GameState& before, const GameState& after, BoardMove move)
+{
+    if (before.players.size() != after.players.size() || before.movables.size() != after.movables.size() ||
+        before.enemies.size() != after.enemies.size() || before.minecarts != after.minecarts || before.elevators != after.elevators ||
+        before.crumbledFloors != after.crumbledFloors || before.activeLevers != after.activeLevers ||
+        before.unlockedGates != after.unlockedGates || before.collectedPowerups != after.collectedPowerups)
+        return 0;
+    std::size_t hero = 0;
+    while (hero < before.players.size() && rules::playerControllerId(before, hero) != move.hero) ++hero;
+    if (hero == before.players.size()) return 0;
+    const GridPosition3 from = before.players[hero].cell;
+    const GridPosition3 to = after.players[hero].cell;
+    std::uint32_t taken = 0;
+    bool only = true;
+    const auto compare = [&](std::uint32_t kind, const auto& old, const auto& now) {
+        for (std::size_t index = 0; index < old.size(); ++index) {
+            if (old[index] == now[index]) continue;
+            auto moved = old[index];
+            moved.cell = { from.x + (now[index].cell.x - to.x), from.y + (now[index].cell.y - to.y), from.z + (now[index].cell.z - to.z) };
+            only = only && moved.cell == old[index].cell && now[index].dead == old[index].dead && now[index].fallen == old[index].fallen &&
+                now[index].quarterTurns == old[index].quarterTurns;
+            // The order does not matter, as two equal things may have changed places.
+            const auto place = static_cast<std::uint32_t>((now[index].cell.x - to.x + 512) * 1024 + (now[index].cell.y - to.y + 512));
+            taken += (place + 1) * 2654435761u ^ (kind * 97u + static_cast<std::uint32_t>(now[index].cell.z - to.z)) * 40503u;
+        }
+    };
+    compare(1, before.movables, after.movables);
+    compare(2, before.enemies, after.enemies);
+    for (std::size_t other = 0; other < before.players.size(); ++other) {
+        if (other != hero && before.players[other].cell != after.players[other].cell) only = false;
+    }
+    return only ? taken : 0;
+}
+
 // The positions found so far, by number, and how to find more.
 class Positions {
 public:
@@ -90,7 +136,7 @@ public:
         None,
         // And those that change the board. The others join positions into boards.
         Changes,
-        // All of them.
+        // All of them, and how they are made.
         Moves,
     };
 
@@ -139,10 +185,30 @@ public:
     // Where the recorded moves lead. Only of positions looked at in order.
     [[nodiscard]] std::span<const std::uint32_t> edgesFrom(std::uint32_t position) const
     {
-        if (position >= edgeEnds_.size()) return {};
-        const std::size_t begin = position == 0 ? 0 : edgeEnds_[position - 1];
-        return std::span(edges_).subspan(begin, edgeEnds_[position] - begin);
+        return partFrom(edges_, position);
     }
+    // How each of them is made, if all moves are recorded.
+    struct Step {
+        // The place of its key in `stepKeys`.
+        std::uint8_t key = 0;
+        // The heroes are numbered as they come.
+        std::uint8_t hero = 0;
+        // Whether anything but the hero is not as it was.
+        bool changes = false;
+        // Which things came along, and where they are beside the hero. Zero if anything
+        // else happened, or nothing.
+        std::uint32_t taken = 0;
+
+        // Whether a player would call both of them one action. That is so for a push in
+        // one direction, and for taking the same things along in any direction.
+        [[nodiscard]] bool goesOnWith(const Step& next) const
+        {
+            return changes && next.changes && hero == next.hero && ((key == next.key && key < 4) || (taken != 0 && taken == next.taken));
+        }
+    };
+    static constexpr std::string_view stepKeys = "UDLRAG";
+    [[nodiscard]] std::span<const Step> stepsFrom(std::uint32_t position) const { return partFrom(steps_, position); }
+    [[nodiscard]] std::size_t heroCount() const { return controllers_.size(); }
     // The first move between two positions.
     [[nodiscard]] BoardMove moveBetween(std::uint32_t from, std::uint32_t to) const
     {
@@ -212,6 +278,10 @@ private:
         std::uint32_t heroes = none;
         std::uint32_t fresh = none;
         bool solved = false;
+        // Whether another hero is not where it was.
+        bool shoves = false;
+        std::uint32_t taken = 0;
+        BoardMove move;
     };
 
     // What one worker does at a time, and the storage it uses again.
@@ -256,12 +326,18 @@ private:
             if (to == none) to = addPosition(layout, heroes, found.from, found.solved);
         }
         if (record_ == Record::None) return;
-        if (record_ == Record::Changes && sameLook(found.from, to)) {
+        const bool changes = !sameLook(found.from, to);
+        if (record_ == Record::Changes && !changes) {
             join(found.from, to);
             return;
         }
         edgeEnds_.resize(found.from, static_cast<std::uint32_t>(edges_.size()));
         edges_.push_back(to);
+        if (record_ == Record::Moves) {
+            if (!changes && !found.shoves) join(found.from, to);
+            steps_.push_back({ .key = static_cast<std::uint8_t>(stepKeys.find(found.move.key)),
+                .hero = numberOf(found.move.hero), .changes = changes || found.shoves, .taken = found.taken });
+        }
         if (edges_.size() >= none) throw std::runtime_error("the board has too many positions");
     }
 
@@ -273,7 +349,7 @@ private:
         part.layout = layouts_[from];
         packer_.unpackHeroes(allHeroes_[heroes_[from]], part.state.players);
         for (const BoardMove move : mover_.moves(part.state)) {
-            Found found { .from = from };
+            Found found { .from = from, .move = move };
             if (!follow(part, move, found) || found.to == from || (found.to != none && record_ == Record::None)) continue;
             if (found.to != none && record_ == Record::Changes && sameLook(from, found.to)) join(from, found.to);
             else part.found.push_back(found);
@@ -289,6 +365,13 @@ private:
         if (!state) restless_ = true;
         // A dead hero can only be undone.
         if (!state || *state == part.state || rules::anyPlayerDead(*state)) return false;
+        if (record_ == Record::Moves && directionOf(move)) {
+            for (std::size_t hero = 0; hero < std::min(state->players.size(), part.state.players.size()); ++hero) {
+                if (rules::playerControllerId(part.state, hero) != move.hero && state->players[hero].cell != part.state.players[hero].cell)
+                    found.shoves = true;
+            }
+            found.taken = takenAlong(part.state, *state, move);
+        }
         identify(*state, part, found);
         return true;
     }
@@ -392,7 +475,7 @@ private:
         heroes_.push_back(heroes);
         parents_.push_back(parent.value_or(position));
         solved_.push_back(solved);
-        if (record_ == Record::Changes) boards_.push_back(position);
+        if (record_ != Record::None) boards_.push_back(position);
         return position;
     }
 
@@ -414,6 +497,22 @@ private:
         }
     }
     [[nodiscard]] std::atomic_ref<std::uint32_t> board(std::uint32_t position) { return std::atomic_ref(boards_[position]); }
+
+    template <class T>
+    [[nodiscard]] std::span<const T> partFrom(const std::vector<T>& all, std::uint32_t position) const
+    {
+        if (position >= edgeEnds_.size()) return {};
+        const std::size_t begin = position == 0 ? 0 : edgeEnds_[position - 1];
+        return std::span(all).subspan(begin, edgeEnds_[position] - begin);
+    }
+
+    std::uint8_t numberOf(EntityId controller)
+    {
+        const auto known = std::ranges::find(controllers_, controller);
+        const auto number = static_cast<std::uint8_t>(known - controllers_.begin());
+        if (known == controllers_.end()) controllers_.push_back(controller);
+        return number;
+    }
 
     static void addUnits(std::span<const PackedLists::Word> words, Units& units)
     {
@@ -451,6 +550,8 @@ private:
     std::vector<std::uint32_t> boards_;
     std::vector<std::uint32_t> edgeEnds_;
     std::vector<std::uint32_t> edges_;
+    std::vector<Step> steps_;
+    std::vector<EntityId> controllers_;
 
     std::vector<Part> parts_;
 };
@@ -718,6 +819,18 @@ std::vector<std::uint32_t> shortestWay(const Positions& positions)
     return {};
 }
 
+// Presses C until the hero of this move is the one that moves. Returns the keys.
+std::string chooseHero(GameplaySession& session, BoardMove move)
+{
+    std::string keys;
+    for (std::size_t tries = 0; move.key != 'A' && session.activeHeroController() != move.hero; ++tries) {
+        if (tries > session.state().players.size()) throw std::runtime_error("the solution needs a hero nobody can choose");
+        session.cycleActiveHero();
+        keys += 'C';
+    }
+    return keys;
+}
+
 // Plays the solution in one go, as a player would, to know when to press C.
 void describeSolution(
     const Puzzle& puzzle, const Positions& positions, const std::vector<std::uint32_t>& way, const Boards* boards, BoardReport& report)
@@ -728,13 +841,7 @@ void describeSolution(
     BoardChange step;
     for (std::size_t index = 1; index < way.size(); ++index) {
         const BoardMove move = positions.moveBetween(way[index - 1], way[index]);
-        std::string keys;
-        for (std::size_t tries = 0; move.key != 'A' && session.activeHeroController() != move.hero; ++tries) {
-            if (tries > session.state().players.size()) throw std::runtime_error("the solution needs a hero nobody can choose");
-            session.cycleActiveHero();
-            keys += 'C';
-        }
-        keys += move.key;
+        const std::string keys = chooseHero(session, move) + move.key;
         const GameState before = session.state();
         (void)BoardMover::playUntilRest(puzzle, session, move.key);
         step.keys += keys;
@@ -753,6 +860,258 @@ void describeSolution(
         if (changed || index + 1 == way.size()) report.steps.push_back(std::exchange(step, {}));
     }
     report.moves = static_cast<int>(way.size()) - 1;
+}
+
+// The way with the fewest actions from the first position to a solved one, and
+// of those the one with the fewest moves. Where each action begins is in `begins`.
+struct ActionWay {
+    std::vector<std::uint32_t> positions;
+    std::vector<std::size_t> begins;
+};
+
+ActionWay wayWithFewestActions(const Positions& positions)
+{
+    // What someone is doing at a position: nothing yet, or for each hero to walk, or
+    // what changed something with one of the keys.
+    using Step = Positions::Step;
+    constexpr std::uint32_t walks = 0;
+    constexpr auto perHero = static_cast<std::uint32_t>(1 + Positions::stepKeys.size());
+    const auto kinds = static_cast<std::uint32_t>(positions.heroCount() * perHero + 1);
+    const std::uint32_t nothingYet = kinds - 1;
+    struct Arrival {
+        std::uint32_t actions = std::numeric_limits<std::uint32_t>::max();
+        std::uint32_t moves = 0;
+        std::uint64_t from = 0;
+        Step last {};
+
+        [[nodiscard]] auto cost() const { return std::pair(actions, moves); }
+    };
+    // A position and what someone is doing there.
+    using Moment = std::uint64_t;
+    std::unordered_map<Moment, Arrival> arrivals;
+    using Next = std::tuple<std::uint32_t, std::uint32_t, Moment>;
+    std::priority_queue<Next, std::vector<Next>, std::greater<>> queue;
+    arrivals[nothingYet] = { .actions = 0, .moves = 0, .from = nothingYet };
+    queue.emplace(0, 0, nothingYet);
+    while (!queue.empty()) {
+        const auto [actions, moves, moment] = queue.top();
+        queue.pop();
+        const Arrival here = arrivals.at(moment);
+        if (here.cost() != std::pair(actions, moves)) continue;
+        const auto position = static_cast<std::uint32_t>(moment / kinds);
+        const auto kind = static_cast<std::uint32_t>(moment % kinds);
+        if (positions.solved(position)) {
+            ActionWay way;
+            for (Moment at = moment;; at = arrivals.at(at).from) {
+                const Arrival& arrival = arrivals.at(at);
+                way.positions.push_back(static_cast<std::uint32_t>(at / kinds));
+                if (arrival.from == at) break;
+                if (arrivals.at(arrival.from).actions != arrival.actions) way.begins.push_back(arrival.moves - 1);
+            }
+            std::ranges::reverse(way.positions);
+            std::ranges::reverse(way.begins);
+            return way;
+        }
+        const auto edges = positions.edgesFrom(position);
+        const auto steps = positions.stepsFrom(position);
+        for (std::size_t index = 0; index < edges.size(); ++index) {
+            Step step = steps[index];
+            // Whoever walked to a lever is the one who pulls it.
+            const bool activates = Positions::stepKeys[step.key] == 'A';
+            if (activates && kind != nothingYet) step.hero = static_cast<std::uint8_t>(kind / perHero);
+            // The walk to a change is part of it.
+            const bool walked = kind != nothingYet && kind == step.hero * perHero + walks;
+            const bool goesOn = walked || (kind != nothingYet && here.last.goesOnWith(step));
+            const Arrival arrival { .actions = actions + (goesOn ? 0 : 1), .moves = moves + 1, .from = moment, .last = step };
+            const Moment next = Moment { edges[index] } * kinds + step.hero * perHero + (step.changes ? 1 + step.key : walks);
+            const auto [known, fresh] = arrivals.try_emplace(next, arrival);
+            if (!fresh) {
+                if (known->second.cost() <= arrival.cost()) continue;
+                known->second = arrival;
+            }
+            queue.emplace(arrival.actions, arrival.moves, next);
+        }
+    }
+    return {};
+}
+
+// The boards and the actions between them. Where the heroes walk is left out.
+BoardChoices choicesOf(Positions& positions)
+{
+    BoardChoices choices;
+    std::vector<std::uint32_t> boards(positions.size());
+    std::vector<std::uint32_t> queue;
+    for (std::uint32_t position = 0; position < positions.size(); ++position) {
+        const std::uint32_t first = positions.boardOf(position);
+        if (first == position) {
+            boards[position] = static_cast<std::uint32_t>(choices.left.size());
+            choices.left.push_back(BoardChoices::never);
+        } else {
+            boards[position] = boards[first];
+        }
+        if (positions.solved(position) && choices.left[boards[position]] == BoardChoices::never) {
+            choices.left[boards[position]] = 0;
+            queue.push_back(boards[position]);
+        }
+    }
+    choices.start = boards[0];
+
+    std::vector<std::uint64_t> pairs;
+    std::vector<std::uint64_t> backwards;
+    std::vector<std::uint32_t> reached;
+    const auto lead = [&](std::uint32_t from, std::uint32_t to) {
+        if (boards[from] != boards[to]) pairs.push_back(std::uint64_t { boards[from] } << 32 | boards[to]);
+    };
+    for (std::uint32_t from = 0; from < positions.size(); ++from) {
+        const auto edges = positions.edgesFrom(from);
+        const auto steps = positions.stepsFrom(from);
+        for (std::size_t index = 0; index < edges.size(); ++index) {
+            // An action can end after each step. The room for things that are taken along
+            // is not large, and a push on a ring of belts could go on for ever.
+            constexpr std::size_t most = 64;
+            reached.assign(1, edges[index]);
+            if (boards[from] == boards[edges[index]]) continue;
+            for (std::size_t at = 0; at < reached.size(); ++at) {
+                lead(from, reached[at]);
+                const auto further = positions.stepsFrom(reached[at]);
+                for (std::size_t next = 0; next < further.size() && reached.size() < most; ++next) {
+                    const std::uint32_t to = positions.edgesFrom(reached[at])[next];
+                    if (steps[index].goesOnWith(further[next]) && !contains(reached, to)) reached.push_back(to);
+                }
+            }
+        }
+    }
+    for (const std::uint64_t pair : pairs) backwards.push_back(pair << 32 | pair >> 32);
+    Boards::Edges next(std::move(pairs), choices.left.size());
+    const Boards::Edges back(std::move(backwards), choices.left.size());
+    choices.ends = std::move(next.ends);
+    choices.next = std::move(next.to);
+    for (std::size_t at = 0; at < queue.size(); ++at) {
+        for (const std::uint32_t before : back[queue[at]]) {
+            if (choices.left[before] != BoardChoices::never) continue;
+            choices.left[before] = choices.left[queue[at]] + 1;
+            queue.push_back(before);
+        }
+    }
+    return choices;
+}
+
+// Where each thing is that a player can have an effect on, with a number that stays
+// the same during a game. The heroes are the last ones.
+struct Placed {
+    std::size_t thing = 0;
+    GridPosition3 cell {};
+    int state = 0;
+
+    bool operator==(const Placed&) const = default;
+};
+
+std::vector<Placed> placedThings(const GameState& state)
+{
+    // More than there are of any one kind.
+    constexpr std::size_t kind = 1'000'000;
+    std::vector<Placed> things;
+    const auto add = [&](std::size_t of, const auto& list, const auto& stateOf) {
+        for (std::size_t index = 0; index < list.size(); ++index) things.push_back({ of * kind + index, list[index].cell, stateOf(list[index]) });
+    };
+    const auto lost = [](const auto& unit) { return (unit.dead || unit.fallen ? 4 : 0) + unit.quarterTurns % 4; };
+    add(1, state.movables, lost);
+    add(2, state.enemies, lost);
+    add(3, state.minecarts, [](const auto&) { return 0; });
+    add(4, state.elevators, [](const auto&) { return 0; });
+    add(5, state.players, [](const auto&) { return 0; });
+    return things;
+}
+
+// Plays the solution with the fewest actions, for what each of them does.
+void describeActions(const Puzzle& puzzle, const Positions& positions, const ActionWay& way, BoardDifficulty& difficulty)
+{
+    // What changes the board but is no thing, such as floor that breaks, is all one.
+    constexpr std::size_t boardItself = 0;
+    struct Change {
+        Placed before;
+        GridPosition3 after {};
+    };
+    std::vector<std::vector<Change>> changes(way.begins.size());
+    GameplaySession session;
+    session.reset(puzzle);
+    (void)BoardMover::playUntilRest(puzzle, session, ' ');
+    GameState before = session.state();
+    std::size_t action = 0;
+    for (std::size_t index = 0; index + 1 < way.positions.size(); ++index) {
+        if (action + 1 < way.begins.size() && way.begins[action + 1] == index) {
+            ++action;
+            before = session.state();
+        }
+        if (difficulty.actions.size() == action) difficulty.actions.emplace_back();
+        BoardAction& now = difficulty.actions[action];
+        const BoardMove move = positions.moveBetween(way.positions[index], way.positions[index + 1]);
+        now.keys += chooseHero(session, move) + move.key;
+        const auto old = placedThings(session.state());
+        const EntityId mover = move.key == 'A' ? invalidEntityId : move.hero;
+        const GameState last = session.state();
+        (void)BoardMover::playUntilRest(puzzle, session, move.key);
+        for (const Placed& thing : placedThings(session.state())) {
+            const auto was = std::ranges::find(old, thing.thing, &Placed::thing);
+            if (was == old.end() || *was == thing) continue;
+            const std::size_t hero = thing.thing - 5'000'000;
+            if (thing.thing >= 5'000'000 && (mover == invalidEntityId || rules::playerControllerId(last, hero) == mover)) continue;
+            const auto known = std::ranges::find(changes[action], thing.thing, [](const Change& change) { return change.before.thing; });
+            if (known == changes[action].end()) changes[action].push_back({ *was, thing.cell });
+            else known->after = thing.cell;
+        }
+        const auto edges = positions.edgesFrom(way.positions[index]);
+        const auto edge = static_cast<std::size_t>(std::ranges::find(edges, way.positions[index + 1]) - edges.begin());
+        if (changes[action].empty() && positions.stepsFrom(way.positions[index])[edge].changes) changes[action].push_back({ { .thing = boardItself }, {} });
+        now.events = eventsBetween(puzzle, before, session.state());
+    }
+    const auto end = placedThings(session.state());
+    for (std::size_t index = 0; index < difficulty.actions.size(); ++index) {
+        difficulty.keys += difficulty.actions[index].keys;
+        for (const Change& change : changes[index]) {
+            BoardAction::Effect& effect = difficulty.actions[index].effects.emplace_back();
+            effect.thing = change.before.thing;
+            const auto last = std::ranges::find(end, change.before.thing, &Placed::thing);
+            if (last == end.end()) continue;
+            effect.before = cellsBetween(change.before.cell, last->cell);
+            effect.after = cellsBetween(change.after, last->cell);
+        }
+    }
+}
+
+// How hard a board is for a person. Looks around the way of a solution if there is
+// more than that to look at.
+std::optional<BoardDifficulty> difficultyOf(const Puzzle& puzzle, const BoardMover& mover, std::span<const GameState> solution,
+    bool all, const BoardSolverOptions& options)
+{
+    Positions positions(puzzle, mover, options.tasks, Positions::Record::Moves);
+    for (const GameState& state : solution.first(all ? 1 : solution.size())) (void)positions.add(state);
+    BoardDifficulty difficulty;
+    difficulty.complete = lookAtAll(positions, std::min(options.positionLimit, difficultyLimit)) && all;
+    const ActionWay way = wayWithFewestActions(positions);
+    if (way.positions.empty()) return std::nullopt;
+    describeActions(puzzle, positions, way, difficulty);
+    difficulty.wrongWay = wrongWayActions(difficulty.actions);
+    difficulty.weaving = weavingOf(difficulty.actions);
+    difficulty.wandering = wanderingOf(choicesOf(positions));
+    difficulty.score = difficultyScore(difficulty);
+    return difficulty;
+}
+
+// The boards at rest between the keys, if they solve the board.
+std::vector<GameState> statesOf(const Puzzle& puzzle, std::string_view keys)
+{
+    GameplaySession session;
+    session.reset(puzzle);
+    if (!BoardMover::playUntilRest(puzzle, session, ' ')) return {};
+    std::vector<GameState> states { session.state() };
+    for (const char key : keys) {
+        if (key == 'C') session.cycleActiveHero();
+        else if (!BoardMover::playUntilRest(puzzle, session, key)) return {};
+        else states.push_back(session.state());
+    }
+    if (!rules::isAtUnlockedEnd(puzzle, session.state())) return {};
+    return states;
 }
 
 // Something that is not as it was at the start.
@@ -849,6 +1208,7 @@ BoardReport solveBoard(const Puzzle& puzzle, const BoardSolverOptions& options)
     const auto start = mover.start();
     if (!start) throw std::runtime_error("the board never comes to rest");
     BoardReport report;
+    std::vector<GameState> states;
     {
         Positions positions(puzzle, mover, options.tasks, Positions::Record::Changes);
         (void)positions.add(*start);
@@ -871,13 +1231,23 @@ BoardReport solveBoard(const Puzzle& puzzle, const BoardSolverOptions& options)
         }
         if (options.endingLimit > 0) describeEndings(puzzle, mover, positions, options.endingLimit, report);
         for (std::uint32_t position = 0; position < positions.size() && !report.moves; ++position) {
-            if (positions.solved(position)) describeSolution(puzzle, positions, positions.wayTo(position), boards ? &*boards : nullptr, report);
+            if (!positions.solved(position)) continue;
+            const auto way = positions.wayTo(position);
+            describeSolution(puzzle, positions, way, boards ? &*boards : nullptr, report);
+            for (const std::uint32_t step : way) states.push_back(positions.stateOf(step));
         }
-        if (report.complete || report.solvable()) return report;
+    }
+    const auto addDifficulty = [&] {
+        if (options.difficulty && !states.empty())
+            report.difficulty = difficultyOf(puzzle, mover, states, report.complete && report.positions <= difficultyLimit, options);
+    };
+    if (report.complete || report.solvable()) {
+        addDifficulty();
+        return report;
     }
 
-    std::vector<GameState> states;
-    {
+    if (options.knownSolution) states = statesOf(puzzle, options.knownSolution());
+    if (states.empty()) {
         Positions positions(puzzle, mover, options.tasks, Positions::Record::None);
         (void)positions.add(*start);
         for (const std::uint32_t position : lookForSolution(puzzle, positions, options.positionLimit)) states.push_back(positions.stateOf(position));
@@ -898,6 +1268,7 @@ BoardReport solveBoard(const Puzzle& puzzle, const BoardSolverOptions& options)
         states.clear();
         for (const std::uint32_t position : way) states.push_back(positions.stateOf(position));
     }
+    addDifficulty();
     return report;
 }
 

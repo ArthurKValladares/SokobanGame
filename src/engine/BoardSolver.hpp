@@ -1,9 +1,11 @@
 #pragma once
 
+#include "engine/BoardDifficulty.hpp"
 #include "engine/BoardMover.hpp"
 #include "engine/Puzzle.hpp"
 
 #include <cstddef>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -65,6 +67,9 @@ struct BoardReport {
     // A player who changes the board at random gets there once in 2^luck.
     double luck = 0.0;
 
+    // Only if it was asked for and there is a solution.
+    std::optional<BoardDifficulty> difficulty;
+
     [[nodiscard]] bool solvable() const { return moves.has_value(); }
     // Whether it is certain that there is no solution.
     [[nodiscard]] bool impossible() const { return !moves && complete && !restless; }
@@ -76,6 +81,11 @@ struct BoardSolverOptions {
     std::size_t positionLimit = 1'000'000;
     // How many endings to describe. They are only counted if there may be any.
     std::size_t endingLimit = 0;
+    // Whether to work out how hard it is for a person, which takes longer.
+    bool difficulty = false;
+    // Asked for keys for MoveScript that solve it if the board is too large to find
+    // any. May return none.
+    std::function<std::string()> knownSolution = {};
     // Works on many positions at once, if there are workers.
     TaskSystem* tasks = nullptr;
 };

@@ -163,6 +163,13 @@ Small helpers that several of them share: `Math.hpp` (vectors, curves, angles,
     (`Frontier`), whose solutions may not be the shortest. All campaign levels
     without robots are solved, except puzzle 21, which needs a step at the right
     moment. The answers agree with the older solver's for New 1 to 15.
+  - `BoardDifficulty`, 2026-12-27, says how hard a board is for a person, and
+    `sokoban_level_tool rank` puts the Maker's levels in order. It counts the actions
+    of the player and not the keys. What an action is, `Positions::Step` and
+    `takenAlong` say. The scale is set so that New 21 to 25 have 100 on average, as
+    the owner called them about as hard as levels should be for now; whoever changes a
+    part has to set `asHardAsLevelsShouldBe` again. See
+    [docs/level-design.md](docs/level-design.md#how-hard-is-it).
 - Weather, 2026-12-25, at the owner's asking: fifteen kinds, chosen for each
   level under **Level > Weather** in the Maker, built after three rounds of
   mockups. Fifteen campaign puzzles have one, each kind once: rain 16, storm

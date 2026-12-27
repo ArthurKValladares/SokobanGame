@@ -188,8 +188,14 @@ out/dev-fast/tools/RelWithDebInfo/sokoban_level_tool.exe solve corner.scr
 | --- | --- |
 | `solve BOARD` | A shortest solution, for `play`, and what each part of it does to the board. Then the measures below, and the different ways for the board to be in the end. It is played in the game before it is printed. Exit code 1 if there is none. |
 | `rate BOARD...` | The measures of many boards, one line for each, and how many ways there are for the board to be in the end. For choosing between boards that a script made. |
+| `rank [NAME...]` | The levels in the Maker, or only those named, from the hardest to the easiest. |
 | `needs BOARD` | Solves the board again without each piece and each wall, with a wall in place of each piece, without all of a kind, on plain ground instead of water or crumbling floor, and with paladins for its heroes. |
 
+- **Difficulty** is how hard the board is for a person, where 100 is as hard as levels
+  should be. [level-design.md](level-design.md#how-hard-is-it) explains it and says
+  how far to trust it. `solve` prints what it is made of, and the solution with the
+  fewest actions, one to a line. That one can take more moves than the shortest.
+- **Actions**, with `rate` and `rank`, is how many things the player has to do in it.
 - **Moves** is the length of a shortest solution. Changing heroes is free.
 - **Changes** is the fewest times the board itself has to change. Walking does
   not count, and neither does what springs back when the hero leaves a plate.
@@ -226,7 +232,7 @@ way. "without what its heroes can do" should say "cannot be solved" in a level
 about what a hero can do.
 
 The solver first looks at positions in the order of how many moves they take, up
-to 1,000,000, or 100,000 with `rate` and `needs`, which work on many boards at
+to 1,000,000, or 100,000 with `rate`, `rank` and `needs`, which work on many boards at
 once. A solution found like this is a shortest one, even if there are more
 positions. The measures and a proof that there is no solution need all of them.
 `--limit COUNT` looks at more. Ten million take about half a minute, and half a
@@ -236,7 +242,9 @@ If the limit is reached without a solution, it looks at as many positions again 
 another order. First come those where something is where it was not before, and of
 them those with the least left to do. Then it looks for shorter solutions around
 the one it found. That solves boards that have far too many positions, but it says
-"maybe not the fewest" then, or `~32` with `rate`. All campaign levels without robots are solved with
+"maybe not the fewest" then, or `~32` with `rate`. The difficulty is then measured on
+what is near the solution, and has a `~` too. `rank` begins at the recorded solution of
+such a level if there is one. A higher `--limit` makes the number better. All campaign levels without robots are solved with
 the default limit, except puzzle 21.
 
 It cannot do two things. A board with a robot is refused, as it never rests. And
@@ -256,6 +264,7 @@ recorded solution on the result, so a new tile that a drawing loses fails there.
 
 The solver has three parts. `BoardMover` makes the moves, `BoardPositions` keeps
 millions of positions in little memory, and `BoardSolver` searches and measures.
+`BoardDifficulty` makes a number of the actions that it finds.
 `BoardMover` has two shortcuts that a new rule can make wrong:
 
 - It takes two positions for one when they differ only in what cannot matter, such

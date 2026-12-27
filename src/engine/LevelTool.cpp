@@ -14,6 +14,7 @@
 #include "engine/PuzzleCatalog.hpp"
 #include "engine/PuzzleEditor.hpp"
 #include "engine/SaveStore.hpp"
+#include "engine/SolutionPlayback.hpp"
 #include "engine/SolutionStore.hpp"
 #include "engine/TaskSystem.hpp"
 
@@ -21,8 +22,10 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iomanip>
 #include <map>
+#include <numeric>
 #include <optional>
 #include <ostream>
 #include <span>
@@ -50,6 +53,8 @@ constexpr std::string_view help = R"(A board is a .scr file of the game, or a dr
   solve BOARD                the shortest solution step by step, and how hard
                              the board is
   rate BOARD...              the same numbers for many boards, a line for each
+  rank [NAME...]             the levels in the Maker, or some of them, by how
+                             hard they are for a person
   needs BOARD                what becomes of it without each piece, wall and
                              mechanic, which shows what it could do without
   list                       the levels in the Maker
@@ -65,7 +70,7 @@ constexpr std::string_view help = R"(A board is a .scr file of the game, or a dr
   --drafts DIR     the Maker's levels, if not those of this computer's player
   --campaign DIR   the shipped levels, if not ./campaign
   --solutions DIR  the recorded solutions, if not ./solutions
-  --limit COUNT    how many positions solve, rate and needs look at before
+  --limit COUNT    how many positions solve, rate, rank and needs look at before
                    they give up on a board
 )";
 
@@ -248,12 +253,40 @@ std::string counted(std::size_t count, const std::string& thing)
     return std::to_string(count) + " " + thing + (count == 1 ? "" : "s");
 }
 
+// With a sign if it is only roughly right.
+std::string scoreOf(const BoardDifficulty& difficulty)
+{
+    return (difficulty.complete ? "" : "~") + std::to_string(std::lround(difficulty.score));
+}
+
+template <class Step>
+void printSteps(std::ostream& out, const std::vector<Step>& steps)
+{
+    std::size_t width = 0;
+    for (const Step& step : steps) width = std::max(width, step.keys.size());
+    for (std::size_t index = 0; index < steps.size(); ++index) {
+        const Step& step = steps[index];
+        out << std::setw(4) << index + 1 << "  " << step.keys << std::string(width - step.keys.size(), ' ');
+        for (std::size_t event = 0; event < step.events.size(); ++event) out << (event == 0 ? "  " : ", ") << step.events[event];
+        out << '\n';
+    }
+}
+
+void printDifficulty(std::ostream& out, const BoardDifficulty& difficulty)
+{
+    out << "\n  difficulty " << scoreOf(difficulty) << ", where 100 is as hard as levels should be:\n"
+        << "  " << counted(difficulty.actions.size(), "action") << " at least, " << difficulty.wrongWay << " of them the wrong way\n"
+        << "  " << difficulty.weaving << " turns from some of the things to the others\n"
+        << "  about " << std::lround(difficulty.wandering) << " actions for someone who mostly tries things out\n\n";
+    printSteps(out, difficulty.actions);
+}
+
 bool solve(std::ostream& out, const std::string& name, const Puzzle::Definition& definition, const Options& options)
 {
     const Puzzle puzzle = Puzzle::loadFromDefinition(definition, name);
     TaskSystem tasks(workerCount());
     constexpr std::size_t shownEndings = 10;
-    BoardSolverOptions solver { .endingLimit = shownEndings, .tasks = &tasks };
+    BoardSolverOptions solver { .endingLimit = shownEndings, .difficulty = true, .tasks = &tasks };
     solver.positionLimit = options.positionLimit.value_or(solver.positionLimit);
     const BoardReport report = solveBoard(puzzle, solver);
     out << name << ": ";
@@ -277,14 +310,8 @@ bool solve(std::ostream& out, const std::string& name, const Puzzle::Definition&
     if (!report.solvable()) return false;
 
     out << '\n';
-    std::size_t width = 0;
-    for (const BoardChange& step : report.steps) width = std::max(width, step.keys.size());
-    for (std::size_t index = 0; index < report.steps.size(); ++index) {
-        const BoardChange& step = report.steps[index];
-        out << std::setw(4) << index + 1 << "  " << step.keys << std::string(width - step.keys.size(), ' ');
-        for (std::size_t event = 0; event < step.events.size(); ++event) out << (event == 0 ? "  " : ", ") << step.events[event];
-        out << '\n';
-    }
+    printSteps(out, report.steps);
+    if (report.difficulty) printDifficulty(out, *report.difficulty);
     if (report.endingCount > 0) out << "\n  " << counted(report.endingCount, "way") << " for the board to be in the end"
         << (report.complete ? ":\n" : ", as far as it was looked at:\n");
     for (const BoardEnding& ending : report.endings) {
@@ -305,15 +332,18 @@ struct Answer {
     std::string trouble;
 };
 
-std::vector<Answer> solveAll(const std::vector<Puzzle::Definition>& boards, std::size_t positionLimit)
+// `known` finds a solution of the board with this index, on any thread.
+std::vector<Answer> solveAll(const std::vector<Puzzle::Definition>& boards, const BoardSolverOptions& options,
+    const std::function<std::string(std::size_t)>& known = {})
 {
     std::vector<Answer> answers(boards.size());
     TaskSystem tasks(workerCount());
     tasks.parallelFor(boards.size(), 1, [&](std::size_t begin, std::size_t end) {
         for (std::size_t index = begin; index < end; ++index) {
             try {
-                answers[index].report = solveBoard(
-                    Puzzle::loadFromDefinition(boards[index], "board"), { .positionLimit = positionLimit, .endingLimit = 1 });
+                BoardSolverOptions one = options;
+                if (known) one.knownSolution = [&known, index] { return known(index); };
+                answers[index].report = solveBoard(Puzzle::loadFromDefinition(boards[index], "board"), one);
             } catch (const std::exception& error) {
                 answers[index].trouble = error.what();
             }
@@ -329,8 +359,9 @@ void rate(std::ostream& out, const Options& options)
 {
     std::vector<Puzzle::Definition> boards;
     for (const std::string& board : options.arguments) boards.push_back(boardSketch::load(board));
-    const auto answers = solveAll(boards, options.positionLimit.value_or(manyBoardsLimit));
-    out << "moves  changes  luck  dead ends  ways  positions  board\n";
+    const auto answers = solveAll(boards,
+        { .positionLimit = options.positionLimit.value_or(manyBoardsLimit), .endingLimit = 1, .difficulty = true });
+    out << "difficulty  actions  moves  changes  luck  dead ends  ways  positions  board\n";
     for (std::size_t index = 0; index < answers.size(); ++index) {
         const auto& report = answers[index].report;
         const std::string& name = options.arguments[index];
@@ -339,7 +370,10 @@ void rate(std::ostream& out, const Options& options)
             continue;
         }
         const bool rated = report->complete && report->solvable();
-        out << std::setw(5) << (report->solvable() ? (report->shortest ? "" : "~") + std::to_string(*report->moves)
+        const auto& difficulty = report->difficulty;
+        out << std::setw(10) << (difficulty ? scoreOf(*difficulty) : "-")
+            << std::setw(9) << (difficulty ? std::to_string(difficulty->actions.size()) : "-")
+            << std::setw(7) << (report->solvable() ? (report->shortest ? "" : "~") + std::to_string(*report->moves)
                                    : report->impossible() ? "none" : "?")
             << std::setw(9) << (rated ? std::to_string(report->changes) : "-")
             << std::setw(6) << (rated ? fixed(report->luck) : "-")
@@ -417,7 +451,8 @@ void listNeeds(std::ostream& out, const std::string& name, const Puzzle::Definit
     const std::vector<Variant> variants = variantsOf(definition);
     std::vector<Puzzle::Definition> boards { definition };
     for (const Variant& variant : variants) boards.push_back(variant.board);
-    const auto answers = solveAll(boards, options.positionLimit.value_or(manyBoardsLimit));
+    const auto answers = solveAll(
+        boards, { .positionLimit = options.positionLimit.value_or(manyBoardsLimit), .endingLimit = 1 });
     if (!answers[0].report) throw std::runtime_error(answers[0].trouble);
     const BoardReport& whole = *answers[0].report;
     if (!whole.complete) throw std::runtime_error("the board has too many positions. --limit looks at more");
@@ -467,6 +502,54 @@ void save(std::ostream& out, const Options& options, const std::string& name, co
     const auto saved = taken ? store.saveById(taken->id, board) : store.save(name, board);
     if (store.loadById(saved.id) != board) throw std::runtime_error("'" + name + "' did not save correctly");
     out << (taken ? "Replaced '" : "Added '") << name << "' in the Maker.\n";
+}
+
+// Recordings help with levels that are too large to search.
+std::string recordedKeys(
+    const Options& options, const std::string& name, const Puzzle::Definition& definition, const AnimationCatalog* animations)
+{
+    const Puzzle puzzle = Puzzle::loadFromDefinition(definition, name);
+    for (const auto& recording : solution::findRecordings(options.solutions, definition, name)) {
+        if (auto keys = solution::keysOf(puzzle, recording, animations)) return *std::move(keys);
+    }
+    return {};
+}
+
+void rank(std::ostream& out, const Options& options)
+{
+    const MakerDraftStore store = draftStore(options);
+    std::vector<std::string> names = options.arguments;
+    if (names.empty()) {
+        for (const auto& saved : store.listPuzzles()) names.push_back(saved.name);
+    }
+    const auto animations = solution::loadReplayAnimationCatalog(options.campaign.parent_path() / "assets");
+    std::vector<Puzzle::Definition> boards;
+    for (const std::string& name : names) boards.push_back(store.load(name));
+    const auto answers = solveAll(
+        boards, { .positionLimit = options.positionLimit.value_or(manyBoardsLimit), .difficulty = true },
+        [&](std::size_t index) { return recordedKeys(options, names[index], boards[index], animations ? &*animations : nullptr); });
+    const auto difficultyAt = [&](std::size_t index) -> const BoardDifficulty* {
+        const auto& report = answers[index].report;
+        return report && report->difficulty ? &*report->difficulty : nullptr;
+    };
+    std::vector<std::size_t> order(names.size());
+    std::iota(order.begin(), order.end(), std::size_t { 0 });
+    std::ranges::stable_sort(order, std::greater {}, [&](std::size_t index) {
+        return difficultyAt(index) ? difficultyAt(index)->score : -1.0;
+    });
+    out << "difficulty  actions  wrong way  weaving  wandering  moves  level\n";
+    for (const std::size_t index : order) {
+        const BoardDifficulty* difficulty = difficultyAt(index);
+        if (!difficulty) {
+            out << std::setw(10) << '?' << "  " << names[index] << ": "
+                << (answers[index].report ? "no solution found" : answers[index].trouble) << '\n';
+            continue;
+        }
+        const BoardReport& report = *answers[index].report;
+        out << std::setw(10) << scoreOf(*difficulty) << std::setw(9) << difficulty->actions.size() << std::setw(11) << difficulty->wrongWay
+            << std::setw(9) << difficulty->weaving << std::setw(11) << std::lround(difficulty->wandering)
+            << std::setw(7) << (report.shortest ? "" : "~") + std::to_string(report.moves.value_or(0)) << "  " << names[index] << '\n';
+    }
 }
 
 // The frames in which the moves solve the board, or none.
@@ -597,6 +680,8 @@ int run(std::span<const std::string> words, std::ostream& out)
     } else if (command == "rate") {
         if (arguments.empty()) throw UsageError("rate needs a board");
         rate(out, options);
+    } else if (command == "rank") {
+        rank(out, options);
     } else if (command == "needs") {
         needs(1);
         listNeeds(out, arguments[0], boardSketch::load(arguments[0]), options);

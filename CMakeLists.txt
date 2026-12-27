@@ -843,6 +843,7 @@ add_subdirectory(cmake/text)
 # Makes, checks, plays and solves boards from a terminal (docs/level-tools.md).
 # A library of its own, so that the game cannot have the solver.
 add_library(sokoban_level_tools STATIC
+    src/engine/BoardDifficulty.cpp
     src/engine/BoardMover.cpp
     src/engine/BoardPositions.cpp
     src/engine/BoardSolver.cpp

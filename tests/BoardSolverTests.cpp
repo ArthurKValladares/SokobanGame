@@ -352,6 +352,78 @@ void testAnswers()
     CHECK(guidedTogether.keys == guided.keys && guidedTogether.positions == guided.positions);
 }
 
+void testDifficulty()
+{
+    TEST("what a player does is counted in actions, and how hard that is");
+    const auto difficultyOf = [](std::string_view drawing, BoardSolverOptions options = {}) {
+        options.difficulty = true;
+        const auto report = solveBoard(boardOf(std::string(drawing)), options);
+        CHECK(report.difficulty.has_value());
+        return report.difficulty.value_or(BoardDifficulty {});
+    };
+    const auto keysOf = [](const BoardDifficulty& difficulty) {
+        std::vector<std::string> keys;
+        for (const BoardAction& action : difficulty.actions) keys.push_back(action.keys);
+        return keys;
+    };
+    using Keys = std::vector<std::string>;
+
+    // The walk to the rock is part of pushing it, however far that goes.
+    const auto push = difficultyOf("board\nC..R....P\n#######G#\n#######E#\n");
+    CHECK(keysOf(push) == Keys({ "RRRRRRR", "DD" }) && push.keys == "RRRRRRRDD");
+    CHECK(push.wrongWay == 0 && push.weaving == 1 && push.complete);
+    CHECK(push.actions[0].effects.size() == 1 && push.actions[0].effects[0].before == 5 && push.actions[0].effects[0].after == 0);
+
+    // Around a corner takes two pushes, and a walk between them that is not counted.
+    const auto corner = difficultyOf("board\n.....#\nC.R..#\n.....#\n###PG#\n####E#\n");
+    CHECK(corner.actions.size() == 3 && corner.score > push.score);
+
+    // A thief who holds on to a rock takes it along, whichever way.
+    const auto walk = difficultyOf("board\nC.E\n");
+    CHECK(keysOf(walk) == Keys { "RR" } && walk.weaving == 0 && walk.wandering == 0.0 && walk.actions[0].effects.empty());
+
+    // It is an estimate if there was too much to look at.
+    const auto roughly = difficultyOf("board\n.........\nC..R....P\n#######.#\n#######G#\n#######E#\n",
+        { .positionLimit = 40, .knownSolution = [] { return std::string("RRRRRRRDDD"); } });
+    CHECK(!roughly.complete && keysOf(roughly) == Keys({ "RRRRRRR", "DDD" }));
+    CHECK(!solveBoard(boardOf("board\nC#E\n"), { .difficulty = true }).difficulty);
+    CHECK(!solveBoard(boardOf("board\nC.E\n")).difficulty);
+}
+
+void testMeasures()
+{
+    TEST("measures of a list of actions");
+    // Which things each action moves, and how much further from their ends.
+    const auto actionsOf = [](const std::vector<std::vector<std::pair<std::size_t, int>>>& list) {
+        std::vector<BoardAction> actions;
+        for (const auto& effects : list) {
+            BoardAction& action = actions.emplace_back();
+            for (const auto& [thing, further] : effects) action.effects.push_back({ .thing = thing, .before = 5, .after = 5 + further });
+        }
+        return actions;
+    };
+    const auto oneThenOther = actionsOf({ { { 1, -1 } }, { { 1, -1 } }, {}, { { 2, -1 } }, { { 2, -1 } } });
+    const auto backAndForth = actionsOf({ { { 1, 2 } }, { { 2, -1 } }, { { 1, -1 } }, { { 2, -1 } } });
+    CHECK(weavingOf(oneThenOther) == 2 && wrongWayActions(oneThenOther) == 0);
+    CHECK(weavingOf(backAndForth) == 4 && wrongWayActions(backAndForth) == 1);
+    CHECK(weavingOf(actionsOf({ {} })) == 0 && weavingOf(actionsOf({ { { 7, -1 } }, { { 7, -1 } } })) == 1);
+    CHECK_MESSAGE(weavingOf(actionsOf({ { { 1, -1 }, { 2, 1 } }, { { 1, -1 }, { 2, -1 } } })) == 2, "both have to be kept in mind each time");
+    CHECK(wrongWayActions(actionsOf({ { { 1, -1 }, { 2, 1 } } })) == 0);
+    // Splitting off the third would take only three turns, but it is touched once.
+    CHECK(weavingOf(actionsOf({ { { 1, -1 } }, { { 2, -1 } }, { { 1, -1 } }, { { 2, -1 } }, { { 3, -1 } }, { { 1, -1 } }, { { 2, -1 } }, { { 1, -1 } } })) > 3);
+
+    // A straight line of boards, and the same with a way back and a dead end.
+    const BoardChoices straight { .ends = { 1, 2, 2 }, .next = { 1, 2 }, .left = { 2, 1, 0 } };
+    CHECK(wanderingOf(straight) == 2.0);
+    const BoardChoices loose { .ends = { 2, 4, 4, 4 }, .next = { 1, 3, 0, 2 }, .left = { 2, 1, 0, BoardChoices::never } };
+    CHECK(wanderingOf(loose) > 2.0 && wanderingOf(loose) == wanderingOf(loose));
+
+    BoardDifficulty easy { .actions = oneThenOther, .weaving = 2, .wandering = 4.0 };
+    BoardDifficulty hard = easy;
+    hard.wandering = 400.0;
+    CHECK(difficultyScore(hard) > difficultyScore(easy));
+}
+
 void testCampaignSolutions()
 {
     TEST("shipped levels are solved in no more moves than their recordings");
@@ -412,14 +484,14 @@ void testCommands()
     const auto solved = run({ "solve", push });
     CHECK(solved.code == 0 && solved.has("5 moves") && solved.has("RRRDD") && solved.has("2 changes") &&
         solved.has("25% dead ends: 1 of 4 boards") && solved.has("rock 3,0 to 4,0, gate 3,1 opens") &&
-        solved.has("1 way for the board to be in the end:\n  5 moves  rock at 4,0"));
+        solved.has("1 way for the board to be in the end:\n  5 moves  rock at 4,0") && solved.has("2 actions at least, 0 of them the wrong way"));
     const auto unsolved = run({ "solve", never });
     CHECK(unsolved.code == 1 && unsolved.has("cannot be solved"));
     CHECK(run({ "solve", push, "--limit", "0" }).has("no solution found"));
     CHECK(run({ "solve", push, "--limit", "many" }).code == 2);
 
     const auto rated = run({ "rate", push, never, file("robot.txt", "key r  robot east\nboard\nC.E\nr..\n") });
-    CHECK(rated.code == 0 && rated.has("    5        2   0.0        25%     1") && rated.has(" none        -") &&
+    CHECK(rated.code == 0 && rated.has("    2      5        2   0.0        25%     1") && rated.has(" none        -") &&
         rated.has("robot.txt: a board with a robot never rests"));
 
     const auto needs = run({ "needs", push });
@@ -443,6 +515,8 @@ int main()
     testShortcuts();
     testPositionIndex();
     testAnswers();
+    testDifficulty();
+    testMeasures();
     testCampaignSolutions();
     testCommands();
     std::cout << (checks - failures) << '/' << checks << " board solver checks passed\n";

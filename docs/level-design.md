@@ -1,7 +1,7 @@
 # What makes a good level
 
 For anyone, agent or person, who makes or changes a puzzle. It holds what the
-owner asked for, what twenty test levels taught us, and the checks a level has
+owner asked for, what twenty-five test levels taught us, and the checks a level has
 to pass before the owner sees it. Started 2026-12-26. Add to it when the owner
 judges a level, and keep apart what they said from what we concluded.
 
@@ -9,7 +9,7 @@ judges a level, and keep apart what they said from what we concluded.
 board as text, checking it, playing moves on it, taking pictures and adding it to
 the Maker.
 
-The evidence is small: twenty levels, fifteen of them judged, by one person. Treat the
+The evidence is small: twenty-five levels, nineteen of them judged, by one person. Treat the
 rules as settled and the findings as the best guess so far.
 
 ## The owner's rules
@@ -36,30 +36,34 @@ rules as settled and the findings as the best guess so far.
 
 ## The verdicts so far
 
-| Level | Idea | Moves | Changes | Luck | Dead ends | Verdict |
-| --- | --- | --- | --- | --- | --- | --- |
-| New 1 to 5 | one beam or throw trick each | 9 to 15 | 3 to 5 | 2 to 8 | 33 to 85% | "an okay start"; ideas not explored enough |
-| New 6 | orange beam, skipping crystals | 40 | 13 | 10 | 65% | obvious |
-| New 7 | pink beam, mirrors | 26 | 5 | 5 | 66% | obvious |
-| New 8 | yellow beam, a bridge of rocks | 39 | 10 | 12 | 91% | obvious |
-| New 9 | green beam, mirrors, a sealed room | 37 | 5 | 7 | 68% | the best of the first ten: "slightly more non-obvious" |
-| New 10 | throwing rocks along a line | 26 | 7 | 8 | 77% | obvious |
-| New 11 | the Thief on crumbling floor | 28 | 16 | 17 | 99% | great |
-| New 12 | the Bard, rocks and walls | 38 | 18 | 19 | 0% | great |
-| New 13 | portals that turn a push | 40 | 10 | 21 | 71% | "a bit simpler than the rest", but "still a very decent level" |
-| New 14 | two pistons on one plate | 40 | 11 | 22 | 49% | none yet |
-| New 15 | linked rocks and portals | 49 | 15 | 26 | 83% | great |
-| New 16 | the Bard, a green lamp and a rock | 46 | 29 | 18 | 11% | none yet |
-| New 17 | the Bard, enemies and turrets that fight each other | 60 | 46 | 34 | 37% | made again for new rules, none yet |
-| New 18 | ice, a lever, two lock plates that take turns | 65 | 18 | 34 | 62% | none yet |
-| New 19 | linked rocks, a lock plate and its switch | 65 | 26 | 34 | 31% | none yet |
-| New 20 | a wardrobe that leads one way (Paladin or Thief) | 76 | 24 | 34 | 54% | made again for new rules, none yet |
-| New 21 | the Cleric, a blue lamp and a mirror on turntables, enemies, a turret | 77 | 22 | 38 | 98% | none yet |
-| New 22 | two turrets on turntables, a rock, an enemy | 80 | 27 | 35 | 76% | none yet |
-| New 23 | two ice blocks, a piston, portals | 84 | 16 | 33 | 65% | none yet |
-| New 24 | the Thief, two pistons, ice and a rock | 70 | 28 | 26 | 5% | none yet |
-| New 25 | the Cleric and the Paladin, enemies, a turret, a gap | 65 | 5 | not measured | 71% | none yet |
+| Level | Idea | Difficulty | Actions | Moves | Changes | Luck | Dead ends | Verdict |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| New 1 to 5 | one beam or throw trick each | 19 to 32 | 1 to 5 | 9 to 15 | 3 to 5 | 2 to 8 | 33 to 85% | "an okay start"; ideas not explored enough |
+| New 6 | orange beam, skipping crystals | 53 | 11 | 40 | 13 | 10 | 65% | obvious |
+| New 7 | pink beam, mirrors | 32 | 5 | 26 | 5 | 5 | 66% | obvious |
+| New 8 | yellow beam, a bridge of rocks | 37 | 7 | 39 | 10 | 12 | 91% | obvious |
+| New 9 | green beam, mirrors, a sealed room | 40 | 4 | 37 | 5 | 7 | 68% | the best of the first ten: "slightly more non-obvious" |
+| New 10 | throwing rocks along a line | 40 | 8 | 26 | 7 | 8 | 77% | obvious |
+| New 11 | the Thief on crumbling floor | 64 | 12 | 28 | 16 | 17 | 99% | great |
+| New 12 | the Bard, rocks and walls | 96 | 11 | 38 | 18 | 19 | 0% | great |
+| New 13 | portals that turn a push | 56 | 7 | 40 | 10 | 21 | 71% | "a bit simpler than the rest", but "still a very decent level" |
+| New 14 | two pistons on one plate | 70 | 9 | 40 | 11 | 22 | 49% | none yet |
+| New 15 | linked rocks and portals | 116 | 15 | 49 | 15 | 26 | 83% | great |
+| New 16 | the Bard, a green lamp and a rock | 111 | 12 | 46 | 29 | 18 | 11% | none yet |
+| New 17 | the Bard, enemies and turrets that fight each other | 153 | 23 | 60 | 46 | 34 | 37% | made again for new rules, none yet |
+| New 18 | ice, a lever, two lock plates that take turns | 106 | 19 | 65 | 18 | 34 | 62% | none yet |
+| New 19 | linked rocks, a lock plate and its switch | 118 | 16 | 65 | 26 | 34 | 31% | none yet |
+| New 20 | a wardrobe that leads one way (Paladin or Thief) | 99 | 17 | 76 | 24 | 34 | 54% | made again for new rules, none yet |
+| New 21 | the Cleric, a blue lamp and a mirror on turntables, enemies, a turret | 83 | 20 | 77 | 22 | 38 | 98% | "about as hard as levels should be for now" |
+| New 22 | two turrets on turntables, a rock, an enemy | 91 | 16 | 80 | 27 | 35 | 76% | "about as hard as levels should be for now" |
+| New 23 | two ice blocks, a piston, portals | 131 | 17 | 84 | 16 | 33 | 65% | "about as hard as levels should be for now" |
+| New 24 | the Thief, two pistons, ice and a rock | 126 | 14 | 70 | 28 | 26 | 5% | "about as hard as levels should be for now" |
+| New 25 | the Cleric and the Paladin, enemies, a turret, a gap | about 69 | 14 | 65 | 5 | not measured | 71% | "about as hard as levels should be for now" |
 
+- **Difficulty** is the measure of [How hard is it](#how-hard-is-it). 100 is as hard
+  as levels should be.
+- **Actions** is how many things the player has to do. A push along a line is one,
+  however far it goes.
 - **Moves** is the length of the shortest solution.
 - **Changes** is how often the board itself has to change on the way. Walking
   does not count. Pushing a rock does, and so does a floor tile breaking.
@@ -68,12 +72,59 @@ rules as settled and the findings as the best guess so far.
 - **Dead ends** is the share of the reachable boards from which the level can
   no longer be solved.
 
-`sokoban_level_tool solve` and `rate` measure all four.
+`sokoban_level_tool solve` and `rate` measure all six.
+
+## How hard is it
+
+After New 21 to 25 the owner said that they "are about as hard as levels should be for
+now", and asked for a measure of difficulty that does not count keys: "pushing a
+block from [0,0] to [0,10] will now become 1 move/action instead of 10".
+
+`sokoban_level_tool rank` puts the Maker's levels in order, and `solve` explains the
+number for one of them. It is made of four things:
+
+| Part | What it says | Average of New 21 to 25 |
+| --- | --- | --- |
+| Actions | The fewest things a player has to do. The walk to where a push begins belongs to the push, and so does all of the way that something is dragged along without letting go. A walk that is a step of its own counts, and so does changing to another hero to do something. | 16 |
+| Wrong way | How many of them take things further from where they have to end up. | 3.4 |
+| Weaving | How often the player has to turn from one half of the things to the other. The halves are chosen so that it is as little as can be. It is 2 if a level is two puzzles one after the other. | 7.4 |
+| Wandering | How many actions someone needs who mostly tries things out, and notices the way more often the nearer the end is. It counts in doublings. | 80 to 8,000 |
+
+One is added to each, they are multiplied, and the fourth root is scaled so that
+New 21 to 25 have 100 on average. So a level is hard if it is so in all four ways, and
+one huge number does not make it hard.
+
+**Aim at 60 to 110** (our reading: the great levels have 64, 96 and 116). Levels below
+35 are for showing something new. The hardest campaign levels have about 65 to 75, and
+half of them have less than 30. Well above 130 is harder than what the owner wants
+for now.
+
+Why these four: others have measured what makes such puzzles hard.
+
+- Jarušek and Pelánek timed about 300 people on 35 Sokoban levels
+  ([2010](https://www.fi.muni.cz/~xpelanek/publications/stairs2010-final.pdf),
+  [2011](https://cdn.aaai.org/ocs/2518/2518-11200-1-PB.pdf)). The number of positions
+  said nothing about the time, and the length of the solution little (rank correlation
+  0.47). Moves that go against what looks right (0.69), how much two groups of boxes
+  depend on each other (0.82) and a simulated player (0.66) said more. Those are the
+  last three parts.
+- Van Kreveld, Löffler and Mutser let people rate levels of other puzzles
+  ([2015](https://ics-websites.science.uu.nl/docs/vakken/mscip/assignments/CIG2015-AutomatedPuzzleDifficultyEstimation.pdf)).
+  In the one most like ours, moves that go against what looks right mattered most.
+- Sokoban players count "box lines" next to pushes: a box pushed along a line counts
+  once. That is the owner's action.
+
+How far to trust it: of the 42 pairs of levels that the owner's verdicts put in
+order, the measure has 40 the same way round, and the number of moves 33. The times of
+their own first plays do not tell the two apart (14 and 15 of 19 pairs within a set). It
+was made with these verdicts in sight, so new ones are the real test. It does
+not see whether an idea is new to the player, whether a trick is hard to notice, or
+whether a level is any good. Differences of less than about 10 mean nothing.
 
 ## What we learned
 
 - **Length is not difficulty.** New 6 and New 8 are longer than New 9 and were
-  obvious. Walking adds moves and no thought. Count changes instead.
+  obvious. Walking adds moves and no thought. Count actions instead.
 - **The three great levels have the most changes, 15 to 18, and a luck of at
   least 17.** Aim there. It is a filter and not a proof: New 9 has 5 changes
   and beat New 6, which has 13.
@@ -95,7 +146,7 @@ rules as settled and the findings as the best guess so far.
   difficulty comes from how the pieces interact, not from how many there are.
   The owner then found many of the levels "a bit cramped". New 21 to 25 have 46
   to 53 open cells with as few pieces, and score as well: in an open room the
-  pieces themselves are the walls. (The owner has not judged these yet.)
+  pieces themselves are the walls.
 - **More room gives more ways around the idea.** Most open boards we tried had a
   short solution that skipped it, so check for that first. It also adds
   walking: the first good boards took 120 moves. Ask the search for less than
@@ -176,7 +227,8 @@ New 16      New 17      New 18      New 19      New 20
 ## The fifth set
 
 Asked for: harder, underused mechanics, even more of them together, and room to
-breathe. Not judged yet, so not examples to copy. `b` is the plate that turns every
+breathe. The owner called them "about as hard as levels should be for
+now", and has not said more, so they are not examples to copy. `b` is the plate that turns every
 turntable (a clockwise rotator) by a quarter, or pushes out every piston. `N` enemy,
 `X` an enemy gate, `^` `>` `v` turrets, `[` `}` `{` pistons that push to the right, to
 the left and up, `I` ice, `o` and `u` portals on the upper and on the left edge of
@@ -225,8 +277,8 @@ board, so its length is sure only within that, and its endings were not counted.
 2. Write the idea in one sentence, as a consequence the player will discover.
 3. Fix a clean outline with room to walk in: a room, or two islands. Keep the shape fixed and
    move only the pieces.
-4. Search. Try many placements, `rate` them, and keep those with many
-   changes, a high luck number and few shortest solutions. A person is poor at
+4. Search. Try many placements, `rate` them, and keep those with a difficulty near
+   what you want, a high luck number and few shortest solutions. A person is poor at
    judging this by eye, and so is an agent.
 5. Require the idea in the search. Reject a board that can also be solved with
    the mechanic taken out or replaced by a wall. Our first piston boards scored
