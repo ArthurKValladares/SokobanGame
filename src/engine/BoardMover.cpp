@@ -329,7 +329,10 @@ GameState BoardMover::played(const GameState& state) const
             if (index != state.movables.end()) gem = link(static_cast<std::size_t>(index - state.movables.begin()));
         }
     };
-    for (auto& hero : result.players) {
+    for (std::size_t index = 0; index < result.players.size(); ++index) {
+        auto& hero = result.players[index];
+        // A hero that was there from the start may leave this out, unlike its copies.
+        hero.controller = rules::playerControllerId(state, index);
         hero.id = invalidEntityId;
         forgetLook(hero, rules::playerFacing(hero));
         forgetGems(hero.carriedGems);

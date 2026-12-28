@@ -1,7 +1,7 @@
 # What makes a good level
 
 For anyone, agent or person, who makes or changes a puzzle. It holds what the
-owner asked for, what twenty-five test levels taught us, and the checks a level has
+owner asked for, what thirty test levels taught us, and the checks a level has
 to pass before the owner sees it. Started 2026-12-26. Add to it when the owner
 judges a level, and keep apart what they said from what we concluded.
 
@@ -9,7 +9,7 @@ judges a level, and keep apart what they said from what we concluded.
 board as text, checking it, playing moves on it, taking pictures and adding it to
 the Maker.
 
-The evidence is small: twenty-five levels, nineteen of them judged, by one person. Treat the
+The evidence is small: thirty levels, nineteen of them judged, by one person. Treat the
 rules as settled and the findings as the best guess so far.
 
 ## The owner's rules
@@ -59,6 +59,11 @@ rules as settled and the findings as the best guess so far.
 | New 23 | two ice blocks, a piston, portals | 131 | 17 | 84 | 16 | 33 | 65% | "about as hard as levels should be for now" |
 | New 24 | the Thief, two pistons, ice and a rock | 126 | 14 | 70 | 28 | 26 | 5% | "about as hard as levels should be for now" |
 | New 25 | the Cleric and the Paladin, enemies, a turret, a gap | about 69 | 14 | 65 | 5 | not measured | 71% | "about as hard as levels should be for now" |
+| New 26 | the Druid and the Cleric, enemies in the gaps | 56 | 16 | 40 | 4 | 8 | 0% | none yet |
+| New 27 | the Witch and the Paladin on two islands | 66 | 10 | 39 | 7 | 11 | 5% | none yet |
+| New 28 | the Engineer and the Paladin, orange light | 67 | 11 | 46 | 11 | 23 | 78% | none yet |
+| New 29 | the Paladin and the Thief on crumbling floor | 70 | 12 | 33 | 7 | 14 | 72% | none yet |
+| New 30 | copies of the Paladin, magic mirrors | about 60 | 10 | 21 | not measured | not measured | not measured | none yet |
 
 - **Difficulty** is the measure of [How hard is it](#how-hard-is-it). 100 is as hard
   as levels should be.
@@ -85,7 +90,7 @@ number for one of them. It is made of four things:
 
 | Part | What it says | Average of New 21 to 25 |
 | --- | --- | --- |
-| Actions | The fewest things a player has to do. The walk to where a push begins belongs to the push, and so does all of the way that something is dragged along without letting go. A walk that is a step of its own counts, and so does changing to another hero to do something. | 16 |
+| Actions | The fewest things a player has to do. The walk to where a push begins belongs to the push, and so does all of the way that something is dragged along without letting go. A walk that is a step of its own counts, and so does changing to another hero to do something. Copies that a mirror made walk as one, and a step that leaves them further apart or closer together is a thing done and not a walk. | 16 |
 | Wrong way | How many of them take things further from where they have to end up. | 3.4 |
 | Weaving | How often the player has to turn from one half of the things to the other. The halves are chosen so that it is as little as can be. It is 2 if a level is two puzzles one after the other. | 7.4 |
 | Wandering | How many actions someone needs who mostly tries things out, and notices the way more often the nearer the end is. It counts in doublings. | 80 to 8,000 |
@@ -270,6 +275,64 @@ New 21        New 22        New 23        New 24        New 25
 walk out over the void for ever. We searched it with a border of two cells around the
 board, so its length is sure only within that, and its endings were not counted.
 
+## The sixth set
+
+Asked for: "another batch of mid-difficulty puzzles, again focusing on underused
+mechanics, specially mechanics that use more than one character at once". Not judged yet.
+We aimed at a difficulty of 50 to 80. `d` the Druid, `c` the Cleric, `W` the Witch, `C` the
+Paladin, `e` the Engineer, `T` the Thief, `N` enemy, `X` an enemy gate, `g` a gem, `r` its
+receiver, `>` and `v` orange lamps, `\` and `/` magic mirrors, `~` crumbling floor.
+
+```text
+New 26           New 27          New 28               New 29          New 30
+
+..N. .. ...      P..  P#.R.          v                ....  P...        \...C.../
+...dN.. ...      ...  ...C.                           ...T~R~...
+...c .. ...XE    ..W  .....GE      ... ... ..r        ...C R....GE    .....   ...E.
+..N. ..N... E    ...  .....#E    > .e. ... ..g        ....~. ... E    .....   .....
+.... .. ...      ...  R....        ... .#. .C.GE      .... P ...      #....   #....
+                                   ... .R. ... E                      .....   .....
+                                   ... ..P ...                        .E...   .....
+```
+
+`C` in the solutions switches to the other hero. `A` activates, `G` picks up a gem or
+puts it down.
+
+- New 26: the gate waits until every enemy is a crystal, and the Druid can touch one only
+  beside the Cleric. But only an enemy that is awake keeps the two from falling, so the ones
+  in the gaps have to be passed first and turned from behind.
+  `RCLCRLUCRCDDCRCRDRRURUCRCLLRCRRCRRDRDCRCLLRURRRDCRRRR`
+- New 27: the Witch cannot cross the gap. She trades places with whatever the Paladin
+  lines up for her, and each trade carries a rock to the other side.
+  `DDDCDDLLRRRRUCLLLUCDLLLUDLUUUURDRUCRCURRRRCDCR`
+- New 28: in the light a step is two tiles long, enough to cross a gap but too long for
+  careful work. So the Engineer stays with the gem and turns the light off and on for the
+  Paladin. `RCRUCRCLLCRRCDLDLUUCUCDRRUUULLLDRCGCRURDDCGCDUURCGDDCDRRRCDCR`
+- New 29: a rock leaves nothing behind it to stand on, so nobody can take it over a
+  crumbling tile alone. One pushes it on, and the other pulls it off.
+  `CURCDDDRCRDDUCRCUCURCDDURCURDCRURULDDRRRCDCR`
+- New 30: both copies take every step. Where the hero stands in the hall decides how far
+  down the rooms they land, and a wall holds one back while the other walks on.
+  `AUALALLDRALADRDDDLAAR`
+
+`solve` does not come to an end on New 30, as copies can be copied again without limit. Its
+length is sure, because all shorter ways were looked at.
+
+What we learned from making them:
+
+- **Two heroes make far more positions than one.** Keep such boards to
+  about 45 cells and two or three things to move. The search ran on a small copy of the
+  rules that was compared with the game on random moves.
+- **Ask for the idea in the search, or it goes away.** The best crumbling boards at first
+  had crumbling tiles that did not matter. What helped was to solve every board again with
+  solid floor, and to want that to be much shorter.
+- **A pair cannot walk side by side.** Whenever one of them steps, they are no longer
+  neighbours. The Cleric can hold only the place where the other passes, so an enemy has
+  to stand where it reaches her there.
+- **Which way there is more room matters.** New 29 stayed as hard with a wider bank on
+  the left. Another board like it lost a third when its right bank got wider, because the
+  Paladin could then walk around the rock.
+
 ## How to make one
 
 1. Count what the campaign and the newer levels use, and pick a mechanic or a
@@ -347,7 +410,11 @@ board, so its length is sure only within that, and its endings were not counted.
   The Bard is the exception: what the Bard carries floats over a gap, but is
   lost past the outer edge.
 - The Thief pulls whatever is directly behind, on every step, wanted or not.
-- Crumbling floor breaks when anything leaves it, not only the hero.
+- Crumbling floor breaks when anything leaves it, not only the hero. Whoever pushes a
+  rock off it steps into the hole. Pulling it off works.
+- An enemy that the Druid turns back does not attack before the next move.
+- A hero that two magic mirrors see from the same distance comes out of both. The copies
+  can be copied again, and those that meet become one.
 - Linked things each move if they can. When one is blocked the others still
   move, which is how the distance between them changes.
 
@@ -370,7 +437,11 @@ Tried for the fifth set: the Witch in an open room, who solves nearly anything i
 few swaps; a Paladin with a lamp, who can do most of it in the dark; two pistons with
 ice and a rock through portals, where the pistons were not needed.
 
+Tried for the sixth set: the Druid and the Cleric on islands with no enemy in the gaps,
+of which none could be solved; rocks in the two rooms of New 30, and a strip of
+crumbling tiles between two wide banks, which both had too many positions to search.
+
 A Bard level needs a closed room without gaps. What the Bard carries over a gap
 floats there, and the best boards with gaps all used that.
 
-No campaign or New level uses these yet: robots, fences and the Engineer.
+No campaign or New level uses these yet: robots and fences.

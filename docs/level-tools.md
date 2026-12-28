@@ -247,6 +247,10 @@ what is near the solution, and has a `~` too. `rank` begins at the recorded solu
 such a level if there is one. A higher `--limit` makes the number better. All campaign levels without robots are solved with
 the default limit, except puzzle 21.
 
+A board where magic mirrors can copy a hero again and again has no end of positions, so
+its measures always have a `~`. `rank` for every level takes more than ten minutes with
+the `dev` build. Name the levels that you want to know about.
+
 It cannot do two things. A board with a robot is refused, as it never rests. And
 each move waits for the one before to end, so a solution that needs a step at the
 right moment, onto a moving lily pad say, is not found. Then it says "no solution

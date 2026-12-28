@@ -89,6 +89,27 @@ std::vector<std::string> eventsBetween(const Puzzle& puzzle, const GameState& be
     return events;
 }
 
+// Whether a step shoved another hero, or left copies of this one in other places
+// beside each other.
+bool movesHeroesApart(const GameState& before, const GameState& after, EntityId mover)
+{
+    if (before.players.size() != after.players.size()) return true;
+    std::optional<GridPosition3> step;
+    for (std::size_t hero = 0; hero < before.players.size(); ++hero) {
+        const GridPosition3 from = before.players[hero].cell;
+        const GridPosition3 to = after.players[hero].cell;
+        const GridPosition3 moved { to.x - from.x, to.y - from.y, to.z - from.z };
+        if (rules::playerControllerId(before, hero) != mover) {
+            if (from != to) return true;
+        } else if (step.value_or(moved) != moved) {
+            return true;
+        } else {
+            step = moved;
+        }
+    }
+    return false;
+}
+
 // Which things moved just as the hero did, as a number that is the same as long as
 // they stay in the same places beside the hero. Zero if anything else happened.
 std::uint32_t takenAlong(const GameState& before, const GameState& after, BoardMove move)
@@ -278,7 +299,7 @@ private:
         std::uint32_t heroes = none;
         std::uint32_t fresh = none;
         bool solved = false;
-        // Whether another hero is not where it was.
+        // Whether it did something that only shows in where the heroes are.
         bool shoves = false;
         std::uint32_t taken = 0;
         BoardMove move;
@@ -365,12 +386,9 @@ private:
         if (!state) restless_ = true;
         // A dead hero can only be undone.
         if (!state || *state == part.state || rules::anyPlayerDead(*state)) return false;
-        if (record_ == Record::Moves && directionOf(move)) {
-            for (std::size_t hero = 0; hero < std::min(state->players.size(), part.state.players.size()); ++hero) {
-                if (rules::playerControllerId(part.state, hero) != move.hero && state->players[hero].cell != part.state.players[hero].cell)
-                    found.shoves = true;
-            }
-            found.taken = takenAlong(part.state, *state, move);
+        if (record_ == Record::Moves) {
+            found.shoves = !directionOf(move) || movesHeroesApart(part.state, *state, move.hero);
+            if (!found.shoves) found.taken = takenAlong(part.state, *state, move);
         }
         identify(*state, part, found);
         return true;
@@ -996,6 +1014,8 @@ BoardChoices choicesOf(Positions& positions)
     return choices;
 }
 
+constexpr std::size_t firstHeroThing = 5'000'000;
+
 // Where each thing is that a player can have an effect on, with a number that stays
 // the same during a game. The heroes are the last ones.
 struct Placed {
@@ -1019,8 +1039,28 @@ std::vector<Placed> placedThings(const GameState& state)
     add(2, state.enemies, lost);
     add(3, state.minecarts, [](const auto&) { return 0; });
     add(4, state.elevators, [](const auto&) { return 0; });
-    add(5, state.players, [](const auto&) { return 0; });
+    for (std::size_t hero = 0; hero < state.players.size(); ++hero) {
+        // Copies of a hero walk together, so what counts is how far apart they are.
+        GridPosition3 cell = state.players[hero].cell;
+        std::size_t first = 0;
+        while (rules::playerControllerId(state, first) != rules::playerControllerId(state, hero)) ++first;
+        if (const GridPosition3 origin = state.players[first].cell; first != hero)
+            cell = { cell.x - origin.x, cell.y - origin.y, cell.z - origin.z };
+        things.push_back({ firstHeroThing + hero, cell, 0 });
+    }
     return things;
+}
+
+// Whether this is a hero that moved by itself, and not another one or a copy. The
+// key that activates mirrors has no mover.
+bool walksWith(const GameState& state, std::size_t hero, EntityId mover)
+{
+    const EntityId controller = rules::playerControllerId(state, hero);
+    if (mover != invalidEntityId && controller != mover) return false;
+    for (std::size_t before = 0; before < hero; ++before) {
+        if (rules::playerControllerId(state, before) == controller) return false;
+    }
+    return true;
 }
 
 // Plays the solution with the fewest actions, for what each of them does.
@@ -1054,8 +1094,7 @@ void describeActions(const Puzzle& puzzle, const Positions& positions, const Act
         for (const Placed& thing : placedThings(session.state())) {
             const auto was = std::ranges::find(old, thing.thing, &Placed::thing);
             if (was == old.end() || *was == thing) continue;
-            const std::size_t hero = thing.thing - 5'000'000;
-            if (thing.thing >= 5'000'000 && (mover == invalidEntityId || rules::playerControllerId(last, hero) == mover)) continue;
+            if (thing.thing >= firstHeroThing && walksWith(last, thing.thing - firstHeroThing, mover)) continue;
             const auto known = std::ranges::find(changes[action], thing.thing, [](const Change& change) { return change.before.thing; });
             if (known == changes[action].end()) changes[action].push_back({ *was, thing.cell });
             else known->after = thing.cell;

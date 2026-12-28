@@ -382,6 +382,13 @@ void testDifficulty()
     const auto walk = difficultyOf("board\nC.E\n");
     CHECK(keysOf(walk) == Keys { "RR" } && walk.weaving == 0 && walk.wandering == 0.0 && walk.actions[0].effects.empty());
 
+    // Copies of a hero walk together. What changes how they stand to each other is not just walking.
+    const std::string mirrors = "key m  magic mirror south-east\nkey w  magic mirror south-west\nboard\nm.C.w\n.___.\n";
+    const auto together = difficultyOf(mirrors + ".___.\nE___E\n");
+    CHECK(keysOf(together) == Keys({ "A", "D" }) && together.actions[1].effects.empty());
+    const auto apart = difficultyOf(mirrors + ".___E\nE___#\n");
+    CHECK(keysOf(apart) == Keys({ "A", "D" }) && apart.actions[1].effects.size() == 1);
+
     // It is an estimate if there was too much to look at.
     const auto roughly = difficultyOf("board\n.........\nC..R....P\n#######.#\n#######G#\n#######E#\n",
         { .positionLimit = 40, .knownSolution = [] { return std::string("RRRRRRRDDD"); } });
