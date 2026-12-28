@@ -495,7 +495,7 @@ RenderAssetRequirements puzzleAssetRequirements(
     }
     for (const auto& piston : puzzle.pistons()) {
         if (included(piston.cell) || included(rules::pistonHeadCell(puzzle, piston))) {
-            if (const auto parts = pistonModelParts(manifest)) {
+            if (const auto parts = pistonModelParts(manifest, puzzle.tileAt(piston.cell))) {
                 requirements.requireModel(parts->base);
                 requirements.requireModel(parts->rod);
                 requirements.requireModel(parts->head);

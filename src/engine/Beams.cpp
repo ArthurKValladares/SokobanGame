@@ -174,6 +174,13 @@ bool hasLiveBeamEmitter(const GameState& state)
     });
 }
 
+bool hasLiveBeamEmitter(const GameState& state, BeamColor color)
+{
+    return std::ranges::any_of(state.movables, [&](const GameState::Movable& movable) {
+        return beamColorForTile(movable.type) == color && isLive(movable);
+    });
+}
+
 BeamTrace traceBeams(const Puzzle& puzzle, const GameState& state)
 {
     BeamTrace trace;
@@ -299,18 +306,40 @@ std::optional<HeroMovementTarget> unitTeleportTarget(
         ? beamTeleportTarget(puzzle, state, unitCell(state, unit), direction) : std::nullopt;
 }
 
+namespace {
+
+// Where a run that leaves the board upwards or downwards ends when it goes
+// through terrain on the way: the lit cell on top of the last terrain. Terrain
+// without one, such as the shelf under a mirror that looks down, is no end.
+std::optional<std::size_t> verticalTerrainEnd(
+    const BeamTrace& trace, std::size_t run, std::size_t lastCell)
+{
+    const BeamSegment& terminal = trace.segments[run];
+    if (!terminal.direction.vertical() || terminal.end != BeamEnd::Open) return std::nullopt;
+    const auto inRun = [&](std::size_t cell) {
+        return cell < trace.cells.size() && trace.cells[cell].segment == run;
+    };
+    std::size_t last = lastCell;
+    while (inRun(last) && !trace.cells[last].terrain) --last;
+    if (!inRun(last)) return std::nullopt;
+    std::size_t top = last;
+    if (terminal.direction.offset.z > 0) ++top;
+    while (inRun(top) && trace.cells[top].terrain) --top;
+    return inRun(top) ? std::optional(top) : std::nullopt;
+}
+
+} // namespace
+
 std::optional<HeroMovementTarget> beamTeleportTarget(
-    const BeamTrace& trace, GridPosition3 from, MoveDirection direction)
+    const BeamTrace& trace, GridPosition3 from, LightDirection direction)
 {
     std::optional<HeroMovementTarget> selected;
     std::size_t selectedDistance = std::numeric_limits<std::size_t>::max();
     for (std::size_t index = 0; index < trace.cells.size(); ++index) {
         const BeamCell& lit = trace.cells[index];
         if (lit.color != BeamColor::Pink || lit.cell != from) continue;
-        // Nobody walks along light that goes up or down.
-        const LightDirection along = direction;
-        const bool forward = lit.direction == along;
-        if (!forward && lit.direction.offset != along.back()) continue;
+        const bool forward = lit.direction == direction;
+        if (!forward && lit.direction.offset != direction.back()) continue;
 
         // A mirror or portal ends a straight run, not the connected beam.
         // Runs from one emitter are contiguous and ordered along its path.
@@ -336,6 +365,9 @@ std::optional<HeroMovementTarget> beamTeleportTarget(
         if (forward && terminal.loops) {
             // A cyclic continuation has no endpoint to arrive at.
             distance = std::numeric_limits<std::size_t>::max();
+        } else if (const auto end = forward ? verticalTerrainEnd(trace, lastRun, lastCell) : std::nullopt) {
+            candidate.cell = trace.cells[*end].cell;
+            distance = *end > index ? *end - index : 0;
         } else if (forward && terminal.end == BeamEnd::Open) {
             candidate.cell = terminal.to + terminal.direction.offset;
             candidate.lethal = true;
@@ -355,12 +387,7 @@ std::optional<HeroMovementTarget> beamTeleportTarget(
     const Puzzle& puzzle, const GameState& state,
     GridPosition3 from, MoveDirection direction)
 {
-    if (!std::ranges::any_of(state.movables, [](const auto& unit) {
-            return !unit.dead && !unit.fallen &&
-                beamColorForTile(unit.type) == BeamColor::Pink;
-        })) {
-        return std::nullopt;
-    }
+    if (!hasLiveBeamEmitter(state, BeamColor::Pink)) return std::nullopt;
     return beamTeleportTarget(traceBeams(puzzle, state), from, direction);
 }
 
@@ -402,6 +429,38 @@ bool beamAdmits(
 {
     return hasLiveBeamEmitter(state) && cellIsBeamTerrain(puzzle, state, to) &&
         beamAdmits(traceBeams(puzzle, state), from, to);
+}
+
+int orangeStepDistance(const BeamTrace& trace, GridPosition3 cell)
+{
+    int distance = 1;
+    for (const BeamCell& lit : trace.cells) {
+        if (lit.color == BeamColor::Orange && lit.cell == cell) distance = doubledStep(distance);
+    }
+    return distance;
+}
+
+std::vector<UnitAt> unitsSinkingInLight(const Puzzle& puzzle, const GameState& state)
+{
+    std::vector<UnitAt> sinking;
+    if (!hasLiveBeamEmitter(state, BeamColor::Green)) return sinking;
+    const BeamTrace trace = traceBeams(puzzle, state);
+    const auto check = [&](EntityKind kind, const auto& units) {
+        for (std::size_t index = 0; index < units.size(); ++index) {
+            const UnitAt unit { kind, index };
+            const GridPosition3 cell = units[index].cell;
+            const GridPosition3 below { cell.x, cell.y, cell.z - 1 };
+            // The lowest floor holds: there is nothing under it to fall to.
+            if (isLive(units[index]) && unitIsOrganic(state, unit) && below.z > 0 &&
+                !liveUnitAt(state, below) && beamAdmits(trace, cell, below)) {
+                sinking.push_back(unit);
+            }
+        }
+    };
+    check(EntityKind::Player, state.players);
+    check(EntityKind::Movable, state.movables);
+    check(EntityKind::Enemy, state.enemies);
+    return sinking;
 }
 
 bool beamsChanged(

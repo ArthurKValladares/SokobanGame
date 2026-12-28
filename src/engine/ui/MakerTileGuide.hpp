@@ -289,6 +289,10 @@ inline constexpr std::array<JoinedWallEntry, joinedWallFamilyCount> joinedWalls 
         return { tr(MakerGuideText::PistonDescription),
                  tr(MakerGuideText::PistonPlacement),
                  "ram actuator push extend retract mechanical" };
+    case TileType::PistonUp:
+        return { tr(MakerGuideText::PistonUpDescription),
+                 tr(MakerGuideText::PistonUpPlacement),
+                 "ram actuator push extend retract mechanical vertical raise lift jump" };
     case TileType::ButtonNorth:
         return { tr(MakerGuideText::ButtonDescription),
                  tr(MakerGuideText::ButtonPlacement),

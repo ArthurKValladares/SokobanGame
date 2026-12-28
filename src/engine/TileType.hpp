@@ -268,6 +268,9 @@ enum class TileType : uint8_t {
     // A floor of bars. It carries units as ground does, and lets light and
     // reflections through in every direction.
     GrateFloor,
+    // A piston whose head goes up into the cell above it. It has no direction
+    // to turn to.
+    PistonUp,
     Count,
 };
 

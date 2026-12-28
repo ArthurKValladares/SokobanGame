@@ -3237,6 +3237,26 @@
       "preserveSourceScale": true
     },
     {
+      "name": "PistonUp",
+      "path": "custom/pbr/models/PistonUp.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "PistonUpBase",
+      "path": "custom/pbr/models/PistonUpBase.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "PistonUpRod",
+      "path": "custom/pbr/models/PistonUpRod.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "PistonUpHead",
+      "path": "custom/pbr/models/PistonUpHead.glb",
+      "preserveSourceScale": true
+    },
+    {
       "name": "PressurePlate",
       "path": "custom/pbr/models/PressurePlate.glb",
       "preserveSourceScale": true
@@ -8699,6 +8719,10 @@
     {
       "tile": "Piston West",
       "model": "Piston"
+    },
+    {
+      "tile": "Piston Up",
+      "model": "PistonUp"
     },
     {
       "tile": "Pressure",

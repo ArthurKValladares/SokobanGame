@@ -38,13 +38,17 @@ namespace sokoban::rules {
 // for as long as a green beam lights that cell (see beamAdmits and
 // unitsLostInTerrain).
 // Orange: each beam lighting it doubles how far it goes (see unitStepDistance).
-// The other colors act on a direct attempt: a hero's walk, or a push, a pull or
-// a pulse that moves the unit. Slides and belts do not use them.
-// Blue: each beam lighting it adds one to the units it can push ahead of it.
-// Yellow: a rock or crystal that it fails to push breaks.
-// Red: an attempt to enter a closed red gate unlocks it in place.
 // Pink: a move along the light goes to the connected beam's endpoint, following
 // every mirror and portal turn. An open end sends the unit into the void.
+// These three act on every way of moving: walks, pushes, slides, belts, falls
+// and what a lift or a piston raises. A fall is lit by whatever lights the cell
+// it is in, whichever way that light goes.
+// The other colors act on a direct attempt: a hero's walk, or a push, a pull or
+// a pulse that moves the unit. Slides, belts and falls do not use them.
+// Blue: each beam lighting it adds one to the units it can push ahead of it.
+// Yellow: a rock or crystal that it fails to push breaks.
+// Red: an attempt to enter a closed red gate unlocks it in place, and so does
+// standing on top of one.
 
 // Which way light goes: a side of the board, or straight up or down.
 struct LightDirection {
@@ -135,6 +139,7 @@ struct BeamTrace {
 // Whether any live emitter exists. Receiver power is checked by traceBeams;
 // a sunken emitter is dark regardless of receiver occupancy.
 [[nodiscard]] bool hasLiveBeamEmitter(const GameState& state);
+[[nodiscard]] bool hasLiveBeamEmitter(const GameState& state, BeamColor color);
 
 [[nodiscard]] BeamTrace traceBeams(const Puzzle& puzzle, const GameState& state);
 // Into a trace the caller keeps, for one that traces every frame.
@@ -154,8 +159,12 @@ void traceBeams(const Puzzle& puzzle, const GameState& state, BeamTrace& trace);
 // Perpendicular movement is not redirected; crossing another beam never
 // switches paths. Multiple aligned paths choose the endpoint nearest along
 // the recorded light path, rather than by straight-line distance.
+//
+// A run that leaves the board going up or down through terrain ends at that
+// terrain instead of in the open: at the lowest floor, or the highest ceiling,
+// that it goes through. A unit arrives standing on it.
 [[nodiscard]] std::optional<HeroMovementTarget> beamTeleportTarget(
-    const BeamTrace& trace, GridPosition3 from, MoveDirection direction);
+    const BeamTrace& trace, GridPosition3 from, LightDirection direction);
 [[nodiscard]] std::optional<HeroMovementTarget> beamTeleportTarget(
     const Puzzle& puzzle, const GameState& state,
     GridPosition3 from, MoveDirection direction);
@@ -175,6 +184,14 @@ void traceBeams(const Puzzle& puzzle, const GameState& state, BeamTrace& trace);
 [[nodiscard]] bool beamAdmits(
     const Puzzle& puzzle, const GameState& state,
     GridPosition3 from, GridPosition3 to);
+
+// How many layers a unit at `cell` falls at a time, or goes up for each layer
+// that something lifts it: one, doubled by each orange beam that lights it.
+[[nodiscard]] int orangeStepDistance(const BeamTrace& trace, GridPosition3 cell);
+// The live organic units that green light, there and below them, lets fall into
+// the terrain they stand on.
+[[nodiscard]] std::vector<UnitAt> unitsSinkingInLight(
+    const Puzzle& puzzle, const GameState& state);
 
 // What beams act on: every hero and enemy, and the movables that are organic.
 [[nodiscard]] bool unitIsOrganic(const GameState& state, UnitAt unit);

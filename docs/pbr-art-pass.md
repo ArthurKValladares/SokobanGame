@@ -20,7 +20,7 @@ local recovery files and are ignored; committed revisions remain in Git history.
 
 | Model family | Registered models | Authoring owner |
 | --- | ---: | --- |
-| Generated PBR variants outside the biome kits | 174 | Canonical sources and surface rules in `tools/pbr_art_pass.json` and `tools/make_pbr_art_pass.py` |
+| Generated PBR variants outside the biome kits | 178 | Canonical sources and surface rules in `tools/pbr_art_pass.json` and `tools/make_pbr_art_pass.py` |
 | Biome walls, fences and land decorations | 488 | The `biome` rule in `tools/make_pbr_art_pass.py` calls `tools/biome_art.py` for 256 walls, 40 fences and 192 decorations |
 | Free-standing scenery | 168 | `tools/make_scenery_models.py` and `tools/paint_scenery_atlas.py`. The canyon hoodoo and basalt steps use the sandstone and basalt wall maps. |
 | Native modular ground | 240 | `assets/custom/source/ground_modules.blend`; normal export through `tools/sculpt_ground_shoulders.py` |

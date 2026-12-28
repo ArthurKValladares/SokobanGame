@@ -57,6 +57,10 @@ const AssetManifest& testManifest(bool components = false)
         { "name": "PistonBase", "path": "piston_base.glb", "preserveSourceScale": true },
         { "name": "PistonRod", "path": "piston_rod.glb", "preserveSourceScale": true },
         { "name": "PistonHead", "path": "piston_head.glb", "preserveSourceScale": true },
+        { "name": "PistonUp", "path": "piston_up.glb", "preserveSourceScale": true },
+        { "name": "PistonUpBase", "path": "piston_up_base.glb", "preserveSourceScale": true },
+        { "name": "PistonUpRod", "path": "piston_up_rod.glb", "preserveSourceScale": true },
+        { "name": "PistonUpHead", "path": "piston_up_head.glb", "preserveSourceScale": true },
         { "name": "LeverOff", "path": "lever_off.glb", "preserveSourceScale": true },
         { "name": "LeverOn", "path": "lever_on.glb", "preserveSourceScale": true },
         { "name": "Thief", "path": "d.glb", "geometry": "skinned" },
@@ -87,6 +91,7 @@ const AssetManifest& testManifest(bool components = false)
         { "tile": "Piston East", "model": "Piston" },
         { "tile": "Piston South", "model": "Piston" },
         { "tile": "Piston West", "model": "Piston" },
+        { "tile": "Piston Up", "model": "PistonUp" },
         { "tile": "Force Push", "model": "PowerupForcePush" },
         { "tile": "Rotator", "model": "PowerupRotator" },
         { "tile": "Robot North", "model": "Robot" },
@@ -1386,14 +1391,14 @@ void testPistonsFaceTheirWorkingCellsInThumbnailsAndMaker()
 {
     TEST("pistonsFaceTheirWorkingCellsInThumbnailsAndMaker");
     const auto& manifest = testManifest();
-    const auto model = manifest.modelIdByName("Piston");
     constexpr std::array variants { TileType::PistonNorth, TileType::PistonEast,
-        TileType::PistonSouth, TileType::PistonWest };
-    constexpr std::array<uint32_t, 4> rotations { 2, 3, 0, 1 };
+        TileType::PistonSouth, TileType::PistonWest, TileType::PistonUp };
+    constexpr std::array<uint32_t, 5> rotations { 2, 3, 0, 1, 2 };
     constexpr GridPosition3 cell { 2, 2, 1 };
     constexpr Vec3 linkColor { 0.24f, 0.72f, 0.91f };
     for (std::size_t index = 0; index < variants.size(); ++index) {
         const auto tile = variants[index];
+        const auto model = manifest.modelIdByName(tile == TileType::PistonUp ? "PistonUp" : "Piston");
         CHECK(manifest.modelForTile(tile) == model);
         CHECK(manifest.model(model).preserveSourceScale);
         CHECK(tileThumbnails::shouldBake(tile));
@@ -1429,17 +1434,18 @@ void testPistonHeadAndShaftFollowRecordedExtensionAndUndo()
     TEST("pistonHeadAndShaftFollowRecordedExtensionAndUndo");
     const auto& manifest = testManifest();
     const auto& settings = testSettings();
-    const auto parts = *pistonModelParts(manifest);
     constexpr GridPosition3 cell { 2, 2, 1 };
     constexpr std::array variants { TileType::PistonNorth, TileType::PistonEast,
-        TileType::PistonSouth, TileType::PistonWest };
-    constexpr std::array<Vec2, 4> directions {
-        Vec2 { 0, -1 }, Vec2 { 1, 0 }, Vec2 { 0, 1 }, Vec2 { -1, 0 },
+        TileType::PistonSouth, TileType::PistonWest, TileType::PistonUp };
+    constexpr std::array<Vec2, 5> directions {
+        Vec2 { 0, -1 }, Vec2 { 1, 0 }, Vec2 { 0, 1 }, Vec2 { -1, 0 }, Vec2 { 0, 0 },
     };
     const auto near = [](float actual, float expected) {
         CHECK(std::abs(actual - expected) < 0.0001f);
     };
     for (std::size_t index = 0; index < variants.size(); ++index) {
+        const bool up = variants[index] == TileType::PistonUp;
+        const auto parts = *pistonModelParts(manifest, variants[index]);
         PuzzleEditor editor;
         editor.newDocument(5, 5, false);
         CHECK(editor.setCell(cell, variants[index]));
@@ -1486,9 +1492,13 @@ void testPistonHeadAndShaftFollowRecordedExtensionAndUndo()
             CHECK(base->position == Vec2({ 2.0f, 2.0f }));
             near(head->position.x, 2.0f + directions[index].x * amount);
             near(head->position.y, 2.0f + directions[index].y * amount);
+            near(head->baseElevation, 1.0f + (up ? amount : 0.0f));
             CHECK(head->cell == cell && base->cell == cell);
             CHECK(rod->modelTransform.has_value() && !rod->pickable);
-            if (rod->modelTransform) near(rod->modelTransform->scale.y, 0.30f + amount);
+            if (rod->modelTransform) {
+                const Vec3 scale = rod->modelTransform->scale;
+                near(up ? scale.z : scale.y, 0.30f + amount);
+            }
             // The head and rod must cast the same moving silhouettes that
             // the main pass draws, with separate stable renderable identities.
             PreparedRenderScene scene;
@@ -1525,7 +1535,7 @@ void testTransientPistonStrokeRendersSoundsAndRoundTripsForUndo()
 {
     TEST("transientPistonStrokeRendersSoundsAndRoundTripsForUndo");
     const auto& manifest = testManifest();
-    const auto parts = *pistonModelParts(manifest);
+    const auto parts = *pistonModelParts(manifest, TileType::PistonEast);
     constexpr GridPosition3 cell { 2, 2, 1 };
     PuzzleEditor editor;
     editor.newDocument(6, 5, false);

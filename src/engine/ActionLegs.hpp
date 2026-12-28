@@ -67,17 +67,23 @@ struct PlatformMove {
     return after - (ride.to - ride.from);
 }
 
+// The move with which light took a unit on from an elevator, if one did.
+[[nodiscard]] const rules::LightMove* liftOf(
+    std::span<const rules::LightMove> moves, EntityTarget target);
+
 // The state between walking onto a platform and riding it. Both control motion
 // and sound edges need this occupancy, which endpoints alone lose when a rider
 // presses and leaves a plate within one leg.
 [[nodiscard]] GameState boardingState(
-    const GameState& before, const GameState& after, std::span<const PlatformMove> moves);
+    const GameState& before, const GameState& after, std::span<const PlatformMove> moves,
+    std::span<const rules::LightMove> lightMoves = {});
 
 // One world step of an action. It refers to the states it was made from.
 struct ActionLeg {
     const GameState& before;
     const GameState& after;
     std::vector<rules::PistonChange> pistonChanges;
+    std::vector<rules::LightMove> lightMoves;
     std::vector<PlatformMove> platforms;
     // Within the shown action. `stepSeconds` is how long units walk,
     // `platformSeconds` how long platforms then keep the leg going, and
@@ -95,7 +101,8 @@ struct ActionLeg {
     std::span<const GameState> legs,
     float mechanicalDurationSeconds,
     float activationStepSeconds = config::stepDurationSeconds,
-    std::span<const plans::PlannedAction::PistonCue> pistonChanges = {});
+    std::span<const plans::PlannedAction::PistonCue> pistonChanges = {},
+    std::span<const plans::PlannedAction::LightCue> lightMoves = {});
 
 // One full stroke of a piston.
 inline constexpr float pistonTravelSeconds = 0.12f;

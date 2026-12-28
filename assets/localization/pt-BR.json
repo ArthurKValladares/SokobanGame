@@ -405,7 +405,8 @@
       "MirrorDownEast": "Espelho para baixo Leste",
       "MirrorDownSouth": "Espelho para baixo Sul",
       "MirrorDownWest": "Espelho para baixo Oeste",
-      "GrateFloor": "Piso de grade"
+      "GrateFloor": "Piso de grade",
+      "PistonUp": "Pistão para Cima"
     },
     "Maker": {
       "PaletteWardrobe": "Guarda-roupa",
@@ -1623,6 +1624,8 @@
       "RotatorClockwiseDescription": "Gira a unidade sobre ela no sentido horário quando as fontes ligadas são ativadas.",
       "PistonDescription": "Uma base fixa que se estende por um bloco para empurrar unidades enquanto todas as fontes de sinal conectadas estão ativas. Ao liberar uma fonte, ela se retrai.",
       "PistonPlacement": "Gire para apontar o braço. Deixe espaço à frente e use Conectar para adicionar placas de pressão, botões ou alavancas. Um pistão sem conexões permanece retraído.",
+      "PistonUpDescription": "Uma base fixa que se estende um bloco para cima enquanto todas as fontes de sinal conectadas estão ativas. Ela ergue o que está em cima, que cai de volta quando uma fonte é liberada.",
+      "PistonUpPlacement": "As unidades ficam em cima dele. Deixe espaço acima e use Conectar para adicionar placas de pressão, botões ou alavancas. Em luz laranja, a unidade sobe dois blocos.",
       "RotatorClockwisePlacement": "Coloque onde uma unidade possa ficar. Use Conectar para escolher as fontes de sinal.",
       "RotatorCounterClockwiseDescription": "Gira a unidade sobre ela no sentido anti-horário quando as fontes ligadas são ativadas.",
       "ElevatorDescription": "Pise ao lado de uma parada para chamar o elevador. Suba nele para ir à outra parada.",

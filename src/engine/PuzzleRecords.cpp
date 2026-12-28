@@ -765,8 +765,10 @@ void readBeam(const Json& record, BoardFile& file)
 void readPiston(const Json& record, BoardFile& file)
 {
     file.board.pistons.push_back({ cell(record), plates(record), color(record) });
-    file.pieces.push_back({ file.board.pistons.back().cell,
-        rotateTileType(TileType::PistonNorth, named(record, "direction", directionFromName)), "piston" });
+    const TileType tile = text(record, "direction") == "up"
+        ? TileType::PistonUp
+        : rotateTileType(TileType::PistonNorth, named(record, "direction", directionFromName));
+    file.pieces.push_back({ file.board.pistons.back().cell, tile, "piston" });
 }
 
 void readGrateFloor(const Json& record, BoardFile& file)
@@ -919,7 +921,7 @@ PieceRecord pieceRecord(TileType tile, GridPosition3 cell, const std::vector<Puz
         const auto* piston = findIn(pistons, cell, &Puzzle::Piston::cell);
         if (!piston) fail("Every Piston tile requires an '@piston' metadata record");
         record = deviceJson(*piston);
-        record["direction"] = directionNames[*tileTypeQuarterTurns(tile)];
+        record["direction"] = tile == TileType::PistonUp ? "up" : directionNames[*tileTypeQuarterTurns(tile)];
         return { 6, line("piston", record) };
     }
     if (tileTypeIsPlainMirror(tile) || tileTypeIsVerticalMirror(tile)) {

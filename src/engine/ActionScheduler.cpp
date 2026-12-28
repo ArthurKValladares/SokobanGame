@@ -237,6 +237,7 @@ std::size_t ActionScheduler::admit(Pending pending, std::size_t causalGroup)
         .portalTransits = std::move(pending.portalTransits),
         .crystalChanges = std::move(pending.crystalChanges),
         .pistonChanges = std::move(pending.pistonChanges),
+        .lightMoves = std::move(pending.lightMoves),
         .pulsedButtons = std::move(pending.pulsedButtons),
         .mechanicalDurationSeconds = durationSeconds,
         // Counts up to zero first. The action is admitted and holds its claims

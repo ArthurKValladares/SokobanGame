@@ -79,6 +79,12 @@
 @decoration {"model":"TileDecorationLogRailPost02","position":[12.90999984741211,5.909999847412109,4.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
 @decoration {"model":"TileDecorationLogRailSection04","position":[12.90999984741211,6.409999847412109,4.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
 @decoration {"model":"TileDecorationLogRailPost01","position":[12.90999984741211,6.909999847412109,4.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge01","position":[10.5,4.5,3.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge04","position":[11.5,4.5,3.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge03","position":[12.5,4.5,3.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge03","position":[10.5,5.5,4.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge02","position":[11.5,5.5,4.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge01","position":[12.5,5.5,4.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
 
 @layer 0
 XXAA.FYFZcAVa

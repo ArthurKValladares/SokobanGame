@@ -2461,9 +2461,9 @@ void testPinkOpenEndsKillInsteadOfBlockingAtTheScreenEdge()
     CHECK(!after.players[0].drowned);
 }
 
-void testPinkOnlyChangesDirectAttempts()
+void testPinkActsOnSlidesAndBeltsAsOnWalks()
 {
-    TEST("pinkOnlyChangesDirectAttempts");
+    TEST("pinkActsOnSlidesAndBeltsAsOnWalks");
     for (const bool sliding : { false, true }) {
         Layers layers { { "........", "........", "........" },
             { "        ", " C      ", "       R" } };
@@ -2473,7 +2473,31 @@ void testPinkOnlyChangesDirectAttempts()
         GameState before = rules::initialState(puzzle);
         before.players[0].cell = cell(2, 2);
         if (sliding) before.players[0].sliding = MoveDirection::Right;
-        CHECK(rules::step(puzzle, before).players[0].cell == cell(3, 2));
+        const GameState after = rules::step(puzzle, before);
+        CHECK(after.players[0].cell == cell(6, 2));
+        // At the end of the beam there is nowhere left to go.
+        CHECK(!after.players[0].sliding);
+        CHECK(rules::step(puzzle, after) == after);
+        // Across the beam it slides as ever.
+        if (sliding) {
+            before.players[0].sliding = MoveDirection::Up;
+            CHECK(rules::step(puzzle, before).players[0].cell == cell(2, 1));
+        }
+        // A slide that is there already ends.
+        before = after;
+        before.players[0].sliding = MoveDirection::Right;
+        CHECK(rules::step(puzzle, before) == after);
+    }
+    // A slide into the open end is lost, as a walk is.
+    {
+        Layers open { { "........", "........", "........" },
+            { "        ", " C      ", "        " } };
+        place(open, cell(0, 2), emitter(MoveDirection::Right, BeamColor::Pink));
+        const Puzzle puzzle = makePuzzle(open);
+        GameState before = rules::initialState(puzzle);
+        before.players[0].cell = cell(2, 2);
+        before.players[0].sliding = MoveDirection::Right;
+        CHECK(rules::step(puzzle, before).players[0].dead);
     }
 
     Layers layers { { ".......", ".......", "......." },
@@ -3445,13 +3469,18 @@ void testVerticalMirrorsTurnLightUpAndDown()
         auto layers = verticalBoard(mirror, 1, 4);
         // Light goes through every floor on its way, a grate among them.
         place(layers, cell(2, 1, 2), TileType::GrateFloor);
-        const auto trace = rules::traceBeams(makePuzzle(layers), rules::initialState(makePuzzle(layers)));
+        const Puzzle puzzle = makePuzzle(layers);
+        const auto trace = rules::traceBeams(puzzle, rules::initialState(puzzle));
         CHECK(trace.segments.size() == 2);
         CHECK(trace.segments[0].end == rules::BeamEnd::Mirror);
         CHECK(trace.segments[1].direction == rules::LightDirection(GridPosition3 { 0, 0, 1 }));
         CHECK(trace.segments[1].end == rules::BeamEnd::Open);
-        CHECK(trace.segments[1].to == cell(2, 1, 3));
-        CHECK((litCells(trace) == std::vector { cell(1, 1), cell(2, 1, 2), cell(2, 1, 3) }));
+        // Up to where a unit on the top layer stands.
+        const int top = static_cast<int>(puzzle.depth());
+        CHECK(trace.segments[1].to == cell(2, 1, top));
+        std::vector lit { cell(1, 1) };
+        for (int z = 2; z <= top; ++z) lit.push_back(cell(2, 1, z));
+        CHECK(litCells(trace) == lit);
     }
     for (const TileType mirror : { TileType::PlainMirrorDownWest, TileType::MagicMirrorDownWest }) {
         const Puzzle puzzle = makePuzzle(verticalBoard(mirror, 3, 4));
@@ -3483,6 +3512,460 @@ void testVerticalMirrorsTurnLightUpAndDown()
     const auto stopped = rules::traceBeams(blocked, rules::initialState(blocked));
     CHECK(stopped.segments.back().end == rules::BeamEnd::Blocked);
     CHECK(stopped.segments.back().toEdge == (GridPosition3 { 0, 0, -1 }));
+}
+
+// Light of `color` that comes down the middle column, from a mirror on a shelf
+// at the top, over a lowest floor. Tests put what is between.
+Layers litShaft(BeamColor color)
+{
+    Layers layers = verticalBoard(TileType::PlainMirrorDownWest, 8, 9);
+    layers[1][0][0] = ' ';
+    place(layers, cell(0, 1, 8), emitter(MoveDirection::Right, color));
+    return layers;
+}
+
+GridPosition3 heroAfter(const Layers& layers, std::optional<MoveDirection> input = MoveDirection::Left)
+{
+    const Puzzle puzzle = makePuzzle(layers);
+    const GameState after = rules::step(puzzle, rules::initialState(puzzle), input);
+    CHECK(!after.players[0].dead);
+    return after.players[0].cell;
+}
+
+void testVerticalGreenLetsOrganicUnitsFallThroughFloors()
+{
+    TEST("verticalGreenLetsOrganicUnitsFallThroughFloors");
+    Layers layers = litShaft(BeamColor::Green);
+    layers[2][1] = " ... ";
+    place(layers, cell(3, 1, 3), TileType::Player);
+    // Through the floor and onto the lowest one, which has nothing under it.
+    CHECK(heroAfter(layers) == cell(2, 1, 1));
+    // A thicker floor too, and it stays inside one that reaches the bottom.
+    place(layers, cell(2, 1, 1), TileType::Ground);
+    CHECK(heroAfter(layers) == cell(2, 1, 1));
+    // Other light, and light that does not reach it, leave the floor as it is.
+    for (const BeamColor color : { BeamColor::Orange, BeamColor::Pink, BeamColor::Blue,
+             BeamColor::Yellow, BeamColor::Red }) {
+        Layers other = layers;
+        place(other, cell(0, 1, 8), emitter(MoveDirection::Right, color));
+        CHECK(heroAfter(other) == cell(2, 1, 3));
+    }
+    // Something under the floor still holds what comes through.
+    place(layers, cell(2, 1, 1), TileType::Rock);
+    CHECK(heroAfter(layers) == cell(2, 1, 2));
+
+    // A hero that stands there when the light comes falls as well.
+    layers = litShaft(BeamColor::Green);
+    layers[2][1] = " ... ";
+    place(layers, cell(2, 1, 3), TileType::Player);
+    CHECK(heroAfter(layers, std::nullopt) == cell(2, 1, 1));
+
+    // Beams act on organic units only.
+    for (const auto& [pushed, landing] : { std::pair { TileType::Crystal, 1 },
+             std::pair { TileType::TurretNorth, 1 }, std::pair { TileType::Rock, 3 },
+             std::pair { TileType::Ice, 3 } }) {
+        layers = litShaft(BeamColor::Green);
+        layers[2][1] = " ....";
+        place(layers, cell(4, 1, 3), TileType::Player);
+        place(layers, cell(3, 1, 3), pushed);
+        place(layers, cell(1, 1, 3), TileType::Rock);
+        const Puzzle puzzle = makePuzzle(layers);
+        const GameState before = rules::initialState(puzzle);
+        const std::size_t index = movableAt(before, cell(3, 1, 3));
+        const GameState after = rules::step(puzzle, before, MoveDirection::Left);
+        CHECK(after.movables[index].cell == cell(2, 1, landing));
+        CHECK(after.players[0].cell == cell(3, 1, 3));
+    }
+}
+
+void testOrangeMakesFallsJump()
+{
+    TEST("orangeMakesFallsJump");
+    const auto fallOver = [](BeamColor color, std::vector<int> floors, int from = 5) {
+        Layers layers = litShaft(color);
+        place(layers, cell(3, 1, from - 1), TileType::Ground);
+        place(layers, cell(3, 1, from), TileType::Player);
+        for (const int z : floors) place(layers, cell(2, 1, z), TileType::Ground);
+        return heroAfter(layers);
+    };
+    // Two layers at a time: from five to three, and then over the floor.
+    CHECK(fallOver(BeamColor::Orange, { 2 }) == cell(2, 1, 1));
+    CHECK(fallOver(BeamColor::Green, {}) == cell(2, 1, 1));
+    CHECK(fallOver(BeamColor::Blue, { 2 }) == cell(2, 1, 3));
+    // Where it would come to is taken, so it lands on that.
+    CHECK(fallOver(BeamColor::Orange, { 3 }) == cell(2, 1, 4));
+    CHECK(fallOver(BeamColor::Orange, { 1, 2 }) == cell(2, 1, 3));
+    // Standing is not falling.
+    CHECK(fallOver(BeamColor::Orange, { 4 }) == cell(2, 1, 5));
+    CHECK(fallOver(BeamColor::Orange, { 2 }, 3) == cell(2, 1, 3));
+    // Six, four, two, and then the lowest floor is in the way.
+    CHECK(fallOver(BeamColor::Orange, { 3 }, 6) == cell(2, 1, 1));
+
+    // Light that lies level acts in the one tile where a fall crosses it.
+    const auto fallAcross = [](std::vector<int> beams, std::vector<int> floors) {
+        Layers layers = litShaft(BeamColor::Blue);
+        for (const int z : beams) {
+            place(layers, cell(0, 1, z), emitter(MoveDirection::Right, BeamColor::Orange));
+            place(layers, cell(0, 1, z - 1), TileType::Ground);
+        }
+        place(layers, cell(3, 1, 5), TileType::Ground);
+        place(layers, cell(3, 1, 6), TileType::Player);
+        for (const int z : floors) place(layers, cell(2, 1, z), TileType::Ground);
+        return heroAfter(layers);
+    };
+    CHECK(fallAcross({ 3 }, { 2 }) == cell(2, 1, 1));
+    // Over the floor at four, and one tile at a time again after that.
+    CHECK(fallAcross({ 5 }, { 4 }) == cell(2, 1, 1));
+    CHECK(fallAcross({ 5 }, { 4, 2 }) == cell(2, 1, 3));
+    CHECK(fallAcross({ 5 }, { 1 }) == cell(2, 1, 2));
+    // Each beam that it comes to acts, and one that it jumps over does not.
+    CHECK(fallAcross({ 5, 3 }, { 4, 2 }) == cell(2, 1, 1));
+    CHECK(fallAcross({ 5, 4 }, { 2 }) == cell(2, 1, 3));
+    CHECK(fallAcross({}, { 2 }) == cell(2, 1, 3));
+}
+
+void testLevelGreenAndPinkActOnFalls()
+{
+    TEST("levelGreenAndPinkActOnFalls");
+    // Green has to light the unit and the floor that it falls into.
+    for (const bool floorLit : { false, true }) {
+        Layers layers = litShaft(BeamColor::Blue);
+        place(layers, cell(0, 1, 3), emitter(MoveDirection::Right));
+        place(layers, cell(0, 1, 2), floorLit ? emitter(MoveDirection::Right) : TileType::Ground);
+        place(layers, cell(0, 1, 1), TileType::Ground);
+        place(layers, cell(3, 1, 4), TileType::Ground);
+        place(layers, cell(3, 1, 5), TileType::Player);
+        place(layers, cell(2, 1, 2), TileType::Ground);
+        CHECK(heroAfter(layers) == cell(2, 1, floorLit ? 1 : 3));
+    }
+
+    const auto fallInPink = [](Layers layers, int from, std::vector<int> floors) {
+        place(layers, cell(3, 1, from - 1), TileType::Ground);
+        place(layers, cell(3, 1, from), TileType::Player);
+        for (const int z : floors) place(layers, cell(2, 1, z), TileType::Ground);
+        const Puzzle puzzle = makePuzzle(layers);
+        return rules::stepWithEvents(puzzle, rules::initialState(puzzle), MoveDirection::Left);
+    };
+    // With the light, past the floor on the way, to the last one.
+    const auto down = fallInPink(litShaft(BeamColor::Pink), 6, { 3 });
+    CHECK(down.state.players[0].cell == cell(2, 1, 1));
+    CHECK(down.lightMoves.size() == 1);
+    CHECK(down.lightMoves.front().color == BeamColor::Pink);
+    CHECK(down.lightMoves.front().from == cell(2, 1, 6));
+    CHECK(down.lightMoves.front().to == cell(2, 1, 1));
+    // Standing is not falling.
+    CHECK(fallInPink(litShaft(BeamColor::Pink), 4, { 3 }).state.players[0].cell == cell(2, 1, 4));
+    // Against light that goes up, to where the beam starts.
+    Layers up = verticalBoard(TileType::PlainMirrorUpWest, 1, 9);
+    up[1][0][0] = ' ';
+    place(up, cell(0, 1), emitter(MoveDirection::Right, BeamColor::Pink));
+    CHECK(fallInPink(up, 6, { 3 }).state.players[0].cell == cell(1, 1));
+    // A unit is there, so the way along the light is blocked and it stops in
+    // mid-air.
+    place(up, cell(1, 1), TileType::Crystal);
+    CHECK(fallInPink(up, 6, { 3 }).state.players[0].cell == cell(2, 1, 6));
+    // What it carries goes along, and a level beam across the fall does nothing.
+    Layers carrying = litShaft(BeamColor::Pink);
+    place(carrying, cell(3, 1, 6), TileType::Crystal);
+    const auto stack = fallInPink(carrying, 5, { 3 });
+    CHECK(stack.state.players[0].cell == cell(2, 1, 1));
+    CHECK(std::ranges::any_of(stack.state.movables, [](const auto& unit) {
+        return unit.type == TileType::Crystal && unit.cell == cell(2, 1, 2);
+    }));
+    Layers level = litShaft(BeamColor::Blue);
+    place(level, cell(0, 1, 5), emitter(MoveDirection::Right, BeamColor::Pink));
+    place(level, cell(0, 1, 4), TileType::Ground);
+    CHECK(fallInPink(level, 6, { 3 }).state.players[0].cell == cell(2, 1, 4));
+}
+
+void testAFallStopsInPinkLightWhoseEndIsTaken()
+{
+    TEST("aFallStopsInPinkLightWhoseEndIsTaken");
+    // The light goes up from (2, 1), so a fall in it goes to (1, 1). The second
+    // hero stands there, or beside the emitter to push it away.
+    const auto board = [](bool crystal) {
+        Layers layers = verticalBoard(TileType::PlainMirrorUpWest, 1, 9);
+        layers[1][0][0] = ' ';
+        place(layers, cell(0, 1), emitter(MoveDirection::Right, BeamColor::Pink));
+        place(layers, cell(3, 1, 5), TileType::Ground);
+        place(layers, cell(3, 1, 6), TileType::Rogue);
+        place(layers, cell(2, 1, 3), TileType::Ground);
+        if (crystal) place(layers, cell(1, 1), TileType::Crystal);
+        place(layers, crystal ? cell(0, 2) : cell(1, 1), TileType::Knight);
+        return makePuzzle(layers);
+    };
+    const auto step = [](const Puzzle& puzzle, const GameState& state, GridPosition3 hero,
+                          MoveDirection direction) {
+        const auto actor = std::ranges::find(state.players, hero, &GameState::Player::cell);
+        CHECK(actor != state.players.end());
+        return rules::scopedStep(puzzle, state, direction, {}, { .actors = { actor->id } });
+    };
+    const auto isAt = [](const GameState& state, GridPosition3 where) {
+        return contains(state.players, where, &GameState::Player::cell);
+    };
+    const GridPosition3 air = cell(2, 1, 6);
+    for (const bool crystal : { false, true }) {
+        const Puzzle puzzle = board(crystal);
+        const GameState held = step(puzzle, rules::initialState(puzzle), cell(3, 1, 6), MoveDirection::Left);
+        CHECK(isAt(held, air));
+        CHECK(std::ranges::none_of(held.players, [](const auto& hero) { return hero.dead; }));
+        // It stays there, and can leave the light sideways.
+        CHECK(rules::step(puzzle, held) == held);
+        CHECK(isAt(step(puzzle, held, air, MoveDirection::Right), cell(3, 1, 6)));
+        CHECK(isAt(step(puzzle, held, air, MoveDirection::Up), cell(2, 0)));
+        // Out of the way, or without the light, it goes on at once.
+        const GameState freed = step(
+            puzzle, held, crystal ? cell(0, 2) : cell(1, 1), MoveDirection::Up);
+        CHECK(isAt(freed, crystal ? cell(2, 1, 4) : cell(1, 1)));
+    }
+
+    // A slide over the gap ends in the light too.
+    const Puzzle puzzle = board(true);
+    GameState sliding = rules::initialState(puzzle);
+    const auto hero = std::ranges::find(sliding.players, cell(3, 1, 6), &GameState::Player::cell);
+    hero->sliding = MoveDirection::Left;
+    const GameState stopped = rules::step(puzzle, sliding);
+    CHECK(isAt(stopped, air));
+    CHECK(rules::step(puzzle, stopped) == stopped);
+
+    // A stack that loses its floor goes to the end of the beam together.
+    Layers layers = litShaft(BeamColor::Pink);
+    place(layers, cell(0, 1, 5), emitter(MoveDirection::Right, BeamColor::Red));
+    place(layers, cell(0, 1, 4), TileType::Ground);
+    place(layers, cell(2, 1, 4), TileType::Gate);
+    place(layers, cell(2, 1, 5), TileType::Player);
+    place(layers, cell(2, 1, 6), TileType::Crystal);
+    const Puzzle gate = loadWithBeamPower({
+        .layers = layers,
+        .gates = { { .cell = cell(2, 1, 4), .color = { 1, 0, 0 } } },
+        .character = CharacterType::Rogue,
+    }, "stack in pink light");
+    const GameState fallen = rules::step(gate, rules::initialState(gate));
+    CHECK(fallen.players[0].cell == cell(2, 1, 1));
+    CHECK(fallen.movables[movableAt(fallen, cell(2, 1, 2))].type == TileType::Crystal);
+
+    // Upward it is the same: a lift stays under a unit that cannot go.
+    layers = litShaft(BeamColor::Pink);
+    layers[1][1][2] = '=';
+    layers[1][1][3] = 'C';
+    for (const bool taken : { false, true }) {
+        place(layers, cell(1, 1, 8), taken ? TileType::Crystal : TileType::Air);
+        const Puzzle lift = loadWithBeamPower({
+            .layers = layers,
+            .elevators = { { .cell = cell(2, 1), .levels = { 1, 3 } } },
+            .character = CharacterType::Rogue,
+        }, "lift under a taken end");
+        const GameState after = rules::step(lift, rules::initialState(lift), MoveDirection::Left);
+        CHECK(after.players[0].cell == (taken ? cell(2, 1) : cell(1, 1, 8)));
+        CHECK(after.elevators[0].cell.z == (taken ? 1 : 3));
+    }
+}
+
+void testRedUnlocksTheGateUnderfoot()
+{
+    TEST("redUnlocksTheGateUnderfoot");
+    struct Case {
+        TileType unit = TileType::Player;
+        bool level = false;
+        Vec3 color { 1, 0, 0 };
+        BeamColor light = BeamColor::Red;
+        bool unlocks = true;
+    };
+    for (const Case& test : { Case {}, Case { .level = true }, Case { .unit = TileType::Crystal },
+             Case { .unit = TileType::Enemy, .level = true }, Case { .unit = TileType::Rock, .unlocks = false },
+             Case { .color = { 0, 0, 1 }, .unlocks = false },
+             Case { .light = BeamColor::Yellow, .unlocks = false } }) {
+        Layers layers = litShaft(test.level ? BeamColor::Blue : test.light);
+        if (test.level) {
+            place(layers, cell(0, 1, 4), emitter(MoveDirection::Right, test.light));
+            place(layers, cell(0, 1, 3), TileType::Ground);
+        }
+        place(layers, cell(2, 1, 3), TileType::Gate);
+        place(layers, cell(2, 1, 4), test.unit);
+        if (test.unit != TileType::Player) place(layers, cell(4, 0), TileType::Player);
+        const Puzzle puzzle = loadWithBeamPower({
+            .layers = layers,
+            .gates = { { .cell = cell(2, 1, 3), .color = test.color } },
+            .character = CharacterType::Rogue,
+        }, "gate underfoot");
+        const auto after = rules::stepWithEvents(puzzle, rules::initialState(puzzle));
+        CHECK(after.state.unlockedGates.empty() == !test.unlocks);
+        CHECK(rules::isGateOpen(puzzle, after.state, puzzle.gates()[0]) == test.unlocks);
+        const GridPosition3 expected = cell(2, 1, test.unlocks ? 1 : 4);
+        const bool there = test.unit == TileType::Player ? after.state.players[0].cell == expected
+            : test.unit == TileType::Enemy ? after.state.enemies[0].cell == expected
+            : after.state.movables[movableAt(after.state, expected)].type == test.unit;
+        CHECK(there);
+    }
+    // Walking onto it is enough.
+    Layers layers = litShaft(BeamColor::Red);
+    place(layers, cell(2, 1, 3), TileType::Gate);
+    place(layers, cell(3, 1, 3), TileType::Ground);
+    place(layers, cell(3, 1, 4), TileType::Player);
+    const Puzzle puzzle = loadWithBeamPower({
+        .layers = layers,
+        .gates = { { .cell = cell(2, 1, 3), .color = { 1, 0, 0 } } },
+        .character = CharacterType::Rogue,
+    }, "walking onto a gate");
+    const GameState after = rules::step(puzzle, rules::initialState(puzzle), MoveDirection::Left);
+    CHECK(after.unlockedGates.size() == 1);
+    CHECK(after.players[0].cell == cell(2, 1, 1));
+}
+
+struct LiftRide {
+    GridPosition3 hero {};
+    GridPosition3 platform {};
+    std::vector<rules::LightMove> lifts;
+};
+
+// The hero steps onto a lift under the light, which goes from layer 1 to 3.
+LiftRide rideInto(BeamColor color, std::vector<GridPosition3> terrain, TileType carried = TileType::Air)
+{
+    Layers layers = litShaft(color);
+    layers[1][1][2] = '=';
+    layers[1][1][3] = 'C';
+    if (carried != TileType::Air) place(layers, cell(3, 1, 2), carried);
+    for (const GridPosition3 at : terrain) place(layers, at, TileType::Ground);
+    const Puzzle puzzle = loadWithBeamPower({
+        .layers = layers,
+        .elevators = { { .cell = cell(2, 1), .levels = { 1, 3 } } },
+        .character = CharacterType::Rogue,
+    }, "lift in a beam");
+    const auto result = rules::stepWithEvents(
+        puzzle, rules::initialState(puzzle), MoveDirection::Left);
+    CHECK(!result.state.players[0].dead);
+    if (carried != TileType::Air) {
+        const auto rider = rules::stepWithEvents(
+            puzzle, rules::initialState(puzzle), MoveDirection::Left).state.movables;
+        CHECK(std::ranges::any_of(rider, [&](const auto& unit) {
+            return unit.type == carried && unit.cell == result.state.players[0].cell + GridPosition3 { 0, 0, 1 };
+        }));
+    }
+    return { result.state.players[0].cell, result.state.elevators[0].cell, result.lightMoves };
+}
+
+void testVerticalLightActsOnWhatALiftRaises()
+{
+    TEST("verticalLightActsOnWhatALiftRaises");
+    const GridPosition3 up = cell(2, 1, 3);
+    // Twice as far as the lift, over the ceiling, and down onto it.
+    const auto over = rideInto(BeamColor::Orange, { cell(2, 1, 4) });
+    CHECK(over.platform == up);
+    CHECK(over.hero == cell(2, 1, 5));
+    CHECK(over.lifts.size() == 1);
+    CHECK(over.lifts.front().from == cell(2, 1));
+    CHECK(over.lifts.front().to == cell(2, 1, 5));
+    CHECK(over.lifts.front().color == BeamColor::Orange);
+    // With no ceiling it comes down on the platform again.
+    const auto open = rideInto(BeamColor::Orange, {});
+    CHECK(open.platform == up && open.hero == up);
+    // Up in one jump, and back in another, as that is a fall in the light.
+    CHECK(open.lifts.size() == 2 && open.lifts.front().onElevator && !open.lifts.back().onElevator);
+    // No room to come to: it goes with the lift.
+    const auto closed = rideInto(BeamColor::Orange, { cell(2, 1, 4), cell(2, 1, 5) });
+    CHECK(closed.platform == up && closed.hero == up && closed.lifts.empty());
+    for (const BeamColor color : { BeamColor::Green, BeamColor::Blue, BeamColor::Yellow, BeamColor::Red }) {
+        const auto ridden = rideInto(color, {});
+        CHECK(ridden.platform == up && ridden.hero == up && ridden.lifts.empty());
+    }
+    // Up is against this light, so pink takes the hero to where the beam starts.
+    const auto pink = rideInto(BeamColor::Pink, { cell(2, 1, 4) });
+    CHECK(pink.platform == up);
+    CHECK(pink.hero == cell(1, 1, 8));
+    CHECK(pink.lifts.size() == 1 && pink.lifts.front().color == BeamColor::Pink);
+    // What the hero carries goes with it.
+    // A rock on its head keeps the light off it, and here the lift too.
+    CHECK(rideInto(BeamColor::Orange, { cell(2, 1, 4) }, TileType::Rock).hero == cell(2, 1));
+    CHECK(rideInto(BeamColor::Orange, {}, TileType::Rock).hero == up);
+    CHECK(rideInto(BeamColor::Orange, { cell(2, 1, 4) }, TileType::Crystal).hero == cell(2, 1, 5));
+    // Green light lets the top of a stack up into the ceiling, but no rock,
+    // which holds the lift.
+    CHECK(rideInto(BeamColor::Green, { cell(2, 1, 4) }, TileType::Crystal).platform == up);
+    CHECK(rideInto(BeamColor::Green, { cell(2, 1, 4) }, TileType::Rock).platform == cell(2, 1));
+}
+
+void testALiftComesDownOnNothingAndLightMovesWholeStacks()
+{
+    TEST("aLiftComesDownOnNothingAndLightMovesWholeStacks");
+    // A crystal under the raised lift keeps it up, in any light or none.
+    for (const bool lit : { false, true }) {
+        Layers layers = litShaft(BeamColor::Orange);
+        if (!lit) place(layers, cell(2, 1, 8), TileType::Air);
+        layers[3][1][2] = '=';
+        place(layers, cell(2, 1), TileType::Crystal);
+        place(layers, cell(3, 1, 2), TileType::Ground);
+        place(layers, cell(3, 1, 3), TileType::Player);
+        const Puzzle puzzle = loadWithBeamPower({
+            .layers = layers,
+            .elevators = { { .cell = cell(2, 1, 3), .levels = { 1, 3 } } },
+            .character = CharacterType::Rogue,
+        }, "blocked lift");
+        const GameState after = rules::step(puzzle, rules::initialState(puzzle), MoveDirection::Left);
+        CHECK(after.elevators[0].cell == cell(2, 1, 3));
+        CHECK(after.players[0].cell == cell(2, 1, 3));
+    }
+    // One layer up, so two in the light: where the second crystal was.
+    Layers layers = litShaft(BeamColor::Orange);
+    layers[1][1][2] = '=';
+    place(layers, cell(3, 1), TileType::Ground);
+    place(layers, cell(4, 1), TileType::Ground);
+    place(layers, cell(4, 1, 2), TileType::Player);
+    const Puzzle puzzle = loadWithBeamPower({
+        .layers = layers,
+        .elevators = { { .cell = cell(2, 1), .levels = { 1, 2 } } },
+        .character = CharacterType::Rogue,
+    }, "stack in the light");
+    GameState before = rules::initialState(puzzle);
+    for (int z = 1; z <= 3; ++z) {
+        before.movables.push_back({ .id = static_cast<EntityId>(1000 + z),
+            .type = TileType::Crystal, .cell = cell(2, 1, z) });
+    }
+    // Beside the other stop, the hero calls the lift.
+    const auto result = rules::stepWithEvents(puzzle, before, MoveDirection::Left);
+    CHECK(result.state.elevators[0].cell == cell(2, 1, 2));
+    CHECK(result.lightMoves.size() == 3);
+    for (std::size_t index = 0, z = 2; index < result.state.movables.size(); ++index) {
+        if (result.state.movables[index].type != TileType::Crystal) continue;
+        CHECK(result.state.movables[index].cell == cell(2, 1, static_cast<int>(z++)));
+    }
+}
+
+void testPinkEndsAtTheLastFloorOrCeilingOfAVerticalRun()
+{
+    TEST("pinkEndsAtTheLastFloorOrCeilingOfAVerticalRun");
+    // Down, through a floor on the way, to the lowest one.
+    Layers down = litShaft(BeamColor::Pink);
+    place(down, cell(1, 1, 8), TileType::Player);
+    place(down, cell(2, 1, 4), TileType::Ground);
+    CHECK(heroAfter(down, MoveDirection::Right) == cell(2, 1, 1));
+    // Onto the top of terrain that is thicker, and onto a rock.
+    place(down, cell(2, 1, 1), TileType::Ground);
+    CHECK(heroAfter(down, MoveDirection::Right) == cell(2, 1, 2));
+    place(down, cell(2, 1, 5), TileType::Rock);
+    CHECK(heroAfter(down, MoveDirection::Right) == cell(2, 1, 6));
+
+    // Up, onto the highest ceiling.
+    Layers up = verticalBoard(TileType::PlainMirrorUpWest, 1, 6);
+    up[1][0][0] = ' ';
+    place(up, cell(0, 1), emitter(MoveDirection::Right, BeamColor::Pink));
+    place(up, cell(1, 1), TileType::Player);
+    place(up, cell(2, 1, 3), TileType::Ground);
+    CHECK(heroAfter(up, MoveDirection::Right) == cell(2, 1, 4));
+    // Under what stops the light, there is nothing to stand on.
+    place(up, cell(2, 1, 3), TileType::Air);
+    place(up, cell(2, 1, 4), TileType::Rock);
+    Puzzle puzzle = makePuzzle(up);
+    CHECK(rules::heroMovementTarget(puzzle, rules::initialState(puzzle), 0, MoveDirection::Right).cell.z <= 3);
+    // The open sky and an open pit are open ends.
+    place(up, cell(2, 1, 4), TileType::Air);
+    place(down, cell(2, 1, 5), TileType::Air);
+    for (const int z : { 0, 1, 4 }) place(down, cell(2, 1, z), TileType::Air);
+    for (const Layers& open : { up, down }) {
+        puzzle = makePuzzle(open);
+        const GameState before = rules::initialState(puzzle);
+        CHECK(rules::heroMovementTarget(puzzle, before, 0, MoveDirection::Right).lethal);
+        CHECK(rules::step(puzzle, before, MoveDirection::Right).players[0].dead);
+    }
 }
 
 } // namespace
@@ -3561,7 +4044,7 @@ int main()
     testOccupiedPinkEndpointStillBlocksWhenItsHeroVacates();
     testPinkTeleportLeavesTheThiefsAdjacentRockBehind();
     testPinkOpenEndsKillInsteadOfBlockingAtTheScreenEdge();
-    testPinkOnlyChangesDirectAttempts();
+    testPinkActsOnSlidesAndBeltsAsOnWalks();
     testUnitsKnowWhetherTheyAreOrganic();
     testGreenLetsEveryPushedOrganicUnitIntoTerrain();
     testTerrainClosesOnEveryOrganicUnitWhenTheLightGoes();
@@ -3581,6 +4064,14 @@ int main()
     testPinkDoesNotInventATerminalForALoopedTrace();
     testPinkEndpointFollowsTheLiveEmitterAndVoidSupport();
     testScreenFilesKeepEmittersAsBeamRecords();
+    testVerticalGreenLetsOrganicUnitsFallThroughFloors();
+    testOrangeMakesFallsJump();
+    testLevelGreenAndPinkActOnFalls();
+    testAFallStopsInPinkLightWhoseEndIsTaken();
+    testRedUnlocksTheGateUnderfoot();
+    testVerticalLightActsOnWhatALiftRaises();
+    testALiftComesDownOnNothingAndLightMovesWholeStacks();
+    testPinkEndsAtTheLastFloorOrCeilingOfAVerticalRun();
 
     if (failures != 0) {
         std::cerr << failures << " of " << checks << " checks failed\n";

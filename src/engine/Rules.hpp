@@ -269,6 +269,22 @@ struct PistonChange {
     bool operator==(const PistonChange&) const = default;
 };
 
+// Part of the way of a falling or rising unit that the states before and after
+// do not show. Light took it over this part at once, orange for a longer way
+// and pink to the end of its beam, or a piston that points up raised it, which
+// has no color. `to` is where it arrives, before it falls on. What the unit
+// carries has entries of its own. Presentation metadata only.
+struct LightMove {
+    EntityTarget target;
+    GridPosition3 from {};
+    GridPosition3 to {};
+    std::optional<BeamColor> color;
+    // An elevator that went up began it, rather than a fall or a piston.
+    bool onElevator = false;
+
+    bool operator==(const LightMove&) const = default;
+};
+
 struct StepResult {
     GameState state;
     std::vector<TurretShot> turretShots;
@@ -280,6 +296,7 @@ struct StepResult {
     // An input-driven move actually displaced another player.
     bool playerPushedAlly = false;
     std::vector<PistonChange> pistonChanges;
+    std::vector<LightMove> lightMoves;
 
     bool operator==(const StepResult&) const = default;
 };
@@ -528,7 +545,8 @@ struct MirrorFaces {
     const Puzzle::Minecart& minecart);
 [[nodiscard]] bool isPistonEngaged(
     const Puzzle& puzzle, const GameState& state, const Puzzle::Piston& piston);
-[[nodiscard]] MoveDirection pistonDirection(
+// From the base to the cell that the head goes out into: beside it, or above.
+[[nodiscard]] GridPosition3 pistonOffset(
     const Puzzle& puzzle, const Puzzle::Piston& piston);
 [[nodiscard]] GridPosition3 pistonHeadCell(
     const Puzzle& puzzle, const Puzzle::Piston& piston);
@@ -587,6 +605,7 @@ struct MirrorActivationPreview {
     std::vector<EntityId> forcePushPlayers {};
     bool rotatedEmitters = false;
     std::vector<PistonChange> pistonChanges;
+    std::vector<LightMove> lightMoves;
     // Sampled before reflections or device shoves, retained for presentation
     // after the logical pulse has already returned to its OFF state.
     std::vector<GridPosition3> pulsedButtons;
@@ -631,7 +650,8 @@ struct InvalidMirrorPreview {
 [[nodiscard]] std::optional<GameState> handleGem(
     const Puzzle& puzzle, const GameState& state,
     std::optional<EntityId> controller = std::nullopt,
-    std::vector<PistonChange>* pistonChanges = nullptr);
+    std::vector<PistonChange>* pistonChanges = nullptr,
+    std::vector<LightMove>* lightMoves = nullptr);
 
 // Each magic mirror reflects the closest visible live unit across its two
 // rays; equally close units conflict. Plain mirrors take no part. All

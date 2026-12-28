@@ -73,6 +73,7 @@ public:
         std::vector<plans::PlannedAction::PortalCue> portalTransits;
         std::vector<rules::CrystalChange> crystalChanges;
         std::vector<plans::PlannedAction::PistonCue> pistonChanges;
+        std::vector<plans::PlannedAction::LightCue> lightMoves;
         std::vector<GridPosition3> pulsedButtons;
         std::vector<GameplaySoundCue> soundCues;
         std::vector<GameplayFeedbackCue> feedbackCues;
@@ -145,6 +146,7 @@ public:
         std::vector<plans::PlannedAction::PortalCue> portalTransits;
         std::vector<rules::CrystalChange> crystalChanges;
         std::vector<plans::PlannedAction::PistonCue> pistonChanges;
+        std::vector<plans::PlannedAction::LightCue> lightMoves;
         std::vector<GridPosition3> pulsedButtons;
         ActionDeferral deferral;
     };

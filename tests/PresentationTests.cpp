@@ -8522,6 +8522,123 @@ void testLightJumpsEveryOrganicUnitItMoves()
     }
 }
 
+// A shaft in vertical light, with a mirror on its top shelf that sends the light
+// of `color` down the middle column.
+std::vector<std::vector<std::string>> litShaft(BeamColor color)
+{
+    std::vector<std::vector<std::string>> layers(9, { "     ", "     " });
+    layers[0] = { ".....", "....." };
+    layers[7][1] = "...  ";
+    layers[8][1][0] = tileTypeToChar(beamEmitterTile(color, 1));
+    layers[8][1][2] = tileTypeToChar(TileType::PlainMirrorDownWest);
+    return layers;
+}
+
+void testOrangeFallsAndLiftsAreShownAsJumps()
+{
+    TEST("orangeFallsAndLiftsAreShownAsJumps");
+    const auto shown = [](const Puzzle& puzzle) {
+        const GameState before = rules::initialState(puzzle);
+        const auto planned = plans::planPlayerStep(
+            puzzle, before, MoveDirection::Left, {}, 1.0f, rules::playerControllerId(before, 0));
+        CHECK(planned.has_value());
+        GameplayPresentation presentation;
+        presentation.resetEntities(before);
+        auto timeline = presentation.buildActionPresentation(planned->action, planned->legs, &puzzle,
+            &planned->portalTransits, 1.0f, {}, {}, {}, planned->lightMoves);
+        std::erase_if(timeline.motions, [](const auto& motion) {
+            return motion.target.kind != EntityKind::Player;
+        });
+        return timeline;
+    };
+    const auto checkMotion = [](const ActionMotionTrack& motion, Vec3 from, Vec3 to, bool jumps) {
+        CHECK(near(motion.from.x, from.x) && near(motion.from.z, from.z));
+        CHECK(near(motion.to.x, to.x) && near(motion.to.z, to.z));
+        CHECK(motion.teleport == jumps);
+        CHECK(motion.teleportBeam == (jumps ? std::optional(BeamColor::Orange) : std::nullopt));
+    };
+    // Off a ledge at five, down to three, and over a floor to one.
+    auto layers = litShaft(BeamColor::Orange);
+    layers[2][1][2] = '.';
+    layers[4][1][3] = '.';
+    layers[5][1][3] = 'C';
+    const auto fall = shown(loadWithBeamPower({ .layers = layers }, "orange fall"));
+    CHECK(fall.motions.size() == 3);
+    if (fall.motions.size() == 3) {
+        checkMotion(fall.motions[0], { 3, 1, 5 }, { 2, 1, 5 }, false);
+        checkMotion(fall.motions[1], { 2, 1, 5 }, { 2, 1, 3 }, true);
+        checkMotion(fall.motions[2], { 2, 1, 3 }, { 2, 1, 1 }, true);
+        CHECK(near(fall.motions[2].startSeconds + fall.motions[2].durationSeconds, 1.0f));
+    }
+    // Onto a lift, and from it over the ceiling and down on top of that.
+    layers = litShaft(BeamColor::Orange);
+    layers[1][1][2] = '=';
+    layers[1][1][3] = 'C';
+    layers[3][1][2] = ' ';
+    layers[4][1][2] = '.';
+    const auto lift = shown(loadWithBeamPower({ .layers = layers,
+        .elevators = { { .cell = { 2, 1, 1 }, .levels = { 1, 3 } } } }, "orange lift"));
+    CHECK(lift.motions.size() == 2);
+    if (lift.motions.size() == 2) {
+        // The ride comes second in time, whatever order they were recorded in.
+        const bool rideFirst = lift.motions[0].teleport;
+        checkMotion(lift.motions[rideFirst ? 1 : 0], { 3, 1, 1 }, { 2, 1, 1 }, false);
+        checkMotion(lift.motions[rideFirst ? 0 : 1], { 2, 1, 1 }, { 2, 1, 5 }, true);
+        CHECK(lift.motions[rideFirst ? 0 : 1].startSeconds > 0.9f);
+    }
+    // Level light: one tile, then two where the light crosses, then one.
+    layers = litShaft(BeamColor::Blue);
+    layers[4][1][0] = tileTypeToChar(beamEmitterTile(BeamColor::Orange, 1));
+    layers[3][1][0] = '.';
+    layers[4][1][3] = '.';
+    layers[5][1][3] = 'C';
+    layers[3][1][2] = '.';
+    const auto level = shown(loadWithBeamPower({ .layers = layers }, "level orange fall"));
+    CHECK(level.motions.size() == 4);
+    if (level.motions.size() == 4) {
+        checkMotion(level.motions[0], { 3, 1, 5 }, { 2, 1, 5 }, false);
+        checkMotion(level.motions[1], { 2, 1, 5 }, { 2, 1, 4 }, false);
+        checkMotion(level.motions[2], { 2, 1, 4 }, { 2, 1, 2 }, true);
+        checkMotion(level.motions[3], { 2, 1, 2 }, { 2, 1, 1 }, false);
+    }
+    // Up two on a piston, over the ceiling.
+    layers = litShaft(BeamColor::Orange);
+    layers[1][1][2] = tileTypeToChar(TileType::PistonUp);
+    layers[1][1][3] = '.';
+    layers[2][1][3] = 'C';
+    layers[1][0][2] = '.';
+    layers[3][1][2] = '.';
+    const auto pistonBoard = [&](TileType plate) {
+        layers[2][1][2] = plate == TileType::Air ? ' ' : tileTypeToChar(plate);
+        return loadWithBeamPower({ .layers = layers,
+            .pistons = { { .cell = { 2, 1, 1 }, .pressurePlates = { { 2, 1, 2 } } } } }, "orange piston");
+    };
+    // Its plate is on top of it, so the hero sets it off, and leaves the plate.
+    const auto launched = shown(pistonBoard(TileType::PressurePlate));
+    CHECK(!launched.motions.empty());
+    if (!launched.motions.empty()) {
+        CHECK(launched.motions.back().teleportBeam == BeamColor::Orange);
+        CHECK(near(launched.motions.back().to.z, 4.0f));
+    }
+    // Pink ends on another layer than it started on, and is shown to.
+    layers = litShaft(BeamColor::Pink);
+    layers[8][1][1] = 'C';
+    layers[7][1][2] = '.';
+    const Puzzle puzzle = loadWithBeamPower({ .layers = layers }, "pink down");
+    const GameState before = rules::initialState(puzzle);
+    const auto planned = plans::planPlayerStep(
+        puzzle, before, MoveDirection::Right, {}, 1.0f, rules::playerControllerId(before, 0));
+    CHECK(planned.has_value());
+    GameplayPresentation presentation;
+    presentation.resetEntities(before);
+    const auto pink = presentation.buildActionPresentation(planned->action, planned->legs, &puzzle);
+    CHECK(pink.motions.size() == 1);
+    if (pink.motions.size() == 1) {
+        CHECK(pink.motions[0].teleport && pink.motions[0].teleportBeam == BeamColor::Pink);
+        CHECK(near(pink.motions[0].from.z, 8.0f) && near(pink.motions[0].to.z, 1.0f));
+    }
+}
+
 void testOrangeTeleportReachesTheLedgeBeforeFallingVertically()
 {
     TEST("orangeTeleportReachesTheLedgeBeforeFallingVertically");
@@ -9718,6 +9835,7 @@ int main()
     testLitCrystalsJumpWithTheOrangeFlash();
     testLightJumpsEveryOrganicUnitItMoves();
     testOrangeTeleportReachesTheLedgeBeforeFallingVertically();
+    testOrangeFallsAndLiftsAreShownAsJumps();
     testPinkEndpointsTeleportEvenWhenTheyAreOneTileAway();
     testPinkTeleportColorFollowsCarriedRiders();
     testPinkOpenEndTeleportsBeforeItsVoidFall();

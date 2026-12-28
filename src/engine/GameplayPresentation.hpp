@@ -189,7 +189,8 @@ public:
         float activationStepSeconds = config::stepDurationSeconds,
         std::span<const rules::CrystalChange> crystalChanges = {},
         std::span<const plans::PlannedAction::PistonCue> pistonChanges = {},
-        std::span<const GridPosition3> pulsedButtons = {}) const;
+        std::span<const GridPosition3> pulsedButtons = {},
+        std::span<const plans::PlannedAction::LightCue> lightMoves = {}) const;
     [[nodiscard]] float reverseDuration(
         const GameplaySession::Action& action) const;
     // `legs` are those of actionLegs() for this action.

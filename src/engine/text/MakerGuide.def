@@ -110,6 +110,8 @@ SOKOBAN_TEXT(LockPlateDescription, "Holds any unit standing on it in place while
 SOKOBAN_TEXT(LockPlatePlacement, "Place on the route of a unit you want to hold. A linked signal controls the lock.")
 SOKOBAN_TEXT(PistonDescription, "A fixed base that extends one tile to push units while all connected signal sources are active. Releasing a source retracts it.")
 SOKOBAN_TEXT(PistonPlacement, "Rotate to aim the arm. Keep space in front and use Connect to add pressure plates, buttons or levers. An unconnected piston stays retracted.")
+SOKOBAN_TEXT(PistonUpDescription, "A fixed base that extends one tile up while all connected signal sources are active. It raises what stands on it, and that falls again once a source is released.")
+SOKOBAN_TEXT(PistonUpPlacement, "Units stand on top of it. Keep space above and use Connect to add pressure plates, buttons or levers. In orange light the unit goes up two tiles.")
 SOKOBAN_TEXT(ButtonDescription, "Sends one on/off pulse in a single Activate action while a hero stands on it.")
 SOKOBAN_TEXT(ButtonPlacement, "Rotate to choose its edge. Use Connect to wire it to a device.")
 SOKOBAN_TEXT(LeverDescription, "Toggles a persistent signal when a hero stands on it and uses Activate.")

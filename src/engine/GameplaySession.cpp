@@ -40,6 +40,15 @@ std::vector<plans::PlannedAction::PistonCue> firstLegPistonCues(
     return cues;
 }
 
+std::vector<plans::PlannedAction::LightCue> firstLegLightCues(
+    const std::vector<rules::LightMove>& moves)
+{
+    std::vector<plans::PlannedAction::LightCue> cues;
+    cues.reserve(moves.size());
+    for (const auto& move : moves) cues.push_back({ .move = move, .legIndex = 0 });
+    return cues;
+}
+
 EntityId checkpointController(const GameState& state, EntityId selected)
 {
     if (state.players.empty()) return invalidEntityId;
@@ -1501,6 +1510,7 @@ GameplaySession::StartOutcome GameplaySession::planActivationAction(const Puzzle
     const StartOutcome outcome = beginUncountedAction(puzzle, {
         .action = plans::fromMirrorPreview(current, *activation, stepDurationSeconds_),
         .pistonChanges = firstLegPistonCues(activation->pistonChanges),
+        .lightMoves = firstLegLightCues(activation->lightMoves),
         .pulsedButtons = std::move(activation->pulsedButtons),
         .pressurePlateActivityChanged = activation->pressurePlateActivityChanged,
     });
@@ -1524,7 +1534,8 @@ GameplaySession::StartOutcome GameplaySession::tryStartGemAction(
 {
     const GameState& current = planningState();
     std::vector<rules::PistonChange> pistonChanges;
-    auto handled = rules::handleGem(puzzle, current, controller, &pistonChanges);
+    std::vector<rules::LightMove> lightMoves;
+    auto handled = rules::handleGem(puzzle, current, controller, &pistonChanges, &lightMoves);
     if (!handled) return StartOutcome::Impossible;
     const bool signalsChanged =
         !pistonChanges.empty() || worldSignalsChanged(puzzle, current, *handled);
@@ -1535,6 +1546,7 @@ GameplaySession::StartOutcome GameplaySession::tryStartGemAction(
             .durationSeconds = stepDurationSeconds_,
         },
         .pistonChanges = firstLegPistonCues(pistonChanges),
+        .lightMoves = firstLegLightCues(lightMoves),
         .pressurePlateActivityChanged = signalsChanged,
     });
     if (outcome == StartOutcome::Started) {
@@ -1803,6 +1815,7 @@ ActionScheduler::Pending GameplaySession::makePending(
         .portalTransits = std::move(planned.portalTransits),
         .crystalChanges = std::move(planned.crystalChanges),
         .pistonChanges = std::move(planned.pistonChanges),
+        .lightMoves = std::move(planned.lightMoves),
         .pulsedButtons = std::move(planned.pulsedButtons),
         .deferral = deferral,
     };

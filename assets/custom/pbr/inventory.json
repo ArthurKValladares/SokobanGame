@@ -49,6 +49,53 @@
       }
     },
     {
+      "name": "PistonUp",
+      "source": "custom/models/piston_up.glb",
+      "output": "custom/pbr/models/PistonUp.glb",
+      "triangles": 480,
+      "source_vertices": 1440,
+      "output_vertices": 1440,
+      "surface_triangles": {
+        "paint": 128,
+        "steel": 352
+      }
+    },
+    {
+      "name": "PistonUpBase",
+      "source": "custom/models/piston_up_base.glb",
+      "output": "custom/pbr/models/PistonUpBase.glb",
+      "triangles": 320,
+      "source_vertices": 960,
+      "output_vertices": 960,
+      "surface_triangles": {
+        "paint": 96,
+        "steel": 224
+      }
+    },
+    {
+      "name": "PistonUpRod",
+      "source": "custom/models/piston_up_rod.glb",
+      "output": "custom/pbr/models/PistonUpRod.glb",
+      "triangles": 32,
+      "source_vertices": 96,
+      "output_vertices": 96,
+      "surface_triangles": {
+        "steel": 32
+      }
+    },
+    {
+      "name": "PistonUpHead",
+      "source": "custom/models/piston_up_head.glb",
+      "output": "custom/pbr/models/PistonUpHead.glb",
+      "triangles": 160,
+      "source_vertices": 480,
+      "output_vertices": 480,
+      "surface_triangles": {
+        "paint": 32,
+        "steel": 128
+      }
+    },
+    {
       "name": "BricksA",
       "source": "KayKit Block Bits 1.0/Assets/gltf/bricks_A.gltf",
       "output": "custom/pbr/models/BricksA.glb",
@@ -9893,26 +9940,26 @@
       "name": "MirrorUp",
       "source": "custom/models/mirror_up.glb",
       "output": "custom/pbr/models/MirrorUp.glb",
-      "triangles": 748,
-      "source_vertices": 2244,
-      "output_vertices": 2244,
+      "triangles": 828,
+      "source_vertices": 2484,
+      "output_vertices": 2484,
       "surface_triangles": {
         "glass": 8,
         "paint": 272,
-        "wood": 468
+        "wood": 548
       }
     },
     {
       "name": "MirrorDown",
       "source": "custom/models/mirror_down.glb",
       "output": "custom/pbr/models/MirrorDown.glb",
-      "triangles": 776,
-      "source_vertices": 2328,
-      "output_vertices": 2328,
+      "triangles": 828,
+      "source_vertices": 2484,
+      "output_vertices": 2484,
       "surface_triangles": {
         "glass": 8,
-        "paint": 300,
-        "wood": 468
+        "paint": 272,
+        "wood": 548
       }
     },
     {
@@ -9932,11 +9979,11 @@
       "name": "MagicMirrorDown",
       "source": "custom/models/magic_mirror_down.glb",
       "output": "custom/pbr/models/MagicMirrorDown.glb",
-      "triangles": 1012,
-      "source_vertices": 3036,
-      "output_vertices": 3036,
+      "triangles": 984,
+      "source_vertices": 2952,
+      "output_vertices": 2952,
       "surface_triangles": {
-        "ceramic": 160,
+        "ceramic": 132,
         "glass": 140,
         "steel": 712
       }

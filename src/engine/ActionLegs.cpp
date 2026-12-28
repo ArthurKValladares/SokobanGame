@@ -1,6 +1,8 @@
 #include "engine/ActionLegs.hpp"
 
 #include "engine/ElevatorVisuals.hpp"
+#include "engine/Lookup.hpp"
+#include "engine/StateUnits.hpp"
 
 #include <algorithm>
 #include <utility>
@@ -110,13 +112,25 @@ const PlatformMove* rideOf(
     return ride == moves.end() ? nullptr : &*ride;
 }
 
+const rules::LightMove* liftOf(std::span<const rules::LightMove> moves, EntityTarget target)
+{
+    const auto lift = std::ranges::find_if(moves, [&](const rules::LightMove& move) {
+        return move.onElevator && move.target == target;
+    });
+    return lift == moves.end() ? nullptr : &*lift;
+}
+
 GameState boardingState(
-    const GameState& before, const GameState& after, std::span<const PlatformMove> moves)
+    const GameState& before, const GameState& after, std::span<const PlatformMove> moves,
+    std::span<const rules::LightMove> lightMoves)
 {
     GameState boarded = after;
     const auto stepBack = [&](auto& units, const auto& starts) {
         for (std::size_t index = 0; index < std::min(units.size(), starts.size()); ++index) {
-            if (const auto* ride = rideOf(moves, starts[index].cell, units[index].cell)) {
+            const auto* lift = liftOf(lightMoves, rules::targetAt(starts, index));
+            if (lift) {
+                units[index].cell = lift->from;
+            } else if (const auto* ride = rideOf(moves, starts[index].cell, units[index].cell)) {
                 units[index].cell = boardingCell(*ride, units[index].cell);
             }
         }
@@ -133,7 +147,8 @@ std::vector<ActionLeg> actionLegs(
     std::span<const GameState> legs,
     float mechanicalDurationSeconds,
     float activationStepSeconds,
-    std::span<const plans::PlannedAction::PistonCue> pistonChanges)
+    std::span<const plans::PlannedAction::PistonCue> pistonChanges,
+    std::span<const plans::PlannedAction::LightCue> lightMoves)
 {
     const auto durations = plans::legDurations(puzzle, action.before, legs, mechanicalDurationSeconds);
     std::vector<ActionLeg> result;
@@ -148,6 +163,9 @@ std::vector<ActionLeg> actionLegs(
         };
         for (const auto& cue : pistonChanges) {
             if (cue.legIndex == index) leg.pistonChanges.push_back(cue.change);
+        }
+        for (const auto& cue : lightMoves) {
+            if (cue.legIndex == index) leg.lightMoves.push_back(cue.move);
         }
         leg.platforms = platformMoves(
             leg.before, leg.after, leg.stepSeconds, puzzle, activationStepSeconds);

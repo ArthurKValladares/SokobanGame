@@ -57,7 +57,7 @@ void appendSignalCues(std::vector<GameplaySoundCue>& cues, const Puzzle& puzzle,
     // Rules resolve boarding and platform travel together. Recover the
     // boarding pose so a plate can press, start its elevator, and release when
     // the rider leaves it, all within the same leg.
-    GameState boarded = boardingState(leg.before, leg.after, leg.platforms);
+    GameState boarded = boardingState(leg.before, leg.after, leg.platforms, leg.lightMoves);
     const float walked = leg.startSeconds + leg.stepSeconds;
     appendPlateCues(cues, puzzle, leg.before, boarded, walked);
     appendPlateCues(cues, puzzle, boarded, leg.after, walked + leg.platformSeconds);

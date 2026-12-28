@@ -10,8 +10,9 @@ ones like the magic mirror, of silver with jewels around glowing glass.
 Coordinates and the reasons for them are in make_mirror_models.py, whose parts
 these are made with. The engine turns these by quarter turns only, so the cube
 may fill the tile. The glass passes through the middle of the cell at
-BEAM_HEIGHT, where a beam turns. From above, the glass that looks down is hidden behind its back, or
-seen edge on, so those two have an arrow across the top to the side they face.
+BEAM_HEIGHT, where a beam turns.
+From above, a mirror that looks down shows its back, so the backs must never pass
+for glass: planks on the plain ones, a dark board under a silver cross on the magic.
 
 Only Python's standard library is required. Re-running produces identical GLBs.
 """
@@ -22,7 +23,7 @@ import math
 
 from make_energy_plate_models import OUTPUT_DIRECTORY, material
 from make_mirror_models import (BEAM_HEIGHT, CENTER, Pane, cap, emissive, gem, glass_texture, loft,
-                                pane_box, png, slab, srgb, write_glb)
+                                pane_box, png, srgb, write_glb)
 from make_rotator_models import Primitive
 
 HALF = .43                       # half of the cube's side, to the bars' outside
@@ -119,17 +120,8 @@ def glass_frame(frame, bead, half_u, half_v, bar, lip, front, back):
     return shape(bar + lip), shape(bar)
 
 
-def arrow(mesh):
-    """Across the top, pointing to the side that the glass looks to."""
-    top, back, front = Lying(), HALF - .05, -HALF + .05
-    slab(mesh, top, [(-.045, front + .21), (.045, front + .21), (.045, back), (-.045, back)],
-         HIGH - .050, HIGH - .006)
-    slab(mesh, top, [(0.0, front), (.150, front + .22), (-.150, front + .22)],
-         HIGH - .050, HIGH + .004)
-
-
 def plain(up):
-    frame, corners, bead, glass, glint, backing = (Primitive() for _ in range(6))
+    frame, corners, bead, glass, glint, backing, gaps = (Primitive() for _ in range(7))
     thick = .070
     cube(frame, corners, thick, .098, .012)
     pane = SlantedPane(up)
@@ -142,23 +134,25 @@ def plain(up):
         glint.quad(pane.point(left, low, .004), pane.point(right, low + rise, .004),
                    pane.point(right, low + rise + width, .004), pane.point(left, low + width, .004),
                    pane.direction(0.0, 0.0, 1.0))
-    # The back: a board with two battens across it.
-    cap(backing, pane, board, -.030, False)
+    # The back: planks with dark gaps between them, and two battens across.
+    cap(gaps, pane, board, -.022, False)
+    planks, width = 5, 2.0 * (half_u - .04) / 5
+    for index in range(planks):
+        u = -half_u + .04 + index * width
+        pane_box(backing, pane, u + .007, board[0][1], u + width - .007, board[2][1], -.034, -.022)
     for v in (-.27, .22):
         pane_box(frame, pane, -half_u + .03, v, half_u - .03, v + .05, -.044, -.030)
 
-    if not up:
-        arrow(corners)
-
     meshes = {"Frame": frame, "Corners": corners, "Bead": bead, "Glass": glass, "Glint": glint,
-              "Backing": backing}
+              "Backing": backing, "Gaps": gaps}
     materials = {
         "Frame": material("Frame", srgb(104, 62, 36), .0, .62),
         "Corners": material("Corners", srgb(196, 140, 76), .0, .55),
         "Bead": material("Bead", srgb(196, 140, 76), .0, .55),
         "Glass": emissive("Glass", srgb(170, 186, 232), srgb(170, 186, 232), .16, .25, .30),
         "Glint": emissive("Glint", srgb(226, 234, 252), srgb(226, 234, 252), .22, .25, .30),
-        "Backing": material("Backing", srgb(138, 92, 56), .0, .74),
+        "Backing": material("Backing", srgb(150, 100, 60), .0, .74),
+        "Gaps": material("Gaps", srgb(52, 30, 20), .0, .80),
     }
     return meshes, materials, {}
 
@@ -192,8 +186,6 @@ def magic(up):
             gem(star, side, u * (HALF - .058), HALF - .058, HALF + .010, .030, .022)
         pane_box(plinth, side, -HALF - .012, -HALF, HALF + .012, -HALF + .078, HALF - .04, HALF + .014)
         pane_box(inlay, side, -HALF + .10, -HALF + .032, HALF - .10, -HALF + .048, HALF, HALF + .018)
-    if not up:
-        arrow(inlay)
     top = Lying()
     for x, y in itertools.product((-1.0, 1.0), repeat=2):
         gem(star, top, x * (HALF - .058), y * (HALF - .058), HIGH + .010, .034, .044)
@@ -208,7 +200,7 @@ def magic(up):
         "Corners": material("Corners", srgb(222, 226, 240), .25, .36),
         "Glass": glass_material,
         "Edge": emissive("Edge", srgb(232, 238, 255), srgb(190, 215, 255), .55, .40, .30),
-        "Backing": material("Backing", srgb(104, 110, 146), .10, .62),
+        "Backing": material("Backing", srgb(92, 62, 78), .0, .86),
         "Jewel": emissive("Jewel", srgb(255, 150, 215), srgb(255, 110, 200), 2.6, .0, .22),
         "Star": emissive("Star", srgb(150, 232, 255), srgb(110, 225, 255), 2.4, .0, .22),
         "Plinth": emissive("Plinth", srgb(132, 178, 228), srgb(110, 170, 240), .16, .10, .30),

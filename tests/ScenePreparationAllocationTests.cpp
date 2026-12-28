@@ -490,6 +490,29 @@ void testGameplayFrameAllocations()
         CHECK(frame.tiles.arenaBacked());
     });
 
+    std::vector<std::vector<std::string>> upLayers { { "....." }, { "C    " }, { "     " }, { "     " } };
+    upLayers[1][0][2] = tileTypeToChar(TileType::MagicMirrorUpWest);
+    upLayers[2][0][2] = tileTypeToChar(TileType::GrateFloor);
+    const Puzzle upward = Puzzle::loadFromLayers(upLayers, "vertical mirror allocation fixture");
+    GameplaySession upwardSession;
+    upwardSession.reset(upward);
+    GameplayPresentation upwardPresentation;
+    upwardPresentation.resetEntities(upwardSession.state());
+    const auto& upwardPreview = upwardSession.activationPreview(upward);
+    CHECK(upwardPreview.has_value());
+    checkNoFrameAllocations("vertical_mirror_render", [&] {
+        arena.reset();
+        const auto frame = RenderFrameBuilder::buildGameplay({
+            .manifest = manifest, .puzzle = upward, .state = upwardSession.state(),
+            .projectedState = upwardSession.projectedStateView(),
+            .presentation = upwardPresentation, .settings = settings,
+            .cachedActivationPreviews = true,
+            .activationPreview = upwardPreview ? &*upwardPreview : nullptr,
+        }, arena);
+        CHECK(!frame.isoFaces.empty());
+        CHECK(!arena.exhausted());
+    });
+
     const Puzzle conflict = Puzzle::loadFromLayers({
         { ".....", ".....", ".....", ".....", "....." },
         { "     ", "     ", "R 3  ", "     ", "  C  " },
@@ -703,6 +726,19 @@ void testEffectAllocations()
         beams.update(beamBoard, beamState, 1.0f / 60.0f);
         CHECK(!beams.runs().empty());
         CHECK(!beams.touches().empty());
+    });
+
+    // Up from a mirror and through a grate.
+    std::vector<std::vector<std::string>> layers { { "....." }, { "C    " }, { "   . " }, { "     " } };
+    layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterGreenEast);
+    layers[1][0][3] = tileTypeToChar(TileType::PlainMirrorUpWest);
+    layers[2][0][3] = tileTypeToChar(TileType::GrateFloor);
+    const Puzzle upBoard = loadWithBeamPower({ .layers = layers }, "vertical beam");
+    const GameState upState = rules::initialState(upBoard);
+    BeamEffectSystem upBeams;
+    checkNoFrameAllocations("vertical_beam_effects_update", [&] {
+        upBeams.update(upBoard, upState, 1.0f / 60.0f);
+        CHECK(upBeams.runs().size() == 2);
     });
 
     const Puzzle flameBoard = board(TileType::TurretEast, TileType::Rock);

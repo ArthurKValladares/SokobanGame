@@ -86,6 +86,7 @@ constexpr std::array mechanisms {
     TileType::RotatorClockwise,
     TileType::RotatorCounterClockwise,
     TileType::PistonNorth,
+    TileType::PistonUp,
     TileType::Elevator,
     TileType::PortalNorth,
     TileType::TurretNorth,

@@ -71,7 +71,7 @@ void startPresentation(
             presentation.buildActionPresentation(
                 forward ? *forward : started->plan, started->legs, &puzzle, &started->portalTransits,
                 session.stepDurationSeconds(), started->crystalChanges, started->pistonChanges,
-                started->pulsedButtons));
+                started->pulsedButtons, started->lightMoves));
         // Re-fetched after every mutation: the setters write through the
         // scheduler, and holding a pointer across them invites a stale read.
         started = session.findInFlight(actionId);
@@ -84,7 +84,8 @@ void startPresentation(
     // The legs refer to the states of the action, which its setters below
     // leave where they are.
     const auto legs = actionLegs(&puzzle, started->plan, started->legs,
-        started->mechanicalDurationSeconds, session.stepDurationSeconds(), started->pistonChanges);
+        started->mechanicalDurationSeconds, session.stepDurationSeconds(), started->pistonChanges,
+        started->lightMoves);
     std::vector<float> legEnds;
     legEnds.reserve(legs.size());
     for (const ActionLeg& leg : legs) legEnds.push_back(leg.endSeconds);

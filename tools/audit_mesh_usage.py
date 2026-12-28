@@ -18,6 +18,7 @@ SPLIT = {
     "PulseButton": ("PulseButtonBase", "PulseButtonCap"),
     "LeverOff": ("LeverBase", "LeverHandle"),
     "Piston": ("PistonBase", "PistonRod", "PistonHead"),
+    "PistonUp": ("PistonUpBase", "PistonUpRod", "PistonUpHead"),
     "RotatorClockwise": ("RotatorGear", "RotatorIconClockwise"),
     "RotatorCounterClockwise": ("RotatorGear", "RotatorIconCounterClockwise"),
 }

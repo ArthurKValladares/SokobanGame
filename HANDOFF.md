@@ -91,6 +91,27 @@ Small helpers that several of them share: `Math.hpp` (vectors, curves, angles,
 
 ## Current validation and limitations
 
+- Vertical mirrors and grate flooring, 2026-12-28, at the owner's asking.
+  Four mirrors that turn light, and for the magic two also organic units,
+  between a side and straight up or down, and a floor of bars that reflections
+  pass through. The contracts are under Gameplay and input contracts, the
+  authoring in README.md, and `docs/examples/vertical_mirrors.scr` is the small
+  board for both. `sunken_object_shorelines` failed before this and still does;
+  every other suite passed. The owner approved the rules and the look, asked for
+  no arrow on the mirrors that look down, and wants every back plainly different
+  from the glass. No campaign level uses any of these yet.
+- Beam powers up and down, 2026-12-28, at the owner's asking: light acts on
+  falls and on what an elevator or a piston raises. The owner corrected the
+  first version the same day: a level beam acts on a fall too, in the one tile
+  where the fall crosses it; pink teleports every movement along the beam,
+  slides, belts and falls included; and a lit red unit that stands on a locked
+  gate unlocks it. README.md has the rules under the beam powers and the
+  contract is under Gameplay and input contracts. Tests are in `beams`,
+  `pistons` and `presentation`, and `docs/examples/vertical_beams.scr` and
+  `upward_piston.scr` are small boards for them.
+- The upward piston (`TileType::PistonUp`), 2026-12-28, at the owner's asking.
+  Its models come from `tools/make_piston_models.py`. The owner has not judged
+  the look yet, and no campaign level uses it.
 - Review of the whole codebase, 2026-12-24, at the owner's asking: simpler
   and faster code that plays, draws, sounds and saves as before. About 18,000
   lines fewer. **Where things are**, above, says which file has what now.
@@ -2384,7 +2405,9 @@ local edits to the bundled campaign under the save directory.
   movement and physical cue clocks include added stroke travel. Deferred
   consequences wait for their source stroke and retain path claims until
   completion, including at simulation steps shorter than mechanical travel.
-  Maker exposes all four directional brushes and
+  `PistonUp` is the one without a direction (`pistonOffset`). It raises the stack
+  on its base with `moveStack`, which elevators use too, so light acts on both
+  alike. Maker exposes all four directional brushes, the upward one and
   the usual links. `pistons` is the focused regression suite.
 
 - Crumbling floors occupy the support layer. When a hero, enemy, or movable
@@ -2421,8 +2444,22 @@ local edits to the bundled campaign under the save directory.
   `MicroStepResolver`, `displacementOf` says where a unit that something moves
   goes and `displacementOpen` whether it may; a new way to move a unit must ask
   those two, and offer `pushByLight` or `useLightInLine` the push it refuses.
-  Light is read before anything in a push moves. Slides, belts and motors pass
-  `automatic`, which leaves pink out, and use no blue, yellow or red.
+  Light is read before anything in a push moves. Slides, belts and motors use
+  no blue, yellow or red. `fallTarget` is the one place for falls, through its
+  `FallingLight`: `beamAdmits` (green), `orangeStepDistance` and
+  `beamTeleportTarget` (pink, down). It returns the `LightJump`s on the way, and
+  what a unit carries has to pass the same cells (`ridersCanMove`).
+  `launchByLight` and `applyLaunch` do the same for the stack on an elevator or
+  a piston that goes up. All of these report `LightMove`s, which the
+  presentation needs, because the endpoints alone look like a plain fall or
+  ride. With a unit at the end of a vertical pink beam a fall is `held` in
+  mid-air (the owner's rule), and nothing in the state says so: `SupportWatch`
+  compares `unitsHeldInLight` before and after a change to drop what was let
+  go, because a unit that a bard holds over a gap must keep floating.
+  `unlockGatesUnderfoot` is red light on what stands on a gate.
+  `unitsSinkingInLight` drops what stood on terrain that green light has now
+  opened. Nothing passes the terrain of layer 0. `verticalTerrainEnd` says
+  where a pink run ends that leaves the board through terrain.
   `applySupportChanges` kills a unit that
   `unitsLostInTerrain` finds, in the loop that closes gates, which is how
   cutting the light and closing a gate come to the same end. An object that

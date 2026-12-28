@@ -1,3 +1,4 @@
+#include "BeamPower.hpp"
 #include "TestHarness.hpp"
 
 #include "engine/ActionPlan.hpp"
@@ -163,6 +164,119 @@ void testButtonPulseFinishesWhileItsHeroStaysPut()
             CHECK(blocked->after == jammedBefore);
         }
     }
+}
+
+// The piston of the fixture, pointing up, with room above it.
+Puzzle::Definition upFixture(int layers = 7)
+{
+    auto definition = edgeFixture();
+    paint(definition, base, TileType::PistonUp);
+    while (static_cast<int>(definition.layers.size()) < layers) {
+        definition.layers.push_back(std::vector<std::string>(7, "        "));
+    }
+    return definition;
+}
+constexpr GridPosition3 above(int layers) { return { base.x, base.y, base.z + layers }; }
+
+void testUpwardPistonRaisesAndReleases()
+{
+    TEST("A piston that points up raises the stack on it and lets it down again");
+    auto definition = upFixture();
+    paint(definition, above(1), TileType::Rock);
+    paint(definition, above(2), TileType::RoundRock);
+    const auto puzzle = Puzzle::loadFromDefinition(definition, "upward piston");
+    const auto before = rules::initialState(puzzle);
+    CHECK(rules::pistonHeadCell(puzzle, puzzle.pistons().front()) == above(1));
+    CHECK(rules::step(puzzle, before) == before);
+    const auto raised = rules::stepWithEvents(puzzle, before, MoveDirection::Down);
+    CHECK(raised.state.pistons.front().extended);
+    CHECK(raised.state.movables[0].cell == above(2));
+    CHECK(raised.state.movables[1].cell == above(3));
+    CHECK(raised.lightMoves.size() == 2);
+    CHECK(!raised.lightMoves.front().color && !raised.lightMoves.front().onElevator);
+    CHECK(!rules::cellAllowsEntity(puzzle, raised.state, above(1)));
+    CHECK(rules::step(puzzle, raised.state) == raised.state);
+    const auto released = rules::step(puzzle, raised.state, MoveDirection::Up);
+    CHECK(!released.pistons.front().extended);
+    CHECK(released.movables[0].cell == above(1));
+    CHECK(released.movables[1].cell == above(2));
+
+    // A ceiling, or a gate that is closed, holds the head back.
+    for (const TileType ceiling : { TileType::Ground, TileType::Wall }) {
+        paint(definition, above(3), ceiling);
+        const auto jammed = Puzzle::loadFromDefinition(definition, "jammed upward piston");
+        const auto stuck = rules::stepWithEvents(jammed, rules::initialState(jammed), MoveDirection::Down);
+        CHECK(!stuck.state.pistons.front().extended);
+        CHECK(stuck.pistonChanges.empty() && stuck.lightMoves.empty());
+        CHECK(stuck.state.movables[0].cell == above(1));
+    }
+    // With nothing on it, it goes out alone.
+    paint(definition, above(1), TileType::Air);
+    paint(definition, above(2), TileType::Air);
+    const auto empty = Puzzle::loadFromDefinition(definition, "empty upward piston");
+    CHECK(power(empty).pistons.front().extended);
+}
+
+void testUpwardPistonInLight()
+{
+    TEST("Light acts on what a piston raises as on what a lift does");
+    const auto raise = [](BeamColor color, std::vector<int> ceilings, TileType unit, bool level = false) {
+        auto definition = upFixture(8);
+        const GridPosition3 mirror = level ? above(1) : above(6);
+        const auto shelf = [&](GridPosition3 cell, TileType tile) {
+            paint(definition, cell, tile);
+            paint(definition, { cell.x, cell.y, cell.z - 1 }, TileType::Ground);
+        };
+        shelf({ 0, 3, mirror.z }, beamEmitterTile(color, 1));
+        if (!level) shelf(mirror, TileType::PlainMirrorDownWest);
+        paint(definition, above(1), unit);
+        for (const int layer : ceilings) paint(definition, above(layer), TileType::Ground);
+        const auto puzzle = loadWithBeamPower(definition, "upward piston in light");
+        const auto before = rules::initialState(puzzle);
+        const auto index = static_cast<std::size_t>(std::ranges::find(
+            before.movables, above(1), &GameState::Movable::cell) - before.movables.begin());
+        const auto result = rules::stepWithEvents(puzzle, before, MoveDirection::Down);
+        return std::pair { result.state.movables[index].cell, result.state.pistons.front().extended };
+    };
+    using Raised = std::pair<GridPosition3, bool>;
+    for (const bool level : { false, true }) {
+        // Two layers up, over the ceiling, or back down onto the head.
+        CHECK((raise(BeamColor::Orange, { 2 }, TileType::Crystal, level) == Raised { above(3), true }));
+        CHECK((raise(BeamColor::Orange, {}, TileType::Crystal, level) == Raised { above(2), true }));
+        CHECK((raise(BeamColor::Orange, { 2, 3 }, TileType::Crystal, level) == Raised { above(1), false }));
+        CHECK((raise(BeamColor::Orange, { 2 }, TileType::Rock, level) == Raised { above(1), false }));
+        CHECK((raise(BeamColor::Blue, {}, TileType::Crystal, level) == Raised { above(2), true }));
+    }
+    CHECK((raise(BeamColor::Green, { 2 }, TileType::Crystal) == Raised { above(2), true }));
+    CHECK((raise(BeamColor::Green, { 2 }, TileType::Rock) == Raised { above(1), false }));
+    // Against the light, to where the beam starts, and down from there.
+    CHECK((raise(BeamColor::Pink, { 3 }, TileType::Crystal) == Raised { { 1, 3, 1 }, true }));
+}
+
+void testUpwardPistonPulses()
+{
+    TEST("A button raises and drops what stands on an upward piston in one Activate");
+    auto definition = upFixture();
+    paint(definition, source, TileType::ButtonNorth);
+    paint(definition, above(1), TileType::Rock);
+    const auto puzzle = Puzzle::loadFromDefinition(definition, "upward piston pulse");
+    const auto before = power(puzzle);
+    const auto preview = rules::previewActivation(puzzle, before);
+    CHECK(preview.has_value());
+    if (!preview) return;
+    CHECK((preview->pistonChanges == std::vector<rules::PistonChange> { { base, true }, { base, false } }));
+    CHECK(preview->after == before);
+    CHECK(preview->lightMoves.size() == 1);
+}
+
+void testUpwardPistonRecord()
+{
+    TEST("An upward piston is written to its board file and read back");
+    auto definition = upFixture();
+    const auto lines = Puzzle::serializeDefinition(definition);
+    CHECK(Puzzle::fileText(lines).find("\"direction\":\"up\"") != std::string::npos);
+    CHECK(Puzzle::parseDefinition(lines, "upward piston").layers[1][3][3] == tileTypeToChar(TileType::PistonUp));
+    CHECK(rotateTileType(TileType::PistonUp, 1) == TileType::PistonUp);
 }
 
 void testButtonOffPhaseSettlesGateCrushingWithoutPistons()
@@ -362,6 +476,10 @@ void runPistonEdgeTests()
     testPistonTransitionEvents();
     testActivationRetainsTransientPistonEvents();
     testButtonPulseFinishesWhileItsHeroStaysPut();
+    testUpwardPistonRaisesAndReleases();
+    testUpwardPistonInLight();
+    testUpwardPistonPulses();
+    testUpwardPistonRecord();
     testButtonOffPhaseSettlesGateCrushingWithoutPistons();
     testButtonOffPhaseDoesNotTurnRotatorsTwice();
     testGemHandlingReportsPistonEvents();

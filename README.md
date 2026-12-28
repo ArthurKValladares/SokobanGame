@@ -142,9 +142,18 @@ replays their recorded movement in reverse.
 
 Board files use a `D` placeholder and an
 `@piston {"cell":[2,3,1],"plates":[[1,1,1]],"color":[0.95,0.55,0.16],"direction":"east"}`
-record before `@layer 0`. Direction is `north`, `east`, `south` or `west`.
+record before `@layer 0`. Direction is `north`, `east`, `south`, `west` or `up`.
 Open [pistons.scr](docs/examples/pistons.scr) for a plate-driven sliding ice block
 and a lever-driven mirror and stone chain.
+
+A **Piston Up** goes up instead of to a side, and has no direction to turn to.
+Units stand on its base. A stroke raises all that stands there by one layer, and
+that comes down again with the head. Without room above, or with a locked unit
+in the stack, the piston waits. Beams act on what it raises:
+in orange light the unit goes up two layers. Its record has `"direction":"up"`.
+In [upward_piston.scr](docs/examples/upward_piston.scr), press **Activate** on
+each lever and walk right: the second piston throws the hero over the grate, and
+the locked gate at the end opens under the hero's feet.
 
 ## Default Controls
 
@@ -1344,7 +1353,7 @@ crystal. It has it whether it moves itself or something moves it: a push, a
 pull, a bard's pulse, a robot, a piston, a linked object or a Force Push. Rocks,
 ice, mirrors, gems and every other object move the same in any light. What a
 lit unit carries goes where it goes, and uses no light of its own on the way.
-Slides and belts use green and orange light only.
+Slides, belts and falls use green, orange and pink light only.
 
 In a green beam a hero may walk through terrain and fences as long as each
 step starts and ends in green light. This works along a direct beam, along
@@ -1405,6 +1414,44 @@ and into the void at an open end. Moved across the light, it takes an ordinary
 step.
 Blocked pink attempts lean briefly in the requested direction and return,
 with a red rejection burst marking the destination.
+
+Light has its powers on a fall and on what an elevator or a piston raises as
+well, in each tile that it lights and whichever way it goes. The lowest floor
+of a board always holds, since nothing is under it.
+
+- **Green:** a unit in the light falls through a floor that is lit as well, one
+  it stands on when the light arrives included, down to the lowest floor or
+  whatever else holds it. An elevator or a piston can raise the top of a stack
+  into a lit ceiling.
+- **Orange:** a unit that is falling drops two layers at once from a tile that
+  is lit, four in two beams, over a floor or a unit between. It falls one layer
+  at a time again where there is no light, so a level beam acts once, in the
+  tile where the fall crosses it. Standing on something is not falling. When
+  the place it would come to is taken, it lands on the first thing below it.
+  Going up is the same: a piston sends the unit two layers up, and an elevator
+  twice as far as it goes itself when the light is on all the way, over a
+  ceiling between, and it falls from there. Without room for that it rides as
+  usual.
+- **Pink-purple:** a beam that leaves the board through floors or ceilings ends
+  at the last of them, and the teleport arrives standing on top of it. With no
+  floor or ceiling on that last stretch the end is open, and deadly. An
+  elevator or a piston that raises a unit in a beam that goes up or down sends
+  it to the end that lies that way, and a fall in one sends it to the other. It
+  falls on from there. In a beam that goes up, a fall ends where the beam
+  starts. With another unit at that end the way is blocked, as it is for a step
+  along a level beam: a falling unit stops in mid-air, and an elevator or a
+  piston stays where it is. The unit can still leave the light sideways, and it
+  goes on as soon as the end is free or the light is gone. What a unit carries
+  goes along with it.
+- **Blue:** adds to how much a hero can carry, as it does in level light.
+- **Yellow:** only an effort uses it, and a fall is none.
+- **Red:** a unit in the light that stands on a locked red gate unlocks it, and
+  falls through.
+
+What a unit carries goes along when there is room for it. In
+[vertical_beams.scr](docs/examples/vertical_beams.scr), keep walking right: the
+lift throws the hero over the floor above, and green light drops it through the
+other end of that floor.
 
 Each cyan-blue beam lighting a hero adds one point of pushing power. The
 bonus is added to the hero's existing power, so a hero with one point can

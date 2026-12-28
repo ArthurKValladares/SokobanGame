@@ -31,7 +31,7 @@ public:
         : timeline_(timeline)
         , puzzle_(puzzle)
         , leg_(leg)
-        , boarded_(boardingState(leg.before, leg.after, leg.platforms))
+        , boarded_(boardingState(leg.before, leg.after, leg.platforms, leg.lightMoves))
         , pulsedButtons_(pulsedButtons)
     {
     }
@@ -186,13 +186,20 @@ struct UnitStep {
     const T& before;
     const T& after;
     const PlatformMove* ride = nullptr;
+    // Or light took it on from the platform that lifted it.
+    const rules::LightMove* lift = nullptr;
+    // What light and pistons did to it on its way, and once light had taken it
+    // from a platform.
+    std::vector<rules::LightMove> jumps;
+    std::vector<rules::LightMove> jumpsAfterLift;
     GridPosition3 walkedTo {};
     Vec3 from {};
     Vec3 to {};
     // Falls off the board, or lies there already.
     bool lost = false;
 
-    [[nodiscard]] bool moves() const { return gridDistance(from, to) > trackEpsilon; }
+    [[nodiscard]] bool moves() const { return gridDistance(from, to) > trackEpsilon || !jumps.empty(); }
+    [[nodiscard]] bool raisedByPiston() const { return !jumps.empty() && !jumps.front().color; }
 };
 
 class LegTimeline {
@@ -258,17 +265,28 @@ private:
     [[nodiscard]] UnitStep<T> stepOf(const std::vector<T>& units, std::size_t index, const T& after) const
     {
         const T& before = units[index];
-        const PlatformMove* ride = rideOf(leg_.platforms, before.cell, after.cell);
-        const GridPosition3 walkedTo = ride ? boardingCell(*ride, after.cell) : after.cell;
+        const EntityTarget target = rules::targetAt(units, index);
+        const auto* lift = liftOf(leg_.lightMoves, target);
+        const PlatformMove* ride = lift ? nullptr : rideOf(leg_.platforms, before.cell, after.cell);
+        const GridPosition3 walkedTo =
+            lift ? lift->from : ride ? boardingCell(*ride, after.cell) : after.cell;
+        std::vector<rules::LightMove> jumps, jumpsAfterLift;
+        for (const auto& move : leg_.lightMoves) {
+            if (move.target != target || &move == lift) continue;
+            (lift && &move > lift ? jumpsAfterLift : jumps).push_back(move);
+        }
         return {
             .index = index,
-            .target = rules::targetAt(units, index),
+            .target = target,
             .before = before,
             .after = after,
             .ride = ride,
+            .lift = lift,
+            .jumps = std::move(jumps),
+            .jumpsAfterLift = std::move(jumpsAfterLift),
             .walkedTo = walkedTo,
             .from = restPosition(before_, before),
-            .to = restPosition(after_, after, walkedTo),
+            .to = lift ? toVec3(walkedTo) : restPosition(after_, after, walkedTo),
             .lost = lostToVoid(after_, after),
         };
     }
@@ -360,13 +378,10 @@ private:
         });
         const bool far = gridDistance(xy(unit.cell), xy(to)) > 1;
         if (far && swapped) return std::nullopt;
-        // Slides and belts do not use pink light.
-        if (!unit.sliding && (far || !rules::conveyorDirectionAt(*puzzle_, before_, unit.cell))) {
-            for (const auto direction : { MoveDirection::Up, MoveDirection::Right,
-                     MoveDirection::Down, MoveDirection::Left }) {
-                const auto end = rules::unitTeleportTarget(*puzzle_, before_, at, direction);
-                if (end && xy(end->cell) == xy(to)) return BeamColor::Pink;
-            }
+        for (const auto direction : { MoveDirection::Up, MoveDirection::Right,
+                 MoveDirection::Down, MoveDirection::Left }) {
+            const auto end = rules::unitTeleportTarget(*puzzle_, before_, at, direction);
+            if (end && xy(end->cell) == xy(to)) return BeamColor::Pink;
         }
         return far && rules::unitStepDistance(*puzzle_, before_, at) > 1
             ? std::optional(BeamColor::Orange) : std::nullopt;
@@ -458,6 +473,62 @@ private:
         return start + duration * (1.0f - drop / std::max(gridDistance(from, to), 0.001f));
     }
 
+    // How high a unit that jumps through light comes out, before it falls. Pink
+    // light can end on another layer than it started on.
+    template <rules::Unit T>
+    [[nodiscard]] float arrivalHeight(const UnitStep<T>& step, BeamColor color) const
+    {
+        const float lowest = step.jumps.empty() ? step.to.z : 0.0f;
+        const float level = std::max(step.from.z, lowest);
+        if (!puzzle_ || color != BeamColor::Pink) return level;
+        // What a lit unit carries comes out above it.
+        for (GridPosition3 lit = step.before.cell; lit.z >= 0; --lit.z) {
+            for (const auto direction : { MoveDirection::Up, MoveDirection::Right,
+                     MoveDirection::Down, MoveDirection::Left }) {
+                const auto end = rules::beamTeleportTarget(*puzzle_, before_, lit, direction);
+                if (end && xy(end->cell) == xy(step.walkedTo)) {
+                    const int height = end->cell.z + step.before.cell.z - lit.z;
+                    return std::max(static_cast<float>(height), lowest);
+                }
+            }
+        }
+        return level;
+    }
+
+    // How far a unit falls, with each jump as one tile.
+    [[nodiscard]] static float fallTiles(
+        std::span<const rules::LightMove> jumps, Vec3 from, Vec3 to)
+    {
+        float tiles = 0.0f;
+        for (const auto& jump : jumps) {
+            tiles += gridDistance(from, toVec3(jump.from)) + 1.0f;
+            from = toVec3(jump.to);
+        }
+        return tiles + gridDistance(from, to);
+    }
+
+    // A fall. Light makes jumps of parts of it, each in the time of one tile
+    // and with the same poof at both ends as a longer step.
+    void addFall(EntityTarget target, std::span<const rules::LightMove> jumps,
+        Vec3 from, Vec3 to, float start, float duration)
+    {
+        const float perTile = duration / std::max(fallTiles(jumps, from, to), 0.001f);
+        const auto part = [&](Vec3 end, float seconds, std::optional<BeamColor> light) {
+            builder_.addMotion({ .target = target, .from = std::exchange(from, end), .to = end,
+                .startSeconds = std::exchange(start, start + seconds), .durationSeconds = seconds,
+                .teleport = light.has_value(), .teleportBeam = light });
+        };
+        const auto fall = [&](Vec3 end) {
+            const float tiles = gridDistance(from, end);
+            if (tiles > trackEpsilon) part(end, tiles * perTile, std::nullopt);
+        };
+        for (const auto& jump : jumps) {
+            fall(toVec3(jump.from));
+            part(toVec3(jump.to), perTile, jump.color);
+        }
+        fall(to);
+    }
+
     // The points a unit walks between, two for each stretch, without its jumps
     // through portals.
     template <rules::Unit T>
@@ -504,14 +575,51 @@ private:
             return addStretch(step.target, from, to, start, seconds, arcHeight);
         };
         if (teleport) {
-            const bool falls = step.to.z < step.from.z - trackEpsilon;
-            const Vec3 entry { step.to.x, step.to.y, std::max(step.from.z, step.to.z) };
+            Vec3 entry { step.to.x, step.to.y, arrivalHeight(step, *teleport) };
+            if (!step.jumps.empty()) {
+                const Vec3 fallsAt = toVec3(step.jumps.front().from);
+                entry = { fallsAt.x, fallsAt.y, std::max(entry.z, fallsAt.z) };
+            }
+            const bool falls = !step.jumps.empty() || step.to.z < entry.z - trackEpsilon;
             const float jump = falls ? duration * 0.5f : duration;
             builder_.addMotion({ .target = step.target, .from = step.from, .to = entry,
                 .durationSeconds = jump, .teleport = true, .teleportBeam = teleport });
-            return falls ? stretch(entry, step.to, jump, duration - jump) : jump;
+            if (falls) addFall(step.target, step.jumps, entry, step.to, jump, duration - jump);
+            return jump;
         }
-        const std::vector<Vec3> points = walkedStretches(step);
+        if (step.raisedByPiston()) {
+            // The head takes it along, and may go back down from under it.
+            const auto& raise = step.jumps.front();
+            const float stroke = std::max(duration, pistonTravelSeconds);
+            builder_.addMotion({ .target = step.target, .from = step.from, .to = toVec3(raise.to),
+                .durationSeconds = stroke });
+            if (step.jumps.size() > 1 || gridDistance(toVec3(raise.to), step.to) > trackEpsilon) {
+                addFall(step.target, std::span(step.jumps).subspan(1), toVec3(raise.to), step.to,
+                    stroke, pistonTravelSeconds);
+            }
+            return stroke;
+        }
+        std::vector<Vec3> points = walkedStretches(step);
+        if (!step.jumps.empty()) {
+            // It walks to where it falls, and light acts on the fall.
+            const Vec3 fallsAt = toVec3(step.jumps.front().from);
+            const float level = points.size() > 2 ? points[points.size() - 2].z : step.from.z;
+            points.back() = { fallsAt.x, fallsAt.y, std::max(level, fallsAt.z) };
+            float walked = 0.0f;
+            for (std::size_t point = 0; point < points.size(); point += 2) {
+                walked += length(points[point + 1] - points[point]);
+            }
+            const float perTile =
+                duration / std::max(walked + fallTiles(step.jumps, points.back(), step.to), 0.001f);
+            float start = 0.0f;
+            for (std::size_t point = 0; point < points.size(); point += 2) {
+                const float seconds = perTile * length(points[point + 1] - points[point]);
+                if (seconds > 0.0f) stretch(points[point], points[point + 1], start, seconds);
+                start += seconds;
+            }
+            addFall(step.target, step.jumps, points.back(), step.to, start, duration - start);
+            return start;
+        }
         if (points.size() > 2) {
             float distance = 0.0f;
             for (std::size_t point = 0; point < points.size(); point += 2) {
@@ -559,6 +667,23 @@ private:
     {
         if (step.ride) {
             addPlatformTravel(step.target, *step.ride, step.to, restPosition(after_, step.after));
+        } else if (step.lift && !leg_.platforms.empty()) {
+            // It leaves the platform as that sets off, and has landed again
+            // by the time it arrives.
+            const auto under = std::ranges::find(leg_.platforms, xy(step.lift->from),
+                [](const PlatformMove& move) { return xy(move.from); });
+            const PlatformMove& platform = under == leg_.platforms.end() ? leg_.platforms.front() : *under;
+            const Vec3 arrival = toVec3(step.lift->to);
+            const Vec3 landing = restPosition(after_, step.after);
+            const bool falls = !step.jumpsAfterLift.empty() || landing.z < arrival.z - trackEpsilon;
+            const float jump = platform.durationSeconds * (falls ? 0.5f : 1.0f);
+            builder_.addMotion({ .target = step.target, .from = step.to, .to = arrival,
+                .startSeconds = platform.startSeconds, .durationSeconds = jump,
+                .teleport = true, .teleportBeam = step.lift->color });
+            if (falls) {
+                addFall(step.target, step.jumpsAfterLift, arrival, landing, platform.startSeconds + jump,
+                    platform.durationSeconds - jump);
+            }
         }
     }
 
@@ -577,7 +702,7 @@ private:
         if (!step.moves() && !works) return;
 
         const auto teleport = teleports_[step.index];
-        const AnimationUse use = teleport ? resting
+        const AnimationUse use = teleport || step.raisedByPiston() ? resting
             : works ? AnimationUse::PlayerPush
             : pulling_ ? AnimationUse::PlayerPull
             : pushes(step.index) ? AnimationUse::PlayerPush : AnimationUse::PlayerMove;
@@ -802,10 +927,11 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentation(
     float activationStepSeconds,
     std::span<const rules::CrystalChange> crystalChanges,
     std::span<const plans::PlannedAction::PistonCue> pistonChanges,
-    std::span<const GridPosition3> pulsedButtons) const
+    std::span<const GridPosition3> pulsedButtons,
+    std::span<const plans::PlannedAction::LightCue> lightMoves) const
 {
     const auto legs = actionLegs(
-        puzzle, action, legStates, action.durationSeconds, activationStepSeconds, pistonChanges);
+        puzzle, action, legStates, action.durationSeconds, activationStepSeconds, pistonChanges, lightMoves);
     const auto buildLeg = [&](std::size_t index) {
         PortalTransits transits;
         if (cues) {

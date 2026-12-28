@@ -89,6 +89,11 @@ judged them one by one.
   plants are fine there.
 - **Bare floor is good.** The middle is where people walk. Decorate the rim, and
   leave the cells round a piece empty.
+- **Steps can be seen.** The face of a ledge that drops away from the camera is
+  hidden, so two heights look like one floor. Low plants along its upper edge show
+  it, as in Level 5 Screen 1 (the owner agreed to that, 2026-12-28). Take a kind
+  that stands out from the ground: green grass on frosty moss could not be seen,
+  and dry tufts could.
 
 ### A fence tells the truth
 

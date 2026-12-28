@@ -5154,7 +5154,7 @@ void testGroupedPalettePreservesDirectionalBrushes()
             tileTypeIsWardrobe(definition.type) || tileTypeIsButton(definition.type) ||
             tileTypeIsLever(definition.type) || tileTypeIsRobot(definition.type) ||
             tileTypeIsBeamEmitter(definition.type) || tileTypeIsFence(definition.type) ||
-            tileTypeIsPiston(definition.type);
+            (tileTypeIsPiston(definition.type) && definition.type != TileType::PistonUp);
         CHECK(membership[static_cast<std::size_t>(definition.type)] ==
             (directional ? 1 : 0));
     }

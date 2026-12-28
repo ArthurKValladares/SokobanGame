@@ -632,7 +632,7 @@ void terrainSectionCollapsesWithWallsAndFences()
             return !iconIsInPopup(icon) && editorTilePalette::isTerrain(icon.tile);
         });
     };
-    CHECK(terrainIconCount(expanded) == 14);
+    CHECK(terrainIconCount(expanded) == 15);
     panel.clickIcon(TileType::CrumblingFloor);
     CHECK(panel.editor.selectedTile() == TileType::CrumblingFloor);
     CHECK(panel.shows("The floor breaks when a hero, enemy, or object moves off it."));
@@ -658,7 +658,7 @@ void terrainSectionCollapsesWithWallsAndFences()
     })) == wallStoneVariantCount);
     panel.clickIcon(TileType::WallStone08, true);
     CHECK(panel.editor.selectedTile() == TileType::WallStone08);
-    CHECK(terrainIconCount(panel.frame()) == 14);
+    CHECK(terrainIconCount(panel.frame()) == 15);
 }
 
 void roundRockBrushAppearsInRocksAndExplainsWaterBehavior()
@@ -872,7 +872,7 @@ void directionalFamiliesUseOneBrushAndRotateWithoutPickers()
             CHECK(std::ranges::none_of(panel.frame().icons, iconIsInPopup));
         }
     }
-    CHECK(families == 21);
+    CHECK(families == 25);
     CHECK(rotatedOrangeEmitter);
     CHECK(rotatedPinkEmitter);
     CHECK(rotatedBlueEmitter);

@@ -121,7 +121,7 @@ void testPistonMetadataRejectsInvalidDirectionsCellsAndSources()
             CHECK(std::ranges::all_of(line, [](unsigned char value) { return value < 128; }));
         }
     }
-    for (const std::string value : { "null", "0", "4", "true", "\"up\"", "\"North\"" }) {
+    for (const std::string value : { "null", "0", "4", "true", "\"down\"", "\"North\"" }) {
         checkThrowsContaining([&] {
             (void)Puzzle::parseDefinition(linesFor(record(value)), "invalid direction");
         }, "direction");

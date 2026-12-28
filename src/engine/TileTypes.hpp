@@ -32,7 +32,7 @@ struct TileRun {
 
 [[nodiscard]] constexpr bool tileTypeIsPiston(TileType tile)
 {
-    return TileRun { TileType::PistonNorth, TileType::PistonWest }.contains(tile);
+    return tile == TileType::PistonUp || TileRun { TileType::PistonNorth, TileType::PistonWest }.contains(tile);
 }
 
 // The emitters of each color, in the order of BeamColor. Each run turns
@@ -473,6 +473,7 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
     TileTypeDefinition { TileType::PlainMirrorDownSouth, '\xcb', "Plain Mirror Down South", { 1.0f, 1.0f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::PlainMirrorDownWest, '\xcc', "Plain Mirror Down West", { 1.0f, 1.0f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::GrateFloor, '\xcd', "Grate Floor", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::PistonUp, '\xce', "Piston Up", { 0.95f, 0.55f, 0.16f, 1.0f } },
 };
 
 [[nodiscard]] constexpr const auto& tileTypeDefinitions() { return tileTypeDefinitionTable; }

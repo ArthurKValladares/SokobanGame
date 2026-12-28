@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Build the piston housing, telescoping rod, head, and retracted tile model.
+"""Build the piston housing, telescoping rod, head, and retracted tile model,
+and the same four for the piston that points up.
 
 Models use engine coordinates (east, south, up), face south, and retain their
 source scale. The static tile is shared by Maker and palette thumbnails;
@@ -89,6 +90,43 @@ def head():
     return [("Plate", metal), ("Icon", dark)]
 
 
+def up_housing():
+    metal, dark = glb.Primitive(), glb.Primitive()
+    # The same foot, casing and ribs, around a head that lies on top.
+    bevel_box(dark, 0.035, 0.035, 0.965, 0.965, 0.025, 0.15)
+    bevel_box(dark, 0.13, 0.13, 0.87, 0.87, 0.15, 0.70, 0.065)
+    for z in (0.21, 0.36, 0.51):
+        bevel_box(metal, 0.095, 0.095, 0.905, 0.905, z, z + 0.065, 0.05)
+    # The collar that the rod comes out of.
+    bevel_box(metal, 0.20, 0.20, 0.80, 0.80, 0.70, 0.76, 0.06)
+    bevel_box(dark, 0.34, 0.34, 0.66, 0.66, 0.76, 0.765, 0.06)
+    for x in (0.09, 0.91):
+        for y in (0.09, 0.91):
+            bolt(metal, x, y, 0.15, 0.185)
+    return [("Icon", dark), ("Plate", metal)]
+
+
+def up_rod():
+    mesh = glb.Primitive()
+    # A standing shaft; gameplay stretches it upward from its foot.
+    prism(mesh, [(0.5 + 0.13 * math.cos(math.tau * i / 8),
+                  0.5 + 0.13 * math.sin(math.tau * i / 8)) for i in range(8)], 0.0, 1.0)
+    return [("Plate", mesh)]
+
+
+def up_head():
+    metal, dark = glb.Primitive(), glb.Primitive()
+    # A platform to stand on: a bright rim around a darker inset, with the
+    # contact strips of the other head in a square that has no direction.
+    bevel_box(metal, 0.045, 0.045, 0.955, 0.955, 0.80, 0.965, 0.06)
+    bevel_box(dark, 0.12, 0.12, 0.88, 0.88, 0.965, 0.975, 0.05)
+    for near, far in ((0.21, 0.29), (0.71, 0.79)):
+        rectangle(metal, 0.21, near, 0.79, far, 0.975, 0.99)
+        rectangle(metal, near, 0.29, far, 0.71, 0.975, 0.99)
+    bevel_box(metal, 0.43, 0.43, 0.57, 0.57, 0.975, 0.99, 0.04)
+    return [("Plate", metal), ("Icon", dark)]
+
+
 def main():
     glb.OUTPUT_DIRECTORY.mkdir(parents=True, exist_ok=True)
     glb.ICON_SHADE = 0.28
@@ -100,6 +138,10 @@ def main():
         "piston_rod": shaft,
         "piston_head": plate,
         "piston": base + rod(0.30, 0.56) + plate,
+        "piston_up_base": up_housing(),
+        "piston_up_rod": up_rod(),
+        "piston_up_head": up_head(),
+        "piston_up": up_housing() + up_head(),
     }
     for name, parts in models.items():
         glb.write_glb(glb.OUTPUT_DIRECTORY / f"{name}.glb", parts)

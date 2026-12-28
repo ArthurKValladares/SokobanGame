@@ -186,6 +186,9 @@ void addChanged(
         for (const auto& change : step.pistonChanges) {
             planned.pistonChanges.push_back({ change, legIndex });
         }
+        for (const auto& move : step.lightMoves) {
+            planned.lightMoves.push_back({ move, legIndex });
+        }
         for (const auto& transit : step.portalTransits) {
             planned.portalTransits.push_back({ transit, legIndex });
         }

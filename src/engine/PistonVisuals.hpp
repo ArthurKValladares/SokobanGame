@@ -16,11 +16,12 @@ struct PistonModelParts {
 };
 
 [[nodiscard]] inline std::optional<PistonModelParts> pistonModelParts(
-    const AssetManifest& manifest)
+    const AssetManifest& manifest, TileType tile)
 {
-    const auto base = manifest.findModelIdByName("PistonBase");
-    const auto rod = manifest.findModelIdByName("PistonRod");
-    const auto head = manifest.findModelIdByName("PistonHead");
+    const bool up = tile == TileType::PistonUp;
+    const auto base = manifest.findModelIdByName(up ? "PistonUpBase" : "PistonBase");
+    const auto rod = manifest.findModelIdByName(up ? "PistonUpRod" : "PistonRod");
+    const auto head = manifest.findModelIdByName(up ? "PistonUpHead" : "PistonHead");
     if (!base || !rod || !head) return std::nullopt;
     return PistonModelParts { *base, *rod, *head };
 }
@@ -41,7 +42,7 @@ inline void appendPistonVisual(
     const AssetManifest& manifest)
 {
     const uint32_t turns = pistonModelQuarterTurns(tile);
-    const auto parts = pistonModelParts(manifest);
+    const auto parts = pistonModelParts(manifest, tile);
     RenderFrameData::Tile base {
         .cell = cell,
         .position = toVec2(cell),
@@ -61,10 +62,12 @@ inline void appendPistonVisual(
         { 0.0f, 1.0f }, { -1.0f, 0.0f },
         { 0.0f, -1.0f }, { 1.0f, 0.0f },
     };
-    const Vec2 direction = directions[turns];
+    const bool up = tile == TileType::PistonUp;
+    const Vec2 direction = up ? Vec2 {} : directions[turns];
     RenderFrameData::Tile head = base;
     head.position.x += direction.x * amount;
     head.position.y += direction.y * amount;
+    if (up) head.baseElevation += amount;
     head.model = parts->head;
     // Every piece addresses the fixed base when hovered or inspected.
     head.showGrid = false;
@@ -78,11 +81,11 @@ inline void appendPistonVisual(
         .translation = {
             static_cast<float>(cell.x) + 0.5f + direction.x * 0.06f,
             static_cast<float>(cell.y) + 0.5f + direction.y * 0.06f,
-            static_cast<float>(cell.z),
+            static_cast<float>(cell.z) + (up ? 0.5f : 0.0f),
         },
         .rotationRadians = { 0.0f, 0.0f, static_cast<float>(turns) * halfPi },
-        .scale = { 1.0f, 0.30f + amount, 1.0f },
-        .pivot = { 0.5f, 0.0f, 0.0f },
+        .scale = up ? Vec3 { 1.0f, 1.0f, 0.30f + amount } : Vec3 { 1.0f, 0.30f + amount, 1.0f },
+        .pivot = { 0.5f, up ? 0.5f : 0.0f, 0.0f },
     };
     frame.tiles.push_back(rod);
 }
