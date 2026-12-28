@@ -939,6 +939,10 @@ std::optional<TileType> magicMirrorTileAt(
 
 std::optional<MirrorFaces> mirrorFaces(TileType tile)
 {
+    if (tileTypeIsVerticalMirror(tile)) {
+        const GridPosition side = sideOffsets[*tileTypeQuarterTurns(tile)];
+        return MirrorFaces { { side.x, side.y, 0 }, { 0, 0, mirrorVerticalFace(tile) } };
+    }
     switch (magicMirrorTileFor(tile)) {
     case TileType::MagicMirrorNorthWest:
         return MirrorFaces { { 0, -1 }, { -1, 0 } };
@@ -985,6 +989,14 @@ std::optional<std::size_t> elevatorPlatformAt(
         }
     }
     return std::nullopt;
+}
+
+bool platformClosesWay(
+    const Puzzle& puzzle, const GameState& state, GridPosition3 from, GridPosition3 offset)
+{
+    // The platform lies on the floor of its cell, under what stands there.
+    return offset.z != 0 && !puzzle.elevators().empty() &&
+        elevatorPlatformAt(puzzle, state, offset.z > 0 ? from + offset : from).has_value();
 }
 
 std::size_t minecartStopIndex(
@@ -2344,17 +2356,19 @@ namespace {
 struct ReflectionRay {
     const Puzzle& puzzle;
     GridPosition3 cell {};
-    GridPosition direction {};
+    GridPosition3 direction {};
 
     // Returns whether a portal carried this step.
     bool advance()
     {
-        if (const auto crossing = puzzle.portalCrossing(cell, direction)) {
+        // Portals stand on the sides of a cell.
+        if (const auto crossing = direction.z == 0
+                ? puzzle.portalCrossing(cell, xy(direction)) : std::nullopt) {
             cell = crossing->exit;
-            direction = crossing->direction;
+            direction = { crossing->direction.x, crossing->direction.y, 0 };
             return true;
         }
-        cell = { cell.x + direction.x, cell.y + direction.y, cell.z };
+        cell = cell + direction;
         return false;
     }
 };
@@ -2369,7 +2383,7 @@ struct DrawnRay {
     void advance()
     {
         const GridPosition3 entrance = ray.cell;
-        const GridPosition edge = ray.direction;
+        const GridPosition edge = xy(ray.direction);
         if (ray.advance()) {
             runs.push_back({ runStart, entrance, runEdge, edge });
             runStart = ray.cell;
@@ -2389,23 +2403,19 @@ std::optional<int> distanceAlongRay(
     const Puzzle& puzzle,
     GridPosition3 origin,
     GridPosition3 target,
-    GridPosition direction)
+    GridPosition3 direction)
 {
-    if (puzzle.portals().empty()) {
-        const int dx = target.x - origin.x;
-        const int dy = target.y - origin.y;
-        if (origin.z == target.z && direction.x != 0 && dy == 0 && dx * direction.x > 0) {
-            return std::abs(dx);
-        }
-        if (origin.z == target.z && direction.y != 0 && dx == 0 && dy * direction.y > 0) {
-            return std::abs(dy);
-        }
-        return std::nullopt;
+    if (puzzle.portals().empty() || direction.z != 0) {
+        const int distance = (target.x - origin.x) * direction.x +
+            (target.y - origin.y) * direction.y + (target.z - origin.z) * direction.z;
+        const GridPosition3 there { origin.x + direction.x * distance,
+            origin.y + direction.y * distance, origin.z + direction.z * distance };
+        return distance > 0 && there == target ? std::optional(distance) : std::nullopt;
     }
     // A portal can change elevation and apparent alignment, so distance is
     // the number of physical ray steps rather than a coordinate difference.
     ReflectionRay ray { puzzle, origin, direction };
-    std::vector<std::pair<GridPosition3, GridPosition>> visited;
+    std::vector<std::pair<GridPosition3, GridPosition3>> visited;
     for (int distance = 1;; ++distance) {
         const auto key = std::pair { ray.cell, ray.direction };
         if (contains(visited, key)) {
@@ -2413,7 +2423,7 @@ std::optional<int> distanceAlongRay(
         }
         visited.push_back(key);
         ray.advance();
-        if (!puzzle.inBounds(ray.cell)) {
+        if (!puzzle.inStandingBounds(ray.cell)) {
             return std::nullopt;
         }
         if (ray.cell == target) {
@@ -2462,12 +2472,26 @@ struct ReflectionBoard {
         return puzzle.gateAt(cell) != nullptr
             ? !isClosedGate(cell) : cellAllowsEntity(puzzle, state, cell);
     }
+
+    // Whether a reflection goes through a cell, though it might not end there.
+    [[nodiscard]] bool letsThrough(GridPosition3 cell) const
+    {
+        return admits(cell) || liveTileAt(puzzle, state, cell) == TileType::GrateFloor;
+    }
+
+    // Takes the ray one step on. False when a platform lies in between.
+    [[nodiscard]] bool advance(ReflectionRay& ray) const
+    {
+        const bool open = !platformClosesWay(puzzle, state, ray.cell, ray.direction);
+        ray.advance();
+        return open;
+    }
 };
 
 struct MirrorHit {
     GridPosition3 cell {};
-    GridPosition input {};
-    GridPosition output {};
+    GridPosition3 input {};
+    GridPosition3 output {};
     int distance = 0;
     // An equally near unit across the other face wants the same reflection.
     bool conflict = false;
@@ -2483,14 +2507,13 @@ std::vector<MirrorHit> nearestMirrors(const ReflectionBoard& board, UnitAt self)
     const GameState& state = board.state;
     std::vector<MirrorHit> nearest;
     const GridPosition3 target = unitCell(state, self);
-    if (target.z < 0 || target.z >= static_cast<int>(puzzle.depth())) {
+    if (target.z < 0) {
         return nearest;
     }
-    const auto sees = [&](GridPosition3 mirror, GridPosition input, int distance) {
+    const auto sees = [&](GridPosition3 mirror, GridPosition3 input, int distance) {
         ReflectionRay ray { puzzle, mirror, input };
         for (int step = 0; step < distance; ++step) {
-            ray.advance();
-            if (otherUnitAt(state, ray.cell, self) || !board.admits(ray.cell)) {
+            if (!board.advance(ray) || otherUnitAt(state, ray.cell, self) || !board.letsThrough(ray.cell)) {
                 return false;
             }
         }
@@ -2498,12 +2521,12 @@ std::vector<MirrorHit> nearestMirrors(const ReflectionBoard& board, UnitAt self)
     };
     // Steps to the first other unit across the output face, if one is as
     // near as `distance`.
-    const auto rivalDistance = [&](GridPosition3 mirror, GridPosition output,
+    const auto rivalDistance = [&](GridPosition3 mirror, GridPosition3 output,
                                    int distance) -> std::optional<int> {
         ReflectionRay ray { puzzle, mirror, output };
         for (int step = 1; step <= distance; ++step) {
-            ray.advance();
-            if (!board.admits(ray.cell) || magicMirrorTileAt(puzzle, state, ray.cell)) {
+            if (!board.advance(ray) || !board.letsThrough(ray.cell) ||
+                magicMirrorTileAt(puzzle, state, ray.cell)) {
                 break;
             }
             if (otherUnitAt(state, ray.cell, self)) {
@@ -2577,13 +2600,15 @@ std::vector<ReflectedPath> reflectedPaths(const ReflectionBoard& board, UnitAt s
 
         DrawnRay output { { puzzle, hit.cell, hit.output } };
         for (int step = 1; step <= hit.distance; ++step) {
+            path.blocked = path.blocked ||
+                platformClosesWay(puzzle, state, output.ray.cell, output.ray.direction);
             output.advance();
             auto& [ignored, cell, direction] = output.ray;
             // Only a magic mirror passes a reflection on. A plain one, or the
             // back of a magic one, is in the way like any other unit.
             if (const auto tile = magicMirrorTileAt(puzzle, state, cell)) {
                 const MirrorFaces faces = *mirrorFaces(*tile);
-                const GridPosition incoming { -direction.x, -direction.y };
+                const GridPosition3 incoming { -direction.x, -direction.y, -direction.z };
                 if (incoming == faces.first || incoming == faces.second) {
                     output.finishRun();
                     direction = incoming == faces.first ? faces.second : faces.first;
@@ -2594,8 +2619,11 @@ std::vector<ReflectedPath> reflectedPaths(const ReflectionBoard& board, UnitAt s
                 }
             }
             path.behindGate = path.behindGate || board.isClosedGate(cell);
-            path.blocked = path.blocked || otherUnitAt(state, cell, self) ||
-                (!board.admits(cell) && !board.isClosedGate(cell));
+            // It may pass a grate on its way, but nothing fits inside one. There
+            // is no bottom to land on under the board.
+            const bool open = step == hit.distance ? board.admits(cell) : board.letsThrough(cell);
+            path.blocked = path.blocked || otherUnitAt(state, cell, self) || cell.z < 0 ||
+                (!open && !board.isClosedGate(cell));
         }
         output.finishRun();
         path.beamSegments.insert(

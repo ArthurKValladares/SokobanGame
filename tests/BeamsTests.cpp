@@ -273,9 +273,9 @@ void testABeamRunsToTheEdgeOfTheBoard()
         CHECK(run.emitter == 0);
         CHECK(run.direction == direction);
         CHECK(run.from == cell(2, 2));
-        CHECK(run.fromEdge == offset);
+        CHECK(run.fromEdge == run.direction.offset);
         CHECK(run.to == cell(2 + 2 * offset.x, 2 + 2 * offset.y));
-        CHECK(run.toEdge == offset);
+        CHECK(run.toEdge == run.direction.offset);
         CHECK(run.end == rules::BeamEnd::Open);
         CHECK(!run.endMovable);
         CHECK(!run.loops);
@@ -353,7 +353,7 @@ void testABeamStopsAtEverythingElse()
         const rules::BeamSegment& run = trace.segments[0];
         CHECK(run.end == rules::BeamEnd::Blocked);
         CHECK(run.to == cell(3, 0));
-        CHECK(run.toEdge == (GridPosition { -1, 0 }));
+        CHECK(run.toEdge == (GridPosition3 { -1, 0, 0 }));
         CHECK(run.endMovable == movableAt(state, cell(3, 0)));
         CHECK(rules::beamLights(trace, cell(1, 0), BeamColor::Green));
         CHECK(rules::beamLights(trace, cell(2, 0), BeamColor::Green));
@@ -545,7 +545,7 @@ void testMirrorsTurnABeamAtAFaceAndStopItAtTheirBack()
             const Puzzle puzzle = makePuzzle(layers);
             const GameState state = rules::initialState(puzzle);
             const rules::BeamTrace trace = rules::traceBeams(puzzle, state);
-            const GridPosition arrival { -travel.x, -travel.y };
+            const GridPosition3 arrival { -travel.x, -travel.y, 0 };
             const bool turned = arrival == faces.first || arrival == faces.second;
             CHECK(trace.segments.size() == (turned ? 2U : 1U));
             const rules::BeamSegment& first = trace.segments[0];
@@ -560,13 +560,13 @@ void testMirrorsTurnABeamAtAFaceAndStopItAtTheirBack()
                 CHECK(trace.cells.size() == 1);
                 continue;
             }
-            const GridPosition leaves = arrival == faces.first ? faces.second : faces.first;
+            const GridPosition3 leaves = arrival == faces.first ? faces.second : faces.first;
             CHECK(first.end == rules::BeamEnd::Mirror);
-            CHECK(first.toEdge == GridPosition {});
+            CHECK(first.toEdge == GridPosition3 {});
             const rules::BeamSegment& second = trace.segments[1];
             CHECK(second.from == cell(2, 2));
-            CHECK(second.fromEdge == GridPosition {});
-            CHECK(rules::directionOffset(second.direction) == leaves);
+            CHECK(second.fromEdge == GridPosition3 {});
+            CHECK(second.direction.offset == leaves);
             CHECK(second.end == rules::BeamEnd::Open);
             CHECK(second.to == cell(2 + 2 * leaves.x, 2 + 2 * leaves.y));
             CHECK(second.emitter == first.emitter);
@@ -677,7 +677,7 @@ void testABeamThatComesBackRoundEndsOnItsOwnEmitter()
             ? rules::BeamEnd::Blocked : rules::BeamEnd::Mirror));
     }
     CHECK(trace.segments.back().to == cell(2, 3));
-    CHECK(trace.segments.back().toEdge == (GridPosition { 1, 0 }));
+    CHECK(trace.segments.back().toEdge == (GridPosition3 { 1, 0, 0 }));
     CHECK(trace.segments.back().endMovable == movableAt(state, cell(2, 3)));
     // The square's three open sides are lit, a cell each.
     CHECK(litCells(trace) == (std::vector<GridPosition3> {
@@ -700,9 +700,9 @@ void testABeamThatComesBackRoundEndsOnItsOwnEmitter()
     if (round.segments.size() != 2) return;
     CHECK(round.segments[0].end == rules::BeamEnd::Portal);
     CHECK(round.segments[0].to == cell(4, 0));
-    CHECK(round.segments[0].toEdge == (GridPosition { 1, 0 }));
+    CHECK(round.segments[0].toEdge == (GridPosition3 { 1, 0, 0 }));
     CHECK(round.segments[1].from == cell(0, 0));
-    CHECK(round.segments[1].fromEdge == (GridPosition { -1, 0 }));
+    CHECK(round.segments[1].fromEdge == (GridPosition3 { -1, 0, 0 }));
     CHECK(round.segments[1].direction == MoveDirection::Right);
     CHECK(round.segments[1].end == rules::BeamEnd::Blocked);
     CHECK(round.segments[1].to == cell(2, 0));
@@ -3425,6 +3425,66 @@ void testScreenFilesKeepEmittersAsBeamRecords()
     rejected({ R"(@beam {"cell":[0,0,1]})", "@layer 0", "..", "@layer 1", "e " });
 }
 
+// A board of five by three with `mirror` in the middle of layer `z`, and an
+// emitter two cells before it that shines right.
+Layers verticalBoard(TileType mirror, int z, std::size_t depth)
+{
+    Layers layers(depth, { "     ", "     ", "     " });
+    layers[0] = { ".....", ".....", "....." };
+    layers[1][0][0] = 'Q';
+    if (z > 1) layers[static_cast<std::size_t>(z - 1)][1] = ".... ";
+    place(layers, cell(2, 1, z), mirror);
+    place(layers, cell(0, 1, z), emitter(MoveDirection::Right));
+    return layers;
+}
+
+void testVerticalMirrorsTurnLightUpAndDown()
+{
+    TEST("verticalMirrorsTurnLightUpAndDown");
+    for (const TileType mirror : { TileType::PlainMirrorUpWest, TileType::MagicMirrorUpWest }) {
+        auto layers = verticalBoard(mirror, 1, 4);
+        // Light goes through every floor on its way, a grate among them.
+        place(layers, cell(2, 1, 2), TileType::GrateFloor);
+        const auto trace = rules::traceBeams(makePuzzle(layers), rules::initialState(makePuzzle(layers)));
+        CHECK(trace.segments.size() == 2);
+        CHECK(trace.segments[0].end == rules::BeamEnd::Mirror);
+        CHECK(trace.segments[1].direction == rules::LightDirection(GridPosition3 { 0, 0, 1 }));
+        CHECK(trace.segments[1].end == rules::BeamEnd::Open);
+        CHECK(trace.segments[1].to == cell(2, 1, 3));
+        CHECK((litCells(trace) == std::vector { cell(1, 1), cell(2, 1, 2), cell(2, 1, 3) }));
+    }
+    for (const TileType mirror : { TileType::PlainMirrorDownWest, TileType::MagicMirrorDownWest }) {
+        const Puzzle puzzle = makePuzzle(verticalBoard(mirror, 3, 4));
+        const auto trace = rules::traceBeams(puzzle, rules::initialState(puzzle));
+        CHECK(trace.segments.size() == 2);
+        CHECK(trace.segments[1].direction == rules::LightDirection(GridPosition3 { 0, 0, -1 }));
+        CHECK((litCells(trace) ==
+            std::vector { cell(1, 1, 3), cell(2, 1, 2), cell(2, 1, 1), cell(2, 1, 0) }));
+    }
+    // The other three sides are its back.
+    for (const TileType mirror : { TileType::PlainMirrorUpNorth, TileType::MagicMirrorUpEast,
+             TileType::PlainMirrorDownSouth }) {
+        const Puzzle puzzle = makePuzzle(verticalBoard(mirror, 1, 3));
+        const auto trace = rules::traceBeams(puzzle, rules::initialState(puzzle));
+        CHECK(trace.segments.size() == 1 && trace.segments[0].end == rules::BeamEnd::Blocked);
+    }
+    // Up at one mirror and level again at the next, which is above it.
+    auto layers = verticalBoard(TileType::PlainMirrorUpWest, 1, 4);
+    place(layers, cell(2, 1, 2), TileType::GrateFloor);
+    place(layers, cell(2, 1, 3), TileType::PlainMirrorDownEast);
+    const Puzzle puzzle = makePuzzle(layers);
+    const auto trace = rules::traceBeams(puzzle, rules::initialState(puzzle));
+    CHECK(trace.segments.size() == 3);
+    CHECK(trace.segments.back().direction == MoveDirection::Right);
+    CHECK(trace.segments.back().to == cell(4, 1, 3));
+    // A rock on the way stops it from below.
+    place(layers, cell(2, 1, 3), TileType::Rock);
+    const Puzzle blocked = makePuzzle(layers);
+    const auto stopped = rules::traceBeams(blocked, rules::initialState(blocked));
+    CHECK(stopped.segments.back().end == rules::BeamEnd::Blocked);
+    CHECK(stopped.segments.back().toEdge == (GridPosition3 { 0, 0, -1 }));
+}
+
 } // namespace
 
 int main()
@@ -3450,6 +3510,7 @@ int main()
     testFencesPassLightAndMirrorReflections();
     testGreenFenceCrossingRequiresLightOnBothSides();
     testMirrorsTurnABeamAtAFaceAndStopItAtTheirBack();
+    testVerticalMirrorsTurnLightUpAndDown();
     testAPlainMirrorCarriesABeamExactlyAsAMagicOneDoes();
     testABeamThatComesBackRoundEndsOnItsOwnEmitter();
     testABeamFollowsItsEmitter();

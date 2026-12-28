@@ -3590,6 +3590,74 @@ void testPushingMirrorReleasesPressurePlate()
     CHECK(!rules::isGateOpen(puzzle, released, puzzle.gates().front()));
 }
 
+void testVerticalMirrorsReflectThroughGrates()
+{
+    TEST("verticalMirrorsReflectThroughGrates");
+    // A mirror in the middle of a row, `over` right above the floor it is on
+    // or under it, and the hero at `hero`.
+    const auto boardWith = [](TileType mirror, GridPosition3 at, TileType middle, GridPosition3 hero) {
+        std::vector<std::vector<std::string>> layers(4, { "     ", "     ", "     " });
+        layers[0] = { ".....", ".....", "....." };
+        layers[2] = { ".....", ".... ", "....." };
+        layers[2][1][2] = tileTypeToChar(middle);
+        layers[static_cast<std::size_t>(at.z)][1][2] = tileTypeToChar(mirror);
+        layers[static_cast<std::size_t>(hero.z)][static_cast<std::size_t>(hero.y)]
+            [static_cast<std::size_t>(hero.x)] = 'C';
+        return makePuzzle(layers);
+    };
+    const auto landing = [](const Puzzle& puzzle) -> std::optional<GridPosition3> {
+        const auto after = rules::activateMirrors(puzzle, rules::initialState(puzzle));
+        if (!after) return std::nullopt;
+        return after->players.front().cell;
+    };
+    const auto below = cell(2, 1, 1), above = cell(2, 1, 3);
+    const auto up = TileType::MagicMirrorUpWest, down = TileType::MagicMirrorDownWest;
+    const auto grate = TileType::GrateFloor;
+    // Both ways through a grate, up from the floor and down from the storey.
+    CHECK(landing(boardWith(up, below, grate, cell(0, 1, 1))) == above);
+    CHECK(landing(boardWith(up, below, grate, above)) == cell(0, 1, 1));
+    CHECK(landing(boardWith(down, above, grate, cell(0, 1, 3))) == below);
+    CHECK(landing(boardWith(down, above, grate, below)) == cell(0, 1, 3));
+    // Ground lets nothing through, in either direction.
+    for (const auto hero : { cell(0, 1, 1), above })
+        CHECK(!landing(boardWith(up, below, TileType::Ground, hero)));
+    for (const auto hero : { cell(0, 1, 3), below })
+        CHECK(!landing(boardWith(down, above, TileType::Ground, hero)));
+    // Nothing fits into the grate itself.
+    CHECK(!landing(boardWith(up, below, grate, cell(1, 1, 1))));
+    // With no floor there, the hero comes down onto the mirror.
+    CHECK(landing(boardWith(up, below, TileType::Air, cell(0, 1, 1))) == cell(2, 1, 2));
+    // The other sides are its back, and a plain mirror reflects light only.
+    CHECK(!landing(boardWith(TileType::MagicMirrorUpEast, below, grate, cell(0, 1, 1))));
+    CHECK(!landing(boardWith(TileType::PlainMirrorUpWest, below, grate, cell(0, 1, 1))));
+    // Past the top of the board, and back from there.
+    const auto low = makePuzzle({ { "....." }, { std::string("C ") +
+        tileTypeToChar(TileType::MagicMirrorUpWest) + "  " } });
+    CHECK(landing(low) == cell(2, 0, 2));
+    // A grate carries a unit as ground does, and lets a level reflection by.
+    const auto walk = makePuzzle({ { std::string(".") + tileTypeToChar(grate) + "." }, { "C  " } });
+    CHECK(rules::step(walk, rules::initialState(walk), MoveDirection::Right).players[0].cell == cell(1, 0, 1));
+}
+
+void testVerticalMirrorTiles()
+{
+    TEST("verticalMirrorTiles");
+    for (const TileType tile : { TileType::MagicMirrorUpNorth, TileType::MagicMirrorDownWest,
+             TileType::PlainMirrorUpEast, TileType::PlainMirrorDownSouth }) {
+        CHECK(tileTypeIsMirror(tile) && tileTypeIsVerticalMirror(tile));
+        CHECK(magicMirrorTileFor(plainMirrorTileFor(tile)) == magicMirrorTileFor(tile));
+        CHECK(plainMirrorTileFor(magicMirrorTileFor(tile)) == plainMirrorTileFor(tile));
+        const auto faces = *rules::mirrorFaces(tile);
+        const auto turned = *rules::mirrorFaces(rotateTileType(tile, 1));
+        CHECK(faces.second == turned.second);
+        CHECK(turned.first == (GridPosition3 { -faces.first.y, faces.first.x, 0 }));
+    }
+    CHECK(mirrorVerticalFace(TileType::PlainMirrorUpWest) == 1);
+    CHECK(mirrorVerticalFace(TileType::MagicMirrorDownNorth) == -1);
+    CHECK(mirrorVerticalFace(TileType::MagicMirrorNorthWest) == 0);
+    CHECK(rules::mirrorFaces(TileType::PlainMirrorUpWest)->first == (GridPosition3 { -1, 0, 0 }));
+}
+
 void testMirrorOnRotatorTurnsAndReflectsDifferently()
 {
     TEST("mirrorOnRotatorTurnsAndReflectsDifferently");
@@ -3699,6 +3767,21 @@ Puzzle::Definition elevatorBoard(bool startsHigh = false)
     };
     definition.layers[startsHigh ? 3 : 1][0][4] = '=';
     return definition;
+}
+
+void testVerticalMirrorsStopAtElevatorPlatforms()
+{
+    TEST("a platform closes the way straight up or down through the floor it lies on");
+    const auto puzzle = Puzzle::loadFromDefinition(elevatorBoard(true), "automatic elevator");
+    const auto state = rules::initialState(puzzle);
+    // The platform is at the bottom of this cell.
+    const auto deck = cell(4, 0, 3), under = cell(4, 0, 2);
+    CHECK(state.elevators[0].cell == deck);
+    CHECK(rules::platformClosesWay(puzzle, state, under, { 0, 0, 1 }));
+    CHECK(rules::platformClosesWay(puzzle, state, deck, { 0, 0, -1 }));
+    CHECK(!rules::platformClosesWay(puzzle, state, deck, { 0, 0, 1 }));
+    CHECK(!rules::platformClosesWay(puzzle, state, under, { 0, 0, -1 }));
+    CHECK(!rules::platformClosesWay(puzzle, state, cell(3, 0, 3), { 1, 0, 0 }));
 }
 
 void testElevatorCallsAndBoarding()
@@ -7924,6 +8007,9 @@ int main()
     testRotatorTurnsHeroesAndEnemiesOutsideTheScope();
     testRotationHelpers();
     testUnitsAuthoredOnPlatesUseThem();
+    testVerticalMirrorsReflectThroughGrates();
+    testVerticalMirrorsStopAtElevatorPlatforms();
+    testVerticalMirrorTiles();
     testMirrorOnRotatorTurnsAndReflectsDifferently();
     testEndsTravelOnTheirAuthoredMovableSupports();
     testPistonCarriesAnEndOnItsPushedRock();

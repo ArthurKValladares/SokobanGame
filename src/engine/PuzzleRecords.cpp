@@ -769,10 +769,25 @@ void readPiston(const Json& record, BoardFile& file)
         rotateTileType(TileType::PistonNorth, named(record, "direction", directionFromName)), "piston" });
 }
 
+void readGrateFloor(const Json& record, BoardFile& file)
+{
+    file.pieces.push_back({ cell(record), TileType::GrateFloor, "grate floor" });
+}
+
 void readMirror(const Json& record, BoardFile& file)
 {
-    if (text(record, "kind") != "plain") fail("'kind' must be 'plain'");
-    file.pieces.push_back({ cell(record), TileType::PlainMirrorNorthWest, "mirror" });
+    const std::string kind = text(record, "kind");
+    TileType tile = TileType::PlainMirrorNorthWest;
+    if (has(record, "facing")) {
+        const std::string facing = text(record, "facing");
+        if (facing != "up" && facing != "down") fail("'facing' must be 'up' or 'down'");
+        if (kind != "plain" && kind != "magic") fail("'kind' must be 'plain' or 'magic'");
+        tile = facing == "up" ? TileType::PlainMirrorUpNorth : TileType::PlainMirrorDownNorth;
+        if (kind == "magic") tile = magicMirrorTileFor(tile);
+    } else if (kind != "plain") {
+        fail("'kind' must be 'plain'");
+    }
+    file.pieces.push_back({ cell(record), tile, "mirror" });
 }
 
 template <void (*read)(const Json&, BoardFile&)>
@@ -811,6 +826,7 @@ constexpr std::array recordTable {
     // Pieces.
     RecordType { "powerup", "powerup", fromJson<readPowerup>, nullptr, RecordRule::Anywhere },
     RecordType { "crumble", "crumbling floor", fromJson<readCrumblingFloor> },
+    RecordType { "grate", "grate floor", fromJson<readGrateFloor> },
     RecordType { "gem", "gem", fromJson<readGem>, nullptr, RecordRule::Anywhere },
     RecordType { "gemreceiver", "gem receiver", fromJson<readGemReceiver>, nullptr, RecordRule::Anywhere },
     RecordType { "crystal", "crystal", fromJson<readCrystal>, nullptr, RecordRule::Anywhere },
@@ -851,6 +867,9 @@ char printedSymbol(TileType tile)
     TileType shown = tile;
     if (tileTypeIsBeamEmitter(tile)) {
         shown = rotateTileType(TileType::TurretNorth, static_cast<int>(*tileTypeQuarterTurns(tile)));
+    } else if (tileTypeIsVerticalMirror(tile)) {
+        // Of the four symbols, the one as many turns from the first.
+        shown = rotateTileType(TileType::MagicMirrorNorthWest, static_cast<int>(*tileTypeQuarterTurns(tile)));
     } else if (tileTypeIsPlainMirror(tile)) {
         // A mirror without a record is the magic one that it always was.
         shown = magicMirrorTileFor(tile);
@@ -860,7 +879,7 @@ char printedSymbol(TileType tile)
         shown = TileType::RoundRock;
     } else if (tile == TileType::GemReceiver) {
         shown = TileType::PressurePlate;
-    } else if (tile == TileType::CrumblingFloor) {
+    } else if (tile == TileType::CrumblingFloor || tile == TileType::GrateFloor) {
         shown = TileType::Ground;
     } else if (tile == TileType::EnemyGate) {
         shown = TileType::Gate;
@@ -885,6 +904,7 @@ PieceRecord pieceRecord(TileType tile, GridPosition3 cell, const std::vector<Puz
         return { 1, line("powerup", record) };
     }
     if (tile == TileType::CrumblingFloor) return { 2, line("crumble", record) };
+    if (tile == TileType::GrateFloor) return { 2, line("grate", record) };
     if (tile == TileType::Gem) return { 3, line("gem", record) };
     if (tile == TileType::GemReceiver) return { 3, line("gemreceiver", record) };
     if (tileTypeIsCrystal(tile)) {
@@ -902,8 +922,9 @@ PieceRecord pieceRecord(TileType tile, GridPosition3 cell, const std::vector<Puz
         record["direction"] = directionNames[*tileTypeQuarterTurns(tile)];
         return { 6, line("piston", record) };
     }
-    if (tileTypeIsPlainMirror(tile)) {
-        record["kind"] = "plain";
+    if (tileTypeIsPlainMirror(tile) || tileTypeIsVerticalMirror(tile)) {
+        record["kind"] = tileTypeIsPlainMirror(tile) ? "plain" : "magic";
+        if (tileTypeIsVerticalMirror(tile)) record["facing"] = mirrorVerticalFace(tile) > 0 ? "up" : "down";
         return { 7, line("mirror", record) };
     }
     return {};

@@ -86,23 +86,49 @@ inline constexpr std::array<std::string_view, beamEmitterTiles.size()> beamColor
 inline constexpr TileRun magicMirrorTiles { TileType::MagicMirrorNorthWest, TileType::MagicMirrorSouthEast };
 inline constexpr TileRun plainMirrorTiles { TileType::PlainMirrorNorthWest, TileType::PlainMirrorSouthEast };
 
-[[nodiscard]] constexpr bool tileTypeIsMagicMirror(TileType tile) { return magicMirrorTiles.contains(tile); }
-[[nodiscard]] constexpr bool tileTypeIsPlainMirror(TileType tile) { return plainMirrorTiles.contains(tile); }
+// Vertical mirrors, by what their second face looks at: up, then down.
+inline constexpr TileRun magicMirrorUpTiles { TileType::MagicMirrorUpNorth, TileType::MagicMirrorUpWest };
+inline constexpr TileRun magicMirrorDownTiles { TileType::MagicMirrorDownNorth, TileType::MagicMirrorDownWest };
+inline constexpr TileRun plainMirrorUpTiles { TileType::PlainMirrorUpNorth, TileType::PlainMirrorUpWest };
+inline constexpr TileRun plainMirrorDownTiles { TileType::PlainMirrorDownNorth, TileType::PlainMirrorDownWest };
+inline constexpr TileRun magicVerticalMirrorTiles { magicMirrorUpTiles.first, magicMirrorDownTiles.last };
+inline constexpr TileRun plainVerticalMirrorTiles { plainMirrorUpTiles.first, plainMirrorDownTiles.last };
+
+[[nodiscard]] constexpr bool tileTypeIsMagicMirror(TileType tile)
+{
+    return magicMirrorTiles.contains(tile) || magicVerticalMirrorTiles.contains(tile);
+}
+[[nodiscard]] constexpr bool tileTypeIsPlainMirror(TileType tile)
+{
+    return plainMirrorTiles.contains(tile) || plainVerticalMirrorTiles.contains(tile);
+}
+[[nodiscard]] constexpr bool tileTypeIsVerticalMirror(TileType tile)
+{
+    return magicVerticalMirrorTiles.contains(tile) || plainVerticalMirrorTiles.contains(tile);
+}
+// +1 for a mirror that looks up, -1 for one that looks down, 0 for all else.
+[[nodiscard]] constexpr int mirrorVerticalFace(TileType tile)
+{
+    if (magicMirrorUpTiles.contains(tile) || plainMirrorUpTiles.contains(tile)) return 1;
+    return tileTypeIsVerticalMirror(tile) ? -1 : 0;
+}
 [[nodiscard]] constexpr bool tileTypeIsMirror(TileType tile)
 {
     return tileTypeIsMagicMirror(tile) || tileTypeIsPlainMirror(tile);
 }
 
-// The mirror of the other kind facing the same corner. Any other tile is
+// The mirror of the other kind with the same faces. Any other tile is
 // returned as it is, as is a mirror already of the kind asked for.
 [[nodiscard]] constexpr TileType magicMirrorTileFor(TileType tile)
 {
-    return tileTypeIsPlainMirror(tile) ? magicMirrorTiles[plainMirrorTiles.indexOf(tile)] : tile;
+    if (plainVerticalMirrorTiles.contains(tile)) return magicVerticalMirrorTiles[plainVerticalMirrorTiles.indexOf(tile)];
+    return plainMirrorTiles.contains(tile) ? magicMirrorTiles[plainMirrorTiles.indexOf(tile)] : tile;
 }
 
 [[nodiscard]] constexpr TileType plainMirrorTileFor(TileType tile)
 {
-    return tileTypeIsMagicMirror(tile) ? plainMirrorTiles[magicMirrorTiles.indexOf(tile)] : tile;
+    if (magicVerticalMirrorTiles.contains(tile)) return plainVerticalMirrorTiles[magicVerticalMirrorTiles.indexOf(tile)];
+    return magicMirrorTiles.contains(tile) ? plainMirrorTiles[magicMirrorTiles.indexOf(tile)] : tile;
 }
 
 [[nodiscard]] constexpr bool tileTypeIsGate(TileType tile)
@@ -430,6 +456,23 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
     TileTypeDefinition { TileType::PackedSnowWall02, '\xba', "Packed Snow Wall 02", { 1.0f, 1.0f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::PackedSnowWall03, '\xbb', "Packed Snow Wall 03", { 1.0f, 1.0f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::PackedSnowWall04, '\xbc', "Packed Snow Wall 04", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::MagicMirrorUpNorth, '\xbd', "Magic Mirror Up North", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::MagicMirrorUpEast, '\xbe', "Magic Mirror Up East", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::MagicMirrorUpSouth, '\xbf', "Magic Mirror Up South", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::MagicMirrorUpWest, '\xc0', "Magic Mirror Up West", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::MagicMirrorDownNorth, '\xc1', "Magic Mirror Down North", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::MagicMirrorDownEast, '\xc2', "Magic Mirror Down East", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::MagicMirrorDownSouth, '\xc3', "Magic Mirror Down South", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::MagicMirrorDownWest, '\xc4', "Magic Mirror Down West", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::PlainMirrorUpNorth, '\xc5', "Plain Mirror Up North", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::PlainMirrorUpEast, '\xc6', "Plain Mirror Up East", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::PlainMirrorUpSouth, '\xc7', "Plain Mirror Up South", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::PlainMirrorUpWest, '\xc8', "Plain Mirror Up West", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::PlainMirrorDownNorth, '\xc9', "Plain Mirror Down North", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::PlainMirrorDownEast, '\xca', "Plain Mirror Down East", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::PlainMirrorDownSouth, '\xcb', "Plain Mirror Down South", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::PlainMirrorDownWest, '\xcc', "Plain Mirror Down West", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::GrateFloor, '\xcd', "Grate Floor", { 1.0f, 1.0f, 1.0f, 1.0f } },
 };
 
 [[nodiscard]] constexpr const auto& tileTypeDefinitions() { return tileTypeDefinitionTable; }
@@ -438,7 +481,8 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
 [[nodiscard]] std::string_view tileTypeName(TileType type);
 // UI labels may differ from the unique names used by assets and saved data.
 // The mirrors are one such case: a magic mirror is stored as "Mirror ..."
-// and shown as "Magic Mirror ...", and a plain one is stored as
+// (the vertical ones as "Magic Mirror Up ...") and shown as "Magic Mirror ...",
+// and a plain one is stored as
 // "Plain Mirror ..." and shown as "Mirror ...".
 [[nodiscard]] std::string_view tileTypeDisplayName(TileType type);
 // tileTypeDisplayName() in the active language, for anything a player
@@ -484,6 +528,14 @@ inline constexpr std::array tileRings {
         TileType::MagicMirrorSouthEast, TileType::MagicMirrorSouthWest } },
     TileRing { { TileType::PlainMirrorNorthWest, TileType::PlainMirrorNorthEast,
         TileType::PlainMirrorSouthEast, TileType::PlainMirrorSouthWest } },
+    TileRing { { TileType::MagicMirrorUpNorth, TileType::MagicMirrorUpEast,
+        TileType::MagicMirrorUpSouth, TileType::MagicMirrorUpWest } },
+    TileRing { { TileType::MagicMirrorDownNorth, TileType::MagicMirrorDownEast,
+        TileType::MagicMirrorDownSouth, TileType::MagicMirrorDownWest } },
+    TileRing { { TileType::PlainMirrorUpNorth, TileType::PlainMirrorUpEast,
+        TileType::PlainMirrorUpSouth, TileType::PlainMirrorUpWest } },
+    TileRing { { TileType::PlainMirrorDownNorth, TileType::PlainMirrorDownEast,
+        TileType::PlainMirrorDownSouth, TileType::PlainMirrorDownWest } },
     TileRing { { TileType::TurretNorth, TileType::TurretEast, TileType::TurretSouth, TileType::TurretWest } },
     TileRing { { TileType::RobotNorth, TileType::RobotEast, TileType::RobotSouth, TileType::RobotWest } },
     TileRing { { TileType::BeamEmitterGreenNorth, TileType::BeamEmitterGreenEast,
@@ -698,7 +750,12 @@ inline constexpr auto wardrobeCharactersByTile = [] {
 [[nodiscard]] constexpr bool tileTypeIsSolidBlock(TileType type)
 {
     return tileTypeIsGround(type) || tileTypeIsWall(type) || type == TileType::CrumblingFloor ||
-        tileTypeIsMinecart(type) || tileTypeIsLectern(type) || tileTypeIsPiston(type);
+        type == TileType::GrateFloor || tileTypeIsMinecart(type) || tileTypeIsLectern(type) || tileTypeIsPiston(type);
+}
+// Whether water meets a bank at the side of it. Water runs on under a grate.
+[[nodiscard]] constexpr bool tileTypeBanksWater(TileType type)
+{
+    return tileTypeIsSolidBlock(type) && type != TileType::GrateFloor;
 }
 [[nodiscard]] constexpr bool tileTypeSupportsEntity(TileType type)
 {

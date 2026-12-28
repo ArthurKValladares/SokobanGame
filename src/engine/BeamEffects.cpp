@@ -65,15 +65,9 @@ struct Life {
     return { static_cast<uint32_t>(static_cast<int64_t>(whole)), age, age * lifetime };
 }
 
-[[nodiscard]] Vec3 directionVector(MoveDirection direction)
+[[nodiscard]] Vec3 beamPoint(GridPosition3 cell, GridPosition3 side)
 {
-    const GridPosition offset = rules::directionOffset(direction);
-    return { static_cast<float>(offset.x), static_cast<float>(offset.y), 0.0f };
-}
-
-[[nodiscard]] Vec3 beamPoint(GridPosition3 cell, GridPosition side)
-{
-    return cellPoint(cell, side, config::beamElevation);
+    return cellPoint(cell, xy(side), config::beamElevation + static_cast<float>(side.z) * 0.5f);
 }
 
 // The middle of a drawn unit, at the height beams travel.
@@ -87,7 +81,8 @@ struct Life {
     return lerp(color, Vec3 { 1.0f, 1.0f, 1.0f }, whiteness);
 }
 
-// Two directions across a beam: puzzle with the ground, and up.
+// Two directions across a beam: level with the ground, and up. One that goes up or
+// down has two level ones.
 struct Across {
     Vec3 side {};
     Vec3 up { 0.0f, 0.0f, 1.0f };
@@ -95,6 +90,7 @@ struct Across {
 
 [[nodiscard]] Across acrossFor(Vec3 direction)
 {
+    if (std::abs(direction.z) > 0.5f) return { { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f } };
     const Vec3 up { 0.0f, 0.0f, 1.0f };
     return { normalizeOr(cross(direction, up), Vec3 { 1.0f, 0.0f, 0.0f }), up };
 }
@@ -332,7 +328,7 @@ void appendImpact(RenderFrameData& frame, const BeamEffectTextures& textures,
         const Vec3 radial = across.side * std::cos(angle) + across.up * std::sin(angle);
         const Vec3 velocity = radial * (0.7f + 1.3f * chance(id, life.number, 4)) -
             direction * (0.4f + 0.9f * chance(id, life.number, 5)) +
-            across.up * 0.55f;
+            Vec3 { 0.0f, 0.0f, 0.55f };
         const Vec3 gravity { 0.0f, 0.0f, -2.6f };
         const Vec3 position = point - direction * 0.10f + radial * 0.04f +
             velocity * life.elapsed + gravity * (life.elapsed * life.elapsed * 0.5f);
@@ -448,7 +444,7 @@ void BeamEffectSystem::update(const Puzzle& puzzle, const GameState& state, floa
             pathOffset = 0.0f;
             carried.reset();
         }
-        const Vec3 direction = directionVector(segment.direction);
+        const Vec3 direction = toVec3(segment.direction.offset);
         Vec3 from = beamPoint(segment.from, segment.fromEdge);
         if (!continues) {
             // Out of the lens as the emitter is drawn, so the beam leaves

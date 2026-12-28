@@ -34,6 +34,20 @@ RenderTile crumblingFloorVisual(TileType tile, GridPosition3 cell, const AssetMa
     };
 }
 
+// Its bars are at the top of the cell, which is open below them.
+RenderTile grateFloorVisual(TileType tile, GridPosition3 cell, const AssetManifest& manifest)
+{
+    return {
+        .cell = cell,
+        .position = toVec2(cell),
+        .color = tileColor(tile),
+        .baseElevation = static_cast<float>(cell.z),
+        .height = 1.0f,
+        .showGrid = false,
+        .model = manifest.modelForTile(tile),
+    };
+}
+
 // The model and pick volume straddle only the shared edge. Neither the scale
 // nor the authored rotation of the underlying tile applies.
 RenderTile fenceVisual(TileType tile, GridPosition3 cell, const AssetManifest& manifest)
@@ -143,6 +157,7 @@ RenderTile tileVisual(
 {
     if (tileTypeIsGround(tile)) return groundTileVisual(tile, cell, manifest, settings.tileScale(tile));
     if (tile == TileType::CrumblingFloor) return crumblingFloorVisual(tile, cell, manifest);
+    if (tile == TileType::GrateFloor) return grateFloorVisual(tile, cell, manifest);
     if (tileTypeIsFence(tile)) return fenceVisual(tile, cell, manifest);
 
     const bool player = tileTypeIsPlayerStart(tile);
@@ -170,8 +185,7 @@ RenderTile tileVisual(
         .animationInstanceId = person || robot ? authoredAnimationInstance(tile, cell) : uint64_t { 0 },
         .animationCrossfades = !robot,
         .modelRotationQuarterTurns = modelQuarterTurns(tile),
-        .modelRotationOffsetRadians =
-            tileTypeIsMirror(tile) ? config::mirrorModelRotationOffsetRadians : 0.0f,
+        .modelRotationOffsetRadians = config::mirrorModelRotationOffset(tile),
         .effect = surfaceEffectOf(tile),
         .cliffWall = tileTypeIsCliffWall(tile),
         .cliffWallVariant = cliffWallVariantFor(tile),

@@ -191,6 +191,21 @@ void testCrumblingFloorExampleReplay()
         "solution state rejects duplicate broken floors");
 }
 
+void testVerticalMirrorExampleReplay()
+{
+    TEST("verticalMirrorExampleReplay");
+    const auto definition = Puzzle::loadDefinitionFromFile(
+        std::filesystem::path(SOKOBAN_TEST_SOURCE_DIR) / "docs/examples/vertical_mirrors.scr");
+    const auto board = Puzzle::loadFromDefinition(definition, "Vertical mirror example");
+    const std::vector<PlayerInput> inputs {
+        PlayerInput::Right, PlayerInput::Interact, PlayerInput::Right, PlayerInput::Right };
+    const auto recording = solution::recordTimed(
+        board, definition, timedMoves(inputs, 1.0f), "Vertical mirrors");
+    CHECK_MESSAGE(recording.solved, recording.error.c_str());
+    if (!recording.solved) return;
+    CHECK(solution::replay(board, solution::parse(solution::serialize(recording.solution))).passed);
+}
+
 void testRotatorExampleReplaysBothPowerups()
 {
     TEST("rotatorExampleReplaysBothPowerups");
@@ -1475,7 +1490,8 @@ int main()
         testEngineerGemActionsAndInventorySurviveSolutionReplay();
         testForcePushConsumptionAndGrantSurviveSolutionReplay();
         testCrumblingFloorExampleReplay();
-        testRotatorExampleReplaysBothPowerups();
+        testVerticalMirrorExampleReplay();
+    testRotatorExampleReplaysBothPowerups();
         testRedGateUnlockStateSurvivesSolutionRoundTrip();
         testStateDigestTracksMechanicalStateAndController();
         testDruidTransformationSurvivesSolutionReplay();

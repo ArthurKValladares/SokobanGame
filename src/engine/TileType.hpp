@@ -245,6 +245,29 @@ enum class TileType : uint8_t {
     PackedSnowWall02,
     PackedSnowWall03,
     PackedSnowWall04,
+    // Vertical mirrors: one face looks to the side in the name, the other up or
+    // down. In everything else they are the magic and plain mirrors above, and
+    // the four families are in the same order. Board files encode these
+    // through @mirror records.
+    MagicMirrorUpNorth,
+    MagicMirrorUpEast,
+    MagicMirrorUpSouth,
+    MagicMirrorUpWest,
+    MagicMirrorDownNorth,
+    MagicMirrorDownEast,
+    MagicMirrorDownSouth,
+    MagicMirrorDownWest,
+    PlainMirrorUpNorth,
+    PlainMirrorUpEast,
+    PlainMirrorUpSouth,
+    PlainMirrorUpWest,
+    PlainMirrorDownNorth,
+    PlainMirrorDownEast,
+    PlainMirrorDownSouth,
+    PlainMirrorDownWest,
+    // A floor of bars. It carries units as ground does, and lets light and
+    // reflections through in every direction.
+    GrateFloor,
     Count,
 };
 

@@ -1,5 +1,6 @@
 #include "engine/LevelTool.hpp"
 
+#include "engine/AssetManifest.hpp"
 #include "engine/BoardSketch.hpp"
 #include "engine/BoardSolver.hpp"
 #include "engine/GameplayLoop.hpp"
@@ -17,8 +18,11 @@
 #include "engine/SolutionPlayback.hpp"
 #include "engine/SolutionStore.hpp"
 #include "engine/TaskSystem.hpp"
+#include "engine/WallDecorations.hpp"
+#include "engine/render/BackgroundIslandBake.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -28,12 +32,14 @@
 #include <numeric>
 #include <optional>
 #include <ostream>
+#include <set>
 #include <span>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace sokoban {
@@ -43,13 +49,18 @@ constexpr std::string_view help = R"(A board is a .scr file of the game, or a dr
 
   make DRAWING BOARD.scr     turn a drawing into a board the game can open
   show BOARD                 print a board as a drawing
-  check BOARD...             what the Maker would warn about, and what is hard
-                             to see from the game's camera. --all lists how
-                             much shows of every piece
+  check BOARD...             what the Maker would warn about, what is hard to
+                             see from the game's camera, and decorations that
+                             look like a wall where a hero can walk.
+                             --all lists how much shows of every piece
+  islands BOARD...           arrange the islands in the sky under a board, as
+                             the Maker does when it saves one
   play BOARD MOVES           play moves with the game's rules and print the
                              board after each. U D L R walk, A activate,
                              G gem, C next hero, Z undo, S start over,
-                             . wait. --last prints only the end
+                             . wait. A .solution file does as well.
+                             --last prints only the end, and --crossings only
+                             the lines between cells that something crosses
   solve BOARD                the shortest solution step by step, and how hard
                              the board is
   rate BOARD...              the same numbers for many boards, a line for each
@@ -86,6 +97,7 @@ struct Options {
     std::filesystem::path solutions = "solutions";
     std::string replaces;
     bool lastOnly = false;
+    bool crossings = false;
     bool allPieces = false;
     std::optional<std::size_t> positionLimit;
 };
@@ -110,6 +122,7 @@ Options parseOptions(std::span<const std::string> words)
             options.positionLimit = std::stoul(number);
         }
         else if (word == "--last") options.lastOnly = true;
+        else if (word == "--crossings") options.crossings = true;
         else if (word == "--all") options.allPieces = true;
         else if (word.starts_with("--")) throw UsageError("unknown option " + word);
         else options.arguments.push_back(word);
@@ -131,7 +144,7 @@ std::string placeOf(GridPosition3 cell)
         (cell.z == 1 ? "" : " on layer " + std::to_string(cell.z));
 }
 
-// Returns whether the board can be played as it is.
+// Returns whether there is nothing to put right.
 bool check(std::ostream& out, const std::string& name, const Puzzle::Definition& definition, bool allPieces = false)
 {
     std::vector<std::string> findings;
@@ -161,9 +174,29 @@ bool check(std::ostream& out, const std::string& name, const Puzzle::Definition&
             (byUnits ? ", until what stands in front of it moves" : ""));
         playable &= !piece.hidden() || byUnits;
     }
+    for (const LooseWallDecoration& loose : looseWallDecorations(definition)) {
+        findings.push_back(placeOf(loose.cell) + ": " + definition.decorations[loose.decoration].model +
+            " looks like a wall, but a hero can walk through it, between here and " + placeOf(loose.beyond));
+        playable = false;
+    }
     out << name << ": " << (findings.empty() ? "nothing to report" : "") << '\n';
     for (const std::string& finding : findings) out << "  " << finding << '\n';
     return playable;
+}
+
+void arrangeIslands(std::ostream& out, const Options& options)
+{
+    const AssetManifest manifest = AssetManifest::loadFromFile(options.campaign.parent_path() / "assets" / "manifest.json");
+    for (const std::string& board : options.arguments) {
+        Puzzle::Definition definition = boardSketch::load(board);
+        if (!boardSketch::isBoardFile(board)) throw UsageError(board + " is a drawing, which keeps no islands");
+        if (!bakeBackgroundIslandsInto(definition, manifest,
+                backgroundIslandSeedFromName(std::filesystem::path(board).stem().string())))
+            throw std::runtime_error(board + " cannot be played, so it has no picture to put islands in");
+        saveBoard(board, definition);
+        const auto& islands = definition.backgroundIslands.islands;
+        out << board << ": " << (islands ? islands->size() : 0) << " islands\n";
+    }
 }
 
 // Returns whether the moves solve the board.
@@ -174,7 +207,64 @@ std::string keysIn(const std::string& moves)
     return *std::move(keys);
 }
 
-bool play(std::ostream& out, const Puzzle::Definition& definition, const std::string& moves, bool lastOnly)
+// The keys in `moves`, which can also name a recording. That may be of an older
+// version of the board, as long as it still solves this one.
+std::string keysFor(const Options& options, const Puzzle::Definition& definition, const std::string& moves)
+{
+    const std::filesystem::path path(moves);
+    if (path.extension() != ".solution") return keysIn(moves);
+    std::ifstream file(path, std::ios::binary);
+    std::stringstream text;
+    if (!file || !(text << file.rdbuf())) throw std::runtime_error("cannot read " + moves);
+    const auto animations = solution::loadReplayAnimationCatalog(options.campaign.parent_path() / "assets");
+    auto keys = solution::keysOf(Puzzle::loadFromDefinition(definition, "board"), solution::parse(text.str()),
+        animations ? &*animations : nullptr);
+    if (!keys) throw std::runtime_error(moves + " does not solve this board");
+    return *std::move(keys);
+}
+
+// The lines between cells that heroes, enemies and pushed things go across while a
+// board is played. A leap or a slide counts for every cell on its way, and a fall for
+// the heights it starts and ends at.
+class Crossings {
+public:
+    void note(const GameState& before, const GameState& now)
+    {
+        const auto noteEach = [this](const auto& from, const auto& to) {
+            for (std::size_t index = 0; index < std::min(from.size(), to.size()); ++index)
+                noteOne(from[index].cell, to[index].cell);
+        };
+        noteEach(before.players, now.players);
+        noteEach(before.movables, now.movables);
+        noteEach(before.enemies, now.enemies);
+    }
+
+    void print(std::ostream& out) const
+    {
+        const auto cell = [&](const std::array<int, 3>& zyx) { out << zyx[2] << ',' << zyx[1] << ',' << zyx[0]; };
+        for (const auto& [near, far] : lines_) {
+            cell(near);
+            out << ' ';
+            cell(far);
+            out << '\n';
+        }
+    }
+
+private:
+    void noteOne(GridPosition3 from, GridPosition3 to)
+    {
+        if ((from.x == to.x) == (from.y == to.y)) return;
+        const GridPosition step { (to.x > from.x) - (to.x < from.x), (to.y > from.y) - (to.y < from.y) };
+        for (const int z : { from.z, to.z }) {
+            for (GridPosition3 cell { from.x, from.y, z }; cell.x != to.x || cell.y != to.y; cell = cell + step)
+                lines_.insert(std::minmax(gridOrder(cell), gridOrder(cell + step)));
+        }
+    }
+
+    std::set<std::pair<std::array<int, 3>, std::array<int, 3>>> lines_;
+};
+
+bool play(std::ostream& out, const Puzzle::Definition& definition, const std::string& moves, const Options& options)
 {
     const Puzzle puzzle = Puzzle::loadFromDefinition(definition, "board");
     GameplaySession session;
@@ -186,6 +276,8 @@ bool play(std::ostream& out, const Puzzle::Definition& definition, const std::st
 
     std::string heading = "start";
     GameState before = session.state();
+    GameState frameBefore = before;
+    Crossings crossings;
     bool solved = false;
     const auto print = [&](bool last) {
         // What is easily missed in a drawing.
@@ -194,7 +286,7 @@ bool play(std::ostream& out, const Puzzle::Definition& definition, const std::st
         const auto dead = std::ranges::count_if(heroes, [](const auto& hero) { return hero.dead; });
         if (dead > 0) heading += dead == std::ssize(heroes) ? "  (no hero is alive)" : "  (a hero is dead)";
         const std::string text = drawing.draw(session.state());
-        if (last || !lastOnly) out << heading << '\n' << text << '\n';
+        if (!options.crossings && (last || !options.lastOnly)) out << heading << '\n' << text << '\n';
     };
     for (;;) {
         GameplayLoop::InputFrame input;
@@ -206,13 +298,18 @@ bool play(std::ostream& out, const Puzzle::Definition& definition, const std::st
         }
         if (step == MoveScript::Step::Done) break;
         const auto result = GameplayLoop::update(puzzle, session, presentation, input, 1.0f / 60.0f, true);
+        if (options.crossings) {
+            crossings.note(frameBefore, session.state());
+            frameBefore = session.state();
+        }
         if (result.draftSolved) {
             solved = true;
             break;
         }
     }
     print(true);
-    if (const std::string key = drawing.key(); !key.empty()) out << key << '\n';
+    crossings.print(out);
+    if (const std::string key = drawing.key(); !key.empty() && !options.crossings) out << key << '\n';
     if (script.gaveUpWaiting()) out << "Something on this board never stops moving.\n";
     out << (solved ? "Solved with " : "Not solved after ") << script.pressed() << " keys.\n";
     return solved;
@@ -321,7 +418,7 @@ bool solve(std::ostream& out, const std::string& name, const Puzzle::Definition&
     }
     if (report.endingCount > report.endings.size()) out << "  and more\n";
     std::ostringstream played;
-    if (!play(played, definition, report.keys, true))
+    if (!play(played, definition, report.keys, { .lastOnly = true }))
         throw std::runtime_error("the game does not agree that this solves the board");
     return true;
 }
@@ -575,8 +672,8 @@ std::vector<solution::TimedFrame> framesOf(
 
 void record(std::ostream& out, const Options& options, const std::string& name, const std::string& moves)
 {
-    const std::string keys = keysIn(moves);
     const auto definition = draftStore(options).load(name);
+    const std::string keys = keysFor(options, definition, moves);
     const auto animations = solution::loadReplayAnimationCatalog(options.campaign.parent_path() / "assets");
     auto frames = framesOf(definition, keys, animations ? &*animations : nullptr);
     if (frames.empty()) throw std::runtime_error("these moves do not solve '" + name + "'");
@@ -671,9 +768,13 @@ int run(std::span<const std::string> words, std::ostream& out)
         bool playable = true;
         for (const std::string& board : arguments) playable &= check(out, board, boardSketch::load(board), options.allPieces);
         return playable ? 0 : 1;
+    } else if (command == "islands") {
+        if (arguments.empty()) throw UsageError("islands needs a board");
+        arrangeIslands(out, options);
     } else if (command == "play") {
         needs(2);
-        (void)play(out, boardSketch::load(arguments[0]), arguments[1], options.lastOnly);
+        const auto board = boardSketch::load(arguments[0]);
+        (void)play(out, board, keysFor(options, board, arguments[1]), options);
     } else if (command == "solve") {
         needs(1);
         return solve(out, arguments[0], boardSketch::load(arguments[0]), options) ? 0 : 1;

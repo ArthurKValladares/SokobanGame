@@ -8,33 +8,23 @@
 namespace sokoban::rules {
 namespace {
 
-std::optional<MoveDirection> directionForOffset(GridPosition offset)
-{
-    for (const MoveDirection direction : { MoveDirection::Up, MoveDirection::Right,
-             MoveDirection::Down, MoveDirection::Left }) {
-        if (directionOffset(direction) == offset) {
-            return direction;
-        }
-    }
-    return std::nullopt;
-}
-
 enum class Meeting : uint8_t { Lit, LitTerrain, Turned, Stopped };
 
 bool isBeamTerrain(TileType tile)
 {
-    return tileTypeIsGround(tile) || tileTypeIsWall(tile) || tile == TileType::CrumblingFloor;
+    return tileTypeIsGround(tile) || tileTypeIsWall(tile) || tile == TileType::CrumblingFloor ||
+        tile == TileType::GrateFloor;
 }
 
 struct MeetingResult {
     Meeting meeting = Meeting::Lit;
     std::optional<std::size_t> movable;
-    MoveDirection turned = MoveDirection::Up;
+    LightDirection turned {};
 };
 
 MeetingResult meet(
     const Puzzle& puzzle, const GameState& state, GridPosition3 cell,
-    MoveDirection direction)
+    LightDirection direction)
 {
     const GameState::Movable* unit = movableAt(state, cell);
     const std::optional<std::size_t> index = unit != nullptr
@@ -44,11 +34,10 @@ MeetingResult meet(
     // mirrors that older puzzles kept in the static grid.
     if (const std::optional<TileType> mirror = mirrorTileAt(puzzle, state, cell)) {
         const MirrorFaces faces = *mirrorFaces(*mirror);
-        const GridPosition travel = directionOffset(direction);
-        const GridPosition arrival { -travel.x, -travel.y };
+        const GridPosition3 arrival = direction.back();
         if (arrival == faces.first || arrival == faces.second) {
-            return { Meeting::Turned, index, *directionForOffset(
-                arrival == faces.first ? faces.second : faces.first) };
+            return { Meeting::Turned, index,
+                LightDirection(arrival == faces.first ? faces.second : faces.first) };
         }
         return { Meeting::Stopped, index };
     }
@@ -78,7 +67,7 @@ MeetingResult meet(
 
 void traceEmitter(
     const Puzzle& puzzle, const GameState& state, std::size_t emitter,
-    BeamColor color, MoveDirection direction, BeamTrace& trace)
+    BeamColor color, LightDirection direction, BeamTrace& trace)
 {
     GridPosition3 cell = state.movables[emitter].cell;
     BeamSegment segment {
@@ -86,12 +75,12 @@ void traceEmitter(
         .emitter = emitter,
         .direction = direction,
         .from = cell,
-        .fromEdge = directionOffset(direction),
+        .fromEdge = direction.offset,
     };
     // Only a mirror or a portal can bring a beam back onto its own path, so
     // where each run after the first started is enough to find a loop.
     const std::size_t firstRun = trace.segments.size();
-    const auto finish = [&](GridPosition3 to, GridPosition toEdge, BeamEnd end,
+    const auto finish = [&](GridPosition3 to, GridPosition3 toEdge, BeamEnd end,
                             std::optional<std::size_t> movable = std::nullopt) {
         segment.to = to;
         segment.toEdge = toEdge;
@@ -100,7 +89,7 @@ void traceEmitter(
         trace.segments.push_back(segment);
     };
     // Starts the next run. False when the beam has been here, going this way.
-    const auto begin = [&](GridPosition3 from, GridPosition fromEdge) {
+    const auto begin = [&](GridPosition3 from, GridPosition3 fromEdge) {
         const std::span runs = std::span(trace.segments).subspan(firstRun + 1);
         if (std::ranges::any_of(runs, [&](const BeamSegment& run) {
                 return run.from == from && run.direction == direction;
@@ -114,18 +103,24 @@ void traceEmitter(
         return true;
     };
     while (true) {
-        const GridPosition travel = directionOffset(direction);
-        if (const auto crossing = puzzle.portalCrossing(cell, travel)) {
+        const GridPosition3 travel = direction.offset;
+        // Portals stand on the sides of a cell.
+        if (const auto crossing = direction.vertical()
+                ? std::nullopt : puzzle.portalCrossing(cell, xy(travel))) {
             finish(cell, travel, BeamEnd::Portal);
             cell = crossing->exit;
-            direction = rotateDirection(direction, crossing->quarterTurns);
-            if (!begin(cell, { -crossing->direction.x, -crossing->direction.y })) {
+            direction = LightDirection({ crossing->direction.x, crossing->direction.y, 0 });
+            if (!begin(cell, direction.back())) {
                 return;
             }
         } else {
-            const GridPosition3 next = movementTarget(cell, direction);
+            const GridPosition3 next = cell + travel;
             if (!puzzle.inStandingBounds(next)) {
                 finish(cell, travel, BeamEnd::Open);
+                return;
+            }
+            if (platformClosesWay(puzzle, state, cell, travel)) {
+                finish(cell, travel, BeamEnd::Blocked);
                 return;
             }
             cell = next;
@@ -150,11 +145,9 @@ void traceEmitter(
                 return;
             }
             break;
-        case Meeting::Stopped: {
-            const GridPosition arrival = directionOffset(direction);
-            finish(cell, { -arrival.x, -arrival.y }, BeamEnd::Blocked, result.movable);
+        case Meeting::Stopped:
+            finish(cell, direction.back(), BeamEnd::Blocked, result.movable);
             return;
-        }
         }
     }
 }
@@ -309,15 +302,15 @@ std::optional<HeroMovementTarget> unitTeleportTarget(
 std::optional<HeroMovementTarget> beamTeleportTarget(
     const BeamTrace& trace, GridPosition3 from, MoveDirection direction)
 {
-    const GridPosition travel = directionOffset(direction);
     std::optional<HeroMovementTarget> selected;
     std::size_t selectedDistance = std::numeric_limits<std::size_t>::max();
     for (std::size_t index = 0; index < trace.cells.size(); ++index) {
         const BeamCell& lit = trace.cells[index];
         if (lit.color != BeamColor::Pink || lit.cell != from) continue;
-        const GridPosition along = directionOffset(lit.direction);
-        const bool forward = along == travel;
-        if (!forward && (along.x != -travel.x || along.y != -travel.y)) continue;
+        // Nobody walks along light that goes up or down.
+        const LightDirection along = direction;
+        const bool forward = lit.direction == along;
+        if (!forward && lit.direction.offset != along.back()) continue;
 
         // A mirror or portal ends a straight run, not the connected beam.
         // Runs from one emitter are contiguous and ordered along its path.
@@ -344,7 +337,7 @@ std::optional<HeroMovementTarget> beamTeleportTarget(
             // A cyclic continuation has no endpoint to arrive at.
             distance = std::numeric_limits<std::size_t>::max();
         } else if (forward && terminal.end == BeamEnd::Open) {
-            candidate.cell = movementTarget(terminal.to, terminal.direction);
+            candidate.cell = terminal.to + terminal.direction.offset;
             candidate.lethal = true;
             ++distance;
         } else {

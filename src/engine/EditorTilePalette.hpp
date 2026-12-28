@@ -93,7 +93,11 @@ inline constexpr std::array groups {
         { TileType::ConveyorUp, TileType::ConveyorRight, TileType::ConveyorDown, TileType::ConveyorLeft }, 4, true },
     turning("Water Stream", MakerText::PaletteWaterStream, { TileType::StreamUp, TileType::StreamLeft }),
     turning("Mirror", MakerText::PaletteMirror, plainMirrorTiles),
+    turning("Mirror Up", MakerText::PaletteMirrorUp, plainMirrorUpTiles),
+    turning("Mirror Down", MakerText::PaletteMirrorDown, plainMirrorDownTiles),
     turning("Magic Mirror", MakerText::PaletteMagicMirror, magicMirrorTiles),
+    turning("Magic Mirror Up", MakerText::PaletteMagicMirrorUp, magicMirrorUpTiles),
+    turning("Magic Mirror Down", MakerText::PaletteMagicMirrorDown, magicMirrorDownTiles),
     turning("Turret", MakerText::PaletteTurret, { TileType::TurretNorth, TileType::TurretWest }),
     turning("Robot", MakerText::PaletteRobot, { TileType::RobotNorth, TileType::RobotWest }),
     turning("Green Beam Emitter", MakerText::PaletteGreenBeamEmitter, beamEmitterTiles[0]),
@@ -127,7 +131,7 @@ inline constexpr std::array groups {
 [[nodiscard]] constexpr bool isTerrain(TileType tile)
 {
     return tileTypeIsGround(tile) || tileTypeIsWall(tile) || tile == TileType::CrumblingFloor ||
-        tileTypeIsFence(tile);
+        tile == TileType::GrateFloor || tileTypeIsFence(tile);
 }
 
 // Where in the list each tile's group is, for the many times a frame that the

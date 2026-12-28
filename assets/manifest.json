@@ -7416,6 +7416,31 @@
       "preserveSourceScale": true
     },
     {
+      "name": "MirrorUp",
+      "path": "custom/pbr/models/MirrorUp.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MirrorDown",
+      "path": "custom/pbr/models/MirrorDown.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MagicMirrorUp",
+      "path": "custom/pbr/models/MagicMirrorUp.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MagicMirrorDown",
+      "path": "custom/pbr/models/MagicMirrorDown.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "GrateFloor",
+      "path": "custom/pbr/models/GrateFloor.glb",
+      "preserveSourceScale": true
+    },
+    {
       "name": "CrumblingFloor",
       "path": "custom/pbr/models/CrumblingFloor.glb"
     },
@@ -9158,6 +9183,74 @@
     {
       "tile": "Plain Mirror South-East",
       "model": "Mirror"
+    },
+    {
+      "tile": "Magic Mirror Up North",
+      "model": "MagicMirrorUp"
+    },
+    {
+      "tile": "Magic Mirror Up East",
+      "model": "MagicMirrorUp"
+    },
+    {
+      "tile": "Magic Mirror Up South",
+      "model": "MagicMirrorUp"
+    },
+    {
+      "tile": "Magic Mirror Up West",
+      "model": "MagicMirrorUp"
+    },
+    {
+      "tile": "Magic Mirror Down North",
+      "model": "MagicMirrorDown"
+    },
+    {
+      "tile": "Magic Mirror Down East",
+      "model": "MagicMirrorDown"
+    },
+    {
+      "tile": "Magic Mirror Down South",
+      "model": "MagicMirrorDown"
+    },
+    {
+      "tile": "Magic Mirror Down West",
+      "model": "MagicMirrorDown"
+    },
+    {
+      "tile": "Plain Mirror Up North",
+      "model": "MirrorUp"
+    },
+    {
+      "tile": "Plain Mirror Up East",
+      "model": "MirrorUp"
+    },
+    {
+      "tile": "Plain Mirror Up South",
+      "model": "MirrorUp"
+    },
+    {
+      "tile": "Plain Mirror Up West",
+      "model": "MirrorUp"
+    },
+    {
+      "tile": "Plain Mirror Down North",
+      "model": "MirrorDown"
+    },
+    {
+      "tile": "Plain Mirror Down East",
+      "model": "MirrorDown"
+    },
+    {
+      "tile": "Plain Mirror Down South",
+      "model": "MirrorDown"
+    },
+    {
+      "tile": "Plain Mirror Down West",
+      "model": "MirrorDown"
+    },
+    {
+      "tile": "Grate Floor",
+      "model": "GrateFloor"
     }
   ],
   "sounds": [

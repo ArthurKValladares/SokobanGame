@@ -59,6 +59,14 @@ std::string_view tileTypeDisplayName(TileType type)
     case TileType::PlainMirrorNorthEast: return "Mirror North-East";
     case TileType::PlainMirrorSouthWest: return "Mirror South-West";
     case TileType::PlainMirrorSouthEast: return "Mirror South-East";
+    case TileType::PlainMirrorUpNorth: return "Mirror Up North";
+    case TileType::PlainMirrorUpEast: return "Mirror Up East";
+    case TileType::PlainMirrorUpSouth: return "Mirror Up South";
+    case TileType::PlainMirrorUpWest: return "Mirror Up West";
+    case TileType::PlainMirrorDownNorth: return "Mirror Down North";
+    case TileType::PlainMirrorDownEast: return "Mirror Down East";
+    case TileType::PlainMirrorDownSouth: return "Mirror Down South";
+    case TileType::PlainMirrorDownWest: return "Mirror Down West";
     default: return tileTypeName(type);
     }
 }

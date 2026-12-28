@@ -70,7 +70,7 @@ constexpr std::array usualThings {
 };
 constexpr char heroSymbol = 'C';
 
-enum class Floor : uint8_t { Ground, Nothing, Water, Crumbling };
+enum class Floor : uint8_t { Ground, Nothing, Water, Crumbling, Grate };
 struct FloorName {
     Floor floor;
     char symbol;
@@ -82,10 +82,11 @@ constexpr std::array floorNames {
     FloorName { Floor::Nothing, '_', "nothing", TileType::Air },
     FloorName { Floor::Water, '=', "water", TileType::Water },
     FloorName { Floor::Crumbling, '~', "crumbling floor", TileType::CrumblingFloor },
+    FloorName { Floor::Grate, ':', "grate floor", TileType::GrateFloor },
 };
 constexpr bool isEmptySymbol(char symbol) { return symbol == ' ' || symbol == '_' || symbol == '.'; }
 // Nothing but a floor.
-constexpr bool isPlain(char symbol) { return isEmptySymbol(symbol) || symbol == '=' || symbol == '~'; }
+constexpr bool isPlain(char symbol) { return isEmptySymbol(symbol) || symbol == '=' || symbol == '~' || symbol == ':'; }
 
 // The first letter of a beam's color.
 char beamSymbol(BeamColor color)
@@ -890,7 +891,7 @@ char BoardStateDrawing::symbolAt(const GameState& state, GridPosition3 cell)
     const TileType floor = rules::supportingTileAt(puzzle_, state, cell).value_or(TileType::Air);
     if (floor == TileType::Air) return cell.z == walkingLayer ? '_' : ' ';
     if (tileTypeIsWater(floor)) return '=';
-    return floor == TileType::CrumblingFloor ? '~' : '.';
+    return floor == TileType::CrumblingFloor ? '~' : floor == TileType::GrateFloor ? ':' : '.';
 }
 
 char BoardStateDrawing::symbolFor(const std::string& thing)

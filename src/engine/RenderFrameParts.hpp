@@ -336,7 +336,7 @@ void appendWaterCellEdges(
     for (std::size_t side = 0; side < sideOffsets.size(); ++side) {
         const TileType adjacent = tileAt(cell + sideOffsets[side]);
         if (tileTypeIsWater(adjacent)) continue;
-        if (!tileTypeIsSolidBlock(adjacent)) {
+        if (!tileTypeBanksWater(adjacent)) {
             water.exposedSides |= 1U << side;
             continue;
         }

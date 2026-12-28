@@ -774,7 +774,7 @@ private:
         }
         auto* const water = appendWaterCell(frame, cell,
             [&](GridPosition3 at) {
-                return tileTypeIsSolidBlock(tileIn(board.definition, at - board.origin));
+                return tileTypeBanksWater(tileIn(board.definition, at - board.origin));
             },
             [&](GridPosition3 at) {
                 return at == cell ? tile
@@ -1123,11 +1123,11 @@ private:
                 : BoardResize { .size = { static_cast<int>(frame.boardWidth), static_cast<int>(frame.boardHeight) } };
             appendUnboundedWaterExterior(frame,
                 static_cast<uint32_t>(inside.size.x), static_cast<uint32_t>(inside.size.y), *waterLayer,
-                [this](GridPosition3 cell) { return tileTypeIsSolidBlock(board_.tileAt(cell)); },
+                [this](GridPosition3 cell) { return tileTypeBanksWater(board_.tileAt(cell)); },
                 inside.origin);
         }
         setWaterOffshoreDistances(frame, [this](GridPosition3 cell) {
-            return tileTypeIsSolidBlock(waterNeighborAt(cell));
+            return tileTypeBanksWater(waterNeighborAt(cell));
         });
     }
 

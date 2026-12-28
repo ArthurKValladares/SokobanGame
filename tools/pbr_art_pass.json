@@ -8844,6 +8844,94 @@
       "note": "Native procedural PBR and emissive materials with an embedded glass texture; regenerate with make_mirror_models.py."
     },
     {
+      "name": "MirrorUp",
+      "ownership": "generated",
+      "source": "custom/models/mirror_up.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "materials": {
+        "Frame": "wood",
+        "Corners": "paint",
+        "Bead": "paint",
+        "Glass": "glass",
+        "Glint": "glass",
+        "Backing": "wood"
+      },
+      "note": "Native procedural PBR and emissive materials; regenerate with make_vertical_mirror_models.py."
+    },
+    {
+      "name": "MirrorDown",
+      "ownership": "generated",
+      "source": "custom/models/mirror_down.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "materials": {
+        "Frame": "wood",
+        "Corners": "paint",
+        "Bead": "paint",
+        "Glass": "glass",
+        "Glint": "glass",
+        "Backing": "wood"
+      },
+      "note": "Native procedural PBR and emissive materials; regenerate with make_vertical_mirror_models.py."
+    },
+    {
+      "name": "MagicMirrorUp",
+      "ownership": "generated",
+      "source": "custom/models/magic_mirror_up.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "materials": {
+        "Frame": "steel",
+        "Corners": "steel",
+        "Glass": "glass",
+        "Edge": "steel",
+        "Backing": "ceramic",
+        "Jewel": "glass",
+        "Star": "glass",
+        "Plinth": "ceramic",
+        "Inlay": "ceramic"
+      },
+      "note": "Native procedural PBR and emissive materials; regenerate with make_vertical_mirror_models.py."
+    },
+    {
+      "name": "MagicMirrorDown",
+      "ownership": "generated",
+      "source": "custom/models/magic_mirror_down.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "materials": {
+        "Frame": "steel",
+        "Corners": "steel",
+        "Glass": "glass",
+        "Edge": "steel",
+        "Backing": "ceramic",
+        "Jewel": "glass",
+        "Star": "glass",
+        "Plinth": "ceramic",
+        "Inlay": "ceramic"
+      },
+      "note": "Native procedural PBR and emissive materials; regenerate with make_vertical_mirror_models.py."
+    },
+    {
+      "name": "GrateFloor",
+      "ownership": "generated",
+      "source": "custom/models/grate_floor.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "materials": {
+        "Rim": "wood",
+        "Bars": "steel",
+        "Studs": "steel"
+      },
+      "note": "Native procedural PBR and emissive materials; regenerate with make_grate_model.py."
+    },
+    {
       "name": "EdgeFence",
       "ownership": "generated",
       "source": "custom/models/edge_fence.glb",

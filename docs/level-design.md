@@ -377,8 +377,9 @@ What we learned from making them:
 - **It plays in the real game.** Play the shortest solution with
   `sokoban_level_tool play`, which uses the game's rules and timing, and take
   pictures of the start and the end with `sokoban --board`.
-- **It looks plain.** One ground, one family of walls, no decorations. Gaps
-  keep a board easier to read than walls do.
+- **It looks plain until it is finished.** One ground, one family of walls, no
+  decorations. Gaps keep a board easier to read than walls do. Once the puzzle
+  stands, dress it by [level-decorating.md](level-decorating.md).
 
 ## Rules of the game that matter here
 

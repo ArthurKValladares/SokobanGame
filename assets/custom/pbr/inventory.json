@@ -9890,6 +9890,70 @@
       }
     },
     {
+      "name": "MirrorUp",
+      "source": "custom/models/mirror_up.glb",
+      "output": "custom/pbr/models/MirrorUp.glb",
+      "triangles": 748,
+      "source_vertices": 2244,
+      "output_vertices": 2244,
+      "surface_triangles": {
+        "glass": 8,
+        "paint": 272,
+        "wood": 468
+      }
+    },
+    {
+      "name": "MirrorDown",
+      "source": "custom/models/mirror_down.glb",
+      "output": "custom/pbr/models/MirrorDown.glb",
+      "triangles": 776,
+      "source_vertices": 2328,
+      "output_vertices": 2328,
+      "surface_triangles": {
+        "glass": 8,
+        "paint": 300,
+        "wood": 468
+      }
+    },
+    {
+      "name": "MagicMirrorUp",
+      "source": "custom/models/magic_mirror_up.glb",
+      "output": "custom/pbr/models/MagicMirrorUp.glb",
+      "triangles": 984,
+      "source_vertices": 2952,
+      "output_vertices": 2952,
+      "surface_triangles": {
+        "ceramic": 132,
+        "glass": 140,
+        "steel": 712
+      }
+    },
+    {
+      "name": "MagicMirrorDown",
+      "source": "custom/models/magic_mirror_down.glb",
+      "output": "custom/pbr/models/MagicMirrorDown.glb",
+      "triangles": 1012,
+      "source_vertices": 3036,
+      "output_vertices": 3036,
+      "surface_triangles": {
+        "ceramic": 160,
+        "glass": 140,
+        "steel": 712
+      }
+    },
+    {
+      "name": "GrateFloor",
+      "source": "custom/models/grate_floor.glb",
+      "output": "custom/pbr/models/GrateFloor.glb",
+      "triangles": 480,
+      "source_vertices": 1440,
+      "output_vertices": 1440,
+      "surface_triangles": {
+        "steel": 352,
+        "wood": 128
+      }
+    },
+    {
       "name": "EdgeFence",
       "source": "custom/models/edge_fence.glb",
       "output": "custom/pbr/models/EdgeFence.glb",

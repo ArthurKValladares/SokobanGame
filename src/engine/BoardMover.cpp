@@ -63,6 +63,10 @@ int lowestStanding(const Puzzle& puzzle)
 bool headingsMatterOn(const Puzzle& puzzle)
 {
     if (!puzzle.powerups().empty() || !puzzle.wardrobes().empty()) return true;
+    // These bring a turret onto a head, or a hero under one.
+    if (std::ranges::any_of(puzzle.movableTiles(), [](const auto& thing) {
+            return tileTypeIsMagicMirror(thing.type) && tileTypeIsVerticalMirror(thing.type);
+        })) return true;
     const auto usesHeading = [&](const auto& hero) {
         return hasAbility(puzzle, hero, CharacterAbility::ForcePush) || hasAbility(puzzle, hero, CharacterAbility::Rotator);
     };
@@ -287,8 +291,9 @@ bool BoardMover::mayActivate(const GameState& state) const
     return std::ranges::any_of(state.movables, [&](const auto& mirror) {
         if (mirror.dead || !tileTypeIsMagicMirror(mirror.type)) return false;
         const auto inLine = [&](const auto& unit) {
-            return !unit.dead && unit.cell.z == mirror.cell.z && unit.cell != mirror.cell &&
-                (unit.cell.x == mirror.cell.x || unit.cell.y == mirror.cell.y);
+            return !unit.dead && unit.cell != mirror.cell && (unit.cell.z == mirror.cell.z
+                ? unit.cell.x == mirror.cell.x || unit.cell.y == mirror.cell.y
+                : xy(unit.cell) == xy(mirror.cell));
         };
         return std::ranges::any_of(state.players, inLine) || std::ranges::any_of(state.enemies, inLine) ||
             std::ranges::any_of(state.movables, [&](const auto& thing) { return !tileTypeIsMagicMirror(thing.type) && inLine(thing); });

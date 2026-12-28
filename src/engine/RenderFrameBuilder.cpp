@@ -674,7 +674,7 @@ void appendWaterAndLadders(RenderFrameData& frame, const Input& input)
             ? rules::liveTileAt(puzzle, input.state, cell) : tile;
     };
     const auto shorelineAt = [&](GridPosition3 cell) {
-        return tileTypeIsSolidBlock(boardTileAt(cell));
+        return tileTypeBanksWater(boardTileAt(cell));
     };
     // Filled water still surrounds the sunken object. It blocks gameplay
     // currents, so use still water when resolving visible stream connections.
@@ -1127,7 +1127,7 @@ void appendMovables(RenderFrameData& frame, const Input& input, float turnProgre
         tile.modelRotationQuarterTurns = movableModelQuarterTurns(
             (robot || carried) && input.moving && !turning && projected ? *projected : movable);
         tile.modelRotationOffsetRadians =
-            (tileTypeIsMirror(movable.type) ? config::mirrorModelRotationOffsetRadians : 0.0f) +
+            config::mirrorModelRotationOffset(movable.type) +
             (cast.quarterTurns ? 0.0f : carried.value_or(0.0f)) +
             static_cast<float>(turns) * quarterTurnRadians *
                 (cast.quarterTurns ? cast.progress : turnProgress);
@@ -1245,11 +1245,13 @@ void appendMirrorBeamRibbons(RenderFrameData& frame, const MirrorBeam& beam, flo
     const Vec2 to = xy(beam.to) + center;
     const Vec2 delta = to - from;
     const float length = std::sqrt(delta.x * delta.x + delta.y * delta.y);
-    if (length <= 0.0001f) {
+    const bool upright = length <= 0.0001f;
+    if (upright && std::abs(beam.to.z - beam.from.z) <= 0.0001f) {
         return;
     }
     color.w *= beam.opacity;
-    const Vec2 side { -delta.y / length * width * 0.5f, delta.x / length * width * 0.5f };
+    const Vec2 side = upright ? Vec2 { width * 0.5f, 0.0f }
+        : Vec2 { -delta.y / length * width * 0.5f, delta.x / length * width * 0.5f };
     const float fromHeight = beam.from.z + config::mirrorBeamElevation;
     const float toHeight = beam.to.z + config::mirrorBeamElevation;
     const float halfHeight = width * 0.5f;
@@ -1272,6 +1274,15 @@ void appendMirrorBeamRibbons(RenderFrameData& frame, const MirrorBeam& beam, flo
         Vec3 { to.x + side.x, to.y + side.y, toHeight },
         Vec3 { from.x + side.x, from.y + side.y, fromHeight },
     });
+    if (upright) {
+        appendFace({
+            Vec3 { from.x, from.y - halfHeight, fromHeight },
+            Vec3 { to.x, to.y - halfHeight, toHeight },
+            Vec3 { to.x, to.y + halfHeight, toHeight },
+            Vec3 { from.x, from.y + halfHeight, fromHeight },
+        });
+        return;
+    }
     appendFace({
         Vec3 { from.x, from.y, fromHeight - halfHeight },
         Vec3 { to.x, to.y, toHeight - halfHeight },
@@ -1449,6 +1460,8 @@ bool onIncomingSightline(const MirrorPreview& preview)
     const auto& sight = preview.entity.beamSegments.front();
     const Vec3 position = preview.motion->renderPosition;
     if (std::abs(position.z - static_cast<float>(sight.from.z)) > tolerance) return false;
+    // Whatever moves over or under a mirror leaves its sight.
+    if (sight.from.z != sight.to.z) return xy(position) == toVec2(sight.from);
     const Vec2 start = toVec2(sight.from);
     const Vec2 mirror = toVec2(sight.to);
     return sight.from.x == sight.to.x

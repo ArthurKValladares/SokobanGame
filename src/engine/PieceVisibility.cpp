@@ -54,7 +54,7 @@ bool hidesOthers(TileType tile)
 {
     return !tileTypeIsWater(tile) && !tileTypeIsFence(tile) && !tileTypeIsPortal(tile) && !tileTypeIsGate(tile) &&
         tile != TileType::Ladder && tile != TileType::Ice && tile != TileType::Air && !tileTypeIsCrystal(tile) &&
-        tile != TileType::CrumblingFloor;
+        tile != TileType::CrumblingFloor && tile != TileType::GrateFloor;
 }
 
 bool canMove(TileType tile) { return tileTypeOccupiesBoardCell(tile) || tileTypeIsMinecart(tile); }

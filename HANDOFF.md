@@ -1,6 +1,6 @@
 # Sokoban 3D handoff
 
-Updated 2026-12-24. This file describes current operating guidance, implementation
+Updated 2026-12-27. This file describes current operating guidance, implementation
 contracts and known limitations. [README.md](README.md) covers player controls,
 authoring formats, supported commands and packaging.
 
@@ -70,6 +70,9 @@ board, and add to it when the owner judges one.
 [docs/level-tools.md](docs/level-tools.md) has the tools for it: drawing a board
 as text, checking, playing, solving and photographing it, and adding it to the
 Maker, all from a terminal.
+[docs/level-decorating.md](docs/level-decorating.md) says how a level is dressed:
+where walls, fences, plants and patches of ground may go. Read it before
+decorating one. `tools/dress_level.py` does the first version.
 
 Small helpers that several of them share: `Math.hpp` (vectors, curves, angles,
 `cellPoint`), `Geometry.hpp`, `Lookup.hpp` (`contains`, `findIn`),
@@ -135,6 +138,28 @@ Small helpers that several of them share: `Math.hpp` (vectors, curves, angles,
   and make a way across, and a sunken rock holds it open. The bed put under the
   water of puzzle 60 had left its open gates as dry pits. The editors still
   draw a start-open gate as a faded cube over the bed.
+- Rules for decorating levels, 2026-12-27, at the owner's asking, in
+  [docs/level-decorating.md](docs/level-decorating.md). The owner had found low
+  walls in the middle of puzzle 22.
+  - `looseWallDecorations` (`WallDecorations.cpp`) finds each decoration that looks
+    like a wall where a hero can walk: over floor, down from a ledge, or over a
+    channel that something can sink in. `sokoban_level_tool check` reports
+    them, and the suite `level_tool` fails if a campaign level has one. A new
+    style of decoration that looks like a wall has to be named in `looksLikeWall`
+    (`TileDecorations.hpp`).
+  - Taken out: 17 pieces of puzzle 22, 6 of puzzle 10, 5 each of puzzles 12 and 40,
+    2 of puzzle 3. Four more lost a side. The first version of the check, a day
+    earlier, missed those along ledges and channels.
+  - `sokoban_level_tool play BOARD MOVES --crossings` lists what is crossed. No
+    piece stands on such a line in the 85 recordings that it can play. It cannot
+    play that of puzzle 21, which needs a step at the right moment.
+  - `tools/dress_level.py` dresses a level from a table of 22 themes. The levels
+    New 1 to 30, which only the Maker has, were dressed with it. All 30 recorded
+    solutions print the same boards after every key as before. The owner has not
+    judged the looks yet.
+  - `ctest --preset dev`: only `sunken_object_shorelines` fails, as in the entry
+    above. Seven other tests ran into their time limits while the game took
+    pictures beside them, and passed when run again without that.
 - Tools for making levels from a terminal, 2026-12-26, at the owner's asking,
   for agents above all. [docs/level-tools.md](docs/level-tools.md) describes
   them and says where their code is.
@@ -2526,6 +2551,22 @@ local edits to the bundled campaign under the save directory.
   `editorTilePalette::groups`. Do not rename the stored names: a solution
   file is rejected unless it re-serializes to itself, and the profile reader
   matches the table exactly.
+- Vertical mirrors are four more families of each four tiles, appended:
+  `MagicMirrorUp*`, `MagicMirrorDown*`, `PlainMirrorUp*`, `PlainMirrorDown*`,
+  named for the side that the level face looks to. They are magic or plain
+  mirrors in every query above; `tileTypeIsVerticalMirror` and
+  `mirrorVerticalFace` tell them apart. `rules::mirrorFaces` gives offsets in
+  three dimensions, and `ReflectionRay` and `rules::LightDirection` go up and
+  down as well as to the sides. Portals are only asked about on level steps.
+  Light passes every terrain, up and down too. A magic reflection passes only
+  `GrateFloor` cells (`ReflectionBoard::letsThrough`) and cannot end in one;
+  `rules::platformClosesWay` is what an elevator platform stops of both. A
+  reflection can end above the board's top layer and then falls to what is
+  below, and cannot end under the bottom one. They are drawn without
+  `mirrorModelRotationOffsetRadians`: use `config::mirrorModelRotationOffset`.
+- `GrateFloor` is a solid block to units, and does not bank water
+  (`tileTypeBanksWater`), since it is open below its bars. Files keep it as
+  `@grate` over a plain ground symbol, as `@crumble` is.
 - Completion requires every living hero on an End and every End occupied by a
   hero. An End authored one cell above a movable binds to that original
   movable's stable index. `rules::endCell` derives its current cell; an End

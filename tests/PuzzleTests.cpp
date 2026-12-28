@@ -604,6 +604,32 @@ void testPlainMirrorsAreMirrorRecordsOverTheMirrorSymbols()
     rejected({ R"(@mirror {"cell":[1,0],"kind":"plain"})" }, "three numbers");
 }
 
+void testVerticalMirrorsAndGratesRoundTrip()
+{
+    TEST("verticalMirrorsAndGratesRoundTrip");
+    Puzzle::Definition definition { .layers = { { "................." }, { std::string(17, ' ') } } };
+    for (int index = 0; index < 16; ++index) {
+        definition.layers[1][0][static_cast<std::size_t>(index)] = tileTypeToChar(
+            static_cast<TileType>(static_cast<int>(TileType::MagicMirrorUpNorth) + index));
+    }
+    definition.layers[1][0][16] = 'Q';
+    definition.layers[0][0][3] = tileTypeToChar(TileType::GrateFloor);
+    const auto lines = Puzzle::serializeDefinition(definition);
+    const auto has = [&](const std::string& line) { return std::ranges::find(lines, line) != lines.end(); };
+    CHECK(has("@layer 0"));
+    CHECK(has("................."));
+    // The symbol of each is that of the corner mirror with as many turns.
+    CHECK(has("1243124312431243Q"));
+    CHECK(has(R"(@mirror {"cell":[0,0,1],"facing":"up","kind":"magic"})"));
+    CHECK(has(R"(@mirror {"cell":[12,0,1],"facing":"down","kind":"plain"})"));
+    CHECK(has(R"(@grate {"cell":[3,0,0]})"));
+    CHECK(Puzzle::parseDefinition(lines, "vertical mirrors") == definition);
+    checkThrowsContaining([&] {
+        (void)Puzzle::parseDefinition({ R"(@mirror {"cell":[0,0,0],"kind":"magic","facing":"in"})",
+            "@layer 0", "1" }, "bad mirror");
+    }, "'facing' must be");
+}
+
 void testCameraMetadataRoundTripAndValidation()
 {
     TEST("cameraMetadataRoundTripAndValidation");
@@ -2939,6 +2965,7 @@ int main()
     testCrystalAuthoringPreservesLegacySymbols();
     testGemsAndReceiversRoundTripWithoutChangingLegacySymbols();
     testPlainMirrorsAreMirrorRecordsOverTheMirrorSymbols();
+    testVerticalMirrorsAndGratesRoundTrip();
     testCameraMetadataRoundTripAndValidation();
     testBoardLightingRecord();
     testBoardWaterRecord();

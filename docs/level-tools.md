@@ -1,7 +1,8 @@
 # Tools for making levels
 
 For an agent, or anyone at a terminal, who makes levels without the Maker's
-window. [level-design.md](level-design.md) says what makes a level good. This
+window. [level-design.md](level-design.md) says what makes a level good and
+[level-decorating.md](level-decorating.md) how to dress it. This
 says how to draw one, check it, play it, look at it and hand it over.
 
 Two programs do it. Both come out of an ordinary build:
@@ -59,7 +60,7 @@ These need no explanation:
 | `.` floor | `#` wall | `C` the hero | `>` `<` `^` `v` conveyors |
 | `_` or a space: nothing | `%` a block of ground | `E` goal | `R` rock |
 | `=` water | `P` plate | `G` gate | `N` enemy |
-| `~` crumbling floor | `I` ice | `L` ladder | |
+| `~` crumbling floor | `:` grate floor | `I` ice | `L` ladder |
 
 The lines before the board:
 
@@ -108,8 +109,9 @@ send a finished level through one.
 | --- | --- |
 | `make DRAWING BOARD.scr` | Writes the board, then checks it. |
 | `show BOARD` | Prints a drawing of it. |
-| `check BOARD...` | What the Maker's Problems would say: no hero, no goal, unpaired portals, plates and gates without each other. Also each piece of which a quarter or less can be seen at the start. `--all` lists how much shows of every piece. |
-| `play BOARD MOVES` | Plays with the game's own rules and timing, and prints the board after each key. `--last` prints only the end. |
+| `check BOARD...` | What the Maker's Problems would say: no hero, no goal, unpaired portals, plates and gates without each other. Also each piece of which a quarter or less can be seen at the start, and each decoration that looks like a wall where a hero can walk, also down from a ledge or over a channel. `--all` lists how much shows of every piece. |
+| `islands BOARD...` | Arranges the islands in the sky under a board again, as the Maker does when it saves one. Needs the game's `assets` folder next to the campaign. |
+| `play BOARD MOVES` | Plays with the game's own rules and timing, and prints the board after each key. `--last` prints only the end. MOVES can also be a `.solution` file, which shows whether a changed board can still be solved in the recorded way. `--crossings` prints only the lines between cells that heroes, enemies and pushed things cross. |
 | `usage [TILE...]` | How many of the shipped and the Maker's levels have a tile, and which others it was never used with. |
 | `list` | The levels in the Maker. |
 | `export NAME FILE` | Copies one out, as a board or as a drawing. |

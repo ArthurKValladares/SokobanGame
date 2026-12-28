@@ -132,6 +132,10 @@ inline constexpr std::array<JoinedWallEntry, joinedWallFamilyCount> joinedWalls 
         return { tr(MakerGuideText::CrumblingFloorDescription),
                  tr(MakerGuideText::CrumblingFloorPlacement),
                  "cracked fragile breakable collapsing platform bridge" };
+    case TileType::GrateFloor:
+        return { tr(MakerGuideText::GrateFloorDescription),
+                 tr(MakerGuideText::GrateFloorPlacement),
+                 "grating grid bars metal lattice see through light platform bridge" };
     case TileType::End:
         return { tr(MakerGuideText::EndDescription),
                  tr(MakerGuideText::EndPlacement),
@@ -237,6 +241,22 @@ inline constexpr std::array<JoinedWallEntry, joinedWallFamilyCount> joinedWalls 
         return { tr(MakerGuideText::MagicMirrorNorthWestDescription),
                  tr(MakerGuideText::MagicMirrorNorthWestPlacement),
                  "reflection clone copy duplicate swap enchanted beam light" };
+    case TileType::PlainMirrorUpNorth:
+        return { tr(MakerGuideText::MirrorUpDescription),
+                 tr(MakerGuideText::MirrorUpPlacement),
+                 "vertical reflection reflect light ray beam bounce turn glass upward ceiling" };
+    case TileType::PlainMirrorDownNorth:
+        return { tr(MakerGuideText::MirrorDownDescription),
+                 tr(MakerGuideText::MirrorUpPlacement),
+                 "vertical reflection reflect light ray beam bounce turn glass downward floor" };
+    case TileType::MagicMirrorUpNorth:
+        return { tr(MakerGuideText::MagicMirrorUpDescription),
+                 tr(MakerGuideText::MagicMirrorUpPlacement),
+                 "vertical reflection clone copy duplicate swap enchanted beam light upward ceiling" };
+    case TileType::MagicMirrorDownNorth:
+        return { tr(MakerGuideText::MagicMirrorDownDescription),
+                 tr(MakerGuideText::MagicMirrorUpPlacement),
+                 "vertical reflection clone copy duplicate swap enchanted beam light downward floor" };
     case TileType::RobotNorth:
         return { tr(MakerGuideText::RobotDescription),
                  tr(MakerGuideText::RobotPlacement),

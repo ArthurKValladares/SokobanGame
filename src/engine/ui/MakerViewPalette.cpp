@@ -46,6 +46,7 @@ constexpr std::array basics {
 constexpr std::array terrain {
     TileType::Ladder,         TileType::Water,      TileType::StreamUp,
     TileType::LilyPad,        TileType::FenceNorth, TileType::CrumblingFloor,
+    TileType::GrateFloor,
 };
 constexpr auto characters = [] {
     std::array<TileType, characterRoster.size() - 1> tiles {};
@@ -65,7 +66,11 @@ constexpr std::array objects {
     TileType::SkippingCrystal,
     TileType::Ice,
     TileType::PlainMirrorNorthWest,
+    TileType::PlainMirrorUpNorth,
+    TileType::PlainMirrorDownNorth,
     TileType::MagicMirrorNorthWest,
+    TileType::MagicMirrorUpNorth,
+    TileType::MagicMirrorDownNorth,
     TileType::RobotNorth,
     TileType::Enemy,
 };

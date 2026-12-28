@@ -377,14 +377,19 @@ struct HeroMovementTarget {
 [[nodiscard]] std::optional<TileType> magicMirrorTileAt(
     const Puzzle& puzzle, const GameState& state, GridPosition3 cell);
 // The two sides a mirror reflects between, as offsets from its cell toward
-// the neighbours it faces. What arrives through one leaves through the other;
+// the neighbours it faces. The second face of a vertical mirror is up or down. What arrives through one leaves through the other;
 // anything arriving from another side meets the mirror's back. The same for
 // both kinds of mirror. Empty for a tile that is not a mirror.
 struct MirrorFaces {
-    GridPosition first {};
-    GridPosition second {};
+    GridPosition3 first {};
+    GridPosition3 second {};
 };
 [[nodiscard]] std::optional<MirrorFaces> mirrorFaces(TileType tile);
+// Whether an elevator's platform closes the way straight up or down between a
+// cell and the one that `offset` leads to. It is the only floor that is not a
+// block of its own under the cell it carries.
+[[nodiscard]] bool platformClosesWay(
+    const Puzzle& puzzle, const GameState& state, GridPosition3 from, GridPosition3 offset);
 
 // The two stops alternate. Incomplete editor previews stay at stop zero.
 [[nodiscard]] std::size_t elevatorStopIndex(

@@ -663,6 +663,7 @@ add_library(sokoban_core STATIC
     src/engine/MotionTracks.cpp
     src/engine/MoveScript.cpp
     src/engine/PieceVisibility.cpp
+    src/engine/WallDecorations.cpp
     src/engine/GameplayLoop.cpp
     src/engine/GameplaySession.cpp
     src/engine/Input.cpp

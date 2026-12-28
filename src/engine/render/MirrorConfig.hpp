@@ -1,10 +1,17 @@
 #pragma once
 
 #include "engine/Math.hpp"
+#include "engine/TileTypes.hpp"
 
 namespace sokoban::config {
 
+// Turns the glass of a mirror to the corner that it faces. A vertical mirror faces
+// a side, as its model does.
 inline constexpr float mirrorModelRotationOffsetRadians = -0.78539816339f;
+[[nodiscard]] constexpr float mirrorModelRotationOffset(TileType tile)
+{
+    return tileTypeIsMirror(tile) && !tileTypeIsVerticalMirror(tile) ? mirrorModelRotationOffsetRadians : 0.0f;
+}
 inline constexpr float mirrorBeamElevation = 0.56f;
 inline constexpr float mirrorBeamCoreWidth = 0.12f;
 inline constexpr float mirrorBeamHaloWidth = 0.52f;

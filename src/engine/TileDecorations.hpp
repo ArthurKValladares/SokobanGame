@@ -430,6 +430,15 @@ inline constexpr std::array<std::string_view, variantCount> fencePostModels {
     return style == Style::Fence || isGroundFence(style);
 }
 
+// Stone, wood and iron that would stop somebody, and banks of rubble, snow or
+// sand, which are taken for a low wall when nothing is behind them. They belong
+// beside a static block or at an edge of the level (WallDecorations.hpp).
+[[nodiscard]] constexpr bool looksLikeWall(Style style)
+{
+    return isSectionStyle(style) || style == Style::Hedge || style == Style::DryStone ||
+        style == Style::Scree || style == Style::SnowDrift || style == Style::SandDrift;
+}
+
 // Pieces made for the bottom of water dress the whole tile, so they have no
 // edge layouts; the catalog lists each under Edge. Painted on water, they go
 // to the bed below it.

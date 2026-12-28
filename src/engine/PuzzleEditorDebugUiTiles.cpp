@@ -258,6 +258,12 @@ constexpr TileNote tileNotes[] {
     { is<TileType::CrumblingFloor>,
         "Paint on the floor layer. The floor breaks when a hero, enemy, or object moves off it. "
         "A hero who pushes a rock off can fall through." },
+    { is<TileType::GrateFloor>,
+        "Paint on a floor layer. Units stand on it as on ground. Beams and mirror reflections pass through it, "
+        "so a vertical mirror can reach the layer on its other side." },
+    { tileTypeIsVerticalMirror,
+        "One face looks to a side, which Rotate chooses, and the other up or down. Paint grates where a magic "
+        "mirror should reflect through a floor." },
     { tileTypeIsFence,
         "Rotate to choose an edge to paint or erase. You can fence several sides of one tile. "
         "Each fence blocks movement in both directions. Beams and mirror reflections pass through." },

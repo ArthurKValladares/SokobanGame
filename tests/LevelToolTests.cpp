@@ -15,6 +15,7 @@
 #include "engine/PieceVisibility.hpp"
 #include "engine/PuzzleCatalog.hpp"
 #include "engine/SolutionStore.hpp"
+#include "engine/WallDecorations.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -299,6 +300,56 @@ Answer run(const std::vector<std::string>& words)
     return { code, out.str() };
 }
 
+void testLooseWalls()
+{
+    TEST("a decoration that looks like a wall stands beside a block or at an edge");
+    auto board = boardSketch::parse("board\nC...E\n..#..\n.....\n");
+    const auto loose = [&](std::string_view model, Vec3 position, float turn) {
+        board.decorations = { { .model = std::string(model), .position = position, .rotationDegrees = { 0.0f, 0.0f, turn } } };
+        return looseWallDecorations(board);
+    };
+    const auto between = [](GridPosition3 cell, GridPosition3 beyond) {
+        return std::vector<LooseWallDecoration> { { .cell = cell, .beyond = beyond } };
+    };
+    constexpr std::string_view stones = "TileDecorationDryStoneEdge01";
+    // North, east, south and west of the cell left of the wall.
+    CHECK(loose(stones, { 1.5f, 1.5f, 1.0f }, 0.0f) == between({ 1, 1, 1 }, { 1, 0, 1 }));
+    CHECK(loose(stones, { 1.5f, 1.5f, 1.0f }, 90.0f).empty());
+    CHECK(loose(stones, { 1.5f, 1.5f, 1.0f }, 180.0f) == between({ 1, 1, 1 }, { 1, 2, 1 }));
+    CHECK(loose(stones, { 1.5f, 1.5f, 1.0f }, -90.0f) == between({ 1, 1, 1 }, { 0, 1, 1 }));
+    // The edges of the board, and all sides of a piece that has several.
+    CHECK(loose(stones, { 1.5f, 0.5f, 1.0f }, 0.0f).empty() && loose(stones, { 4.5f, 1.5f, 1.0f }, 90.0f).empty());
+    CHECK(loose("TileDecorationScreeCorner02", { 4.5f, 0.5f, 1.0f }, 0.0f).empty());
+    CHECK(loose("TileDecorationScreeCorner02", { 4.5f, 1.5f, 1.0f }, 0.0f).size() == 1);
+    // Fences stand on the line between two cells.
+    CHECK(loose("TileDecorationWattleSection01", { 2.5f, 2.91f, 1.0f }, 180.0f).empty());
+    CHECK(loose("TileDecorationWattleSection01", { 2.91f, 2.5f, 1.0f }, 90.0f).size() == 1);
+    // A ledge over floor can be walked off, from any height, and so past what is at its foot.
+    board = boardSketch::parse("board\n%%..E\n%%.=_\nabove\nC....\n%....\nabove\n.....\n.....\n");
+    CHECK(loose(stones, { 1.5f, 0.5f, 2.0f }, 90.0f) == between({ 1, 0, 2 }, { 2, 0, 2 }));
+    CHECK(loose(stones, { 0.5f, 1.5f, 3.0f }, 0.0f) == between({ 0, 1, 3 }, { 0, 0, 3 }));
+    CHECK(loose(stones, { 2.5f, 0.5f, 1.0f }, -90.0f) == between({ 2, 0, 1 }, { 1, 0, 1 }));
+    CHECK(loose("TileDecorationRopeSection01", { 1.91f, 0.5f, 2.0f }, 90.0f).size() == 1);
+    // Nobody gets over water, over nothing or through a real fence.
+    CHECK(loose(stones, { 2.5f, 1.5f, 1.0f }, 90.0f).empty() && loose(stones, { 4.5f, 0.5f, 1.0f }, 180.0f).empty());
+    board.fences = { { .cell = { 2, 0, 2 }, .tile = TileType::FenceWest } };
+    CHECK(loose(stones, { 1.5f, 0.5f, 2.0f }, 90.0f).empty());
+    // A river that fills its layer has a bed, and nobody walks down to it.
+    board = boardSketch::parse("water 1\nfloor\n%%%%\nboard\n%%..\nabove\nC.E.\n");
+    CHECK(loose(stones, { 1.5f, 0.5f, 2.0f }, 90.0f).empty());
+    // With more of the level across the water it is a channel, which can be bridged.
+    board = boardSketch::parse("water 1\nfloor\n%%%%%%\nboard\n%%..%.\n%%...#\nabove\nC.E...\n.....#\n");
+    CHECK(loose(stones, { 1.5f, 0.5f, 2.0f }, 90.0f) == between({ 1, 0, 2 }, { 2, 0, 2 }));
+    CHECK(loose(stones, { 4.5f, 0.5f, 2.0f }, -90.0f).size() == 1 && loose(stones, { 4.5f, 0.5f, 2.0f }, 90.0f).empty());
+    CHECK(loose(stones, { 1.5f, 1.5f, 2.0f }, 90.0f).size() == 1);
+    // Plants may grow anywhere.
+    CHECK(loose("TileDecorationGrassEdge01", { 1.5f, 1.5f, 1.0f }, 0.0f).empty());
+
+    const std::filesystem::path campaign = std::filesystem::path(SOKOBAN_TEST_SOURCE_DIR) / "campaign";
+    for (const auto& entry : loadPuzzleCatalog(campaign).puzzles)
+        CHECK(looseWallDecorations(Puzzle::loadDefinitionFromFile(entry.path)).empty());
+}
+
 void testCommands()
 {
     TEST("the level tool's commands");
@@ -320,6 +371,21 @@ void testCommands()
     CHECK(run({ "check", file("one.scr"), file("two.txt") }).code == 0);
     const auto behind = run({ "check", file("behind.txt") });
     CHECK(behind.code == 1 && behind.has("2,0: only 0% of the goal can be seen"));
+
+    writeText(file("loose.txt"), "@decoration {\"model\":\"TileDecorationHedgeEdge01\",\"position\":[1.5,0.5,1],"
+        "\"rotation\":[0,0,0],\"scale\":[1,1,1]}\n"
+        "board\nC.E\n...\n");
+    CHECK(run({ "check", file("loose.txt") }).code == 0);
+    writeText(file("loose.txt"), "@decoration {\"model\":\"TileDecorationHedgeEdge01\",\"position\":[1.5,1.5,1],"
+        "\"rotation\":[0,0,0],\"scale\":[1,1,1]}\n"
+        "board\nC.E\n...\n");
+    const auto looseWall = run({ "check", file("loose.txt") });
+    CHECK(looseWall.code == 1 && looseWall.has("1,1: TileDecorationHedgeEdge01 looks like a wall"));
+
+    const std::string campaign = (std::filesystem::path(SOKOBAN_TEST_SOURCE_DIR) / "campaign").string();
+    CHECK(run({ "islands", file("one.txt"), "--campaign", campaign }).code == 2);
+    CHECK(run({ "islands", file("two.scr"), "--campaign", campaign }).code == 0 &&
+        readText(file("two.scr")).find("@islands") != std::string::npos);
 
     writeText(file("endless.txt"), "board\nC..\n");
     const auto endless = run({ "check", file("endless.txt") });
@@ -365,6 +431,19 @@ void testCommands()
     CHECK(record("RLRRR").has("'Level' already has a solution with 3 keys."));
     const auto recordings = solution::findRecordings(file("solutions"), two, "Level");
     CHECK(recordings.size() == 1 && recordings.front().run.inputCount == 3);
+
+    // The recording can be played, also on a board that it was not made for.
+    std::string recording;
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(file("solutions"))) {
+        if (entry.path().extension() == ".solution") recording = entry.path().string();
+    }
+    CHECK(run({ "play", file("two.scr"), recording, "--last" }).has("Solved with 3 keys."));
+    CHECK(run({ "play", file("two.scr"), recording, "--crossings" }).text ==
+        "0,0,1 1,0,1\n1,0,1 2,0,1\n2,0,1 3,0,1\nSolved with 3 keys.\n");
+    writeText(file("wider.txt"), "board\nC..E\n....\n");
+    CHECK(run({ "play", file("wider.txt"), recording, "--last" }).has("Solved with 3 keys."));
+    writeText(file("blocked.txt"), "board\nC.#E\n....\n");
+    CHECK(run({ "play", file("blocked.txt"), recording }).code == 1);
 }
 
 void testTileUsage()
@@ -403,6 +482,7 @@ int main()
     testMoveScripts();
     testStateDrawing();
     testHiddenPieces();
+    testLooseWalls();
     testCommands();
     testTileUsage();
     std::cout << (checks - failures) << '/' << checks << " level tool checks passed\n";

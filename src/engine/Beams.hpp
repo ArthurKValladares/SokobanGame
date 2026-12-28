@@ -13,23 +13,24 @@ namespace sokoban::rules {
 // Beams of light.
 //
 // A beam emitter is a pushable unit that casts one beam along its facing,
-// along the layer it stands on while the puzzle has a gem receiver and every
+// along the layer it stands on, or up and down past a vertical mirror, while the puzzle has a gem receiver and every
 // one holds a gem (see beamsPowered). Nothing about a beam is stored: like a
 // gate's openness it is a function of the board and the state, traced when
 // asked for, so pushing an emitter, turning a mirror or sliding a rock across a
 // beam changes it in the same step and undo needs no record of it.
 //
 // What a beam meets decides what it does:
-//   - terrain (ground, intact crumbling floors, walls, cliffs) and organic
+//   - terrain (ground, grates, intact crumbling floors, walls, cliffs) and organic
 //     units (heroes, enemies, crystals, turrets) do not stop it;
 //   - a mirror, plain or magic, turns a beam that enters one of its two
 //     faces a quarter turn, out through the other, and stops one that hits
-//     its back;
+//     its back. One face of a vertical mirror looks up or down;
 //   - a portal's front carries it to the paired portal, as it carries a
 //     turret's fire;
 //   - every other unit (rocks, ice, robots, lily pads, other
 //     emitters) and every other solid thing (a closed gate, a minecart or its
-//     gate, a lectern) stops it. Elevator plates sit below the ray.
+//     gate, a lectern) stops it. Elevator plates sit below the ray, and stop one that comes from
+//     above or below.
 //
 // Every organic unit in a beam has that color's power: a hero, an enemy, a
 // crystal or a turret, whether it takes the step itself or something moves it.
@@ -45,6 +46,27 @@ namespace sokoban::rules {
 // Pink: a move along the light goes to the connected beam's endpoint, following
 // every mirror and portal turn. An open end sends the unit into the void.
 
+// Which way light goes: a side of the board, or straight up or down.
+struct LightDirection {
+    GridPosition3 offset { 0, -1, 0 };
+
+    LightDirection() = default;
+    LightDirection(MoveDirection direction)
+    {
+        const GridPosition side = directionOffset(direction);
+        offset = { side.x, side.y, 0 };
+    }
+    explicit LightDirection(GridPosition3 toNextCell)
+        : offset(toNextCell)
+    {
+    }
+
+    [[nodiscard]] bool vertical() const { return offset.z != 0; }
+    [[nodiscard]] GridPosition3 back() const { return { -offset.x, -offset.y, -offset.z }; }
+
+    bool operator==(const LightDirection&) const = default;
+};
+
 // What ends one straight run of a beam.
 enum class BeamEnd : uint8_t {
     // Left the board with nothing in its way.
@@ -57,19 +79,19 @@ enum class BeamEnd : uint8_t {
     Blocked,
 };
 
-// One straight run. Endpoints use MirrorBeamSegment's convention: a cell and
-// an edge offset, the point being the cell's centre moved half a tile along
+// One straight run. Endpoints are as in MirrorBeamSegment, but a run can also end
+// on the top or bottom of a cell: a cell and an edge offset, the point being the cell's centre moved half a tile along
 // the offset. A run starts on an emitter's front face, at a mirror's centre
 // or on a portal's edge.
 struct BeamSegment {
     BeamColor color = BeamColor::Green;
     // Index in GameState::movables of the emitter this beam comes from.
     std::size_t emitter = 0;
-    MoveDirection direction = MoveDirection::Up;
+    LightDirection direction;
     GridPosition3 from {};
-    GridPosition fromEdge {};
+    GridPosition3 fromEdge {};
     GridPosition3 to {};
-    GridPosition toEdge {};
+    GridPosition3 toEdge {};
     BeamEnd end = BeamEnd::Open;
     // Index of the mirror that turned the beam or of the unit that stopped
     // it. Empty when the board's own geometry stopped it.
@@ -84,7 +106,7 @@ struct BeamSegment {
 struct BeamCell {
     GridPosition3 cell {};
     BeamColor color = BeamColor::Green;
-    MoveDirection direction = MoveDirection::Up;
+    LightDirection direction;
     // Index in BeamTrace::segments of the run that lights this cell.
     std::size_t segment = 0;
     // Solid terrain the beam passes through.
@@ -139,7 +161,7 @@ void traceBeams(const Puzzle& puzzle, const GameState& state, BeamTrace& trace);
     GridPosition3 from, MoveDirection direction);
 
 // Solid terrain as beams and their powers see it includes intact crumbling
-// floors, ground, walls and cliffs. Moving platforms, gates and furniture
+// floors, grates, ground, walls and cliffs. Moving platforms, gates and furniture
 // are separate mechanisms.
 [[nodiscard]] bool cellIsBeamTerrain(
     const Puzzle& puzzle, const GameState& state, GridPosition3 cell);
