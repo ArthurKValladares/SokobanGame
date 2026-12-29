@@ -483,6 +483,18 @@ void testGameplayFrameAllocations()
     // The first presses may still move something; by now nothing can.
     CHECK(!walled.moving());
 
+    // Whether something falls takes a trace of the light and a look at who is
+    // protected. It is asked once for each state and not in every frame.
+    const std::string lit = std::string("C ") + tileTypeToChar(TileType::BeamEmitterPinkEast) + " R ";
+    const Puzzle lamps = loadWithBeamPower({ .layers = { { "......" }, { lit } } }, "light allocation fixture");
+    GameplaySession lampSession;
+    lampSession.reset(lamps);
+    GameplayPresentation lampPresentation;
+    lampPresentation.resetEntities(lampSession.state());
+    checkNoFrameAllocations("idle_update_in_pink_light", [&] {
+        (void)GameplayLoop::update(lamps, lampSession, lampPresentation, {}, 0.05f, false);
+    }, [] { emptyGameplayResultBookkeeping(1); });
+
     const auto previewModel = manifest.playerModel();
     checkNoFrameAllocations("animation_preview_scene", [&] {
         arena.reset();

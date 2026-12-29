@@ -576,6 +576,9 @@ struct MirrorFaces {
 // boundary even though a patrol continues indefinitely.
 [[nodiscard]] bool hasPendingMotion(
     const Puzzle& puzzle, const GameState& state, bool includeRobots = true);
+// The same without what is falling. It takes nothing from the heap, so a frame may ask it.
+[[nodiscard]] bool hasPendingMotionBesidesFalls(
+    const Puzzle& puzzle, const GameState& state, bool includeRobots = true);
 
 struct MirrorBeamSegment {
     GridPosition3 from {};

@@ -716,7 +716,7 @@ void coveredElevatorOffersOneOtherStop()
     CHECK(panel.editor.selectedTile() == TileType::Elevator);
     CHECK(panel.editor.setCell({ 1, 1, 1 }, TileType::Elevator));
     CHECK(panel.editor.setCell({ 1, 1, 1 }, TileType::Rock));
-    CHECK(panel.shows("Walk next to either stop"));
+    CHECK(panel.shows("Stand on it and use Activate"));
     CHECK(panel.shows("Starting layer: 1"));
     CHECK(panel.editor.elevators().size() == 1);
     if (panel.editor.elevators().empty()) return;

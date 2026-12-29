@@ -482,7 +482,7 @@ void aimEmitterUp(RenderFrameData::Tile& tile, TileType type)
     tile.modelTransform = RenderFrameData::ModelTransform {
         .translation = { tile.position.x + tile.size.x * 0.5f, tile.position.y + tile.size.y * 0.5f,
             tile.baseElevation + tile.height * 0.5f },
-        .rotationRadians = { -1.57079632679f, 0.0f, 0.0f },
+        .rotationRadians = { 1.57079632679f, 0.0f, 0.0f },
         .scale = { tile.size.x, tile.size.y, tile.height },
         .pivot = { 0.5f, 0.5f, 0.5f },
     };

@@ -2240,6 +2240,12 @@
       "note": "Blender-authored crystal silhouette with a custom atlas from tools/make_crystals.py."
     },
     {
+      "name": "Tree",
+      "ownership": "retained",
+      "source": "custom/models/scenery/highland_young_pine.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+    },
+    {
       "name": "SkippingCrystal",
       "ownership": "generated",
       "source": "custom/models/skipping_crystal.glb",

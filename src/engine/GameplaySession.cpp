@@ -933,8 +933,10 @@ bool GameplaySession::tryStartNextAction(const Puzzle& puzzle, const Controls& c
         return true;
     }
 
+    // What falls was asked above, once for each state. Asking for it here would do so
+    // in every frame, and following a fall takes from the heap.
     return !readingLectern_ && !autoMotionPaused_ &&
-        rules::hasPendingMotion(puzzle, current) &&
+        rules::hasPendingMotionBesidesFalls(puzzle, current) &&
         tryStartAmbientMotion(puzzle) == StartOutcome::Started;
 }
 

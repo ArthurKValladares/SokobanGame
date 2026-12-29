@@ -856,6 +856,20 @@ void testGroundIsBakedThroughTheSplatPath()
     }
 }
 
+void testUpwardLampsPointUp()
+{
+    TEST("upwardLampsPointUp");
+    for (const TileType lamp : { TileType::BeamEmitterGreenUp, TileType::BeamEmitterPinkUp }) {
+        const auto tile = tileThumbnails::buildBakeFrame(lamp, testManifest(), testSettings()).tiles.back();
+        const auto transform = IsoScenePreparer::modelTransformPoints(tile);
+        // A lamp that shines down the board, at no turns, shines along local +Y.
+        const Vec3 front = transform.yPoint - transform.origin;
+        CHECK(std::abs(front.x) < 0.0001f);
+        CHECK(std::abs(front.y) < 0.0001f);
+        CHECK(front.z > 0.5f);
+    }
+}
+
 void testLecternsBakeAllCardinalDirections()
 {
     TEST("lecternsBakeAllCardinalDirections");
@@ -1813,6 +1827,7 @@ int main()
     testEnemyGateBakesDistinctFramedEnergyAndFadesInGameplay();
     testGroundIsBakedThroughTheSplatPath();
     testMirrorsBakeAtTheirOwnOrientation();
+    testUpwardLampsPointUp();
     testLecternsBakeAllCardinalDirections();
     testConveyorsBakeRotatedAndAtBeltHeight();
     testSubjectMatchesTheTileTheEditorDraws();

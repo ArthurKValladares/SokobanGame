@@ -113,14 +113,13 @@ Small helpers that several of them share: `Math.hpp` (vectors, curves, angles,
   - In the Maker, New 12 "In Step" and New 16 "By Lamplight" can no longer be
     solved. A repaired board for New 12 is in the level design document. New 16
     rests on a lamp that follows the Bard, and there is no repair for it.
-  - Not seen on a screen yet: the tree (a pine that was in the assets already),
-    the lamp that shines up (the usual lamp, laid on its back), a raft with its
-    load, falls layer by layer, and running. The gamepad defaults for the three
-    time actions are a guess. The Maker has no way to set the `enemyArea` of a
-    gate; it is for the board file.
-  - This was built and tested with Clang on Linux, without the asset packs. The
-    suites that need those did not run there. The Windows build has not been
-    tried.
+  - Looked at on a screen: the tree (a pine that was in the assets already), the
+    lamp that shines up (the usual lamp, laid on its back) and a gate over an
+    End. Not yet: a raft with its load, falls layer by layer, and running. The
+    gamepad defaults for the three time actions are a guess. Only the developer
+    editor can set the `enemyArea` of a gate, not the Maker.
+  - Built and tested with MSVC on Windows and with Clang on Linux. Of the
+    suites only `sunken_object_shorelines` fails, as it did before.
 - Nine test levels with vertical mirrors and grates, 2026-12-29, at the owner's
   asking: New 31 to 39, which only the Maker has. The ideas, the drawings and
   what we learned are in [docs/level-design.md](docs/level-design.md). The owner
@@ -2525,6 +2524,9 @@ local edits to the bundled campaign under the save directory.
   and `applySupportChanges` closes and opens the gates and lets what remains
   answer. What lands on a hero, an enemy or a turret kills it, unless that came
   down in the same layer. A rule that takes support away has nothing to call.
+  Whether anything falls can take a trace of the light, which allocates, so a
+  frame must not ask it. The session asks once for each state (`tryStartFalls`)
+  and uses `hasPendingMotionBesidesFalls` in its frame.
   - The rules can end a step in two ways. `rules::step` lets everything come to
     rest. `scopedStep` with `leavesFalling` ends while things are in the air,
     and `fallWithEvents` goes one layer further. The live game uses the second:

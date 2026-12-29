@@ -707,17 +707,22 @@ bool skipsOverWater(const Puzzle& puzzle, const GameState& state, UnitAt unit)
         isUnfilledWater(puzzle, state, stone.cell);
 }
 
-// What becomes of a live unit in its cell within one layer. Most units stand on
-// solid ground, which only green and pink light open, and need no closer look.
-FallResult nextFall(const Puzzle& puzzle, const GameState& state, UnitAt unit)
+// Whether a live unit stays in its cell without a closer look. Most stand on
+// solid ground, which only green and pink light open.
+bool standsFirm(const Puzzle& puzzle, const GameState& state, UnitAt unit)
 {
     const GridPosition3 cell = unitCell(state, unit);
     const bool onGround = cell.z > 0 && !hasLiveBeamEmitter(state, BeamColor::Green) &&
         !hasLiveBeamEmitter(state, BeamColor::Pink) &&
         tileTypeIsSolidBlock(liveTileAt(puzzle, state, { cell.x, cell.y, cell.z - 1 }));
-    if (onGround || isUnitLocked(puzzle, state, cell) || skipsOverWater(puzzle, state, unit)) {
-        return { .cell = cell };
-    }
+    return onGround || isUnitLocked(puzzle, state, cell) || skipsOverWater(puzzle, state, unit);
+}
+
+// What becomes of a live unit in its cell within one layer.
+FallResult nextFall(const Puzzle& puzzle, const GameState& state, UnitAt unit)
+{
+    const GridPosition3 cell = unitCell(state, unit);
+    if (standsFirm(puzzle, state, unit)) return { .cell = cell };
     return unitFallTarget(puzzle, state, unit, cell, oneLayer);
 }
 
@@ -732,7 +737,8 @@ bool keepsHeading(const Puzzle& puzzle, const GameState& state,
 
 bool isFalling(const Puzzle& puzzle, const GameState& state, UnitAt unit)
 {
-    return isLive(state, unit) && !nextFall(puzzle, state, unit).restsAt(unitCell(state, unit));
+    return isLive(state, unit) && !standsFirm(puzzle, state, unit) &&
+        !nextFall(puzzle, state, unit).restsAt(unitCell(state, unit));
 }
 
 bool turretHasLineOfSight(const Puzzle& puzzle, const GameState& state, GridPosition3 turret,
@@ -2757,7 +2763,7 @@ std::optional<EntityTarget> foeKilledBeside(
     return killed;
 }
 
-bool hasPendingMotion(const Puzzle& puzzle, const GameState& state, bool includeRobots)
+bool hasPendingMotionBesidesFalls(const Puzzle& puzzle, const GameState& state, bool includeRobots)
 {
     const auto moves = [&](const auto& unit) {
         bool patrols = false;
@@ -2769,10 +2775,15 @@ bool hasPendingMotion(const Puzzle& puzzle, const GameState& state, bool include
     };
     return std::ranges::any_of(state.players, moves) ||
         std::ranges::any_of(state.movables, moves) ||
-        std::ranges::any_of(state.enemies, moves) || anythingFalls(puzzle, state) ||
+        std::ranges::any_of(state.enemies, moves) ||
         visitMutuallyFacingTurrets(
             puzzle, state, [](std::size_t, std::size_t) { return true; }) ||
         visitEnemyFoes(state, [](std::size_t, UnitAt) { return true; });
+}
+
+bool hasPendingMotion(const Puzzle& puzzle, const GameState& state, bool includeRobots)
+{
+    return hasPendingMotionBesidesFalls(puzzle, state, includeRobots) || anythingFalls(puzzle, state);
 }
 
 namespace {

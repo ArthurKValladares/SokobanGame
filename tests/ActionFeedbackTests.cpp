@@ -876,29 +876,27 @@ void testTurningAwayBeforeTheWallCancelsItsBump()
     CHECK(!board.session.state().players[0].dead);
 }
 
-void testWalkingOffTheBoardFallsWithoutABumpOrDust()
+void testAHeroOnlyLeansAtTheEdgeOfTheBoard()
 {
-    TEST("walkingOffTheBoardFallsWithoutABumpOrDust");
-    // Open sky permits the step and an unsupported fall. There is no
-    // obstacle to lean against and no surface for a dusty landing.
+    TEST("aHeroOnlyLeansAtTheEdgeOfTheBoard");
+    // A hero does not walk to a fall that would kill it. It leans that way
+    // once, and there is no obstacle to shove at or to raise dust from.
     Board board(makePuzzle({ { ".." }, { "C " } }));
     const GameState before = board.session.state();
     const GameplayLoop::InputFrame pressLeft { .left = { .pressed = true, .down = true } };
     CHECK(board.update(pressLeft, frameSeconds).empty());
-    CHECK(board.session.state() == before);
-    CHECK(board.session.moving());
-    CHECK(board.session.projectedState().players[0].cell == GridPosition3({ -1, 0, 0 }));
-    CHECK(board.session.projectedState().players[0].dead);
+    bool leaned = board.bumpOffset().x < 0.0f;
     for (int frame = 0; frame < 60; ++frame) {
+        CHECK(!board.session.moving());
         CHECK(board.update({ .left = { .down = true } }, frameSeconds).empty());
-        CHECK(board.bumpOffset() == Vec2());
+        leaned = leaned || board.bumpOffset().x < 0.0f;
         CHECK(board.shoveTurn() == 0.0f);
         CHECK(board.animation() != AnimationUse::PlayerPush);
     }
-    CHECK(!board.session.moving());
-    CHECK(board.session.state().players[0].cell == GridPosition3({ -1, 0, 0 }));
-    CHECK(board.session.state().players[0].dead);
-    CHECK(board.session.playerMoveCount() == 1);
+    CHECK(leaned);
+    CHECK(board.bumpOffset() == Vec2());
+    CHECK(board.session.state() == before);
+    CHECK(board.session.playerMoveCount() == 0);
 }
 
 void testSessionReportsBlockedStepsWithoutKeepingThem()
@@ -1313,7 +1311,7 @@ int main()
     testAHeroLeftAloneGoesOnFacingWhatItShoved();
     testHeldDirectionBumpsWhenTheWalkEndsAtAWall();
     testTurningAwayBeforeTheWallCancelsItsBump();
-    testWalkingOffTheBoardFallsWithoutABumpOrDust();
+    testAHeroOnlyLeansAtTheEdgeOfTheBoard();
     testSessionReportsBlockedStepsWithoutKeepingThem();
     testCuesBecomeDust(AssetManifest::loadFromFile(testAssetRoot() / "manifest.json"));
     const ShippedHeroes shipped(testAssetRoot());
