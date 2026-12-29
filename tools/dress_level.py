@@ -244,10 +244,10 @@ class Board:
     def __init__(self, header, layers):
         self.layers = layers
         self.water = value_of(header, 'water')
-        # Floor that breaks and leaves what stood on it in the air, and portals,
-        # whose rings stand on an edge themselves.
+        # Floor that breaks and leaves what stood on it in the air, bars that
+        # nothing grows on, and portals, whose rings stand on an edge themselves.
         self.kept_bare = {tuple(json.loads(line.split(' ', 1)[1])['cell']) for line in header
-                          if line.startswith(('@crumble ', '@portal '))}
+                          if line.startswith(('@crumble ', '@grate ', '@portal '))}
         self.depth = len(layers)
         self.height = max(len(rows) for rows in layers)
         self.width = max(len(row) for rows in layers for row in rows)

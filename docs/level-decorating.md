@@ -76,7 +76,7 @@ people, and they stand where the puzzle needs them.
 
 ## What we concluded
 
-Best guesses, from dressing the campaign and New 1 to 30. The owner has not
+Best guesses, from dressing the campaign and New 1 to 39. The owner has not
 judged them one by one.
 
 ### The puzzle is read first
@@ -87,6 +87,9 @@ judged them one by one.
   snow or grass. Beams are at their best at dusk, at night or over water.
 - **Nothing in front.** No fence and no wall on the side towards the camera. Low
   plants are fine there.
+- **Bars stay bare.** Nothing grows on a grate, and what lies on it hides what comes
+  through. The face of a high part stands behind the bars, so give it a rock that is
+  darker or lighter than they are.
 - **Bare floor is good.** The middle is where people walk. Decorate the rim, and
   leave the cells round a piece empty.
 - **Steps can be seen.** The face of a ledge that drops away from the camera is
@@ -179,16 +182,16 @@ into its `.solution` file: `solution_replay` prints it.
 
 | Biome | New levels |
 | --- | --- |
-| Meadow, farm, garden | 1, 29 · 5 · 8, 20 |
-| Forest, forest at night, autumn | 24 · 16 · 18 |
-| Bog, jungle, temple | 26 · 9, 21 · 4, 27 |
-| Marble, highland, steppe | 12 · 3, 22 · 10, 30 |
-| Canyon, desert, desert at dusk, volcano | 2 · 14 · 17 · 25 |
-| Beach, coast in the mist | 6 · 15 |
-| Snow, polar night, alpine, frost | 11, 19 · 23 · 13 · 7, 28 |
+| Meadow, farm, garden | 1, 29 · 5, 31 · 8, 20 |
+| Forest, forest at night, autumn | 24 · 16, 34 · 18, 36 |
+| Bog, jungle, temple | 26, 39 · 9, 21 · 4, 27 |
+| Marble, highland, steppe | 12, 32 · 3, 22 · 10, 30 |
+| Canyon, desert, desert at dusk, volcano | 2 · 14, 38 · 17 · 25 |
+| Beach, coast in the mist | 6, 33 · 15 |
+| Snow, polar night, alpine, frost | 11, 19 · 23, 37 · 13, 35 · 7, 28 |
 
-Fireflies are in 16, the polar lights in 23, light ash in 25, snowfall in 11,
-leaves in 18, petals in 20, gusts in 10 and sun breaks in 2.
+Fireflies are in 16 and 34, the polar lights in 23 and 37, light ash in 25, snowfall in
+11, leaves in 18 and 36, petals in 20, gusts in 10 and sun breaks in 2.
 
 ## What went wrong before
 

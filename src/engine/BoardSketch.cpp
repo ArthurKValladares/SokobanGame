@@ -854,16 +854,17 @@ char BoardStateDrawing::symbolAt(const GameState& state, GridPosition3 cell)
         return state.players.size() == 1 ? heroSymbol : symbolFor(name);
     }
     for (const auto& unit : state.movables) {
-        if (unit.dead || unit.cell != cell) continue;
-        if (unit.fallen) return sunken;
+        if (unit.dead || unit.fallen || unit.cell != cell) continue;
         const auto index = static_cast<std::size_t>(&unit - state.movables.data());
         // A hero that turned to crystal is a unit that the board began without.
         const auto color = index < puzzle_.movableTiles().size() ? puzzle_.movableLinkColor(index) : std::nullopt;
         return symbolFor(describe(rotateTileType(unit.type, unit.quarterTurns), color));
     }
     for (const auto& enemy : state.enemies) {
-        if (!enemy.dead && enemy.cell == cell) return enemy.fallen ? sunken : symbolFor("enemy");
+        if (!enemy.dead && !enemy.fallen && enemy.cell == cell) return symbolFor("enemy");
     }
+    // Under all that stands on it.
+    if (rules::fallenMovableAt(state, cell) || rules::fallenEnemyAt(state, cell)) return sunken;
     for (std::size_t index = 0; index < puzzle_.pistons().size(); ++index) {
         if (index < state.pistons.size() && state.pistons[index].extended &&
             rules::pistonHeadCell(puzzle_, puzzle_.pistons()[index]) == cell) {
@@ -887,7 +888,6 @@ char BoardStateDrawing::symbolAt(const GameState& state, GridPosition3 cell)
     for (const auto& hero : state.players) {
         if (hero.dead && hero.cell == below) return deadHero;
     }
-    if (rules::fallenMovableAt(state, below) || rules::fallenEnemyAt(state, below)) return sunken;
     const TileType floor = rules::supportingTileAt(puzzle_, state, cell).value_or(TileType::Air);
     if (floor == TileType::Air) return cell.z == walkingLayer ? '_' : ' ';
     if (tileTypeIsWater(floor)) return '=';

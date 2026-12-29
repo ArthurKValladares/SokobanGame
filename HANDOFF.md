@@ -91,6 +91,24 @@ Small helpers that several of them share: `Math.hpp` (vectors, curves, angles,
 
 ## Current validation and limitations
 
+- Nine test levels with vertical mirrors and grates, 2026-12-29, at the owner's
+  asking: New 31 to 39, which only the Maker has. The ideas, the drawings and
+  what we learned are in [docs/level-design.md](docs/level-design.md). The owner
+  has not judged them yet. They play no upward piston and no pink beam.
+  - Two faults of the rules came up on the way and were fixed the same day, at
+    the owner's word: a unit that stood on another stayed in the air when a
+    mirror took the lower one away, and when the lower one sank. The cause of
+    the second was that a sunken body still counted as something to land on one
+    cell above its own, so a hero or a rock that came off a ledge onto a sunken
+    rock floated too. The load of a pushed enemy and of a hero that turns to
+    crystal over a gap had the same fault. An End on a rock that sinks is now in
+    the cell of that rock (`endCell`). Every recorded solution of the campaign
+    and of New 1 to 39 still solves its level, and the shortest solutions that
+    the solver finds are as long as before.
+  - Left as it was: when a hero loses the protection of a Cleric over a gap and
+    lands alive, what it carries stays in the air. Dropping it like any other
+    load would crush the hero, and the owner has not been asked about that.
+  - `tools/dress_level.py` leaves grates bare.
 - Vertical mirrors and grate flooring, 2026-12-28, at the owner's asking.
   Four mirrors that turn light, and for the magic two also organic units,
   between a side and straight up or down, and a floor of bars that reflections
@@ -2457,6 +2475,9 @@ local edits to the bundled campaign under the save directory.
   compares `unitsHeldInLight` before and after a change to drop what was let
   go, because a unit that a bard holds over a gap must keep floating.
   `unlockGatesUnderfoot` is red light on what stands on a gate.
+  Only live units hold up what is above them. A unit that sinks, dies or goes
+  away without its load calls `queueUnsupportedRiders` with the cell it held,
+  and the next `applySupportChanges` drops what stood there.
   `unitsSinkingInLight` drops what stood on terrain that green light has now
   opened. Nothing passes the terrain of layer 0. `verticalTerrainEnd` says
   where a pink run ends that leaves the board through terrain.

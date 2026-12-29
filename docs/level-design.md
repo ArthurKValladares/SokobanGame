@@ -64,6 +64,15 @@ rules as settled and the findings as the best guess so far.
 | New 28 | the Engineer and the Paladin, orange light | 67 | 11 | 46 | 11 | 23 | 78% | none yet |
 | New 29 | the Paladin and the Thief on crumbling floor | 70 | 12 | 33 | 7 | 14 | 72% | none yet |
 | New 30 | copies of the Paladin, magic mirrors | about 60 | 10 | 21 | not measured | not measured | not measured | none yet |
+| New 31 | an upward mirror and a grate, a rock upstairs | 34 | 5 | 26 | 5 | 7 | 68% | none yet |
+| New 32 | an upward mirror, a crystal, a plate on the grate | 39 | 5 | 20 | 10 | 12 | 51% | none yet |
+| New 33 | an upward mirror as a step, water | 41 | 8 | 32 | 11 | 13 | 86% | none yet |
+| New 34 | an upward mirror and a grate, orange light | 49 | 7 | 23 | 4 | 11 | 88% | none yet |
+| New 35 | an upward mirror and a grate, crumbling floor upstairs | 61 | 10 | 29 | 11 | 15 | 83% | none yet |
+| New 36 | an upward mirror and two grates, the Thief | 76 | 12 | 48 | 5 | 8 | 82% | none yet |
+| New 37 | an upward and a level mirror, a grate, copies of the Paladin | about 84 | 12 | 29 | not measured | not measured | not measured | none yet |
+| New 38 | an upward mirror and a grate, enemies and a turret on two floors | 98 | 15 | 62 | 18 | 25 | 76% | none yet |
+| New 39 | an upward mirror and two grates, crystals, a trapdoor | 99 | 16 | 61 | 13 | 23 | 80% | none yet |
 
 - **Difficulty** is the measure of [How hard is it](#how-hard-is-it). 100 is as hard
   as levels should be.
@@ -333,11 +342,282 @@ What we learned from making them:
   the left. Another board like it lost a third when its right bank got wider, because the
   Paladin could then walk around the rock.
 
+## The seventh set
+
+Asked for: "a new batch of levels focused on that mechanic together with a variety of
+other mechanics that you think play well with it", the mechanic being vertical mirrors and
+grates, "at 9 puzzles, 3 easy, 3 medium, 3 hard". Not judged yet. We took easy as a
+difficulty of about 30 to 45, medium as 45 to 80 and hard as 80 to 100.
+
+Every group is one level: the ground floor, the layer above it and the one above that.
+`%` ground, `:` a grate, `_` nothing to stand on, `=` water, `f` crumbling floor. `m`, `n` and
+`o` are magic mirrors that look up and to the south, west and east, `i` is a level one for
+south and east. `c` crystal, `p` and `D` a second color of plate and gate, `a` an orange lamp to
+the east, `g` a gem on its receiver, `N` enemy, `T` a turret to the west, `X` an enemy gate. The
+gate at the way out is two tiles high.
+
+```text
+New 31                       New 32                         New 33
+
+%%%%%%%  %%%%%%%  .......    __....%%  ......%%  ........   %%%..=...  .........
+%%%%%%%  %%%%%%%  .R.....    __...n%%  ......%%  ........   %%%..=...  ..R......
+..m....  ...:...  .......    __C.c.%%  ......%%  ........   .o...=...  .........
+...P...  .......  .......    EG....%%  .G....%%  ........   .C...=...  .........
+....C..  .......  .......    __....%%  ......%%  ........   .....=.%%  .........
+.......  .......  .......    __....%%  ......%%  ........   .....=.%%  .......E.
+___G___  ...G...  .......    __....%%  .....:%%  .....P..
+___E___  .......  .......
+
+New 34                                 New 35                            New 36
+
+%%%%.%%%%_  %%%%.%%%%.  ..........   __.......  ..fffffff  .........   %%%%%%%  %%%%%%%  .PR..GE
+%%%%.%%%%_  %%%%.%%%%.  ......E...   __.......  ..fffffff  .......R.   ..m.R..  ..:.:..  .......
+.....n....  ..........  ..........   __.......  .....:...  .........   .....P.  .......  .......
+a.........  ......:...  ..........   __.Pm.P..  .........  .........   .......  .......  .......
+.C........  ..........  ..........   EG.......  .G.......  .........   ...C...  .......  .......
+.........g  ..........  ..........   __..C....  .........  .........   .......  .......  .......
+
+New 37                     New 38                           New 39
+
+%%%%%%_  %%%%%%.  E......  _%%%%%%%  .%%%%%%%  ..T.....   %%%%%%%__  %%%%%%%..  ....cp...
+%%%%%%_  %%%%%%.  .......  _%%%%%%%  .%%%%%%%  .......N   %%%%%%%__  %%%%%%%..  P........
+..C.n..  ..:....  .......  ........  .......:  ........   .......__  .D..:....  .........
+..i..E.  .......  .......  .....R..  ........  ........   .C.....__  .:.......  .........
+.......  .......  .......  ...n.N..  ........  ........   .p..mc.__  .........  .........
+                           C.......  ........  ........   .......GE  .......G.  .........
+                           ....X...  ....X...  ........
+                           ____E___  ........  ........
+```
+
+- New 31: what has to come down is upstairs. The mirror takes the hero up, and has to stand
+  where it brings them out on the right side of the rock.
+  `ULLLURDDRAUULLLDRRURDDDDDDD`
+- New 32: the plate lies on the bars, and the hero has to be somewhere else when it is
+  pressed. So the crystal goes up in their place: it has to be two tiles from the mirror,
+  and the nearest thing in front of it. `UURRRDDDDDUUULULDDDDUULALL`
+- New 33: without bars above it, a mirror puts the hero on top of itself, one step higher.
+  It is the way up to the rock, and has to come along over the water for the way up to the
+  goal. `RUAURURDRDDLLURRDLLLLURRRRRRURDRDADD`
+- New 34: the light goes through the mirror the same way as the hero, so both arrive
+  upstairs together, and the light carries the hero over the gap.
+  `RURUDARLRDLUDLLDRUDLDRLAU`
+- New 35: every tile upstairs holds once. The rock has to come down in one trip, and the
+  second plate needs the mirror that brought the hero up.
+  `ULURDRUDAUURRDDRDLULLLULDLDDLL`
+- New 36: the Thief only pulls, and there is a plate on each floor. Which bars the mirror
+  stands under decides from which side the Thief gets to a rock.
+  `UURDDDLUUUURRDDLAULRDLLLDDRAULLDDDRRRRUULRRDRDLLAURR`
+- New 37: a goal on each floor and one hero. The copies walk together, and every use of the
+  mirrors decides again who is on which floor.
+  `RDDLURUALLDRRUUARULLAUUDLLURRRLLLADU`
+- New 38: enemies kill each other, but these two live on different floors. The mirror takes
+  one of them to the other. The turret upstairs then has only a back that is safe.
+  `RRRULUURRRDLDLLURRRURDDULADRRDDLUDLAUURDRUULAULAULLLLLUDDDDDDRRD`
+- New 39: the trapdoor is open only while a crystal holds the plate below. So the mirror takes
+  the crystal from that plate up through the open door, and the door shuts under it and is
+  the floor it stands on. From there it can be pushed on, and from the bars next to it not.
+  `RRRRDLLLDLUDAUUURRRDDDDRRDLLLLUALUDADAULRRRDDRAULLLDDRRRDDRRRR`
+
+`solve` does not come to an end on New 37, for the reason New 30 has. Its length is sure. The
+difficulty is that of our own copy of the rules, which leaves out some of the ways in which
+copies can get into each other's way. `rate` has 67 for it, from a part of the positions.
+
+What we learned from making them:
+
+- **A mirror is a step.** Whoever stands next to it without bars above comes out on top of
+  it, one layer higher, and can walk from there over anything one tile high. The first
+  boards with enemies were all solved by climbing over the gate. So a gate on the way out is
+  two tiles high wherever a hero could get beside it with a mirror.
+- **Two layers of ground make an upstairs that needs the bars, one makes a ledge that needs
+  the step.** Do not mix both in one level: the player learns one of them at a time.
+- **Bars are the door, and the mirror is the lift.** Two pairs of bars and one mirror make
+  a level out of where the lift is. Eight of the nine have a single mirror.
+- **The place on the bars stays free only if nothing gets there first.** The nearest thing in
+  front of the mirror goes up. That is a rule to build on: New 32 is only about that.
+- **Keep the high part at the back or at a side**, and have no upward mirror look away from
+  the camera. What stands straight behind a mirror or under the bars cannot be seen well. Turn
+  or flip the whole board then, as we did with New 32 and New 38: it plays the same.
+- **What stands on a crystal falls when a mirror takes the crystal away**, and a rock on top
+  of another comes down onto it when that one sinks. Both stayed in the air until 2026-12-29,
+  which these levels brought to light. So a rock can now be let down by taking away what it
+  stands on, and two rocks on top of each other fill two tiles of water. No level uses
+  either yet.
+
+## What another game's puzzles taught us
+
+The owner looked for one more way to make better puzzles, and saved 135 puzzles of *Order
+of the Sinking Star* with a solution for each. This section is what we concluded from them,
+and nothing in it is the owner's word yet. [sinking-star-puzzles.md](sinking-star-puzzles.md)
+has what every single one is about and lists them by idea, so they need not be read again.
+That file is long and not in git, so it is only on the owner's computer.
+The names here are short for its headings: Hauling, Mirrors, Water and Depth are the areas
+*Heroes of* and *Heroes and*, Isles is *The Mirror Isles*, Buttons is *Mirrors and Buttons*
+and Endpoints is *Vertical Endpoints*. The boards are someone else's work: take the ideas,
+and never a board.
+
+### Ideas that work in our game today
+
+- **No lock at all.** 71 of the 135 have neither plates nor gates. Getting to the goal is
+  the whole puzzle. Of the 27 levels drawn above, 23 have a gate, so a set without any
+  would be a change.
+- **One surprise, then stop.** In Isles 9 nothing is ever pushed, and the question is only
+  where to stand. Hauling 10 (9 moves), Hauling 21 (12) and Mirrors 21 (13) are as short.
+  They show an idea before a larger level uses it.
+- **The same room for another hero.** Hauling 17 and 21 are one board, cell for cell: the
+  Thief pulls a way through in 24 moves, and the Knight pushes one in 12. The player knows
+  the room, so all there is to learn is the hero.
+- **Every piece has a job, and gets reused.** Half of the puzzles have three movable pieces
+  or fewer. In 61 of them a piece goes back to a cell that it had left.
+- **Danger is the floor plan.** The Cleric crosses open water in a turret's line or beside
+  an enemy, so the threats are a map of paths (Water 2 and 5, Mirrors 8). Nothing on those
+  boards ever changes.
+- **One moves the turret, the other walks in its line.** The road goes along with the hero
+  who is on it (Water 4).
+- **Take an enemy along.** Next to the Cleric an enemy keeps her and her neighbor up, so
+  the Knight pushes the three over the water together, and leaves the enemy on the other
+  bank (Water 9). In Depth 13 the same trick keeps them from pressing a plate that must not
+  be pressed.
+- **Trade from the plate.** The Witch stands on the plate and swaps, and the crystal comes
+  to lie on it in her place (Hauling 11 and 12, Water 17).
+- **Send the floor ahead.** The magic mirror throws a crystal into the water first, and then
+  the hero onto the same tile (Isles 3, 5, 20, 21 and 22, Mirrors 16).
+- **A causeway for the mirror.** Water is filled so that the mirror can come along. The hero
+  did not need it (Isles 7, 8 and 14).
+- **A chain of throws.** Where one mirror puts the hero, the next one sees them, so three
+  presses in a row cross the board (Isles 2, Mirrors 21).
+- **A switch from far away.** A magic mirror throws a crystal on and off the one plate. Half
+  of the gates open when it is pressed and half when it is not, so the hero walks, presses,
+  and walks on (Mirrors 12).
+- **A supply that runs out.** Every use of the mirror takes one crystal out of a row of
+  five, and the last one has to land where it makes the way (Mirrors 17).
+- **A closing gate clears the way.** What stands in an open gate is in the way until the
+  gate is closed on it. In Hauling 9 it is a crystal, and in Mirrors 15 the mirror itself,
+  which takes some courage.
+- **Fill the light.** Something that stands in a pink beam where the beam would put the hero
+  makes the beam a floor. The crystals for it are pushed over an edge into the light, which
+  takes them there (Endpoints 4 and 11).
+
+The best to study as boards are the hardest that could be rated: Hauling 6 (97), Mirrors 12
+(84), Hauling 15 (75), Isles 17 (74) and Isles 20 (72).
+
+### Next to our levels
+
+48 of the 135 can be finished in our game with the saved solution, and `rate` came to an end
+for 35 of those, most of them from Hauling and Isles. The middle values:
+
+| | Their 35 | New 11 to 39 |
+| --- | --- | --- |
+| Difficulty | 44 | 76 |
+| Actions | 8 | 12 |
+| Moves | 35 | 46 |
+| Changes | 9.5 | 13 |
+
+So ours are harder by our own measure, and nine of the 35 reach the 60 that we aim at. That
+is no verdict on them: many are there to show one new thing, which the measure does not
+see. Over all 135 the saved solution has 67 moves in the middle, and about two thirds of
+the moves are walking.
+
+### What that game has and ours does not
+
+- **Trees.** The Druid turns a crystal into a tree and back. A tree cannot be pushed, can be
+  stood on, and never falls, so one that is made while the crystal is falling stays in the
+  air as a step (Depth 6 and 7). 14 puzzles use trees. It is the piece most worth copying.
+- **A gate on the goal itself.** 20 puzzles have one, and need no corridor in front of the
+  goal. `sokoban_level_tool` refuses to draw it.
+- **Gates that lift** what stands on them. Ours destroy it (Buttons 3 and 4, Depth 4,
+  Endpoints 12).
+- **Time during a fall.** Others can act while something falls (Depth 6, 7, 9 and 18,
+  Endpoints 2).
+- **A raft.** The Bard still moves a crystal that has sunk, with whoever stands on it (Water
+  15, 16, 21, 22 and 23).
+- Used once or twice: enemy gates that count the enemies of their own room (Mirrors 18), a
+  plate under water (Water 1), a lamp that shines straight up (Endpoints 12), an elevator
+  that is called (Depth 20).
+
+### What works differently there
+
+We played 8,217 of their moves with our rules, and 7,555 of them (92%) end in the same board.
+These are the reasons for the others. The last column counts the moves, and the puzzles they
+are from.
+
+| Mechanic | There | Here | Moves (puzzles) |
+| --- | --- | --- | --- |
+| Turret fire | Bends at plain mirrors, as light does | Stopped by mirrors | 115 (2) |
+| Bard | Moves other heroes too | Moves objects and enemies only | 97 (6) |
+| Thief | Pulls heroes too | Pulls objects only | 93 (13) |
+| Witch | Swaps with heroes too | Heroes block her line | 51 (13) |
+| Copies at the shore | Do not walk into water, so a shore is a wall | Walk in and drown | 30 (5) |
+| What the Bard moves over a gap or water | Falls at once | Floats while the Bard moves it | 29 (8) |
+| Falling | Takes time | Is over at once | 18 (7) |
+| Witch and mirrors | Her line bends at the front of a mirror, and she swaps with one seen from behind | Swaps with any mirror | 17 (5) |
+| Several magic mirrors | Every one that sees a thing acts, so a crystal can become two | Only the nearest acts, and two at the same distance copy heroes only | 17 (6) |
+| Turret in a magic mirror | Turns, as its image does | Keeps its direction | 17 (2) |
+| Pink light | Holds a unit when anything is where the beam would take it, and lifts one from the floor | Holds only when a unit is there, and catches only what falls | 15 (4) |
+| Bard and tools | Leaves mirrors, lamps and gems | Moves them | 10 (2) |
+| Falling block | Crushes the enemy or turret it lands on | Comes to rest on top | 8 (4) |
+| Cleric in a fall | An attack on a lower layer catches her | Only where she lands | 6 (1) |
+| Druid | Turns turrets to crystal too | Heroes and enemies only | 5 (1) |
+| Bard's reach | Two layers up and down | One layer | 3 (2) |
+| Image and plain mirror | Is sent round the corner | Is blocked | 3 (1) |
+
+Another 8 come from rafts and gates that lift, 5 from the second fault below, 3 from a mistake
+in our conversion, and 2 are not explained. The 110 that are left over are all in Mirrors 18,
+where other gates are open because of the enemy gates by room. 2,188 moves could not be set
+up in our game at all, half of them because of trees. All of this is what the wiki recorded,
+and nobody has checked it in that game itself.
+
+**Two of these are worth a try.** If plain mirrors bend everything that goes along a line,
+one rule serves light, turrets, the Witch and magic images. And if the Witch, the Thief and
+the Bard can move heroes, most of the team puzzles there become possible here. Both can
+break or shorten levels that exist, so every one of them has to be solved again first. The
+owner has not decided on either.
+
+### Two likely faults found on the way
+
+Both can be seen with `sokoban_level_tool play`. Nothing was changed.
+
+- **A crystal stands on water or in the air.** The Witch floats beside a Cleric who is under
+  fire and swaps with a crystal on land. It is put where she was and stays there as a full
+  block. It should sink or fall. `resolveWitchSwap` in `Rules.cpp` does not let it. First
+  board, moves `CU`.
+- **A loaded hero cannot push a loaded block.** With a crystal on the hero's head a bare
+  crystal can be pushed, and without one a crystal that carries another. Both together do
+  nothing. `ridersCanMove` seems to count the upper crystal as in the way, although it moves
+  along. Second board, move `R`.
+
+```text
+key C  witch on water
+key c  cleric on water
+key T  turret east
+key K  crystal
+board
+....K...
+........
+..====..
+T.=cC=..
+..====..
+......E.
+```
+
+```text
+key K  crystal
+board
+.....
+.CK..
+....E
+above
+.....
+.KK..
+.....
+```
+
 ## How to make one
 
 1. Count what the campaign and the newer levels use, and pick a mechanic or a
    pair that is rare.
 2. Write the idea in one sentence, as a consequence the player will discover.
+   [Ideas that work in our game today](#ideas-that-work-in-our-game-today) has some to start
+   from.
 3. Fix a clean outline with room to walk in: a room, or two islands. Keep the shape fixed and
    move only the pieces.
 4. Search. Try many placements, `rate` them, and keep those with a difficulty near
@@ -416,6 +696,13 @@ What we learned from making them:
 - An enemy that the Druid turns back does not attack before the next move.
 - A hero that two magic mirrors see from the same distance comes out of both. The copies
   can be copied again, and those that meet become one.
+- A mirror that looks up takes the nearest thing on its open side, and puts it as far up as it
+  was away. Bars right above the mirror fill the first place, so stand two tiles away to
+  arrive on top of them. Beams go the same way as the heroes.
+- A magic mirror that is pushed into water fills it, like a rock. In eight of the Sinking
+  Star puzzles that makes a shorter way than the saved solution, so look for it wherever
+  one stands near water.
+- What a mirror brings into the line of a turret is shot only after the next step.
 - Linked things each move if they can. When one is blocked the others still
   move, which is how the distance between them changes.
 
@@ -441,6 +728,12 @@ ice and a rock through portals, where the pistons were not needed.
 Tried for the sixth set: the Druid and the Cleric on islands with no enemy in the gaps,
 of which none could be solved; rocks in the two rooms of New 30, and a strip of
 crumbling tiles between two wide banks, which both had too many positions to search.
+
+Tried for the seventh set: two mirrors on top of each other as a periscope, which is
+a pretty sight, but the way through was always plain; the Witch upstairs; two heroes on two
+floors; an orange lamp together with rocks that fill the gap, which then did not need the
+light. Not tried: downward mirrors as the main thing, upward pistons, and the pink beam on a
+fall.
 
 A Bard level needs a closed room without gaps. What the Bard carries over a gap
 floats there, and the best boards with gaps all used that.

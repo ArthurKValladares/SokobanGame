@@ -28,3 +28,6 @@ solutions/drafts/
 *.editor-transaction.lock
 *.editor-stage
 *.editor-backup
+
+# Notes on another game's puzzles: long, still growing and not needed to build.
+/docs/sinking-star-puzzles.md

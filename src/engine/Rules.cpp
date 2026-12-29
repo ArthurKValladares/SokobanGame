@@ -211,16 +211,10 @@ void loseToVoid(GameState& state, UnitAt unit, std::span<const UnitAt> riders, G
 
 // Whether a unit of one kind lies in `cell`, live or sunk.
 template <typename Unit>
-bool anyBodyAt(
-    const std::vector<Unit>& units, GridPosition3 cell,
-    std::optional<std::size_t> ignored = std::nullopt)
+bool anyBodyAt(const std::vector<Unit>& units, GridPosition3 cell)
 {
-    for (std::size_t i = 0; i < units.size(); ++i) {
-        if (i != ignored && units[i].cell == cell && !units[i].dead) {
-            return true;
-        }
-    }
-    return false;
+    return std::ranges::any_of(
+        units, [&](const Unit& unit) { return unit.cell == cell && !unit.dead; });
 }
 
 // Anything at all in `cell`, including fallen units filling water. A cell an
@@ -479,7 +473,8 @@ private:
 // is not falling. When orange light finds no room below, the unit falls on in
 // the ordinary way, onto the first thing that holds it. When a unit is at the
 // end of a pink beam, the only way along the light is blocked, and the unit
-// stays where it is, in mid-air.
+// stays where it is, in mid-air. Only live units occupy a cell: what sank fills
+// the water below its own cell, so a fall ends in that cell and not above it.
 template <typename OccupiedBelow>
 FallResult fallTarget(
     const Puzzle& puzzle,
@@ -596,8 +591,8 @@ FallResult unprotectedPlayerFallTarget(
     GridPosition3 position)
 {
     return fallTarget(puzzle, state, position, [&](GridPosition3 below) {
-        return anyBodyAt(state.movables, below) || anyBodyAt(state.enemies, below) ||
-            anyBodyAt(state.players, below, playerIndex);
+        return liveIndexAt(state.movables, below) || liveIndexAt(state.enemies, below) ||
+            liveIndexAt(state.players, below, playerIndex);
     }, FallingLight(puzzle, state, { EntityKind::Player, playerIndex }));
 }
 
@@ -633,7 +628,7 @@ FallResult playerFallTarget(
 FallResult movableFallTarget(const Puzzle& puzzle, const GameState& state, size_t movableIndex, GridPosition3 position)
 {
     return fallTarget(puzzle, state, position, [&](GridPosition3 below) {
-        return anyBodyAt(state.movables, below, movableIndex) ||
+        return liveIndexAt(state.movables, below, movableIndex) ||
             liveIndexAt(state.players, below) || liveIndexAt(state.enemies, below);
     }, FallingLight(puzzle, state, { EntityKind::Movable, movableIndex }), state.movables[movableIndex].type == TileType::LilyPad);
 }
@@ -645,8 +640,8 @@ FallResult enemyFallTarget(
     GridPosition3 position)
 {
     return fallTarget(puzzle, state, position, [&](GridPosition3 below) {
-        return anyBodyAt(state.enemies, below, enemyIndex) ||
-            anyBodyAt(state.movables, below) || anyBodyAt(state.players, below);
+        return liveIndexAt(state.enemies, below, enemyIndex) ||
+            liveIndexAt(state.movables, below) || liveIndexAt(state.players, below);
     }, FallingLight(puzzle, state, { EntityKind::Enemy, enemyIndex }));
 }
 
@@ -2593,8 +2588,9 @@ std::optional<GridPosition3> endCell(
     if (*support >= state.movables.size() || state.movables[*support].dead) {
         return std::nullopt;
     }
-    const GridPosition3 cell = state.movables[*support].cell;
-    return GridPosition3 { cell.x, cell.y, cell.z + 1 };
+    // One that sank is itself the floor of its cell.
+    const auto& carrier = state.movables[*support];
+    return GridPosition3 { carrier.cell.x, carrier.cell.y, carrier.cell.z + (carrier.fallen ? 0 : 1) };
 }
 
 bool isAtUnlockedEnd(const Puzzle& puzzle, const GameState& state)
@@ -3230,7 +3226,7 @@ bool forcePushMovable(
         carryRider(puzzle, state, rider, riderLanding(from, fall.cell, unitCell(state, rider)));
         stopUnit(state, rider);
     }
-    if (movable.dead) queueUnsupportedRiders(state, fall.cell, impacts);
+    if (!isLive(movable)) queueUnsupportedRiders(state, fall.cell, impacts);
     plateActivity.observe(state);
     return true;
 }
@@ -3505,6 +3501,8 @@ std::optional<ActivationAttempt> attemptActivation(
     for (const auto& entity : entities) {
         if (entity.start != entity.destination) {
             crumbleFloorOnDeparture(puzzle, after, entity.start, impacts);
+            // What stood on it is not reflected with it.
+            queueUnsupportedRiders(after, entity.start, impacts);
         }
     }
     for (const UnitAt unit : reflections.moved) {
@@ -4657,6 +4655,7 @@ private:
             tileTypeIsSkippingStone(after_.movables[index].type) &&
             isUnfilledWater(board_, after_, cellOf(index))) {
             after_.movables[index].fallen = true;
+            queueUnsupportedRiders(after_, cellOf(index), fallImpacts_);
         }
         sliding.reset();
         status_[index].done = true;
@@ -5675,6 +5674,7 @@ private:
         const auto fall = movableFallTarget(board_, after_, rockIndex, cell);
         fallImpacts_.record(after_, { EntityKind::Movable, rockIndex }, fall);
         landUnit(after_, { EntityKind::Movable, rockIndex }, fall);
+        if (!fall.restsAt(cell)) queueUnsupportedRiders(after_, cell, fallImpacts_);
         status_[rockIndex].active = true;
         status_[rockIndex].done = !isLive(rock);
         status_[rockIndex].resolved = true;
@@ -6066,11 +6066,13 @@ private:
         bool preserveElevation = false)
     {
         const UnitAt unit { EntityKind::Enemy, enemyIndex };
+        GameState::Enemy& enemy = after_.enemies[enemyIndex];
+        const GridPosition3 from = enemy.cell;
         if (to.lethal) {
             applyLossToVoid(unit, to.cell);
+            queueUnsupportedRiders(after_, from, fallImpacts_);
             return;
         }
-        GameState::Enemy& enemy = after_.enemies[enemyIndex];
         const GridPosition3 destination = to.cell;
         const PortalPassage passage = to.teleports
             ? PortalPassage { .direction = direction }
@@ -6086,6 +6088,8 @@ private:
             canStartSlide(board_, after_, destination, passage.direction,
                 unitStepDistance(board_, after_, unit), unit);
         enemy.sliding = slides ? std::optional(passage.direction) : std::nullopt;
+        // An enemy carries nothing along.
+        queueUnsupportedRiders(after_, from, fallImpacts_);
         Status& status = statusOf(unit);
         ++status.consumed;
         status.markMoved();
@@ -6487,7 +6491,7 @@ private:
         ++status.consumed;
         status.markMoved();
         applyRiderMoves(riders, from, fall.cell, passage.quarterTurns);
-        if (!fall.supported) {
+        if (!isLive(movable)) {
             queueUnsupportedRiders(after_, fall.cell, fallImpacts_);
         }
     }

@@ -2281,7 +2281,122 @@ void testCarrierDeathDropsRiders()
         CHECK(state.movables[0].fallen);
         CHECK(state.movables[0].cell == cell(1, 0, 1));
         CHECK(!state.movables[1].fallen);
-        CHECK(state.movables[1].cell == cell(1, 0, 2));
+        CHECK(state.movables[1].cell == cell(1, 0, 1));
+    }
+}
+
+void testUnitsFallOntoWhatSank()
+{
+    TEST("unitsFallOntoWhatSank");
+    using enum MoveDirection;
+    {
+        // What a rock carries comes down onto it, a hero included, and on to
+        // what fell before it.
+        const Puzzle puzzle = makePuzzle({ { "..WW." }, { "CR   " }, { " R   " }, { " C   " } },
+            CharacterType::Knight);
+        const auto state = rules::step(puzzle, rules::initialState(puzzle), Right);
+        CHECK(state.movables[0].fallen && state.movables[0].cell == cell(2, 0, 1));
+        CHECK(!state.movables[1].fallen && state.movables[1].cell == cell(2, 0, 1));
+        CHECK(!state.players[1].dead && state.players[1].cell == cell(2, 0, 2));
+        // It lies on a floor there, and goes on into the next water.
+        const auto next = rules::step(puzzle, state, Right);
+        CHECK(next.movables[1].fallen && next.movables[1].cell == cell(3, 0, 1));
+    }
+    {
+        // The same from a ledge: the second rock and the hero come down as far
+        // as they would onto any other floor.
+        const Puzzle puzzle = makePuzzle({ { "....W." }, { "....  " }, { "C RR  " } }, CharacterType::Knight);
+        auto state = rules::initialState(puzzle);
+        for (int step = 0; step < 2; ++step) state = rules::step(puzzle, state, Right);
+        CHECK(state.movables[1].fallen && state.movables[1].cell == cell(4, 0, 1));
+        CHECK(state.movables[0].cell == cell(3, 0, 2));
+        state = rules::step(puzzle, state, Right);
+        CHECK(!state.movables[0].fallen && state.movables[0].cell == cell(4, 0, 1));
+        auto alone = state;
+        alone.movables[0].dead = true;
+        CHECK(rules::step(puzzle, alone, Right).players[0].cell == cell(4, 0, 1));
+    }
+    {
+        const auto wet = makePuzzle({ { "..W.." }, { "CR   " }, { " I   " } });
+        const auto sunk = rules::activate(wet, forcePushState(wet));
+        CHECK(sunk && sunk->movables[0].fallen && sunk->movables[0].cell == cell(2, 0, 1));
+        CHECK(sunk && !sunk->movables[1].fallen && sunk->movables[1].cell == cell(2, 0, 1));
+    }
+    {
+        // A skipping stone sinks where it is stopped.
+        const std::string stone(1, tileTypeToChar(TileType::SkippingCrystal));
+        const Puzzle puzzle = makePuzzle({ { "..WWW" }, { "C" + stone + "  #" }, { " R   " } });
+        auto state = rules::step(puzzle, rules::initialState(puzzle), Right);
+        for (int step = 0; step < 6; ++step) state = rules::step(puzzle, state);
+        const auto& skipped = state.movables[0].type == TileType::SkippingCrystal
+            ? state.movables[0] : state.movables[1];
+        const auto& rock = &skipped == &state.movables[0] ? state.movables[1] : state.movables[0];
+        CHECK(skipped.fallen && skipped.cell == cell(3, 0, 1));
+        CHECK(!rock.fallen && rock.cell == skipped.cell);
+    }
+}
+
+void testUnitsFallWhenTheirSupportLeaves()
+{
+    TEST("unitsFallWhenTheirSupportLeaves");
+    {
+        // A magic mirror takes the crystals away from under a rock and a hero.
+        const std::string mirror(1, tileTypeToChar(TileType::MagicMirrorSouthEast));
+        const std::string crystal(1, tileTypeToChar(TileType::Crystal));
+        const Puzzle puzzle = makePuzzle({
+            { "....", "....", "...." },
+            { mirror + "   ", "    ", crystal + "   " },
+            { "    ", "    ", "R   " },
+            { "    ", "    ", "C   " },
+        }, CharacterType::Knight);
+        const auto preview = rules::previewActivation(puzzle, rules::initialState(puzzle));
+        CHECK(preview.has_value());
+        if (preview) {
+            const auto& after = preview->after;
+            const auto unit = [&](TileType type) {
+                return std::ranges::find(after.movables, type, &GameState::Movable::type);
+            };
+            CHECK(unit(TileType::Crystal)->cell == cell(2, 0, 1));
+            CHECK(unit(TileType::Rock)->cell == cell(0, 2, 1));
+            CHECK(after.players[0].cell == cell(0, 2, 2) && !after.players[0].dead);
+        }
+        // The floor that the crystal broke does not hold them either.
+        const std::string crumbling(1, tileTypeToChar(TileType::CrumblingFloor));
+        const Puzzle broken = makePuzzle({
+            { "....", "....", crumbling + "..." },
+            { mirror + "   ", "    ", crystal + "  C" },
+            { "    ", "    ", "R   " },
+        }, CharacterType::Knight);
+        const auto fallen = rules::activate(broken, rules::initialState(broken));
+        CHECK(fallen && std::ranges::count(fallen->movables, true, &GameState::Movable::dead) == 1);
+    }
+    {
+        // An enemy that is pushed away carries nothing along.
+        const Puzzle puzzle = makePuzzle({ { "...." }, { "CN  " }, { " R  " } }, CharacterType::Knight);
+        const auto state = rules::step(puzzle, rules::initialState(puzzle), MoveDirection::Right);
+        CHECK(state.enemies[0].cell == cell(2, 0, 1));
+        // The Knight took its place, and died of the attack.
+        CHECK(state.players[0].dead && state.movables[0].cell == cell(1, 0, 1));
+    }
+    {
+        // A Cleric keeps the Knight in the air over a gap. The crystal that a
+        // Druid makes of the Knight falls, and the load of the Knight with it.
+        const Puzzle puzzle = makePuzzle({ { "....", "...." }, { "....", ". .." },
+            { "    ", "e C " }, { "    ", " R  " } }, CharacterType::Druid);
+        auto before = rules::initialState(puzzle);
+        before.players.push_back({ .id = 50, .cell = cell(1, 1, 2),
+            .character = CharacterType::Knight, .controller = 50 });
+        before.players.push_back({ .id = 51, .cell = cell(1, 0, 2),
+            .character = CharacterType::Cleric, .controller = 51 });
+        CHECK(rules::clericGravityProtection(puzzle, before)[1]);
+        const auto after = rules::scopedStep(puzzle, before, MoveDirection::Left, {},
+            { .actors = { before.players[0].id } });
+        const auto at = [&](TileType type) {
+            const auto unit = std::ranges::find(after.movables, type, &GameState::Movable::type);
+            return unit == after.movables.end() ? cell(-1, -1, -1) : unit->cell;
+        };
+        CHECK(at(TileType::Crystal) == cell(1, 1, 1));
+        CHECK(at(TileType::Rock) == cell(1, 1, 2));
     }
 }
 
@@ -3476,6 +3591,15 @@ void testEndsTravelOnTheirAuthoredMovableSupports()
         lost.players[1].cell = carriedEnd;
         CHECK(!rules::isAtUnlockedEnd(puzzle, lost));
     }
+
+    TEST("an End on a rock that sinks is where a hero stands on that rock");
+    const auto shore = makePuzzle({ { "..W." }, { "CR  " }, { " E  " } });
+    CHECK(rules::endSupportMovableIndex(shore, carriedEnd) == 0);
+    auto sunk = rules::step(shore, rules::initialState(shore), MoveDirection::Right);
+    CHECK(sunk.movables[0].fallen);
+    CHECK(rules::endCell(shore, sunk, carriedEnd) == cell(2, 0, 1));
+    sunk = rules::step(shore, sunk, MoveDirection::Right);
+    CHECK(rules::isAtUnlockedEnd(shore, sunk));
 
     TEST("an End never attaches to a rock that moves underneath it later");
     const auto fixed = makePuzzle({ { "......" }, { "CR    " }, { "   E  " } });
@@ -7969,6 +8093,8 @@ int main()
     testKnightPushesAnUnlimitedMixedChain();
     testHeroCarryCapacityAndCrushing();
     testCarrierDeathDropsRiders();
+    testUnitsFallOntoWhatSank();
+    testUnitsFallWhenTheirSupportLeaves();
     testFallingUnitsCrushHeroesThroughTheirLoad();
     testCarriedStackTurnsWithHero();
     testStationaryCarryTurnLeavesRiderOnWardrobe();

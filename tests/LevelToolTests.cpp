@@ -250,6 +250,13 @@ void testStateDrawing()
     CHECK(drawing.draw(play(puzzle, "").state) == "layer 1\nCRp.g.E\n");
     CHECK(drawing.draw(play(puzzle, "R").state) == "layer 1\n.CR.'.E\n");
     CHECK(drawing.key() == "  g  gate cyan\n  p  plate cyan\n");
+
+    // A rock that comes down onto one that sank is drawn over it.
+    const auto shore = boardSketch::parse("board\n.CR=.E\nabove\n..R...\n");
+    const Puzzle water = Puzzle::loadFromDefinition(shore, "water");
+    BoardStateDrawing filling(water, shore);
+    CHECK(filling.draw(play(water, "R").state) == "layer 1\n..CR.E\n");
+    CHECK(filling.draw(play(water, "RR").state) == "layer 1\n...CRE\n");
 }
 
 const PieceView* viewOf(const std::vector<PieceView>& views, GridPosition3 cell)

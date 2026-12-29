@@ -1104,7 +1104,9 @@ obstacle. It stops on the first land tile; if blocked over water, it sinks in
 its last free water tile and becomes a stepping stone. Small impact rings
 expand and fade behind each skip.
 Sunken rocks sit mostly below the continuous water surface, leaving a small
-cap visible. Heroes can still walk across them at the usual ground height.
+cap visible. Heroes can still walk across them at the usual ground height, and
+whatever comes down onto one, from a ledge or because it stood on it, comes to
+rest at that height too.
 Shoreline waves gather around exposed object edges with the same animated
 foam used along land borders.
 
@@ -1244,6 +1246,7 @@ or down needs a way through the floors between, which only a **Grate Floor**
 gives: ground, crumbling floor and elevator platforms stop it. A unit that
 arrives where there is no floor falls to whatever is below, which can be the
 top of the mirror. Nobody can arrive inside the grate itself.
+What stands on a unit that a mirror takes away stays behind and falls.
 
 Units walk on a grate as on ground. Beams pass it as they pass all terrain, and
 reflections pass through it in every direction. In
