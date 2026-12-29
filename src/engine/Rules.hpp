@@ -81,7 +81,8 @@ struct GameState {
     };
 
     struct CrystalOrigin {
-        // An enemy has no character. Heroes retain their controller and grants.
+        // An enemy and a turret have no character. Heroes retain their
+        // controller and grants.
         std::optional<CharacterType> character;
         EntityId controller = invalidEntityId;
         CharacterAbilityGrants abilityGrants {};
@@ -89,6 +90,8 @@ struct GameState {
         std::optional<MoveDirection> facing;
 
         std::vector<EntityId> carriedGems {};
+        // The turret it was. The crystal keeps the turns of one.
+        std::optional<TileType> turret {};
 
         bool operator==(const CrystalOrigin&) const = default;
     };
@@ -226,8 +229,9 @@ struct StepRates {
 struct TurretRaySegment {
     GridPosition3 from {};
     GridPosition3 to {};
-    GridPosition fromEdge {};
-    GridPosition toEdge {};
+    // Half a tile from the middle of the cell, as in BeamSegment.
+    GridPosition3 fromEdge {};
+    GridPosition3 toEdge {};
     bool operator==(const TurretRaySegment&) const = default;
 };
 
@@ -297,6 +301,9 @@ struct StepResult {
     bool playerPushedAlly = false;
     std::vector<PistonChange> pistonChanges;
     std::vector<LightMove> lightMoves;
+    // The board once the lift that a hero called had come, before that hero
+    // walked onto it.
+    std::optional<GameState> calledLift;
 
     bool operator==(const StepResult&) const = default;
 };
@@ -583,8 +590,10 @@ struct MirrorEntityPreview {
     bool player = false;
     bool enemy = false;
     std::size_t playerIndex = 0;
+    // Which of its images this is: a unit leaves one for each mirror that sees it.
     std::size_t reflectionIndex = 0;
-    std::size_t resultPlayerIndex = 0;
+    // The unit in `after`, among those of its kind. Images that meet share it.
+    std::size_t resultIndex = 0;
     std::size_t movableIndex = 0;
     std::size_t enemyIndex = 0;
     GridPosition3 start {};
@@ -606,6 +615,8 @@ struct MirrorActivationPreview {
     bool rotatedEmitters = false;
     std::vector<PistonChange> pistonChanges;
     std::vector<LightMove> lightMoves;
+    // At what came into the line of a turret by a mirror, a lift or a cart.
+    std::vector<TurretShot> turretShots {};
     // Sampled before reflections or device shoves, retained for presentation
     // after the logical pulse has already returned to its OFF state.
     std::vector<GridPosition3> pulsedButtons;
@@ -628,9 +639,11 @@ struct InvalidMirrorPreview {
 
 // One Activate transaction: pulse occupied buttons, toggle occupied levers,
 // reflect eligible units, and use all equipped powerups. The starting board
-// determines which movables to push and which beam emitters to turn.
+// determines which movables to push and which beam emitters to turn. What it
+// sends over an edge comes all the way down, unless `leavesFalling` leaves that
+// to fallWithEvents.
 [[nodiscard]] std::optional<MirrorActivationPreview> previewActivation(
-    const Puzzle& puzzle, const GameState& state);
+    const Puzzle& puzzle, const GameState& state, bool leavesFalling = false);
 // Attempted reflection paths that cannot execute. A mirror whose view of the
 // unit is blocked attempts nothing. Uses Activate's switch state and the same
 // portal/chain tracing.
@@ -651,7 +664,8 @@ struct InvalidMirrorPreview {
     const Puzzle& puzzle, const GameState& state,
     std::optional<EntityId> controller = std::nullopt,
     std::vector<PistonChange>* pistonChanges = nullptr,
-    std::vector<LightMove>* lightMoves = nullptr);
+    std::vector<LightMove>* lightMoves = nullptr,
+    bool leavesFalling = false);
 
 // Each magic mirror reflects the closest visible live unit across its two
 // rays; equally close units conflict. Plain mirrors take no part. All
@@ -688,6 +702,14 @@ struct StepScope {
     // A slide can end on a stream while other members of its action are
     // still sliding. The current gets a separate action and clock.
     bool deferLilyPadStreamRides = false;
+    // Leave what the step sends over an edge in the air. The caller goes on
+    // with fallWithEvents, one layer at a time, and heroes can act in between.
+    bool leavesFalling = false;
+    // Nothing acts by itself: only what falls moves.
+    bool onlyFalls = false;
+    // Heroes that only turn when they are told to walk. With `onlyFalls`, units
+    // that hang where they are.
+    std::vector<EntityId> staying {};
 
     [[nodiscard]] bool wholeWorld() const { return actors.empty(); }
 };
@@ -715,6 +737,22 @@ struct StepScope {
     const GameState& state,
     std::optional<MoveDirection> playerInput = std::nullopt,
     const StepRates& rates = {});
+
+// Falling. A unit falls while nothing holds it up, one layer at a time, and what
+// stands on it comes down with it. On every layer gates, turrets and enemies
+// react as they do to a step, and a hero can still act. Nothing about a fall is
+// stored: whatever has nothing under it is falling.
+//
+// A step ends once everything has come to rest. `scopedStep` with
+// `leavesFalling` ends before that, and then `fallWithEvents` takes everything
+// that falls one layer further.
+[[nodiscard]] bool anythingFalls(const Puzzle& puzzle, const GameState& state);
+[[nodiscard]] bool isFalling(const Puzzle& puzzle, const GameState& state, EntityId unit);
+// Units in `staying` hang where they are for now.
+[[nodiscard]] StepResult fallWithEvents(
+    const Puzzle& puzzle, const GameState& state, std::span<const EntityId> staying = {});
+// The board once everything has come down.
+[[nodiscard]] GameState settled(const Puzzle& puzzle, GameState state);
 
 // The same step, restricted to the entities the scope names.
 //

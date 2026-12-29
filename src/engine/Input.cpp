@@ -76,7 +76,8 @@ InputState::~InputState()
 void InputState::beginFrame()
 {
     keysPressed_.fill(false);
-    keyboardChordsPressed_.fill(0);
+    keyboard_.pressed.fill(0);
+    playKeyboard_.pressed.fill(0);
     mouseButtonsPressed_.fill(false);
     primaryPressPosition_.reset();
     primaryReleasePosition_.reset();
@@ -98,11 +99,13 @@ void InputState::handleEvent(
         event.key.scancode >= 0 && event.key.scancode < SDL_SCANCODE_COUNT) {
         const auto key = event.key.scancode;
         keysDown_[key] = true;
-        keyboardChordsDown_[key] = selectKeyboardChords(
-            key, heldModifiers() | keyModifiers(event.key.mod));
+        const std::uint8_t held = heldModifiers() | keyModifiers(event.key.mod);
+        for (Keyboard* keyboard : { &keyboard_, &playKeyboard_ }) {
+            keyboard->down[key] = selectKeyboardChords(keyboard->bound[key], held);
+            if (recordPress) keyboard->pressed[key] |= keyboard->down[key];
+        }
         if (recordPress) {
             keysPressed_[key] = true;
-            keyboardChordsPressed_[key] |= keyboardChordsDown_[key];
         }
         activeDevice_ = ActiveInputDevice::KeyboardMouse;
     }
@@ -110,7 +113,8 @@ void InputState::handleEvent(
     if (event.type == SDL_EVENT_KEY_UP && event.key.scancode >= 0 &&
         event.key.scancode < SDL_SCANCODE_COUNT) {
         keysDown_[event.key.scancode] = false;
-        keyboardChordsDown_[event.key.scancode] = 0;
+        keyboard_.down[event.key.scancode] = 0;
+        playKeyboard_.down[event.key.scancode] = 0;
     }
 
     if (event.type == SDL_EVENT_MOUSE_MOTION) {
@@ -170,8 +174,10 @@ void InputState::handleEvent(
     if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
         keysDown_.fill(false);
         keysPressed_.fill(false);
-        keyboardChordsDown_.fill(0);
-        keyboardChordsPressed_.fill(0);
+        for (Keyboard* keyboard : { &keyboard_, &playKeyboard_ }) {
+            keyboard->down.fill(0);
+            keyboard->pressed.fill(0);
+        }
         mouseButtonsDown_.fill(false);
         mouseButtonsPressed_.fill(false);
         primaryPressPosition_.reset();
@@ -232,9 +238,8 @@ void InputState::setBindings(InputBindings bindings)
     for (auto& compiled : compiledBindings_) {
         compiled.clear();
     }
-    keyboardChords_.fill(0);
-    keyboardChordsDown_.fill(0);
-    keyboardChordsPressed_.fill(0);
+    keyboard_ = {};
+    playKeyboard_ = {};
     invalidBindingCount_ = 0;
 
     for (std::size_t actionIndex = 0; actionIndex < inputActionCount; ++actionIndex) {
@@ -250,7 +255,12 @@ void InputState::setBindings(InputBindings bindings)
                         value.modifiers & keyModifierAll);
                     valid = compiled.control != SDL_SCANCODE_UNKNOWN;
                     if (valid) {
-                        keyboardChords_[compiled.control] |= chordBit(compiled.modifiers);
+                        const std::uint8_t chord = chordBit(compiled.modifiers);
+                        keyboard_.bound[compiled.control] |= chord;
+                        if (inputActionContext(static_cast<InputAction>(actionIndex)) !=
+                            InputActionContext::Editor) {
+                            playKeyboard_.bound[compiled.control] |= chord;
+                        }
                     }
                 } else if constexpr (std::is_same_v<Binding, GamepadButtonBinding>) {
                     compiled.kind = CompiledBindingKind::GamepadButton;
@@ -317,19 +327,39 @@ std::optional<InputBinding> InputState::bindingCandidate(
 
 bool InputState::actionDown(InputAction action) const
 {
-    const std::size_t index = static_cast<std::size_t>(action);
-    return index < inputActionCount &&
-        std::ranges::any_of(compiledBindings_[index], [&](const CompiledBinding& binding) {
-            return bindingDown(binding, false);
-        });
+    return actionDown(action, keyboard_);
 }
 
 bool InputState::actionPressed(InputAction action) const
 {
+    return actionPressed(action, keyboard_);
+}
+
+bool InputState::actionDownInPlay(InputAction action) const
+{
+    return actionDown(action, playKeyboard_);
+}
+
+bool InputState::actionPressedInPlay(InputAction action) const
+{
+    return actionPressed(action, playKeyboard_);
+}
+
+bool InputState::actionDown(InputAction action, const Keyboard& keyboard) const
+{
     const std::size_t index = static_cast<std::size_t>(action);
     return index < inputActionCount &&
         std::ranges::any_of(compiledBindings_[index], [&](const CompiledBinding& binding) {
-            return bindingPressed(binding);
+            return bindingDown(binding, false, keyboard);
+        });
+}
+
+bool InputState::actionPressed(InputAction action, const Keyboard& keyboard) const
+{
+    const std::size_t index = static_cast<std::size_t>(action);
+    return index < inputActionCount &&
+        std::ranges::any_of(compiledBindings_[index], [&](const CompiledBinding& binding) {
+            return bindingPressed(binding, keyboard);
         });
 }
 
@@ -375,11 +405,11 @@ std::uint8_t InputState::heldModifiers() const
     return held;
 }
 
-std::uint8_t InputState::selectKeyboardChords(SDL_Scancode key, std::uint8_t held) const
+std::uint8_t InputState::selectKeyboardChords(std::uint8_t bound, std::uint8_t held)
 {
     // A satisfied chord on the same key that needs strictly more modifiers
     // wins: Ctrl+Shift+Z hides Z, and Shift+F5 hides F5.
-    const auto satisfied = [bound = keyboardChords_[key], held](std::uint8_t modifiers) {
+    const auto satisfied = [bound, held](std::uint8_t modifiers) {
         return (modifiers & held) == modifiers && (bound & chordBit(modifiers)) != 0U;
     };
     std::uint8_t selected = 0;
@@ -521,11 +551,12 @@ SDL_Gamepad* InputState::gamepadHandle(SDL_JoystickID id) const
     return found == gamepads_.end() ? nullptr : found->handle;
 }
 
-bool InputState::bindingDown(const CompiledBinding& binding, bool previousAxis) const
+bool InputState::bindingDown(
+    const CompiledBinding& binding, bool previousAxis, const Keyboard& keyboard) const
 {
     switch (binding.kind) {
     case CompiledBindingKind::Keyboard:
-        return (keyboardChordsDown_[binding.control] & chordBit(binding.modifiers)) != 0U;
+        return (keyboard.down[binding.control] & chordBit(binding.modifiers)) != 0U;
     case CompiledBindingKind::GamepadButton:
         return binding.control >= 0 && binding.control < SDL_GAMEPAD_BUTTON_COUNT &&
             gamepadButtonsDown_[binding.control];
@@ -544,16 +575,17 @@ bool InputState::bindingDown(const CompiledBinding& binding, bool previousAxis) 
     return false;
 }
 
-bool InputState::bindingPressed(const CompiledBinding& binding) const
+bool InputState::bindingPressed(
+    const CompiledBinding& binding, const Keyboard& keyboard) const
 {
     switch (binding.kind) {
     case CompiledBindingKind::Keyboard:
-        return (keyboardChordsPressed_[binding.control] & chordBit(binding.modifiers)) != 0U;
+        return (keyboard.pressed[binding.control] & chordBit(binding.modifiers)) != 0U;
     case CompiledBindingKind::GamepadButton:
         return binding.control >= 0 && binding.control < SDL_GAMEPAD_BUTTON_COUNT &&
             gamepadButtonsPressed_[binding.control];
     case CompiledBindingKind::GamepadAxis:
-        return bindingDown(binding, false) && !bindingDown(binding, true);
+        return bindingDown(binding, false, keyboard) && !bindingDown(binding, true, keyboard);
     }
     return false;
 }

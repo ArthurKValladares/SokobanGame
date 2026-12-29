@@ -37,6 +37,11 @@ public:
         bool dismissPressed = false;
         // Engineer's pickup/place action, independent of world activation.
         bool handleGemPressed = false;
+        // Held: the hero's steps take less time, time goes faster, or the hero
+        // runs while time goes slower. Slow wins over fast.
+        bool runDown = false;
+        bool fastTimeDown = false;
+        bool runSlowTimeDown = false;
 
         bool operator==(const InputFrame&) const = default;
     };

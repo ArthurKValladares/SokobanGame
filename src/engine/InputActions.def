@@ -134,3 +134,11 @@ SOKOBAN_INPUT_ACTION(BrushHarder, "brushHarder", "Harder brush", "", Editor, Edi
     KeyboardBinding { "]", keyModifierShift })
 SOKOBAN_INPUT_ACTION(BrushSwapTexture, "brushSwapTexture", "Brush: last texture", "", Editor, EditorEditing, 32,
     KeyboardBinding { "X" })
+// Held while playing. A walk in slow time lets a hero act before what falls has
+// landed.
+SOKOBAN_INPUT_ACTION(Run, "run", "Run (hold)", "Run", Gameplay, Controls, 12,
+    KeyboardBinding { "Left Shift" }, KeyboardBinding { "Right Shift" }, GamepadButtonBinding { "rightstick" })
+SOKOBAN_INPUT_ACTION(FastTime, "fastTime", "Speed up time (hold)", "Speed up time|Fast time", Gameplay, Controls, 13,
+    KeyboardBinding { "Left Alt" }, KeyboardBinding { "Right Alt" }, GamepadAxisBinding { "lefttrigger" })
+SOKOBAN_INPUT_ACTION(RunSlowTime, "runSlowTime", "Run in slow time (hold)", "Run in slow time|Slow time", Gameplay, Controls, 14,
+    KeyboardBinding { "Left Ctrl" }, KeyboardBinding { "Right Ctrl" }, GamepadButtonBinding { "leftstick" })

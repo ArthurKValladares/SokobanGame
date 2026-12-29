@@ -1,6 +1,6 @@
 # Sokoban 3D handoff
 
-Updated 2026-12-27. This file describes current operating guidance, implementation
+Updated 2026-12-29. This file describes current operating guidance, implementation
 contracts and known limitations. [README.md](README.md) covers player controls,
 authoring formats, supported commands and packaging.
 
@@ -10,12 +10,12 @@ Sokoban 3D is a C++20, SDL3, Vulkan 1.3 project. Runtime content is declared by
 `assets/manifest.json`, staged by `sokoban_content`, and validated against
 `content.index` at startup.
 
-Gameplay includes six puzzle hero types, pushable mirrors of two kinds and hero copies, linked movable
-objects, portals, buttons, persistent levers, rotators, lock plates, elevators, minecarts,
+Gameplay includes nine puzzle hero types, pushable mirrors of two kinds and hero copies, linked movable
+objects, trees, portals, buttons, persistent levers, rotators, lock plates, elevators, minecarts,
 lecterns, and beams of light from pushable emitters, which act on everything organic: heroes,
 enemies, crystals and turrets. Green allows terrain phasing; each orange beam doubles the step
-distance, and pink-purple beams teleport toward their endpoints. Gameplay and solution replay
-share the production action planner.
+distance, and pink-purple beams teleport toward their endpoints. Falls take time, and heroes can
+act during one. Gameplay and solution replay share the production action planner.
 Developer builds expose transactional puzzle, asset and animation editors, live tuning,
 shader reload, profiling and source watching.
 
@@ -91,6 +91,36 @@ Small helpers that several of them share: `Math.hpp` (vectors, curves, angles,
 
 ## Current validation and limitations
 
+- The mechanics of *Order of the Sinking Star*, 2026-12-29, at the owner's
+  asking: what worked differently here was changed to work as there, and what
+  was missing was added. The list is in
+  [docs/level-design.md](docs/level-design.md#what-we-took-over-from-it) and the
+  contracts are under Gameplay and input contracts. The source is what a wiki
+  recorded of 135 puzzles, and nobody has compared the two games side by side.
+  - New suite `sinking_star_rules`. Played with the saved solutions, 10,148 of
+    10,220 moves leave the same board, and 115 of the 135 puzzles are solved
+    from start to end (48 before). The owner decided that enemies go on striking
+    at once.
+  - The two faults that the study of those puzzles had found are fixed: a
+    crystal that the Witch swapped to where she floated stayed standing on the
+    water, and a hero with a load could not push a block with a load. A third
+    came up on the way: whoever stepped onto a head in the same moment as its
+    owner walked off was carried along, depending on the order of the units.
+  - 19 campaign solutions were recorded again, because falls take time and the
+    elevator needs Activate. In puzzle 40 one rock was moved, from (7,11,2) to
+    (13,6,2), because the old board can no longer be solved. The owner has not
+    seen that yet. All 30 campaign levels have a solution that plays.
+  - In the Maker, New 12 "In Step" and New 16 "By Lamplight" can no longer be
+    solved. A repaired board for New 12 is in the level design document. New 16
+    rests on a lamp that follows the Bard, and there is no repair for it.
+  - Not seen on a screen yet: the tree (a pine that was in the assets already),
+    the lamp that shines up (the usual lamp, laid on its back), a raft with its
+    load, falls layer by layer, and running. The gamepad defaults for the three
+    time actions are a guess. The Maker has no way to set the `enemyArea` of a
+    gate; it is for the board file.
+  - This was built and tested with Clang on Linux, without the asset packs. The
+    suites that need those did not run there. The Windows build has not been
+    tried.
 - Nine test levels with vertical mirrors and grates, 2026-12-29, at the owner's
   asking: New 31 to 39, which only the Maker has. The ideas, the drawings and
   what we learned are in [docs/level-design.md](docs/level-design.md). The owner
@@ -105,9 +135,6 @@ Small helpers that several of them share: `Math.hpp` (vectors, curves, angles,
     the cell of that rock (`endCell`). Every recorded solution of the campaign
     and of New 1 to 39 still solves its level, and the shortest solutions that
     the solver finds are as long as before.
-  - Left as it was: when a hero loses the protection of a Cleric over a gap and
-    lands alive, what it carries stays in the air. Dropping it like any other
-    load would crush the hero, and the owner has not been asked about that.
   - `tools/dress_level.py` leaves grates bare.
 - Vertical mirrors and grate flooring, 2026-12-28, at the owner's asking.
   Four mirrors that turn light, and for the magic two also organic units,
@@ -2466,34 +2493,62 @@ local edits to the bundled campaign under the save directory.
   no blue, yellow or red. `fallTarget` is the one place for falls, through its
   `FallingLight`: `beamAdmits` (green), `orangeStepDistance` and
   `beamTeleportTarget` (pink, down). It returns the `LightJump`s on the way, and
-  what a unit carries has to pass the same cells (`ridersCanMove`).
+  what a unit carries has to pass the same cells (`ridersCanMove`). It can be
+  asked for one layer only, which is what falls do.
+- Who goes along on a head is asked of `ridersOf` in `MicroStepResolver`. When
+  the one below walks by itself or with a Bard, whoever arrived on it in the
+  same micro-step is not a rider: that one takes the place, and then falls if
+  nothing is left under it. Do not look for riders by position alone.
   `launchByLight` and `applyLaunch` do the same for the stack on an elevator or
   a piston that goes up. All of these report `LightMove`s, which the
   presentation needs, because the endpoints alone look like a plain fall or
-  ride. With a unit at the end of a vertical pink beam a fall is `held` in
-  mid-air (the owner's rule), and nothing in the state says so: `SupportWatch`
-  compares `unitsHeldInLight` before and after a change to drop what was let
-  go, because a unit that a bard holds over a gap must keep floating.
-  `unlockGatesUnderfoot` is red light on what stands on a gate.
-  Only live units hold up what is above them. A unit that sinks, dies or goes
-  away without its load calls `queueUnsupportedRiders` with the cell it held,
-  and the next `applySupportChanges` drops what stood there.
-  `unitsSinkingInLight` drops what stood on terrain that green light has now
-  opened. Nothing passes the terrain of layer 0. `verticalTerrainEnd` says
-  where a pink run ends that leaves the board through terrain.
-  `applySupportChanges` kills a unit that
-  `unitsLostInTerrain` finds, in the loop that closes gates, which is how
-  cutting the light and closing a gate come to the same end. An object that
-  is not organic only gets into terrain when a Witch in green light swaps with
-  it, and is stuck there: `isUnitLocked` answers for it as for a lock plate, so
-  whatever moves units leaves it alone. A beam's reach
-  is not local, so `PressurePlateActivityTracker` sets
-  `pressurePlateActivityChanged` when `beamsChanged` does, and
-  `GameplaySession` does the same for undo and restart: an action that
-  changes what any beam lights is scheduled alone. Read that flag as "a
-  signal crossed the board". A new color is a `BeamColor`, four emitter
-  tiles, its name in `beamColorName`, its colors in `BeamConfig.hpp` and
-  its power beside `beamAdmits`.
+  ride. With anything at the end of a vertical pink beam a fall is `held` in
+  mid-air, and nothing in the state says so. Pink light also takes a unit off
+  terrain that it goes through, up or down. `unlockGatesUnderfoot` is red light
+  on what stands on a gate. Nothing passes the terrain of layer 0.
+  `verticalTerrainEnd` says where a pink run ends that leaves the board through
+  terrain. `applySupportChanges` kills a unit that `unitsLostInTerrain` finds,
+  in the loop that closes gates, which is how cutting the light and closing a
+  gate come to the same end. An object that is not organic only gets into
+  terrain when a Witch in green light swaps with it, and is stuck there:
+  `isUnitLocked` answers for it as for a lock plate, so whatever moves units
+  leaves it alone. A beam's reach is not local, so
+  `PressurePlateActivityTracker` sets `pressurePlateActivityChanged` when
+  `beamsChanged` does, and `GameplaySession` does the same for undo and restart:
+  an action that changes what any beam lights is scheduled alone. Read that flag
+  as "a signal crossed the board". A new color is a `BeamColor`, four emitter
+  tiles and one that shines up, its name in `beamColorName`, its colors in
+  `BeamConfig.hpp` and its power beside `beamAdmits`.
+- Nothing about a fall is stored: whatever has nothing under it is falling
+  (`rules::isFalling`). `dropUnsupported` in `Rules.cpp` is the one place that
+  takes everything one layer down, or into the water, the lowest units first,
+  and `applySupportChanges` closes and opens the gates and lets what remains
+  answer. What lands on a hero, an enemy or a turret kills it, unless that came
+  down in the same layer. A rule that takes support away has nothing to call.
+  - The rules can end a step in two ways. `rules::step` lets everything come to
+    rest. `scopedStep` with `leavesFalling` ends while things are in the air,
+    and `fallWithEvents` goes one layer further. The live game uses the second:
+    `GameplaySession::tryStartFalls` plans a layer as an action of its own
+    (`plans::planFalls`), and it folds into the last undo entry, so undo takes
+    back a move with its whole fall. The solver, `play` and the previews see
+    boards at rest only, so a solution that acts in the middle of a fall is not
+    found.
+  - A hero in the air cannot walk but can swap and crystallize. A gate that a
+    button opened is open for the pulse only, so what falls through it comes all
+    the way down in it.
+  - A hero never walks to its death by falling or by water. `scopedStep` takes
+    the step, looks where every walking hero ends up, and takes it again with
+    those `staying_` who would have died. Only the hero's own walk is judged
+    like this. A shove, a pull, a Bard, a slide or a belt can still kill one,
+    and so can fire and blows.
+- Time in play has three keys. Run (`playerRunning` of an action plan) makes the
+  steps that a hero takes itself shorter and nothing else, so an action keeps
+  the speed it started with. Fast and slow time scale the clock of the whole
+  simulation in `GameplayLoop`. The factors are in `GameplayConfig.hpp`. A
+  recorded solution holds the steps of time it was played with, so it needs none
+  of this. While a puzzle is played, `InputState::actionDownInPlay` leaves out
+  what only the editors bind; otherwise Ctrl+S would hide the key that walks
+  down.
 - `StateDelta` owns canonical player, movable, and enemy entity order, append,
   and overlap interpretation. Scheduling and gameplay validation must use it
   instead of rebuilding changed-ID lists.
@@ -2517,11 +2572,14 @@ local edits to the bundled campaign under the save directory.
   the turn only until the next action begins, then the enemy faces the
   nearest hero again.
 - Enemies strike heroes, enemies and turrets beside them. `visitEnemyFoes` finds
-  the pairs of a fight; `MicroStepResolver::resolveAttacks` and
-  `resolveEnemyAttacks` land all blows of a moment together. Turrets that
-  shoot from a distance come first. `unitsAtStandoff` lists live units that
-  fight without a move, which `GameplaySession` plans as a standoff.
-  `foeKilledBeside` tells the presentation and the audio whom an enemy killed.
+  the pairs of a fight; `MicroStepResolver::resolveBlows` lands the fire of the
+  turrets and the blows of the enemies in the same moment, once everything has
+  moved. An enemy strikes at once (the owner's choice of 2026-12-29; in *Sinking
+  Star* it waits a moment), but not while it falls. Turrets do not shoot
+  crystals. A turret that shoots from a distance comes first. `unitsAtStandoff`
+  lists live units that fight without a move, which `GameplaySession` plans as a
+  standoff. `foeKilledBeside` tells the presentation and the audio whom an enemy
+  killed.
 - A wardrobe leads along the axis `rules::leadsThroughWardrobe` reads from its
   tile rotation. `Player::enteredWardrobe` holds the way a hero came in,
   and `passWardrobes` exchanges the characters when the hero leaves the same
@@ -2545,28 +2603,27 @@ local edits to the bundled campaign under the save directory.
   records (`Puzzle::Plate`, `Puzzle::coveredPlates`) hold plates authored beneath
   an occupant; the editor keeps them in `document_.plates` and every command
   that moves, crops or deletes cells must update them like gate records.
-- Gates are full-tile blocks: closed is solid (blocks entry and sight,
-  supports units above through `cellAllowsEntity` in `fallTarget`), open is
-  Air, or Water where `Puzzle::gateHoldsWater`. That is worked out once, when
-  the puzzle is loaded; ask `rules::liveTileAt` and `rules::supportingTileAt`
-  for what is there now, not `Puzzle::supportingTileAt`. While such a gate
-  opens or closes, the frame builder raises or lowers its water.
-  `rules::isGateOpen` is `activated != Gate::startOpen`, except that an
-  extended piston head holds the gate open. No unit does (the owner's rule of
-  2026-12-26): a closing gate destroys what is in it.
-  Gate state stays derived (nothing in `GameState`). `applyGateChanges`
-  applies the consequences: a gate that was closed when last sampled and is
-  open now drops the live column on top of it, and a closed gate with a unit
-  in its cell, or one sunk in its water (whose cell is the one above), kills
-  it in place; it repeats
-  until nothing changes. `MicroStepResolver` keeps `gatesOpen_` current and
-  runs it after every micro-step and after elevators and minecarts; mirror
-  activation runs it too. Dropped units join the closure as moved; a unit that
-  was outside the scope is also marked done so it cannot take the step's
-  input. Crushed units join the closure finished. A unit with nothing to land
-  on stays put (the rule that rejects moves into bottomless columns).
-  `startOpen` is written to `@gate` only when true, and solution digests hash
-  it only for start-open gates, so older digests are unchanged.
+- Gates are full-tile blocks: closed is solid (blocks entry and sight, supports
+  units above through `cellAllowsEntity` in `fallTarget`), open is Air, or Water
+  where `Puzzle::gateHoldsWater`. That is worked out once, when the puzzle is
+  loaded; ask `rules::liveTileAt` and `rules::supportingTileAt` for what is
+  there now, not `Puzzle::supportingTileAt`. While such a gate opens or closes,
+  the frame builder raises or lowers its water. `rules::isGateOpen` is
+  `activated != Gate::startOpen`, except that an extended piston head holds the
+  gate open. No unit does (the owner's rule of 2026-12-26): a closing gate
+  destroys what is in it. Gate state stays derived (nothing in `GameState`).
+  `applySupportChanges` applies the consequences: what stood on a gate that is
+  now open has nothing under it and falls, and a closed gate with a unit in its
+  cell, or one sunk in its water (whose cell is the one above), kills it in
+  place, or raises the stack with `liftStack` when it is a `Gate::lifts` one
+  with room above. It repeats until nothing changes, after every micro-step,
+  after elevators and minecarts and in mirror activation. Units that it moved
+  join the closure; a unit that was outside the scope is also marked done so it
+  cannot take the step's input. Crushed units join the closure finished. What
+  has nothing to land on falls out of the board. An End can lie under a gate
+  (`TileProperty` pairs in `TileTypes.hpp`), and an enemy gate can count only an
+  `enemyArea`. `startOpen` is written to `@gate` only when true, and solution
+  digests hash it only for start-open gates, so older digests are unchanged.
 - Live mirrors are movable entities: position and rotation travel in
   `GameState::movables` and `StateDelta::movables`.
   Rules resolve orientation through `rules::mirrorTileAt`; callers must use
@@ -2582,19 +2639,21 @@ local edits to the bundled campaign under the save directory.
   in the way, such as a piston head or another unit, counts as it stands before.
   The preview and Activate share this, so what is shown is what happens.
   `testSwapThroughAGateThatItOpens` has the cases.
-- There are two kinds of mirror, and they differ in one thing. A magic
-  mirror (`MagicMirror*`) reflects organic units on Activate; a plain one
+- There are two kinds of mirror, and they differ in one thing. A magic mirror
+  (`MagicMirror*`) reflects organic units on Activate; a plain one
   (`PlainMirror*`) does not. Everything else is shared and asks
-  `tileTypeIsMirror`: both are pushed, turned by rotators, press plates and
-  turn beams. The difference lives in `rules::magicMirrorTileAt`, which is
-  what every place in `Rules.cpp` that builds a reflection asks; a beam asks
-  `mirrorTileAt`. So to a
-  reflection a plain mirror is a solid unit like a rock: it blocks a
-  sightline and a landing cell and passes nothing on. Give a new mirror
-  behaviour its answer in one of those two functions, not at a call site.
-  `magicMirrorTileFor` and `plainMirrorTileFor` map a mirror to the other
-  kind facing the same corner; orientation and faces are computed on the
-  magic tile.
+  `tileTypeIsMirror`: both are pushed, turned by rotators, press plates and turn
+  at their front whatever goes along a line. `turnedByMirror` in `Rules.cpp`
+  answers that for the fire of turrets, the sight of a Witch and magic
+  reflections, and `Beams.cpp` for light. The back is a solid unit like a rock.
+- `mirrorHits` lists what every magic mirror sees, and `reflectedPath` where it
+  goes. All of them act: a unit that two mirrors see becomes two, heroes and
+  objects alike. Images of one unit that meet are one again. `turnAsImage` turns
+  what has a direction as its image is turned, a turret and a hero's facing
+  included. The whole activation is one transaction: when one path is blocked
+  nothing is reflected. `magicMirrorTileFor` and `plainMirrorTileFor` map a
+  mirror to the other kind facing the same corner; orientation and faces are
+  computed on the magic tile.
 - The magic mirrors are the mirrors the game had before the split, and
   everything stored about them is unchanged so that boards, saves and
   recorded solutions read as they did: raw ids 22 to 25, the grid symbols
@@ -2686,22 +2745,34 @@ local edits to the bundled campaign under the save directory.
 - Elevators (`Puzzle::Elevator`, tile `=`) keep their platforms in
   `GameState::elevators`: one entry per board record, in record order, holding
   the platform cell and cycle phase (`rules::elevatorStopIndex`/
-  `elevatorNextPhase`). Activation uses the rotator edge rule and resolves in
-  `MicroStepResolver::resolveElevators` after rotators, and in mirror
-  activation. Rules that ask about static solidity or support around a
+  `elevatorNextPhase`). Activate sends the platform that a hero stands on to the
+  other stop (`applyElevatorActivations`). A hero who walks into the empty stop
+  calls it: `MicroStepResolver::bringCalledElevators` brings the platform in one
+  micro-step and the hero steps on in the next. `StepResult::calledLift` is the
+  board in between, which the planner shows as a first leg (`liftComesFirst`),
+  so the lift is seen to arrive before the hero walks. An occupied stop is for
+  an ordinary push. Rules that ask about static solidity or support around a
   platform must use `rules::liveTileAt`/`cellAllowsEntity`, never
   `Puzzle::tileAt`, because the authored cell is open shaft once the platform
-  leaves. A move is all or nothing; a blocked shaft drops the press. Carried
+  leaves. A move is all or nothing; a blocked shaft drops the call. Carried
   units join the closure and count as moved for turrets and attacks.
-  `StateDelta::elevators` carries platform changes by index. The profile
-  writes `elevators` only when non-empty. Solution digests hash elevator
-  records for boards that use them. Reservations claim the full shaft of a
-  moving platform (`addPlatformReservations`). Presentation animates platforms as
+  `StateDelta::elevators` carries platform changes by index. The profile writes
+  `elevators` only when non-empty. Solution digests hash elevator records for
+  boards that use them. Reservations claim the full shaft of a moving platform
+  (`addPlatformReservations`). Presentation animates platforms as
   `EntityKind::Elevator` motion tracks; a leg in which a platform moves runs
   longer by its travel time (`config::elevatorSecondsPerLayerPerStep`), riders
   walk first and then ride, and `GameplaySession` takes the longer timeline as
-  the action duration. Platform drawing keeps the model's top flush with the
-  top of its layer (`ElevatorVisuals.hpp`); do not apply per-tile scale to it.
+  the action duration. Platform drawing keeps the model's top flush with the top
+  of its layer (`ElevatorVisuals.hpp`); do not apply per-tile scale to it.
+- What moves a unit moves heroes too: the Thief's pull, the Witch's swap and the
+  Bard's aura treat them as any other unit, and must go on doing so. The aura is
+  judged before the step (`deriveBardInfluences`), reaches two tiles and two
+  layers, never pushes, and leaves mirrors, emitters, gems and trees.
+  `moveRaftsForBard` moves a crystal that sank, with what stands on it. A `Tree`
+  is a movable entity that `isUnitLocked` always holds and `isFalling` never
+  lets go. A Druid's crystal remembers what it was (`crystalOrigin`); one
+  without that turns into a tree and back.
 - A hero is a unit to another hero's push. `resolvePlayer` builds one line
   with `pushChainAt`, which counts heroes with blocks, turrets and enemies and
   ends at the pusher, and `pushPower` is the most units that line may hold.

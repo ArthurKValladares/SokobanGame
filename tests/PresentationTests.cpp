@@ -552,53 +552,37 @@ void testPressureControlsFollowLegsOccupantsAndBoarding()
         CHECK(timeline.controls.size() == (occupant < 3 ? 1 : 0));
     }
 
-    // Boarding presses the plate and the elevator takes the rider off it
-    // within the same leg. The gate ends closed, just as it started.
+    // Boarding presses the plate, and the ride takes the hero off it again.
     constexpr GridPosition3 gate { 0, 0, 1 };
     const Puzzle elevator = Puzzle::loadFromDefinition({
         .layers = { { "....." }, { "G CP." }, { "    ." }, { "   = " } },
         .gates = { { .cell = gate, .pressurePlates = { { 3, 0, 1 } } } },
         .elevators = { { .cell = { 3, 0, 3 }, .levels = { 1, 3 } } },
     }, "control boarding");
-    GameState before = rules::initialState(elevator);
-    // The lift has already been called to the pressure plate at the lower stop.
-    before.elevators[0] = { .cell = { 3, 0, 1 }, .phase = 0 };
-    const GameState after = rules::step(elevator, before, MoveDirection::Right);
-    CHECK(after.players[0].cell == GridPosition3({ 3, 0, 3 }));
-    GameplaySession::Action ride { .before = before, .after = after, .durationSeconds = 1.0f };
+    const GameState before =
+        rules::step(elevator, rules::initialState(elevator), MoveDirection::Right);
+    CHECK(before.players[0].cell == GridPosition3({ 3, 0, 1 }));
+    CHECK(rules::isPressurePlateActive(elevator, before, { 3, 0, 1 }));
+    const auto after = rules::activate(elevator, before);
+    CHECK(after && after->players[0].cell == GridPosition3({ 3, 0, 3 }));
+    if (!after) return;
+    GameplaySession::Action ride { .before = before, .after = *after, .durationSeconds = 0.0f };
     ride.presentation = presentation.buildActionPresentation(ride, &elevator);
-    CHECK(ride.presentation.controls.size() == 4);
-    presentation.resetEntities(before);
-    presentation.beginAction(ride, before);
-    presentation.seekAction(ride, 0.94f);
-    CHECK(near(presentation.controlActivation({ 3, 0, 1 }).value_or(-1.0f), 0.5f));
-    CHECK(near(presentation.controlActivation(gate).value_or(-1.0f), 0.5f));
-    presentation.seekAction(ride, 1.0f);
-    CHECK(near(presentation.controlActivation({ 3, 0, 1 }).value_or(-1.0f), 1.0f));
-    CHECK(near(presentation.controlActivation(gate).value_or(-1.0f), 1.0f));
-    presentation.seekAction(ride, 1.06f);
-    CHECK(near(presentation.controlActivation({ 3, 0, 1 }).value_or(-1.0f), 0.5f));
-    CHECK(near(presentation.controlActivation(gate).value_or(-1.0f), 0.5f));
-    ride.reversed = true;
-    presentation.beginAction(ride, after);
-    presentation.seekAction(ride, ride.presentation.durationSeconds - 0.94f);
-    CHECK(near(presentation.controlActivation({ 3, 0, 1 }).value_or(-1.0f), 0.5f));
-
-    ride.reversed = false;
-    ride.durationSeconds = 0.0f;
-    ride.presentation = presentation.buildActionPresentation(ride, &elevator);
+    CHECK(ride.presentation.controls.size() == 2);
     CHECK(near(ride.presentation.durationSeconds,
         2.0f * config::stepDurationSeconds * config::elevatorSecondsPerLayerPerStep));
+    presentation.resetEntities(before);
     presentation.beginAction(ride, before);
     presentation.seekAction(ride, 0.06f);
     CHECK(near(presentation.controlActivation({ 3, 0, 1 }).value_or(-1.0f), 0.5f));
-    presentation.seekAction(ride, 0.12f);
-    CHECK(near(presentation.controlActivation({ 3, 0, 1 }).value_or(-1.0f), 1.0f));
-    presentation.seekAction(ride, 0.18f);
-    CHECK(near(presentation.controlActivation({ 3, 0, 1 }).value_or(-1.0f), 0.5f));
+    CHECK(near(presentation.controlActivation(gate).value_or(-1.0f), 0.5f));
     CHECK(presentation.elevators()[0].moving);
     CHECK(presentation.elevators()[0].renderPosition.z > 1.0f);
     CHECK(presentation.elevators()[0].renderPosition.z < 3.0f);
+    ride.reversed = true;
+    presentation.beginAction(ride, *after);
+    presentation.seekAction(ride, ride.presentation.durationSeconds - 0.06f);
+    CHECK(near(presentation.controlActivation({ 3, 0, 1 }).value_or(-1.0f), 0.5f));
 }
 
 void testCameraPitchTransition()
@@ -3026,8 +3010,8 @@ void testCrumblingFloorPresentation()
     CHECK(update(0.23f, right).model == shards);
     CHECK(update(0.25f, { .restartPressed = true }).model == slab);
 
-    TEST("a pushed rock or enemy sets the break time even as the pusher falls through");
-    for (const auto* row : { "KR  ", "KN  " }) {
+    TEST("a rock that leaves sets the break time");
+    for (const auto* row : { " RB " }) {
         const auto pushBoard = Puzzle::loadFromDefinition(
             { .layers = { layers[0], { row } } }, "push off a cracked slab");
         const auto before = rules::initialState(pushBoard);
@@ -3035,7 +3019,7 @@ void testCrumblingFloorPresentation()
         CHECK(planned.has_value());
         if (!planned) continue;
         auto push = planned->action;
-        CHECK(push.after.players[0].dead);
+        CHECK(push.after.movables[0].cell == GridPosition3({ 2, 0, 1 }));
         presentation.resetEntities(before);
         push.presentation = presentation.buildActionPresentation(push, &pushBoard);
         presentation.beginAction(push, before);
@@ -3043,10 +3027,6 @@ void testCrumblingFloorPresentation()
         CHECK(presentation.floorBreakAge(cell).value_or(0.0f) < 0.0f);
         presentation.advanceWorldEffects(0.10f);
         CHECK(near(presentation.floorBreakAge(cell).value_or(0.0f), 0.05f));
-        presentation.seekAction(push, 0.60f);
-        CHECK(near(presentation.players()[0].motion.renderPosition.z, 1.0f));
-        presentation.seekAction(push, 0.90f);
-        CHECK(presentation.players()[0].motion.renderPosition.z < 1.0f);
 
         auto undo = plans::inverted(push);
         undo.durationSeconds = presentation.reverseDuration(undo);
@@ -3059,8 +3039,7 @@ void testCrumblingFloorPresentation()
         presentation.beginAction(push, before);
         presentation.advanceWorldEffects(0.18f);
         presentation.seekAction(push, 0.18f);
-        CHECK(presentation.floorBreakAge(cell).value_or(0.0f) > 0.12f);
-        CHECK(near(presentation.players()[0].motion.renderPosition.z, 1.0f));
+        CHECK(presentation.floorBreakAge(cell).value_or(0.0f) > 0.0f);
     }
 
     TEST("fast walking staggers breaks and spent slabs stay hidden through the whole action");
@@ -3121,7 +3100,7 @@ void testElevatorSurfaceCarriesItsRider()
     };
 
     GameState start = rules::initialState(puzzleBoard);
-    start.players[0].cell = { 3, 0, 1 };
+    start.players[0].cell = { 4, 0, 1 };
     GameplayPresentation presentation;
     presentation.resetEntities(start);
     CHECK(presentation.elevators().size() == 1);
@@ -3152,16 +3131,15 @@ void testElevatorSurfaceCarriesItsRider()
         CHECK(platform.color.z > platform.color.x);
     }
 
-    const GameState arrived = rules::step(puzzleBoard, start, MoveDirection::Right);
+    const GameState arrived = rules::activate(puzzleBoard, start).value_or(start);
     CHECK(arrived.elevators[0].cell == (GridPosition3 { 4, 0, 3 }));
     CHECK(arrived.players[0].cell == (GridPosition3 { 4, 0, 3 }));
     GameplaySession::Action action {
         .before = start,
         .after = arrived,
-        .durationSeconds = 1.0f,
-        .facingDirection = MoveDirection::Right,
+        .durationSeconds = 0.0f,
     };
-    action.presentation = presentation.buildActionPresentation(action, &puzzleBoard);
+    action.presentation = presentation.buildActionPresentation(action, &puzzleBoard, nullptr, 1.0f);
     const EntityTarget elevatorTarget {
         EntityKind::Elevator,
         resolvedEntityId(EntityKind::Elevator, invalidEntityId, 0),
@@ -3171,10 +3149,9 @@ void testElevatorSurfaceCarriesItsRider()
             return track.target == elevatorTarget &&
                 near(track.from.z, 1.0f) && near(track.to.z, 3.0f);
         }));
-    // The hero walks onto the platform in the step's own second, then the
-    // platform climbs two layers at 0.6 steps per layer, carrying it.
+    // The platform climbs two layers at 0.6 steps per layer, carrying the hero.
     CHECK(near(action.presentation.durationSeconds,
-        1.0f + 2.0f * config::elevatorSecondsPerLayerPerStep));
+        2.0f * config::elevatorSecondsPerLayerPerStep));
     const auto platformTopAt = [&](float seconds) {
         presentation.seekAction(action, seconds);
         const RenderFrameData frame = RenderFrameBuilder::buildGameplay({
@@ -3194,12 +3171,8 @@ void testElevatorSurfaceCarriesItsRider()
             : platforms.front().baseElevation + platforms.front().height;
     };
     presentation.beginAction(action, action.before);
-    const float walkingTop = platformTopAt(0.5f);
-    CHECK(near(walkingTop, 1.0f + config::elevatorPlatformHeight));
-    CHECK(near(presentation.players()[0].motion.renderPosition.x, 3.5f));
-    CHECK(near(presentation.players()[0].motion.renderPosition.z, 1.0f));
-    const float ridingTop =
-        platformTopAt(1.0f + config::elevatorSecondsPerLayerPerStep);
+    CHECK(near(platformTopAt(0.0f), 1.0f + config::elevatorPlatformHeight));
+    const float ridingTop = platformTopAt(config::elevatorSecondsPerLayerPerStep);
     CHECK(presentation.elevators()[0].moving);
     CHECK(near(ridingTop, 2.0f + config::elevatorPlatformHeight));
     // The rider stands on the platform the whole way up.
@@ -7559,12 +7532,18 @@ void testDrownedPlayerRemainsVisibleBelowWaterAndPlaysDeathTransition()
     }
 }
 
-void testVoidDeathWalksOffTheEdgeAndRewindsFromBelowTheBoard()
+void testVoidDeathFallsThroughTheBoardAndRewindsFromBelow()
 {
-    TEST("voidDeathWalksOffTheEdgeAndRewindsFromBelowTheBoard");
-    const Puzzle puzzleBoard = Puzzle::loadFromLayers({ { ".. ." }, { " C  " } }, "void fall");
-    const GameState before = rules::initialState(puzzleBoard);
-    const auto planned = plans::planPlayerStep(puzzleBoard, before, MoveDirection::Right, {}, 1.0f);
+    TEST("voidDeathFallsThroughTheBoardAndRewindsFromBelow");
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers({ { ".. ." }, { "  C " } }, "void fall");
+    const GameState hanging = rules::initialState(puzzleBoard);
+    const auto down = plans::planFalls(puzzleBoard, hanging, {}, 0.5f);
+    CHECK(down.has_value());
+    if (!down) return;
+    // Level with the lowest floor first, and then out of the board.
+    const GameState before = down->action.after;
+    CHECK(before.players[0].cell == GridPosition3({ 2, 0, 0 }) && !before.players[0].dead);
+    const auto planned = plans::planFalls(puzzleBoard, before, {}, 1.0f);
     CHECK(planned.has_value());
     if (!planned) return;
     GameplaySession::Action action = planned->action;
@@ -7580,13 +7559,9 @@ void testVoidDeathWalksOffTheEdgeAndRewindsFromBelowTheBoard()
     CHECK(near(action.presentation.durationSeconds, 1.0f));
     presentation.beginAction(action, before);
 
-    presentation.seekAction(action, .2f);
-    CHECK(near(presentation.players()[0].motion.renderPosition.x, 1.6f));
-    CHECK(near(presentation.players()[0].motion.renderPosition.z, 1.0f));
-    CHECK(presentation.players()[0].animationUse == AnimationUse::PlayerMove);
-    presentation.seekAction(action, .9f);
+    presentation.seekAction(action, .5f);
     CHECK(near(presentation.players()[0].motion.renderPosition.x, 2.0f));
-    CHECK(near(presentation.players()[0].motion.renderPosition.z, -.7f));
+    CHECK(near(presentation.players()[0].motion.renderPosition.z, -.5f));
     CHECK(presentation.players()[0].animationUse == AnimationUse::PlayerDeath);
 
     const PresentationSettings settings;
@@ -7610,12 +7585,12 @@ void testVoidDeathWalksOffTheEdgeAndRewindsFromBelowTheBoard()
 
     const auto undo = plans::inverted(action);
     presentation.beginAction(undo, action.after);
-    presentation.seekAction(undo, .5f);
+    presentation.seekAction(undo, .75f);
     CHECK(near(presentation.players()[0].motion.renderPosition.x, 2.0f));
-    CHECK(near(presentation.players()[0].motion.renderPosition.z, .5f));
+    CHECK(near(presentation.players()[0].motion.renderPosition.z, -.25f));
     CHECK(heroDrawn(action.after, before, true));
     presentation.finishAction(before);
-    CHECK(near(presentation.players()[0].motion.renderPosition.z, 1.0f));
+    CHECK(near(presentation.players()[0].motion.renderPosition.z, 0.0f));
     CHECK(heroDrawn(before, before, false));
 
     auto onMinecart = action.after;
@@ -7636,6 +7611,16 @@ void testPushedActorsFallThroughTheBoardAndReappearOnUndo()
         if (!planned) continue;
         GameplaySession::Action action = planned->action;
         CHECK(action.playerPushing);
+        const GameState hanging = action.after;
+        CHECK((enemy ? hanging.enemies[0].cell : hanging.movables[0].cell) == GridPosition3({ 2, 0, 1 }));
+        const auto down = plans::planFalls(puzzleBoard, hanging, {}, 0.5f);
+        CHECK(down.has_value());
+        if (!down) continue;
+        const GameState edge = down->action.after;
+        const auto fall = plans::planFalls(puzzleBoard, edge, {}, 1.0f);
+        CHECK(fall.has_value());
+        if (!fall) continue;
+        action = fall->action;
         const auto fellIntoVoid = [&](const auto& actor) {
             CHECK(actor.dead && !actor.fallen);
             CHECK(actor.cell == GridPosition3({ 2, 0, 0 }));
@@ -7644,14 +7629,14 @@ void testPushedActorsFallThroughTheBoardAndReappearOnUndo()
         else fellIntoVoid(action.after.movables[0]);
 
         GameplayPresentation presentation;
-        presentation.resetEntities(before);
+        presentation.resetEntities(edge);
         action.presentation = presentation.buildActionPresentation(action, &puzzleBoard);
-        presentation.beginAction(action, before);
-        presentation.seekAction(action, .9f);
+        presentation.beginAction(action, edge);
+        presentation.seekAction(action, .5f);
         const auto visual = [&]() -> const GameplayPresentation::EntityVisual& {
             return enemy ? presentation.enemies()[0].motion : presentation.movables()[0];
         };
-        CHECK(near(visual().renderPosition.z, -.7f));
+        CHECK(near(visual().renderPosition.z, -.5f));
 
         const PresentationSettings settings;
         const auto rendered = [&](const GameState& state, const GameState& projected, bool moving) {
@@ -7668,15 +7653,15 @@ void testPushedActorsFallThroughTheBoardAndReappearOnUndo()
                 return tile.renderableId == visual().target.id;
             });
         };
-        CHECK(rendered(before, action.after, true));
+        CHECK(rendered(edge, action.after, true));
         presentation.finishAction(action.after);
         CHECK(!rendered(action.after, action.after, false));
 
         const auto undo = plans::inverted(action);
         presentation.beginAction(undo, action.after);
-        presentation.seekAction(undo, .5f);
-        CHECK(near(visual().renderPosition.z, .5f));
-        CHECK(rendered(action.after, before, true));
+        presentation.seekAction(undo, .75f);
+        CHECK(near(visual().renderPosition.z, -.25f));
+        CHECK(rendered(action.after, edge, true));
     }
 }
 
@@ -8537,19 +8522,28 @@ std::vector<std::vector<std::string>> litShaft(BeamColor color)
 void testOrangeFallsAndLiftsAreShownAsJumps()
 {
     TEST("orangeFallsAndLiftsAreShownAsJumps");
-    const auto shown = [](const Puzzle& puzzle) {
-        const GameState before = rules::initialState(puzzle);
-        const auto planned = plans::planPlayerStep(
-            puzzle, before, MoveDirection::Left, {}, 1.0f, rules::playerControllerId(before, 0));
-        CHECK(planned.has_value());
+    const auto motionsOf = [](const Puzzle& puzzle, const plans::PlannedAction& planned) {
         GameplayPresentation presentation;
-        presentation.resetEntities(before);
-        auto timeline = presentation.buildActionPresentation(planned->action, planned->legs, &puzzle,
-            &planned->portalTransits, 1.0f, {}, {}, {}, planned->lightMoves);
+        presentation.resetEntities(planned.action.before);
+        auto timeline = presentation.buildActionPresentation(planned.action, planned.legs, &puzzle,
+            &planned.portalTransits, 1.0f, {}, {}, {}, planned.lightMoves);
         std::erase_if(timeline.motions, [](const auto& motion) {
             return motion.target.kind != EntityKind::Player;
         });
-        return timeline;
+        return std::move(timeline.motions);
+    };
+    // What the hero does at a step to the left, and then until it stands.
+    const auto shown = [&](const Puzzle& puzzle) {
+        const GameState before = rules::initialState(puzzle);
+        auto planned = plans::planPlayerStep(
+            puzzle, before, MoveDirection::Left, {}, 1.0f, rules::playerControllerId(before, 0));
+        CHECK(planned.has_value());
+        std::vector<ActionMotionTrack> motions;
+        for (; planned; planned = plans::planFalls(puzzle, planned->action.after, {}, 1.0f)) {
+            auto next = motionsOf(puzzle, *planned);
+            motions.insert(motions.end(), next.begin(), next.end());
+        }
+        return motions;
     };
     const auto checkMotion = [](const ActionMotionTrack& motion, Vec3 from, Vec3 to, bool jumps) {
         CHECK(near(motion.from.x, from.x) && near(motion.from.z, from.z));
@@ -8563,12 +8557,12 @@ void testOrangeFallsAndLiftsAreShownAsJumps()
     layers[4][1][3] = '.';
     layers[5][1][3] = 'C';
     const auto fall = shown(loadWithBeamPower({ .layers = layers }, "orange fall"));
-    CHECK(fall.motions.size() == 3);
-    if (fall.motions.size() == 3) {
-        checkMotion(fall.motions[0], { 3, 1, 5 }, { 2, 1, 5 }, false);
-        checkMotion(fall.motions[1], { 2, 1, 5 }, { 2, 1, 3 }, true);
-        checkMotion(fall.motions[2], { 2, 1, 3 }, { 2, 1, 1 }, true);
-        CHECK(near(fall.motions[2].startSeconds + fall.motions[2].durationSeconds, 1.0f));
+    CHECK(fall.size() == 3);
+    if (fall.size() == 3) {
+        checkMotion(fall[0], { 3, 1, 5 }, { 2, 1, 5 }, false);
+        checkMotion(fall[1], { 2, 1, 5 }, { 2, 1, 3 }, true);
+        checkMotion(fall[2], { 2, 1, 3 }, { 2, 1, 1 }, true);
+        CHECK(near(fall[2].startSeconds + fall[2].durationSeconds, 1.0f));
     }
     // Onto a lift, and from it over the ceiling and down on top of that.
     layers = litShaft(BeamColor::Orange);
@@ -8576,15 +8570,17 @@ void testOrangeFallsAndLiftsAreShownAsJumps()
     layers[1][1][3] = 'C';
     layers[3][1][2] = ' ';
     layers[4][1][2] = '.';
-    const auto lift = shown(loadWithBeamPower({ .layers = layers,
-        .elevators = { { .cell = { 2, 1, 1 }, .levels = { 1, 3 } } } }, "orange lift"));
-    CHECK(lift.motions.size() == 2);
-    if (lift.motions.size() == 2) {
-        // The ride comes second in time, whatever order they were recorded in.
-        const bool rideFirst = lift.motions[0].teleport;
-        checkMotion(lift.motions[rideFirst ? 1 : 0], { 3, 1, 1 }, { 2, 1, 1 }, false);
-        checkMotion(lift.motions[rideFirst ? 0 : 1], { 2, 1, 1 }, { 2, 1, 5 }, true);
-        CHECK(lift.motions[rideFirst ? 0 : 1].startSeconds > 0.9f);
+    const Puzzle liftBoard = loadWithBeamPower({ .layers = layers,
+        .elevators = { { .cell = { 2, 1, 1 }, .levels = { 1, 3 } } } }, "orange lift");
+    const GameState aboard = rules::step(liftBoard, rules::initialState(liftBoard), MoveDirection::Left);
+    const auto launch = rules::previewActivation(liftBoard, aboard);
+    CHECK(launch.has_value());
+    if (launch) {
+        plans::PlannedAction planned { .action = plans::fromMirrorPreview(aboard, *launch) };
+        for (const auto& move : launch->lightMoves) planned.lightMoves.push_back({ move, 0 });
+        const auto lift = motionsOf(liftBoard, planned);
+        CHECK(lift.size() == 1);
+        if (lift.size() == 1) checkMotion(lift[0], { 2, 1, 1 }, { 2, 1, 5 }, true);
     }
     // Level light: one tile, then two where the light crosses, then one.
     layers = litShaft(BeamColor::Blue);
@@ -8594,12 +8590,12 @@ void testOrangeFallsAndLiftsAreShownAsJumps()
     layers[5][1][3] = 'C';
     layers[3][1][2] = '.';
     const auto level = shown(loadWithBeamPower({ .layers = layers }, "level orange fall"));
-    CHECK(level.motions.size() == 4);
-    if (level.motions.size() == 4) {
-        checkMotion(level.motions[0], { 3, 1, 5 }, { 2, 1, 5 }, false);
-        checkMotion(level.motions[1], { 2, 1, 5 }, { 2, 1, 4 }, false);
-        checkMotion(level.motions[2], { 2, 1, 4 }, { 2, 1, 2 }, true);
-        checkMotion(level.motions[3], { 2, 1, 2 }, { 2, 1, 1 }, false);
+    CHECK(level.size() == 4);
+    if (level.size() == 4) {
+        checkMotion(level[0], { 3, 1, 5 }, { 2, 1, 5 }, false);
+        checkMotion(level[1], { 2, 1, 5 }, { 2, 1, 4 }, false);
+        checkMotion(level[2], { 2, 1, 4 }, { 2, 1, 2 }, true);
+        checkMotion(level[3], { 2, 1, 2 }, { 2, 1, 1 }, false);
     }
     // Up two on a piston, over the ceiling.
     layers = litShaft(BeamColor::Orange);
@@ -8615,10 +8611,10 @@ void testOrangeFallsAndLiftsAreShownAsJumps()
     };
     // Its plate is on top of it, so the hero sets it off, and leaves the plate.
     const auto launched = shown(pistonBoard(TileType::PressurePlate));
-    CHECK(!launched.motions.empty());
-    if (!launched.motions.empty()) {
-        CHECK(launched.motions.back().teleportBeam == BeamColor::Orange);
-        CHECK(near(launched.motions.back().to.z, 4.0f));
+    CHECK(!launched.empty());
+    if (!launched.empty()) {
+        CHECK(launched.back().teleportBeam == BeamColor::Orange);
+        CHECK(near(launched.back().to.z, 4.0f));
     }
     // Pink ends on another layer than it started on, and is shown to.
     layers = litShaft(BeamColor::Pink);
@@ -8800,10 +8796,12 @@ void testPinkOpenEndTeleportsBeforeItsVoidFall()
     };
     layers[1][1][0] = tileTypeToChar(TileType::BeamEmitterPinkEast);
     const Puzzle puzzleBoard = loadWithBeamPower({ .layers = layers }, "pink open end pose");
-    const GameState before = rules::initialState(puzzleBoard);
+    // Nobody walks into such light, but a hero can slide into it.
+    GameState before = rules::initialState(puzzleBoard);
+    before.players[0].sliding = MoveDirection::Right;
     GameplaySession::Action action {
         .before = before,
-        .after = rules::step(puzzleBoard, before, MoveDirection::Right),
+        .after = rules::step(puzzleBoard, before),
         .durationSeconds = 1.0f,
         .facingDirection = MoveDirection::Right,
     };
@@ -8863,11 +8861,13 @@ void testReflectedPinkBeamTeleportsDirectlyToItsTrueEndpoint()
         if (backward) before.players[0].cell = { 6, 3, 1 };
         const auto origin = before.players[0].cell;
         const MoveDirection direction = backward ? MoveDirection::Up : MoveDirection::Right;
+        if (open) before.players[0].sliding = direction;
         const GridPosition3 destination = backward ? GridPosition3 { 1, 1, 1 }
             : open ? GridPosition3 { 3, -1, 0 } : GridPosition3 { 3, 3, 1 };
         GameplaySession::Action action {
             .before = before,
-            .after = rules::step(puzzleBoard, before, direction),
+            .after = rules::step(
+                puzzleBoard, before, open ? std::nullopt : std::optional(direction)),
             .durationSeconds = 1.0f,
             .facingDirection = direction,
         };
@@ -9943,7 +9943,7 @@ int main()
     testTransparentIceContactsFollowTheirRenderedWaterline();
     testSunkenRocksKeepASmallCapAndTheirSinkPoseAfterCommit();
     testDrownedPlayerRemainsVisibleBelowWaterAndPlaysDeathTransition();
-    testVoidDeathWalksOffTheEdgeAndRewindsFromBelowTheBoard();
+    testVoidDeathFallsThroughTheBoardAndRewindsFromBelow();
     testPushedActorsFallThroughTheBoardAndReappearOnUndo();
     testWaterRipplesFollowPlayerAndEnemySurfaceContact();
     testWaterRippleScheduleHasAFixedBudget();

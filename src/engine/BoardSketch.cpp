@@ -220,6 +220,7 @@ struct Thing {
     std::optional<Vec3> color;
     // An open gate or an enabled lock plate.
     bool switchedOn = false;
+    bool lifting = false;
     // A wardrobe that leads from top to bottom.
     bool vertical = false;
     // Where an elevator stops, and which way a minecart starts or a hero looks.
@@ -227,7 +228,7 @@ struct Thing {
     std::optional<uint8_t> direction {};
 
     // Whether the board's record of it has more than a color.
-    [[nodiscard]] bool hasSettings() const { return switchedOn || vertical || !stops.empty() || direction; }
+    [[nodiscard]] bool hasSettings() const { return switchedOn || lifting || vertical || !stops.empty() || direction; }
 };
 
 // What one character of a drawing stands for.
@@ -258,6 +259,8 @@ Thing parseThing(std::span<const std::string> words)
         } else if ((word == "open" && thing.tile == TileType::Gate) ||
             (word == "enabled" && thing.tile == TileType::LockPlate)) {
             thing.switchedOn = true;
+        } else if (word == "lifting" && thing.tile == TileType::Gate) {
+            thing.lifting = true;
         } else if (tileTypeIsWardrobe(thing.tile) && (word == "vertical" || word == "horizontal")) {
             thing.vertical = word == "vertical";
         } else if ((thing.tile == TileType::Minecart || tileTypeIsPlayerStart(thing.tile)) && side != sideNames.end()) {
@@ -438,7 +441,10 @@ private:
 
         Puzzle::Definition definition = editor_.documentDefinition();
         for (const auto& [cell, thing] : withSettings_) {
-            if (auto* gate = findIn(definition.gates, cell, &Puzzle::Gate::cell)) gate->startOpen = thing.switchedOn;
+            if (auto* gate = findIn(definition.gates, cell, &Puzzle::Gate::cell)) {
+                gate->startOpen = thing.switchedOn;
+                gate->lifts = thing.lifting;
+            }
             if (auto* plate = findIn(definition.lockPlates, cell, &Puzzle::LockPlate::cell))
                 plate->startEnabled = thing.switchedOn;
             if (auto* elevator = findIn(definition.elevators, cell, &Puzzle::Elevator::cell);
@@ -708,7 +714,9 @@ private:
     [[nodiscard]] std::string settingsOf(GridPosition3 cell, TileType tile) const
     {
         const auto* gate = findIn(definition_.gates, cell, &Puzzle::Gate::cell);
-        if (tile == TileType::Gate) return gate && gate->startOpen ? " open" : "";
+        if (tile == TileType::Gate) {
+            return std::string(gate && gate->startOpen ? " open" : "") + (gate && gate->lifts ? " lifting" : "");
+        }
         const auto* lock = findIn(definition_.lockPlates, cell, &Puzzle::LockPlate::cell);
         if (tile == TileType::LockPlate) return lock && lock->startEnabled ? " enabled" : "";
         const auto* cart = findIn(definition_.minecarts, cell, &Puzzle::Minecart::cell);

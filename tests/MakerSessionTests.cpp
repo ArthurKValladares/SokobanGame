@@ -2581,7 +2581,7 @@ void testInspectPlacedTileVariants()
     CHECK(maker.inspectTile(beam));
     CHECK(maker.tileProperties()->stack == (std::vector<TileType> {
         TileType::BeamEmitterGreenEast, TileType::PortalEast }));
-    CHECK(maker.tileProperties()->variants.size() == 24);
+    CHECK(maker.tileProperties()->variants.size() == 30);
     CHECK(!maker.setInspectedTileVariant(TileType::Rock));
     CHECK(!maker.setInspectedTileVariant(TileType::BeamEmitterGreenEast));
     CHECK(!maker.setInspectedTileRotation(1));
@@ -3341,9 +3341,10 @@ void testMakerAutomaticElevator()
     const auto playable = reopened.buildPlaytestPuzzle();
     CHECK(playable.has_value());
     if (!playable) return;
-    const auto moved = rules::step(*playable, rules::initialState(*playable), MoveDirection::Right);
-    CHECK(moved.elevators.front().cell == (GridPosition3 { 2, 1, 2 }));
-    CHECK(moved.players.front().cell == moved.elevators.front().cell);
+    const auto boarded = rules::step(*playable, rules::initialState(*playable), MoveDirection::Right);
+    const auto moved = rules::activate(*playable, boarded);
+    CHECK(moved && moved->elevators.front().cell == (GridPosition3 { 2, 1, 2 }));
+    CHECK(moved && moved->players.front().cell == moved->elevators.front().cell);
 
     // Properties still edit the lift when a unit covers it.
     paintLinkTile(reopened, lift, TileType::Rock);

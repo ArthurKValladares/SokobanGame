@@ -2824,6 +2824,9 @@
       "name": "Crystal", "path": "custom/pbr/models/Crystal.glb", "preserveAspectRatio": true
     },
     {
+      "name": "Tree", "path": "custom/models/scenery/highland_young_pine.glb", "preserveAspectRatio": true
+    },
+    {
       "name": "SkippingCrystal", "path": "custom/pbr/models/SkippingCrystal.glb", "preserveAspectRatio": true
     },
     {
@@ -8613,6 +8616,9 @@
       "tile": "Skipping Crystal", "model": "SkippingCrystal", "scale": 0.93
     },
     {
+      "tile": "Tree", "model": "Tree"
+    },
+    {
       "tile": "Gem", "model": "Gem"
     },
     {
@@ -9190,6 +9196,30 @@
     },
     {
       "tile": "Red Beam Emitter West",
+      "model": "BeamEmitterRed"
+    },
+    {
+      "tile": "Green Beam Emitter Up",
+      "model": "BeamEmitterGreen"
+    },
+    {
+      "tile": "Orange Beam Emitter Up",
+      "model": "BeamEmitterOrange"
+    },
+    {
+      "tile": "Pink Beam Emitter Up",
+      "model": "BeamEmitterPink"
+    },
+    {
+      "tile": "Blue Beam Emitter Up",
+      "model": "BeamEmitterBlue"
+    },
+    {
+      "tile": "Yellow Beam Emitter Up",
+      "model": "BeamEmitterYellow"
+    },
+    {
+      "tile": "Red Beam Emitter Up",
       "model": "BeamEmitterRed"
     },
     {

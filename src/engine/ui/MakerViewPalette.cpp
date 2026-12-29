@@ -64,6 +64,7 @@ constexpr std::array objects {
     TileType::Gem,
     TileType::Crystal,
     TileType::SkippingCrystal,
+    TileType::Tree,
     TileType::Ice,
     TileType::PlainMirrorNorthWest,
     TileType::PlainMirrorUpNorth,
@@ -96,6 +97,7 @@ constexpr std::array mechanisms {
     TileType::BeamEmitterBlueNorth,
     TileType::BeamEmitterYellowNorth,
     TileType::BeamEmitterRedNorth,
+    TileType::BeamEmitterGreenUp,
 };
 constexpr std::array rail {
     TileType::RailStraightNorthSouth, TileType::RailCornerNorthEast,

@@ -1,0 +1,417 @@
+// The rules that this game shares with Order of the Sinking Star, each on a
+// board of a few cells. docs/level-design.md says where they come from.
+
+#include "BeamPower.hpp"
+#include "TestHarness.hpp"
+
+#include "engine/ActionPlan.hpp"
+#include "engine/Beams.hpp"
+#include "engine/BoardSketch.hpp"
+#include "engine/GameplayConfig.hpp"
+#include "engine/GameplayLoop.hpp"
+#include "engine/GameplayPresentation.hpp"
+#include "engine/GameplaySession.hpp"
+#include "engine/Puzzle.hpp"
+#include "engine/Rules.hpp"
+#include "engine/TileTypes.hpp"
+
+#include <cmath>
+#include <iostream>
+#include <optional>
+#include <utility>
+#include <string>
+#include <string_view>
+
+namespace {
+
+using namespace sokoban;
+using enum MoveDirection;
+
+Puzzle boardOf(std::string_view drawing)
+{
+    return Puzzle::loadFromDefinition(boardSketch::parse(drawing), "drawing");
+}
+
+GridPosition3 cell(int x, int y, int z = 1)
+{
+    return { x, y, z };
+}
+
+const GameState::Player& heroIn(const Puzzle& puzzle, const GameState& state, CharacterType who)
+{
+    return *std::ranges::find_if(state.players,
+        [&](const auto& player) { return player.character.value_or(puzzle.character()) == who; });
+}
+
+// Where the keys lead, all pressed for one hero.
+GameState after(const Puzzle& puzzle, std::string_view keys, std::optional<CharacterType> who = {})
+{
+    GameState state = rules::initialState(puzzle);
+    for (const char key : keys) {
+        if (key == 'A') {
+            state = rules::activate(puzzle, state).value_or(state);
+        } else {
+            state = rules::scopedStep(puzzle, state,
+                key == 'U' ? Up : key == 'D' ? Down : key == 'L' ? Left : Right, {},
+                { .actors = { heroIn(puzzle, state, who.value_or(puzzle.character())).id } });
+        }
+        state = rules::settled(puzzle, state);
+    }
+    return state;
+}
+
+struct Game {
+    Puzzle puzzle;
+    GameplaySession session;
+    GameplayPresentation presentation;
+
+    explicit Game(Puzzle loaded) : puzzle(std::move(loaded))
+    {
+        session.reset(puzzle);
+        session.setStepDurationSeconds(0.2f);
+        presentation.resetEntities(session.state());
+    }
+
+    void run(GameplayLoop::InputFrame input = {}, float seconds = 0.01f)
+    {
+        (void)GameplayLoop::update(puzzle, session, presentation, input, seconds, true);
+    }
+
+    // How long the game is busy with what the input starts.
+    float secondsFor(GameplayLoop::InputFrame input)
+    {
+        float seconds = 0.0f;
+        do {
+            run(input);
+            input.left = input.right = input.up = input.down = {};
+            seconds += 0.01f;
+        } while (session.moving() && seconds < 10.0f);
+        return seconds;
+    }
+};
+
+constexpr std::string_view ledge = R"(hero knight
+board
+.....
+.....
+above
+%%%..
+%%%..
+above
+%%%..
+%%%..
+above
+CR...
+.....
+)";
+
+void testAFallTakesOneLayerAtATime()
+{
+    TEST("a fall takes one layer at a time, and the hero can walk under it");
+    Game game(boardOf(ledge));
+    // The rock starts at the third layer above the floor.
+    game.run({ .right = { true, true } }, 0.2f);
+    game.run({ .right = { true, true } }, 0.2f);
+    CHECK(game.session.state().movables[0].cell == cell(3, 0, 4));
+    CHECK(rules::anythingFalls(game.puzzle, game.session.state()));
+    int last = 4;
+    for (int frame = 0; frame < 200 && rules::anythingFalls(game.puzzle, game.session.state()); ++frame) {
+        game.run();
+        const int layer = game.session.state().movables[0].cell.z;
+        CHECK(layer == last || layer == last - 1);
+        last = layer;
+    }
+    CHECK(last == 1);
+    CHECK(!game.session.moving());
+
+    // One undo takes the rock back to where it was before the push.
+    game.run({ .undoPressed = true }, 0.6f);
+    CHECK(game.session.state().movables[0].cell == cell(2, 0, 4));
+    CHECK(game.session.state().players[0].cell == cell(1, 0, 4));
+}
+
+void testUndoAndCheckpointsDuringAFall()
+{
+    TEST("undo and a checkpoint both work while something falls");
+    Game game(boardOf(ledge));
+    game.run({ .right = { true, true } }, 0.2f);
+    const GameState beforePush = game.session.state();
+    game.run({ .right = { true, true } }, 0.2f);
+    game.run({}, config::fallSecondsPerLayer + 0.001f);
+    const GameState midAir = game.session.state();
+    CHECK(midAir.movables[0].cell.z < 4 && midAir.movables[0].cell.z > 1);
+
+    GameplaySession restored;
+    CHECK(restored.restore(game.puzzle, game.session.snapshot()));
+    CHECK(rules::anythingFalls(game.puzzle, restored.state()));
+
+    game.run({ .undoPressed = true }, 0.6f);
+    CHECK(game.session.state() == beforePush);
+
+    GameplayPresentation presentation;
+    presentation.resetEntities(restored.state());
+    (void)GameplayLoop::update(game.puzzle, restored, presentation, {}, 1.0f, true);
+    CHECK(restored.state().movables[0].cell == cell(3, 0, 1));
+}
+
+void testRunningAndTheSpeedOfTime()
+{
+    TEST("running halves a step, and time goes faster or slower");
+    const auto walk = [](GameplayLoop::InputFrame input) {
+        Game game(boardOf("board\nC...\n"));
+        input.right = { true, false };
+        return game.secondsFor(input);
+    };
+    const auto fall = [](GameplayLoop::InputFrame input) {
+        Game game(boardOf(ledge));
+        game.run({ .right = { true, true } }, 0.2f);
+        game.run({ .right = { true, true } }, 0.2f);
+        return game.secondsFor(input);
+    };
+    const auto near = [](float actual, float expected) { return std::abs(actual - expected) < 0.021f; };
+    const float step = walk({});
+    CHECK(near(step, 0.2f));
+    CHECK(near(walk({ .runDown = true }), step / config::runSpeedMultiplier));
+    CHECK(near(walk({ .fastTimeDown = true }), step / config::fastTimeScale));
+    CHECK(near(walk({ .runSlowTimeDown = true }),
+        step / (config::runSpeedMultiplier * config::slowTimeScale)));
+    // A fall does not hurry because a hero runs.
+    const float drop = fall({});
+    CHECK(near(fall({ .runDown = true }), drop));
+    CHECK(near(fall({ .fastTimeDown = true }), drop / config::fastTimeScale));
+    CHECK(near(fall({ .runSlowTimeDown = true }), drop / config::slowTimeScale));
+}
+
+void testHeroesMoveHeroes()
+{
+    TEST("the Thief, the Bard and the Witch move heroes");
+    // Where the hero and the knight are after the hero walks right.
+    const auto both = [](CharacterType who, std::string_view drawing) {
+        const Puzzle puzzle = boardOf(drawing);
+        const GameState state = after(puzzle, "R", who);
+        return std::pair { heroIn(puzzle, state, who).cell, heroIn(puzzle, state, CharacterType::Knight).cell };
+    };
+    CHECK((both(CharacterType::Thief, "hero thief\nkey k  knight\nboard\nkC..\n") == std::pair { cell(2, 0), cell(1, 0) }));
+    CHECK((both(CharacterType::Bard, "hero bard\nkey k  knight\nboard\nk.C..\n") == std::pair { cell(3, 0), cell(1, 0) }));
+    CHECK((both(CharacterType::Witch, "hero witch\nkey k  knight\nboard\nC..k.\n") == std::pair { cell(3, 0), cell(0, 0) }));
+}
+
+void testArrivalsOnAHeadDoNotGoAlong()
+{
+    TEST("what arrives on a hero in the same step does not move or turn with that hero");
+    // The Bard steps off the ledge while the Witch below walks out from under it.
+    const Puzzle puzzle = boardOf("hero bard\nkey w  witch\nboard\n%w...\nabove\nC....\n");
+    const GameState start = rules::initialState(puzzle);
+    for (const bool bardFirst : { false, true }) {
+        GameState state = start;
+        if (bardFirst) std::swap(state.players[0], state.players[1]);
+        const EntityId bard = heroIn(puzzle, state, CharacterType::Bard).id;
+        state = rules::settled(puzzle,
+            rules::scopedStep(puzzle, state, Right, {}, { .actors = { bard } }));
+        CHECK(heroIn(puzzle, state, CharacterType::Witch).cell == cell(2, 0));
+        CHECK(heroIn(puzzle, state, CharacterType::Bard).cell == cell(1, 0));
+    }
+
+    // One copy pushes a mirror onto the head of the other, who only turns.
+    const Puzzle copies = boardOf(
+        "hero paladin\nkey m  magic mirror south-east\nboard\n#C%%.\nabove\n..mC.\n");
+    GameState state = rules::initialState(copies);
+    state.players[1].controller = state.players[0].controller;
+    state = rules::step(copies, state, Left);
+    CHECK(state.players[0].cell == cell(1, 0));
+    CHECK(rules::playerFacing(state.players[0]) == Left);
+    CHECK(state.movables[0].cell == cell(1, 0, 2));
+    CHECK(state.movables[0].quarterTurns == 0);
+}
+
+void testTheBardLetsGoOverAGapAndMovesARaft()
+{
+    TEST("what the Bard moves over water sinks, and a sunken crystal is a raft");
+    const auto sunk = after(boardOf("hero bard\nboard\n.R=..\n.....\n..C..\n"), "R");
+    CHECK(sunk.movables[0].cell == cell(2, 0));
+    CHECK(sunk.movables[0].fallen);
+
+    // The Bard pushes nothing out of the way.
+    const auto blocked = after(boardOf("hero bard\nboard\n.CR#.\n"), "R");
+    CHECK(blocked.players[0].cell == cell(1, 0));
+
+    const Puzzle raft = boardOf("hero bard\nkey c  crystal\nboard\n......\n.c=...\n..====\n..C...\n");
+    auto state = after(raft, "R");
+    CHECK(state.movables[0].fallen && state.movables[0].cell == cell(2, 1));
+    state = rules::settled(raft, rules::step(raft, state, Down));
+    CHECK(state.movables[0].cell == cell(2, 1) || state.movables[0].cell == cell(2, 2));
+}
+
+void testLinesBendAtMirrors()
+{
+    TEST("the look of the Witch and the shot of a turret bend at a mirror");
+    // She looks right, and the mirror sends her look down to the rock.
+    const Puzzle puzzle = boardOf(
+        "hero witch\nkey m  plain mirror south-west\nboard\nC..m.\n.....\n...R.\n");
+    const auto swapped = after(puzzle, "R");
+    CHECK(swapped.players[0].cell == cell(3, 2));
+    CHECK(swapped.movables[0].cell == cell(3, 0) || swapped.movables[1].cell == cell(0, 0));
+
+    // The hero walks into the line below the mirror.
+    const Puzzle turret = boardOf(
+        "key m  plain mirror south-west\nkey t  turret east\nboard\nt..m.\n.....\n..C..\n");
+    CHECK(after(turret, "R").players[0].dead);
+}
+
+void testATreeStandsWhereItWasMade()
+{
+    TEST("the Druid makes a tree of a crystal, and nothing moves or drops it");
+    const Puzzle puzzle = boardOf("hero druid\nkey c  crystal\nkey k  knight\nboard\n.Cc..\n....k\n");
+    const auto tree = after(puzzle, "R");
+    CHECK(tree.movables[0].type == TileType::Tree);
+    CHECK(after(puzzle, "RR").movables[0].type == TileType::Crystal);
+
+    GameState push = tree;
+    push.players[1].cell = cell(3, 0);
+    push = rules::step(puzzle, push, Left);
+    CHECK(push.movables[0].cell == cell(2, 0));
+
+    // In the air, too.
+    GameState hanging = tree;
+    hanging.movables[0].cell = cell(2, 0, 3);
+    CHECK(!rules::anythingFalls(puzzle, hanging));
+    hanging.movables[0].type = TileType::Crystal;
+    CHECK(rules::anythingFalls(puzzle, hanging));
+}
+
+void testGatesThatLiftAndGatesOverAGoal()
+{
+    TEST("a lifting gate carries what stands on it, and a gate can cover a goal");
+    const std::string plain = "key g  gate open\nboard\nCP.\n.g.\n";
+    const std::string lifting = "key g  gate open lifting\nboard\nCP.\n.g.\n";
+    for (const bool lifts : { false, true }) {
+        const Puzzle puzzle = boardOf(lifts ? lifting : plain);
+        GameState state = rules::initialState(puzzle);
+        state.movables.push_back({ .id = 99, .type = TileType::Rock, .cell = cell(1, 1) });
+        state = rules::settled(puzzle, rules::step(puzzle, state, Right));
+        CHECK(!rules::isGateOpen(puzzle, state, puzzle.gates()[0]));
+        CHECK(state.movables[0].dead == !lifts);
+        if (lifts) CHECK(state.movables[0].cell == cell(1, 1, 2));
+    }
+
+    const Puzzle goal = boardOf("key X  gate on goal\nboard\nRP.\n.CX\n");
+    CHECK(!rules::isAtUnlockedEnd(goal, rules::initialState(goal)));
+    GameState state = rules::initialState(goal);
+    state.movables[0].cell = cell(1, 0);
+    state = rules::settled(goal, rules::step(goal, state, Right));
+    CHECK(state.players[0].cell == cell(2, 1));
+    CHECK(rules::isAtUnlockedEnd(goal, state));
+}
+
+void testAnEnemyGateCanCountOnePartOfTheBoard()
+{
+    TEST("an enemy gate with an area counts the enemies there");
+    Puzzle::Definition definition {
+        .layers = { { "......." }, { "C.....N" } },
+        .gates = { { .cell = cell(3, 0), .enemyGate = true } },
+    };
+    definition.layers[1][0][3] = tileTypeToChar(TileType::EnemyGate);
+    const Puzzle whole = Puzzle::loadFromDefinition(definition, "whole board");
+    CHECK(!rules::isGateOpen(whole, rules::initialState(whole), whole.gates()[0]));
+    definition.gates[0].enemyArea = Puzzle::Gate::Area { { 0, 0 }, { 2, 0 } };
+    const Puzzle room = Puzzle::loadFromDefinition(definition, "one room");
+    CHECK(rules::isGateOpen(room, rules::initialState(room), room.gates()[0]));
+}
+
+void testAPlateUnderWaterIsPressedByWhatSinks()
+{
+    TEST("a plate under water is pressed by what sinks onto it");
+    const Puzzle puzzle = Puzzle::loadFromDefinition({
+        .layers = { { "..W..." }, { "CR   G" } },
+        .gates = { { .cell = cell(5, 0), .pressurePlates = { cell(2, 0, 0) } } },
+        .plates = { { .cell = cell(2, 0, 0), .tile = TileType::PressurePlate } },
+    }, "plate under water");
+    CHECK(!rules::isGateOpen(puzzle, rules::initialState(puzzle), puzzle.gates()[0]));
+    const auto sunk = after(puzzle, "R");
+    CHECK(sunk.movables[0].fallen);
+    CHECK(rules::isGateOpen(puzzle, sunk, puzzle.gates()[0]));
+}
+
+void testALampThatShinesUp()
+{
+    TEST("a lamp can shine straight up");
+    const Puzzle puzzle = loadWithBeamPower(boardSketch::parse(R"(key u  green beam emitter up
+board
+..u..
+above
+.C.%.
+above
+.....
+)"), "lamp");
+    const auto trace = rules::traceBeams(puzzle, rules::initialState(puzzle));
+    CHECK(!trace.segments.empty());
+    if (trace.segments.empty()) return;
+    CHECK(trace.segments[0].from == cell(2, 0, 1));
+    CHECK(trace.segments[0].direction == rules::LightDirection(GridPosition3 { 0, 0, 1 }));
+}
+
+void testActivateBringsSomeoneIntoTheLineOfATurret()
+{
+    TEST("a turret answers to who Activate brings into its line");
+    const Puzzle puzzle = Puzzle::loadFromDefinition({
+        .layers = { { "......" }, { "   C=." }, { "     ." }, { "     w" } },
+        .elevators = { { .cell = cell(4, 0), .levels = { 1, 3 } } },
+    }, "a ride into the line");
+    const GameState aboard = after(puzzle, "R");
+    CHECK(!aboard.players[0].dead && aboard.elevators[0].cell == cell(4, 0));
+    const auto ride = rules::previewActivation(puzzle, aboard);
+    CHECK(ride.has_value());
+    if (!ride) return;
+    CHECK(ride->after.players[0].dead);
+    CHECK(ride->turretShots.size() == 1);
+}
+
+void testAnEnemyInTheAirDoesNotStrike()
+{
+    TEST("an enemy that lost its footing does not strike, and crushes what it lands on");
+    const Puzzle puzzle = boardOf(R"(hero knight
+board
+.....
+.....
+above
+%%...
+%%...
+above
+CN...
+..R..
+)");
+    // The rock below is out of the way of this one.
+    GameState state = rules::initialState(puzzle);
+    state.enemies[0].cell = cell(2, 0, 3);
+    state.players[0].cell = cell(1, 0, 3);
+    const GameState landed = rules::settled(puzzle, rules::step(puzzle, state));
+    CHECK(!landed.players[0].dead);
+    CHECK(landed.enemies[0].cell == cell(2, 0, 1));
+}
+
+} // namespace
+
+int main()
+{
+    testAFallTakesOneLayerAtATime();
+    testUndoAndCheckpointsDuringAFall();
+    testRunningAndTheSpeedOfTime();
+    testHeroesMoveHeroes();
+    testArrivalsOnAHeadDoNotGoAlong();
+    testTheBardLetsGoOverAGapAndMovesARaft();
+    testLinesBendAtMirrors();
+    testATreeStandsWhereItWasMade();
+    testGatesThatLiftAndGatesOverAGoal();
+    testAnEnemyGateCanCountOnePartOfTheBoard();
+    testAPlateUnderWaterIsPressedByWhatSinks();
+    testALampThatShinesUp();
+    testActivateBringsSomeoneIntoTheLineOfATurret();
+    testAnEnemyInTheAirDoesNotStrike();
+
+    if (failures != 0) {
+        std::cerr << failures << " of " << checks << " checks failed\n";
+        return 1;
+    }
+    std::cout << "sinking star rules: " << checks << " checks passed\n";
+    return 0;
+}

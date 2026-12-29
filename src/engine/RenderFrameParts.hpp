@@ -128,6 +128,10 @@ inline void applyAuthoredTileRotation(RenderFrameData::Tile& tile, uint32_t quar
         (tile.modelRotationQuarterTurns + tile.authoredRotationQuarterTurns) % 4;
 }
 
+// The model of an emitter lies on its back when it shines up. Call it when the
+// tile has its final place.
+void aimEmitterUp(RenderFrameData::Tile& tile, TileType type);
+
 void appendLinkedObjectAura(
     RenderFrameData& frame,
     const RenderFrameData::Tile& object,

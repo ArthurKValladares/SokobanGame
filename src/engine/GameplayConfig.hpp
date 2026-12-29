@@ -18,4 +18,19 @@ SOKOBAN_TUNABLE_FLOAT(
 SOKOBAN_TUNABLE_FLOAT(
     robotPatrolTuning, robotPatrolPauseSeconds, 0.5f, 0.0f, 3.0f);
 
+SOKOBAN_TUNING_SECTION(gameplayTimeTuning,
+    "Falling and time", "src/engine/GameplayConfig.hpp", "gameplayTime");
+
+// How long a unit in the air takes to come down one layer.
+SOKOBAN_TUNABLE_FLOAT(
+    gameplayTimeTuning, fallSecondsPerLayer, 0.075f, 0.02f, 1.0f);
+// How many of a hero's steps a running hero takes in the time of one.
+SOKOBAN_TUNABLE_FLOAT(
+    gameplayTimeTuning, runSpeedMultiplier, 2.0f, 1.0f, 4.0f);
+// How fast time goes while its keys are held.
+SOKOBAN_TUNABLE_FLOAT(
+    gameplayTimeTuning, fastTimeScale, 3.0f, 1.0f, 8.0f);
+SOKOBAN_TUNABLE_FLOAT(
+    gameplayTimeTuning, slowTimeScale, 0.333f, 0.05f, 1.0f);
+
 } // namespace sokoban::config

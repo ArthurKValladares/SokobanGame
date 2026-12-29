@@ -27,19 +27,18 @@ MeetingResult meet(
     LightDirection direction)
 {
     const GameState::Movable* unit = movableAt(state, cell);
+    // A mirror that sank still turns the light that shines through the water.
+    if (unit == nullptr && puzzle.inBounds(cell) && tileTypeIsWater(puzzle.tileAt(cell))) {
+        const GameState::Movable* sunk = fallenMovableAt(state, { cell.x, cell.y, cell.z + 1 });
+        if (sunk != nullptr && tileTypeIsMirror(sunk->type)) unit = sunk;
+    }
     const std::optional<std::size_t> index = unit != nullptr
         ? std::optional(static_cast<std::size_t>(unit - state.movables.data()))
         : std::nullopt;
-    // A mirror is asked for through the rules, which also know the turns of
-    // mirrors that older puzzles kept in the static grid.
-    if (const std::optional<TileType> mirror = mirrorTileAt(puzzle, state, cell)) {
-        const MirrorFaces faces = *mirrorFaces(*mirror);
-        const GridPosition3 arrival = direction.back();
-        if (arrival == faces.first || arrival == faces.second) {
-            return { Meeting::Turned, index,
-                LightDirection(arrival == faces.first ? faces.second : faces.first) };
-        }
-        return { Meeting::Stopped, index };
+    if (unit != nullptr && tileTypeIsMirror(unit->type)) {
+        const auto turned = turnedByMirror(rotateTileType(unit->type, unit->quarterTurns), direction);
+        return turned ? MeetingResult { Meeting::Turned, index, *turned }
+                      : MeetingResult { Meeting::Stopped, index };
     }
     if (unit != nullptr && !tileTypeIsOrganic(unit->type)) {
         return { Meeting::Stopped, index };
@@ -154,6 +153,25 @@ void traceEmitter(
 
 } // namespace
 
+std::optional<LightDirection> turnedByMirror(const Puzzle& puzzle, const GameState& state,
+    GridPosition3 cell, LightDirection direction)
+{
+    // A mirror is asked for through the rules, which also know the turns of
+    // mirrors that older puzzles kept in the static grid.
+    return turnedByMirror(
+        mirrorTileAt(puzzle, state, cell).value_or(TileType::Air), direction);
+}
+
+std::optional<LightDirection> turnedByMirror(TileType tile, LightDirection direction)
+{
+    const auto faces = mirrorFaces(tile);
+    if (!faces) return std::nullopt;
+    const GridPosition3 arrival = direction.back();
+    if (arrival == faces->first) return LightDirection(faces->second);
+    if (arrival == faces->second) return LightDirection(faces->first);
+    return std::nullopt;
+}
+
 std::optional<MoveDirection> beamEmitterDirectionForTile(TileType tile)
 {
     return tileTypeIsBeamEmitter(tile) ? tileDirection(tile) : std::nullopt;
@@ -195,12 +213,13 @@ void traceBeams(const Puzzle& puzzle, const GameState& state, BeamTrace& trace)
     if (!beamsPowered(puzzle, state)) return;
     for (std::size_t index = 0; index < state.movables.size(); ++index) {
         const GameState::Movable& movable = state.movables[index];
-        const std::optional<MoveDirection> direction = beamEmitterDirection(movable);
-        if (!direction || movable.dead || movable.fallen) {
+        const auto color = beamColorForTile(movable.type);
+        if (!color || movable.dead || movable.fallen) {
             continue;
         }
-        traceEmitter(puzzle, state, index, *beamColorForTile(movable.type),
-            *direction, trace);
+        const auto direction = beamEmitterDirection(movable);
+        traceEmitter(puzzle, state, index, *color,
+            direction ? LightDirection(*direction) : LightDirection(GridPosition3 { 0, 0, 1 }), trace);
     }
 }
 
@@ -374,6 +393,14 @@ std::optional<HeroMovementTarget> beamTeleportTarget(
             ++distance;
         } else {
             candidate.cell = trace.cells[forward ? lastCell : firstCell].cell;
+            // The way back ends beside the emitter, also when a mirror stands there
+            // and is in the way.
+            for (std::size_t run = firstRun; !forward && run < trace.cells[firstCell].segment; ++run) {
+                if (trace.segments[run].end != BeamEnd::Mirror) continue;
+                candidate.cell = trace.segments[run].to;
+                ++distance;
+                break;
+            }
         }
         if (!selected || distance < selectedDistance) {
             selected = candidate;

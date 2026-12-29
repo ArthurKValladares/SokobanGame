@@ -556,6 +556,13 @@ public:
     // Inverts a gate so it is open while its plates are released and closed
     // while they are all pressed. One undoable command.
     [[nodiscard]] bool setGateStartOpen(std::size_t index, bool startOpen);
+    // Whether a gate takes what stands in its cell up with it when it closes
+    // instead of destroying it.
+    [[nodiscard]] bool setGateLifts(std::size_t index, bool lifts);
+    // The part of the board whose enemies and turrets an enemy gate reacts to,
+    // or all of it.
+    [[nodiscard]] bool setEnemyGateArea(
+        std::size_t index, std::optional<Puzzle::Gate::Area> area);
     // Chooses the first rail connector the cart follows from its starting
     // stop: 0/1/2/3 are north/east/south/west.
     [[nodiscard]] bool setMinecartInitialDirection(

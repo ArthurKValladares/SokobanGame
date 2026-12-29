@@ -427,6 +427,7 @@ RenderAssetRequirements puzzleAssetRequirements(
         if (abilities.has(CharacterAbility::Crystallize)) {
             requirements.requireModel(manifest.modelForTile(TileType::Crystal));
             requirements.requireModel(manifest.modelForTile(TileType::SkippingCrystal));
+            requirements.requireModel(manifest.modelForTile(TileType::Tree));
             for (std::string_view name : config::mirrorSwapSmokeTextureNames) {
                 requirements.requireTexture(manifest.textureIdByName(name));
             }

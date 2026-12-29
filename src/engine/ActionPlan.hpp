@@ -31,6 +31,8 @@ struct ActionPlan {
     float durationSeconds = config::stepDurationSeconds;
     bool playerPushing = false;
     bool playerPulling = false;
+    // The hero ran, so its feet go faster as well.
+    bool playerRunning = false;
     // Animate the Rotator cast and its undo separately from portal turns.
     bool rotatedEmitters = false;
     bool reversed = false;
@@ -106,6 +108,9 @@ struct PlannedAction {
     // One state per world step. `legs.back()` is always `action.after`, and the
     // state before `legs[i]` is `legs[i - 1]`, or `action.before` when i is 0.
     std::vector<GameState> legs;
+    // The first leg is a lift that comes to the hero who called it. The hero
+    // waits for it and walks in the next one, so it takes no part of a step.
+    bool liftComesFirst = false;
     // Transient presentation cues, just like legs: undo and save replay must
     // never fire a weapon merely because an old action is being reconstructed.
     std::vector<TurretShotCue> turretShots;
@@ -149,6 +154,9 @@ struct PlannedAction {
 // a guard against an unforeseen cycle rather than an expected limit.
 inline constexpr int maxChainedSteps = 512;
 
+// What any of these plans sends over an edge stays in the air: `planFalls` takes
+// it down from there.
+//
 // Every living player controlled by `controller` takes one input-driven step,
 // together with everything that step drags in: a block they push, an enemy
 // that block shoves, or a player the enemy kills. Authored heroes have distinct
@@ -168,6 +176,15 @@ inline constexpr int maxChainedSteps = 512;
     const rules::StepRates& rates,
     float stepDurationSeconds,
     EntityId controller = invalidEntityId);
+
+// Everything that has nothing under it, one layer further down, except the units
+// in `staying`: those are still on their way somewhere. A fall is planned a layer
+// at a time so that heroes can act while something comes down.
+[[nodiscard]] std::optional<PlannedAction> planFalls(
+    const Puzzle& puzzle,
+    const GameState& state,
+    std::vector<EntityId> staying,
+    float secondsPerLayer);
 
 // The selected entities' slides, resolved to their ends as one action, plus
 // whatever they run into on the way. Nothing that happens while they travel can

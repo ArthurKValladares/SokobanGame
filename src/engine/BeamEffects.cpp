@@ -67,7 +67,7 @@ struct Life {
 
 [[nodiscard]] Vec3 beamPoint(GridPosition3 cell, GridPosition3 side)
 {
-    return cellPoint(cell, xy(side), config::beamElevation + static_cast<float>(side.z) * 0.5f);
+    return cellPoint(cell, side, config::beamElevation);
 }
 
 // The middle of a drawn unit, at the height beams travel.

@@ -2093,17 +2093,17 @@ void testPlatePropertyAndCoveredPlateRecords()
     checkThrowsContaining([&] {
         (void)Puzzle::loadFromDefinition(
             plateUnder('#', TileType::PressurePlate), "plate under wall");
-    }, "beneath a unit or mirror");
+    }, "beneath a unit, mirror, gate or water");
     checkThrowsContaining([&] {
         (void)Puzzle::loadFromDefinition(
             plateUnder(' ', TileType::PressurePlate), "plate under air");
-    }, "beneath a unit or mirror");
+    }, "beneath a unit, mirror, gate or water");
     checkThrowsContaining([&] {
         (void)Puzzle::loadFromDefinition({
             .layers = { { "..." }, { "Q R" } },
             .plates = { Puzzle::Plate { .cell = { 7, 0, 1 } } },
         }, "plate outside board");
-    }, "beneath a unit or mirror");
+    }, "beneath a unit, mirror, gate or water");
     checkThrowsContaining([&] {
         (void)Puzzle::loadFromDefinition(
             plateUnder('R', TileType::RotatorClockwise), "rotator plate without record");

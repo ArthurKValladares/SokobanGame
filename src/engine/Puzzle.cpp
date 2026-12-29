@@ -103,7 +103,7 @@ void Puzzle::readTiles(const Definition& definition)
         TileType plate = tileTypeIsPlate(tile) ? tile : TileType::Air;
         if (covered != coveredPlates_.end() && covered->cell == cell) {
             if (!tileTypeCanCoverSurface(tile, covered->tile)) {
-                fail("A '@plate' record must lie beneath a unit or mirror (or a minecart or minecart gate) "
+                fail("A '@plate' record must lie beneath a unit, mirror, gate or water (or a minecart or minecart gate) "
                      "compatible with its surface, not '", tileTypeName(tile), "'");
             }
             plate = covered++->tile;
@@ -117,7 +117,7 @@ void Puzzle::readTiles(const Definition& definition)
         if (plate == TileType::End) ends_.push_back(cell);
     });
     if (covered != coveredPlates_.end()) {
-        fail("A '@plate' record must lie beneath a unit or mirror (or a minecart or minecart gate)");
+        fail("A '@plate' record must lie beneath a unit, mirror, gate or water (or a minecart or minecart gate)");
     }
     if (playerStarts_.empty()) fail("Puzzle is missing a hero start tile");
     playerStart_ = playerStarts_.front().position;
@@ -159,6 +159,7 @@ void Puzzle::requireRecords() const
         if (gate.enemyGate != (authoredTileAt(gate.cell) == TileType::EnemyGate)) {
             fail("Only the record of an Enemy Gate tile can have 'enemyGate'");
         }
+        if (gate.enemyArea && !gate.enemyGate) fail("Only an Enemy Gate can have an 'enemyArea'");
     }
     requireDevices(pistons_, "Piston", "piston", tileTypeIsPiston);
     requireDevices(rotators_, "Rotator", "rotator", tileTypeIsRotator);
@@ -371,7 +372,7 @@ bool Puzzle::isWalkable(GridPosition3 position) const
 
 bool Puzzle::isEnd(GridPosition3 position) const
 {
-    return tileAt(position) == TileType::End;
+    return tileAt(position) == TileType::End || plateAt(position) == TileType::End;
 }
 
 std::optional<TileType> Puzzle::plateAt(GridPosition3 cell) const

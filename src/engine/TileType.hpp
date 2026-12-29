@@ -271,6 +271,16 @@ enum class TileType : uint8_t {
     // A piston whose head goes up into the cell above it. It has no direction
     // to turn to.
     PistonUp,
+    // What a Druid makes of a crystal. Nothing moves it, and it never falls.
+    Tree,
+    // A lamp on its back, in the order of BeamColor. Encoded as named @beam
+    // records with `"facing":"up"`.
+    BeamEmitterGreenUp,
+    BeamEmitterOrangeUp,
+    BeamEmitterPinkUp,
+    BeamEmitterBlueUp,
+    BeamEmitterYellowUp,
+    BeamEmitterRedUp,
     Count,
 };
 

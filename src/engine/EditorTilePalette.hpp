@@ -106,6 +106,7 @@ inline constexpr std::array groups {
     turning("Blue Beam Emitter", MakerText::PaletteBlueBeamEmitter, beamEmitterTiles[3]),
     turning("Yellow Beam Emitter", MakerText::PaletteYellowBeamEmitter, beamEmitterTiles[4]),
     turning("Red Beam Emitter", MakerText::PaletteRedBeamEmitter, beamEmitterTiles[5]),
+    groupOf("Beam Emitter Up", MakerText::PaletteBeamEmitterUp, beamEmitterUpTiles),
     turning("Portal", MakerText::PalettePortal, portalTiles),
     Group { "Button", MakerText::PaletteButton,
         { TileType::ButtonNorth, TileType::ButtonEast, TileType::ButtonSouth, TileType::ButtonWest }, 4, true },

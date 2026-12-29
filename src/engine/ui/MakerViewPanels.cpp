@@ -151,6 +151,12 @@ void appendTileState(
         rows.heading(tr(MakerText::InitialState));
         rows.action(panel.control(open ? tr(MakerText::StartsOpen) : tr(MakerText::StartsClosed),
             { .command = MakerCommand::ToggleGateStartOpen }, { .tone = selectedTone(open) }));
+        if (properties.gateLifts) {
+            const bool lifts = *properties.gateLifts;
+            rows.heading(tr(MakerText::WhenTheGateCloses));
+            rows.action(panel.control(lifts ? tr(MakerText::LiftsWhatIsInIt) : tr(MakerText::DestroysWhatIsInIt),
+                { .command = MakerCommand::ToggleGateLifts }, { .tone = selectedTone(lifts) }));
+        }
     } else if (properties.lockPlateStartEnabled) {
         const bool enabled = *properties.lockPlateStartEnabled;
         rows.heading(tr(MakerText::InitialState));

@@ -400,15 +400,21 @@ private:
     void appendSightline(GridPosition3 turret, MoveDirection direction, Vec3 color)
     {
         outline(visualFor(turret, color));
-        const auto point = [](GridPosition3 cell, GridPosition edge) {
-            const Vec2 offset = toVec2(edge) * 0.5f;
-            return center(cell, config::turretMuzzleElevation) + Vec3 { offset.x, offset.y, 0.0f };
+        const auto point = [](GridPosition3 cell, GridPosition3 edge) {
+            return center(cell, config::turretMuzzleElevation) +
+                Vec3 { static_cast<float>(edge.x), static_cast<float>(edge.y),
+                    static_cast<float>(edge.z) } * 0.5f;
         };
         const Vec2 muzzle = toVec2(rules::directionOffset(direction)) * config::turretMuzzleForwardOffset;
         bool atMuzzle = true;
         rules::traceTurretRayWithSegments(turret, direction, std::nullopt,
             [this](GridPosition3 cell) { return rayCell(cell); },
-            [this](GridPosition3 cell, MoveDirection ray) { return portalCrossing(cell, ray); },
+            [this](GridPosition3 cell, rules::LightDirection ray) {
+                return portalCrossing(cell, xy(ray.offset));
+            },
+            [this](GridPosition3 cell, rules::LightDirection ray) {
+                return rules::turnedByMirror(occupied(cell) ? board_.tileAt(cell) : TileType::Air, ray);
+            },
             [&](const rules::TurretRaySegment& ray) {
                 Vec3 from = point(ray.from, ray.fromEdge);
                 if (std::exchange(atMuzzle, false)) {
@@ -457,10 +463,9 @@ private:
     }
 
     [[nodiscard]] std::optional<Puzzle::PortalCrossing> portalCrossing(
-        GridPosition3 cell, MoveDirection direction) const
+        GridPosition3 cell, GridPosition incoming) const
     {
         const Definition& board = board_.definition;
-        const GridPosition incoming = rules::directionOffset(direction);
         const TileType entrance = plateIn(board, cell).value_or(TileType::Air);
         if (!tileTypeIsPortal(entrance) || portalEdgeOffset(entrance) != incoming) return std::nullopt;
         for (const auto& group : input_.editor.linkGroupsView()) {
@@ -915,6 +920,10 @@ private:
         applyEditorLilyPadSupport(visual, tile,
             [&](GridPosition3 at) { return tileIn(board.definition, at - board.origin); }, time);
         if (placement.preview && tile != TileType::LilyPad) visual.baseElevation += 0.02f;
+        if (tile == TileType::PressurePlate && tileTypeIsWater(tileIn(board.definition, local))) {
+            visual.baseElevation += config::plateHeightAboveWaterBed;
+        }
+        aimEmitterUp(visual, tile);
         visual.pickOnly = placement.pickOnly;
         visual.isEditorPreview = placement.preview;
         if (!board.edited) {

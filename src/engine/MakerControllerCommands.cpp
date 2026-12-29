@@ -583,6 +583,10 @@ bool MakerController::runCommand(MakerCommand command, WorkspaceFrame& frame)
         if (properties && properties->gateStartOpen)
             (void)maker.setInspectedGateStartOpen(!*properties->gateStartOpen);
         return true;
+    case MakerCommand::ToggleGateLifts:
+        if (properties && properties->gateLifts)
+            (void)maker.setInspectedGateLifts(!*properties->gateLifts);
+        return true;
     case MakerCommand::ToggleLockPlateStartEnabled:
         if (properties && properties->lockPlateStartEnabled) {
             (void)maker.setInspectedLockPlateStartEnabled(

@@ -352,11 +352,11 @@ inline constexpr std::array<GridPosition, 4> cornerOffsets {{ { -1, -1 }, { 1, -
 // Layer, row, column is the authored order of cells in a puzzle.
 // The middle of a cell at some height above its floor, or with an offset of
 // one cell the middle of that side.
-[[nodiscard]] constexpr Vec3 cellPoint(GridPosition3 cell, GridPosition side, float elevation)
+[[nodiscard]] constexpr Vec3 cellPoint(GridPosition3 cell, GridPosition3 side, float elevation)
 {
     return { static_cast<float>(cell.x) + 0.5f + static_cast<float>(side.x) * 0.5f,
         static_cast<float>(cell.y) + 0.5f + static_cast<float>(side.y) * 0.5f,
-        static_cast<float>(cell.z) + elevation };
+        static_cast<float>(cell.z) + elevation + static_cast<float>(side.z) * 0.5f };
 }
 
 [[nodiscard]] constexpr std::array<int, 3> gridOrder(GridPosition3 cell)

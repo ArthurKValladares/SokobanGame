@@ -666,14 +666,14 @@ void GameplayPresentation::seekAnimations(
             if (sourceTime < segment.startSeconds) break;
             const float end = segment.startSeconds + segment.durationSeconds;
             if (sourceTime < end) {
-                visual->show(segment.use, segment.clipStartSeconds + sourceTime - segment.startSeconds,
+                visual->show(segment.use, segment.clipTimeAfter(sourceTime - segment.startSeconds),
                     segment.fallbackUse, segment.loops);
                 continue;
             }
             // Commit the sampled phase even though the completion pose uses a
             // different clip. The next action can then continue this loop
             // instead of borrowing the idle clock and restarting at zero.
-            visual->setClipTimeFor(segment.use, segment.clipStartSeconds + segment.durationSeconds);
+            visual->setClipTimeFor(segment.use, segment.clipTimeAfter(segment.durationSeconds));
             visual->show(segment.completionUse, sourceTime - end);
         }
     }

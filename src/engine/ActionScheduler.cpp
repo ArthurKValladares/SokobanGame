@@ -29,7 +29,7 @@ std::optional<ActionScheduler::Rejection> ActionScheduler::ownershipConflict(
     const std::vector<EntityId> wanted =
         StateDelta::changedEntityIds(plan.before, plan.after);
     for (const InFlight& action : inFlight_) {
-        if (causalGroup != 0 && action.causalGroup == causalGroup) {
+        if (causalGroup != 0 && action.causalGroup == causalGroup && !action.independent) {
             continue;
         }
         if (planChangesCollision || changesCollision(action.plan) ||
@@ -201,6 +201,7 @@ int ActionScheduler::baseStep(const Pending& pending) const
 std::optional<ActionScheduler::Rejection> ActionScheduler::refusal(
     const Pending& pending, std::size_t causalGroup)
 {
+    if (pending.independent) causalGroup = 0;
     // Ownership first, and it is the check that matters. An entity another
     // action is already moving is spoken for, whatever the cells say.
     if (const std::optional<Rejection> owned =
@@ -227,7 +228,8 @@ std::size_t ActionScheduler::admit(Pending pending, std::size_t causalGroup)
     const std::size_t id = nextId_++;
     const int base = baseStep(pending);
     const float durationSeconds = pending.plan.durationSeconds;
-    reservations_.admit(id, std::move(pending.reservations), base, causalGroup);
+    reservations_.admit(id, std::move(pending.reservations), base,
+        pending.independent ? 0 : causalGroup);
     inFlight_.push_back({
         .id = id,
         .plan = std::move(pending.plan),
@@ -246,6 +248,7 @@ std::size_t ActionScheduler::admit(Pending pending, std::size_t causalGroup)
         .elapsedSeconds = -std::max(pending.deferral.seconds, 0.0f),
         .baseStep = base,
         .causalGroup = causalGroup,
+        .independent = pending.independent,
     });
     return id;
 }

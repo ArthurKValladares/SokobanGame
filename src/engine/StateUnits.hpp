@@ -125,6 +125,20 @@ decltype(auto) visitUnit(State& state, UnitAt unit, Visitor visit)
     });
 }
 
+[[nodiscard]] inline std::optional<UnitAt> unitWithId(
+    const GameState& state, EntityKind kind, EntityId id)
+{
+    const auto among = [&](const auto& units) -> std::optional<UnitAt> {
+        for (std::size_t index = 0; index < units.size(); ++index) {
+            if (idAt(units, index) == id) return UnitAt { kind, index };
+        }
+        return std::nullopt;
+    };
+    return kind == EntityKind::Player ? among(state.players)
+        : kind == EntityKind::Enemy   ? among(state.enemies)
+                                      : among(state.movables);
+}
+
 // Calls `visit(id, stored)` for every unit.
 template <typename Visitor>
 void forEachUnit(const GameState& state, Visitor visit)

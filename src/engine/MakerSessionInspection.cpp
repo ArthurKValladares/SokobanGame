@@ -109,8 +109,10 @@ std::optional<MakerSession::TileProperties> MakerSession::tilePropertiesAt(
     if (tile == top && rotateTileType(tile, 1) == tile)
         properties.rotationQuarterTurns = editor_.tileRotationQuarterTurns(cell);
     if (tileTypeIsGate(tile)) {
-        if (const auto* gate = editorParts::recordAt(editor_.gates(), cell))
+        if (const auto* gate = editorParts::recordAt(editor_.gates(), cell)) {
             properties.gateStartOpen = gate->startOpen;
+            properties.gateLifts = gate->lifts;
+        }
     } else if (tileTypeIsLockPlate(tile)) {
         if (const auto* lock = editorParts::recordAt(editor_.lockPlates(), cell))
             properties.lockPlateStartEnabled = lock->startEnabled;
@@ -176,6 +178,13 @@ bool MakerSession::setInspectedGateStartOpen(bool startOpen)
 {
     return editInspected(&TileProperties::gateStartOpen, [&](GridPosition3 cell) {
         return editor_.setGateStartOpen(*editorParts::indexAt(editor_.gates(), cell), startOpen);
+    });
+}
+
+bool MakerSession::setInspectedGateLifts(bool lifts)
+{
+    return editInspected(&TileProperties::gateLifts, [&](GridPosition3 cell) {
+        return editor_.setGateLifts(*editorParts::indexAt(editor_.gates(), cell), lifts);
     });
 }
 

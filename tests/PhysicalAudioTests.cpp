@@ -74,6 +74,9 @@ void testSplashSharesLeadingEdgeTimingAndDeliversOnce()
         0.01f,
         true);
     CHECK(countSound(first, GameplaySound::WaterSplashHeavy) == 0);
+    // It goes out over the water in the step, and into it after that.
+    const auto fall = GameplayLoop::update(puzzle, session, presentation, {}, 0.25f, true);
+    CHECK(countSound(fall, GameplaySound::WaterSplashHeavy) == 0);
     CHECK(!session.inFlight().empty());
     if (session.inFlight().empty()) return;
     const auto& flight = session.inFlight().front();
@@ -87,8 +90,8 @@ void testSplashSharesLeadingEdgeTimingAndDeliversOnce()
     const float contactSeconds = contacts[0].triggerSeconds;
     checkNear(
         contactSeconds,
-        0.25f * 0.5f / (1.0f + config::sunkenMovableDepthBelowGround),
-        "block leading-edge water contact");
+        config::fallSecondsPerLayer * config::waterDepthBelowGround,
+        "block water contact");
     CHECK(contacts[0].heavy);
     const auto impact = GameplayLoop::update(
         puzzle,
@@ -412,24 +415,28 @@ void testTurretReactionWaitsForElevatorRiderArrival()
         session,
         presentation,
         { .right = { .pressed = true } },
-        0.25f,
+        0.3f,
         true);
     CHECK(countSound(walking, GameplaySound::TurretFire) == 0);
     CHECK(walking.turretShots.empty());
+    CHECK(session.inFlight().empty());
+    const auto departing = GameplayLoop::update(
+        puzzle, session, presentation, { .interactPressed = true }, 0.001f, true);
+    CHECK(countSound(departing, GameplaySound::TurretFire) == 0);
     CHECK(!session.inFlight().empty());
     if (session.inFlight().empty()) return;
     const auto& action = session.inFlight().front();
     CHECK(!action.turretShots.empty());
     CHECK(action.presentationLegEnds.size() == 1);
     const float arrival =
-        0.25f + 0.25f * config::elevatorSecondsPerLayerPerStep * 2.0f;
+        0.25f * config::elevatorSecondsPerLayerPerStep * 2.0f;
     if (!action.presentationLegEnds.empty())
         checkNear(
             action.presentationLegEnds[0],
             arrival,
             "turret readiness includes elevator travel");
     const auto riding = GameplayLoop::update(
-        puzzle, session, presentation, {}, arrival - 0.25f - 0.001f, true);
+        puzzle, session, presentation, {}, arrival - 0.002f, true);
     CHECK(countSound(riding, GameplaySound::TurretFire) == 0);
     CHECK(riding.turretShots.empty());
     const auto arrived =

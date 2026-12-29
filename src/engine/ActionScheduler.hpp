@@ -100,6 +100,9 @@ public:
         // has committed and every group is closed, so nothing here is persisted
         // and the save format is untouched.
         std::size_t causalGroup = 0;
+        // Folds into its group's undo entry, but respects the claims of that
+        // group's other actions as anybody else does. A fall is one.
+        bool independent = false;
         // Restart is presentation of a reset, not a replay of world outcomes.
         // Transient: no save/history format field is introduced.
         bool silentReset = false;
@@ -149,6 +152,7 @@ public:
         std::vector<plans::PlannedAction::LightCue> lightMoves;
         std::vector<GridPosition3> pulsedButtons;
         ActionDeferral deferral;
+        bool independent = false;
     };
 
     // Why admissions were refused, so it can be measured rather than assumed.

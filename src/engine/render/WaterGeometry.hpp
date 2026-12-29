@@ -9,6 +9,9 @@ inline constexpr float waterDepthBelowGround = 0.18f;
 // Sunken supports sit in the water volume, leaving only their upper cap above
 // the surface. Keep motion, settled geometry and mirror previews aligned.
 inline constexpr float sunkenMovableDepthBelowGround = 1.0f;
+// A plate under water lies on a ledge near the surface, or nobody would see it.
+// A rock that has sunk in the same cell still hides it.
+inline constexpr float plateHeightAboveWaterBed = 0.5f;
 // The authored leaf is source scale, with a thin, walkable upper surface.
 inline constexpr float lilyPadRideHeight = 0.070f;
 inline constexpr float lilyPadPickHeight = 0.090f;

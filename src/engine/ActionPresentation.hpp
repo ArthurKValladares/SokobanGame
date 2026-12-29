@@ -45,7 +45,15 @@ struct ActionAnimationSegment {
     float startSeconds = 0.0f;
     float durationSeconds = 0.0f;
     float clipStartSeconds = 0.0f;
+    // How much faster than normal the clip plays, as a running hero's does.
+    float clipSpeedup = 0.0f;
     bool loops = false;
+
+    // Where the clip is this long after the segment starts.
+    [[nodiscard]] float clipTimeAfter(float seconds) const
+    {
+        return clipStartSeconds + seconds * (1.0f + clipSpeedup);
+    }
 
     bool operator==(const ActionAnimationSegment&) const = default;
 };

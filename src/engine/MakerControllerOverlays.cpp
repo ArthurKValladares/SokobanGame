@@ -867,6 +867,7 @@ void MakerController::buildTilePanel(WorkspaceFrame& frame)
         .cell = cell,
         .tile = properties.tile,
         .gateStartOpen = properties.gateStartOpen,
+        .gateLifts = properties.gateLifts,
         .lockPlateStartEnabled = properties.lockPlateStartEnabled,
         .minecartDirection = properties.minecartDirection,
         .minecartDirections =

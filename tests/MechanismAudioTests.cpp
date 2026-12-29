@@ -269,8 +269,10 @@ void testElevatorDepartureAndArrivalFollowItsActualPlatformTrack()
         .layers = { { "......" }, { "   Q= " }, { "      " }, { "      " } },
         .elevators = { { .cell = { 4, 0, 1 }, .levels = { 1, 3 } } },
     }, "elevator travel audio"));
-    auto sounds = board.update({ .right = { .pressed = true } }, 0.01f).sounds;
+    auto sounds = board.update({ .right = { .pressed = true } }, 0.6f).sounds;
     CHECK(count(sounds, GameplaySound::ElevatorDepart) == 0);
+    const auto ride = board.update({ .interactPressed = true }, 0.01f);
+    sounds.insert(sounds.end(), ride.sounds.begin(), ride.sounds.end());
     for (int frame = 0; frame < 100 && board.session.moving(); ++frame) {
         const auto result = board.update({}, 0.01f);
         sounds.insert(sounds.end(), result.sounds.begin(), result.sounds.end());
@@ -428,7 +430,7 @@ void testLadderContactsFollowVerticalTravelAndDoNotRepeatAgainstAWall()
     CHECK(count(board.update({ .left = { .down = true } }, 0.5f).sounds, GameplaySound::LadderStep) == 0);
     CHECK(board.session.state().players[0].cell == GridPosition3({ 1, 0, 2 }));
     CHECK(!board.session.state().players[0].dead);
-    const auto down = board.update({ .right = { .pressed = true } });
+    const auto down = board.update({ .right = { .pressed = true } }, 0.6f);
     CHECK(count(down.sounds, GameplaySound::LadderStep) == 2);
     CHECK(board.session.state().players[0].cell == GridPosition3({ 2, 0, 1 }));
 }

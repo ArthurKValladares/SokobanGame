@@ -22,11 +22,18 @@ inline constexpr std::array beamColors { BeamColor::Green,
                                          BeamColor::Yellow,
                                          BeamColor::Red };
 
+// Whether this is an emitter with four directions. The ones that shine up are a
+// family of their own.
+[[nodiscard]] constexpr bool aimsToTheSide(TileType tile)
+{
+    return tileTypeIsBeamEmitter(tile) && !beamEmitterUpTiles.contains(tile);
+}
+
 // Palette families affect presentation only. Every option still chooses an
 // exact authored tile, including its color, material variant and direction.
 [[nodiscard]] constexpr TileType tileFamily(TileType tile)
 {
-    if (tileTypeIsBeamEmitter(tile)) return TileType::BeamEmitterGreenNorth;
+    if (aimsToTheSide(tile)) return TileType::BeamEmitterGreenNorth;
     const auto* group = editorTilePalette::groupFor(tile);
     if (!group) return tile;
     // The Maker's wardrobe palette begins with the Rogue rather than the
@@ -42,7 +49,7 @@ inline constexpr std::array beamColors { BeamColor::Green,
 
 [[nodiscard]] constexpr bool hasTileVariants(TileType tile)
 {
-    if (tileTypeIsBeamEmitter(tile)) return true;
+    if (aimsToTheSide(tile)) return true;
     const auto* group = editorTilePalette::groupFor(tile);
     return group && group->count > 1 && !group->rotationOnly;
 }
@@ -72,14 +79,14 @@ inline constexpr auto lonelyVariants = [] {
 // The palette asks for these many times a frame, so they are views of tables.
 [[nodiscard]] constexpr std::span<const TileType> tileVariants(TileType tile)
 {
-    if (tileTypeIsBeamEmitter(tile)) return beamEmitterVariants;
+    if (aimsToTheSide(tile)) return beamEmitterVariants;
     if (const auto* group = editorTilePalette::groupFor(tile)) return group->variants();
     return std::span(lonelyVariants).subspan(static_cast<std::size_t>(tile), 1);
 }
 
 [[nodiscard]] inline std::string_view tileFamilyLabel(TileType tile)
 {
-    if (tileTypeIsBeamEmitter(tile)) return tr(MakerText::BeamEmitter);
+    if (aimsToTheSide(tile)) return tr(MakerText::BeamEmitter);
     if (const auto* group = editorTilePalette::groupFor(tile))
         return editorTilePalette::localizedName(*group);
     return tileTypeLocalizedName(tile);
@@ -94,9 +101,10 @@ inline constexpr auto lonelyVariants = [] {
     TileType tile)
 {
     const auto turns = tileTypeQuarterTurns(tile).value_or(0);
+    const bool up = beamEmitterUpTiles.contains(tile);
     std::array<TileType, beamColors.size()> result {};
     for (std::size_t index = 0; index < result.size(); ++index)
-        result[index] = beamEmitterTile(beamColors[index], turns);
+        result[index] = up ? beamEmitterUpTile(beamColors[index]) : beamEmitterTile(beamColors[index], turns);
     return result;
 }
 

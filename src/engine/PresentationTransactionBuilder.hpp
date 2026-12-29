@@ -27,6 +27,7 @@ public:
         std::optional<AnimationUse> fallbackUse;
         float earliestStartSeconds = 0.0f;
         float clipStartSeconds = 0.0f;
+        float clipSpeedup = 0.0f;
         std::optional<float> durationSeconds;
         bool loops = false;
         std::optional<EventDependency> startsAfter;

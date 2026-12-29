@@ -165,6 +165,7 @@ struct MakerTilePropertyPanel {
     std::optional<GridPosition3> cell;
     std::optional<TileType> tile;
     std::optional<bool> gateStartOpen;
+    std::optional<bool> gateLifts;
     std::optional<bool> lockPlateStartEnabled;
     std::optional<uint8_t> minecartDirection;
     std::span<const uint8_t> minecartDirections;
@@ -315,6 +316,7 @@ enum class MakerCommand : uint8_t {
     ToggleLayerLock,
     ToggleWaterLayer,
     ToggleGateStartOpen,
+    ToggleGateLifts,
     ToggleLockPlateStartEnabled,
     SetMinecartDirection,
     SetInspectionFocus,

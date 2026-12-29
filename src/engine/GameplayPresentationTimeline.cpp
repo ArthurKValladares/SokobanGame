@@ -2,6 +2,7 @@
 
 #include "engine/Beams.hpp"
 #include "engine/EntityPose.hpp"
+#include "engine/GameplayConfig.hpp"
 #include "engine/Lookup.hpp"
 #include "engine/MotionTracks.hpp"
 #include "engine/PresentationTransactionBuilder.hpp"
@@ -220,6 +221,8 @@ public:
         , crystalChanges_(crystalChanges)
         , pushing_(firstLeg && action.playerPushing)
         , pulling_(firstLeg && action.playerPulling)
+        , running_(action.playerRunning)
+        , walks_(firstLeg && action.facingDirection && !action.reversed)
         , catalog_(catalog)
         , builder_(catalog)
     {
@@ -702,7 +705,10 @@ private:
         if (!step.moves() && !works) return;
 
         const auto teleport = teleports_[step.index];
-        const AnimationUse use = teleport || step.raisedByPiston() ? resting
+        // Straight down through the air: nothing to walk on.
+        const bool drops = step.from.x == step.to.x && step.from.y == step.to.y &&
+            step.to.z < step.from.z;
+        const AnimationUse use = teleport || step.raisedByPiston() || (drops && !works) ? resting
             : works ? AnimationUse::PlayerPush
             : pulling_ ? AnimationUse::PlayerPull
             : pushes(step.index) ? AnimationUse::PlayerPush : AnimationUse::PlayerMove;
@@ -712,6 +718,8 @@ private:
             .use = use,
             .completionUse = AnimationUse::PlayerIdle,
             .clipStartSeconds = clipTime(use),
+            .clipSpeedup = running_ && walks_ && step.moves() && !drops
+                ? static_cast<float>(config::runSpeedMultiplier) - 1.0f : 0.0f,
             .durationSeconds = leg_.stepSeconds,
             .loops = true,
         }));
@@ -869,6 +877,9 @@ private:
     // itself out, and would play the effort for the whole length of a slide.
     bool pushing_;
     bool pulling_;
+    bool running_ = false;
+    // It goes where somebody told it to.
+    bool walks_;
     const AnimationCatalog* catalog_;
     PresentationTransactionBuilder builder_;
     std::optional<rules::MirrorActivationPreview> forced_;
@@ -932,6 +943,8 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentation(
 {
     const auto legs = actionLegs(
         puzzle, action, legStates, action.durationSeconds, activationStepSeconds, pistonChanges, lightMoves);
+    // A lift that a hero called comes before anyone walks.
+    const std::size_t walk = legs.size() > 1 && legs.front().stepSeconds <= 0.0f ? 1 : 0;
     const auto buildLeg = [&](std::size_t index) {
         PortalTransits transits;
         if (cues) {
@@ -939,7 +952,7 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentation(
                 if (cue.legIndex == index) transits.push_back(cue.transit);
             }
         }
-        const bool first = index == 0;
+        const bool first = index == walk;
         return LegTimeline(*this, animationCatalog_, puzzle, action, legs[index],
             cues ? &transits : nullptr, first ? crystalChanges : std::span<const rules::CrystalChange> {},
             first).build(legStates.empty() ? pulsedButtons : std::span<const GridPosition3> {});
@@ -957,7 +970,7 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentation(
     for (std::size_t index = 0; index < legs.size(); ++index) {
         const ActionLeg& leg = legs[index];
         auto part = buildLeg(index);
-        if (index > 0 || (!action.playerPushing && !action.playerPulling)) {
+        if (index > walk || (index == walk && !action.playerPushing && !action.playerPulling)) {
             hops.retime(part.motions, leg.startSeconds,
                 0.5f / plans::stepDurationWeight(puzzle, leg.before, leg.after));
         }

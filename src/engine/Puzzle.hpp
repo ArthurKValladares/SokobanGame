@@ -62,6 +62,23 @@ public:
         // Reacts to no living enemies/turrets instead of linked plates.
         // Crystallized enemies are absent from the live enemy population.
         bool enemyGate = false;
+        // Comes up out of the floor and takes what stands in its cell with it.
+        // Any other gate destroys that.
+        bool lifts = false;
+
+        // Part of the board, on every layer, from one corner to the other.
+        struct Area {
+            GridPosition from;
+            GridPosition to;
+
+            [[nodiscard]] bool contains(GridPosition3 position) const
+            {
+                return position.x >= from.x && position.x <= to.x && position.y >= from.y && position.y <= to.y;
+            }
+            bool operator==(const Area&) const = default;
+        };
+        // The enemies and turrets that an enemy gate counts. All when there is none.
+        std::optional<Area> enemyArea;
 
         bool operator==(const Gate&) const = default;
     };

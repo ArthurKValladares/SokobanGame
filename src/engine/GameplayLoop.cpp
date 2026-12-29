@@ -237,6 +237,9 @@ GameplayLoop::UpdateResult GameplayLoop::update(
     float dt,
     bool playingDraft)
 {
+    session.setRunning(input.runDown || input.runSlowTimeDown);
+    dt *= input.runSlowTimeDown ? config::slowTimeScale
+        : input.fastTimeDown ? config::fastTimeScale : 1.0f;
     UpdateResult result;
     const auto readingAtStart = session.readingLectern();
     const auto appendLecternSounds = [&]() {

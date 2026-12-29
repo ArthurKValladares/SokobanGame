@@ -139,8 +139,8 @@ FrameArray<TileType> PuzzleEditor::tileVariants(TileType tile, FrameArena* arena
     } else if (tileTypeIsWater(tile)) {
         add(std::array { TileType::Water, TileType::StreamUp, TileType::StreamRight,
             TileType::StreamDown, TileType::StreamLeft });
-    } else if (tileTypeIsCrystal(tile)) {
-        add(std::array { TileType::Crystal, TileType::SkippingCrystal });
+    } else if (tileTypeIsCrystal(tile) || tile == TileType::Tree) {
+        add(std::array { TileType::Crystal, TileType::SkippingCrystal, TileType::Tree });
     } else if (tile == TileType::Rock || tile == TileType::RoundRock) {
         add(std::array { TileType::Rock, TileType::RoundRock });
     } else if (tileTypeIsPowerup(tile)) {

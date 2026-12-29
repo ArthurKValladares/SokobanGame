@@ -47,20 +47,36 @@ void appendCombatCues(std::vector<GameplaySoundCue>& cues, const Puzzle& puzzle,
         actionLegs(&puzzle, action, {}, action.durationSeconds), catalog, shots);
 }
 
-ActionPlan presentedStep(const Puzzle& puzzle, const AnimationCatalog* catalog)
+ActionPlan presented(const Puzzle& puzzle, const AnimationCatalog* catalog,
+    std::optional<plans::PlannedAction> planned)
 {
-    const auto before = rules::initialState(puzzle);
-    auto planned = plans::planPlayerStep(puzzle, before, MoveDirection::Right, {}, 0.25f);
     CHECK(planned.has_value());
     if (!planned) return {};
     GameplayPresentation presentation;
     presentation.setAnimationCatalog(catalog);
-    presentation.resetEntities(before);
+    presentation.resetEntities(planned->action.before);
     auto& action = planned->action;
     action.presentation = presentation.buildActionPresentation(
         action, planned->legs, &puzzle, &planned->portalTransits,
         0.25f, planned->crystalChanges);
     return action;
+}
+
+ActionPlan presentedStep(const Puzzle& puzzle, const AnimationCatalog* catalog)
+{
+    return presented(puzzle, catalog, plans::planPlayerStep(
+        puzzle, rules::initialState(puzzle), MoveDirection::Right, {}, 0.25f));
+}
+
+// The first layer of a fall from the board's start.
+ActionPlan presentedFall(const Puzzle& puzzle, const AnimationCatalog* catalog, const GameState& from)
+{
+    return presented(puzzle, catalog, plans::planFalls(puzzle, from, {}, 0.1f));
+}
+
+ActionPlan presentedFall(const Puzzle& puzzle, const AnimationCatalog* catalog)
+{
+    return presentedFall(puzzle, catalog, rules::initialState(puzzle));
 }
 
 void testMeleeContactAndDeathFollowTheProductionCatalog()
@@ -219,24 +235,27 @@ void testTeleportContactSoundsUseOnlyTheEndpoints()
     }
 }
 
-void testVoidFallsStartAtTheLedgeAndWaterHasNoDuplicateDeath()
+void testVoidFallsStartInTheAirAndWaterHasNoDuplicateDeath()
 {
-    TEST("voidFallsStartAtTheLedgeAndWaterHasNoDuplicateDeath");
+    TEST("voidFallsStartWhereTheHeroHangsAndWaterHasNoDuplicateDeath");
     const auto catalog = productionCatalog();
-    const auto voidPuzzle = Puzzle::loadFromLayers({ { ". " }, { "C " } }, "void combat audio");
-    const auto action = presentedStep(voidPuzzle, &catalog);
+    const auto voidPuzzle = Puzzle::loadFromLayers({ { ". " }, { " C" } }, "void combat audio");
+    // Level with the floor first, and then out of the board.
+    const auto down = presentedFall(voidPuzzle, &catalog);
+    CHECK(!down.after.players.empty() && !down.after.players[0].dead);
+    const auto action = presentedFall(voidPuzzle, &catalog, down.after);
     CHECK(!action.after.players.empty() && action.after.players[0].dead);
     std::vector<GameplaySoundCue> cues;
     appendCombatCues(cues, voidPuzzle, action, &catalog);
     CHECK(count(cues, GameplaySound::VoidFall) == 1);
     CHECK(count(cues, GameplaySound::HeroDeath) == 0);
     if (const auto* fall = find(cues, GameplaySound::VoidFall)) {
-        checkNear(fall->triggerSeconds, 0.25f / 3.0f, "void cue begins when horizontal travel ends");
-        CHECK(fall->source.position == Vec3({ 1, 0, 1 }));
+        checkNear(fall->triggerSeconds, 0.0f, "void cue begins with the fall");
+        CHECK(fall->source.position == Vec3({ 1, 0, 0 }));
         CHECK(fall->source.entity == EntityTarget({ EntityKind::Player, action.before.players[0].id }));
     }
-    const auto waterPuzzle = Puzzle::loadFromLayers({ { ".W" }, { "C " } }, "water combat audio");
-    const auto drowned = presentedStep(waterPuzzle, &catalog);
+    const auto waterPuzzle = Puzzle::loadFromLayers({ { ".W" }, { " C" } }, "water combat audio");
+    const auto drowned = presentedFall(waterPuzzle, &catalog);
     CHECK(!drowned.after.players.empty() && drowned.after.players[0].drowned);
     cues.clear();
     appendCombatCues(cues, waterPuzzle, drowned, &catalog);
@@ -592,7 +611,7 @@ int main()
     testMeleeContactAndDeathFollowTheProductionCatalog();
     testProtectedMeleeContactIsAnImpactInsteadOfDeath();
     testTeleportContactSoundsUseOnlyTheEndpoints();
-    testVoidFallsStartAtTheLedgeAndWaterHasNoDuplicateDeath();
+    testVoidFallsStartInTheAirAndWaterHasNoDuplicateDeath();
     testTurretVictimsUseTheirExactShotLegBoundary();
     testProtectedTurretContactsCoalesceWithoutAnIdleHum();
     testEarlierProtectedShotCannotBecomeTheLaterFatalImpact();

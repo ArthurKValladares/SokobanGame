@@ -151,8 +151,10 @@ void fields(Archive& json, Field<Archive, ActionAnimationSegment>& segment)
     json("startSeconds", segment.startSeconds);
     json("durationSeconds", segment.durationSeconds);
     json("clipStartSeconds", segment.clipStartSeconds);
+    json.optional("clipSpeedup", segment.clipSpeedup);
     json("loops", segment.loops);
     json.check(segment.clipStartSeconds >= 0.0f, "'clipStartSeconds' cannot be negative");
+    json.check(segment.clipSpeedup >= 0.0f, "'clipSpeedup' cannot be negative");
 }
 
 template <class Archive>
@@ -226,6 +228,7 @@ void fields(Archive& json, Field<Archive, GameplaySession::Action>& action)
     json("after", action.after);
     json("playerPushing", action.playerPushing);
     json("playerPulling", action.playerPulling);
+    json.optional("playerRunning", action.playerRunning);
     json.optional("rotatedEmitters", action.rotatedEmitters);
     json("moveCountBefore", action.playerMoveCountBefore);
     json("moveCountAfter", action.playerMoveCountAfter);

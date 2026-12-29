@@ -1739,6 +1739,10 @@ if(SOKOBAN_BUILD_TESTS)
         LIBS sokoban_core
         SOURCES tests/RulesTests.cpp
     )
+    sokoban_add_test(NAME sinking_star_rules
+        LIBS sokoban_core sokoban_level_tools
+        SOURCES tests/SinkingStarRulesTests.cpp
+    )
     sokoban_add_test(NAME pistons
         LIBS sokoban_core
         SOURCES tests/PistonTests.cpp tests/PistonEdgeTests.cpp

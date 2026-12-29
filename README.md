@@ -7,7 +7,7 @@ pipeline, and a headless editor model exposed through ImGui developer tools.
 
 ## Current Features
 
-- Layered Sokoban movement with rocks, pressure-plate gates, pulse buttons, persistent levers, rotator
+- Layered Sokoban movement with rocks, trees, pressure-plate gates, pulse buttons, persistent levers, rotator
   plates, lock plates, pistons, elevators, minecarts and rail gates, goals, undo, restart,
   independent puzzles, and completion tracking.
 - Paladin, Ranger, Knight, Thief, Druid, Witch, Bard, Cleric and Engineer heroes with distinct movement abilities,
@@ -15,17 +15,21 @@ pipeline, and a headless editor model exposed through ImGui developer tools.
 - Ice, ladders, conveyors, floating lily pads, directional water streams,
   falling, configurable water layers, and two kinds of pushable mirror in four
   directions each: the Magic Mirror reflects organic units (characters,
-  crystals and turrets) as well as beams of light, and the plain Mirror
-  reflects beams only.
+  crystals and turrets) when it is activated, and the front of either kind
+  turns light, turret fire, the Witch's sight and magic reflections.
+- Falls that take time: what goes over an edge comes down layer by layer while
+  the heroes can still act.
+- Running, faster time and running in slow time while a key is held.
 - Four color-paired edge portals transport heroes and movable units from
   their front, rotating movement and sightlines to the exit orientation while
   preserving slide or conveyor momentum. Swirling sparks mark the front.
-- Beams of light from pushable emitters. A beam passes through terrain and
-  organic units, is turned by mirrors of either kind and stopped by everything else, and a
-  everything organic standing in one gains its power: heroes, enemies, crystals
-  and turrets. Green lets them through terrain and fences when both ends of the
-  step are lit. Each orange beam doubles their step distance. Pink-purple beams
-  teleport them toward their endpoints.
+- Beams of light from pushable emitters, along the board or straight up. A beam
+  passes through terrain and organic units, is turned by mirrors of either kind
+  and stopped by everything else, and everything organic standing in one gains
+  its power: heroes, enemies, crystals and turrets. Green lets them through
+  terrain and fences when both ends of the step are lit. Each orange beam
+  doubles their step distance. Pink-purple beams teleport them toward their
+  endpoints.
 - Animated enemies that track adjacent players, attack them, each other and
   turrets, participate in physical movement rules, and support skeleton-driven
   held-item attachments.
@@ -98,11 +102,15 @@ An attack on any of them activates gravity immunity for the Cleric and its
 adjacent allies together, with golden rings and sparks on each protected hero.
 Like any hero, the Cleric can be shoved by a hero with push power, on solid
 terrain or over a gap.
-Walking and shoving into water or the void are valid moves. Gravity immunity
-keeps protected heroes afloat, and unprotected heroes drown or fall.
+A hero does not walk into water or the void but stays
+where they are, so a shore and an edge are a wall to them. A shove, a pull or a
+bard still takes them over, and then a hero that nothing protects drowns or
+falls. Gravity immunity keeps protected heroes afloat, and they can walk out
+over water and gaps.
 The effect does not extend diagonally or relay through allies.
 Gravity immunity ends immediately when its attack or adjacency ends; unsupported
-heroes then fall normally. A golden ring and rising sparks mark actively
+heroes then fall normally. It is judged on every layer of a fall, so an attack
+from a lower layer catches a Cleric who comes down past it. A golden ring and rising sparks mark actively
 protected heroes. Choose **Cleric** or **Wardrobe > Cleric** in the editor.
 
 Cleric tiles are saved as `@cleric {"cell":[x,y,z],"wardrobe":false}`
@@ -123,6 +131,10 @@ do not use pressure-plate links. Undo and restart restore their state automatica
 
 Board files use a `G` grid cell and an `@gate` record with `"enemyGate":true`,
 `"plates":[]`, the gate's `"cell"` and `"color"`, and optional `"startOpen":true`.
+An optional `"enemyArea":[left,top,right,bottom]` makes the gate count only the
+enemies and turrets inside those columns and rows, corners included, on every
+layer, so each room can have a gate of its own. Maker keeps this setting but does not
+offer it.
 See `docs/examples/enemy-gates.scr` for both starting states beside a regular gate.
 
 ## Pistons
@@ -168,7 +180,18 @@ the locked gate at the end opens under the hero's feet.
 | Preview puzzle | `B` | Right shoulder |
 | Pick up / place gem (Engineer) | `V` | Right trigger |
 | Confirm / interact (mirrors, buttons and levers) | `Space` | South button |
+| Run (hold) | `Shift` | Right stick click |
+| Speed up time (hold) | `Alt` | Left trigger |
+| Run in slow time (hold) | `Ctrl` | Left stick click |
 | Menu back/options | `Escape` | Start button |
+
+**Run** makes the hero take their own steps in half the time and leaves everything
+else at its usual speed. **Speed up time** makes the whole simulation go three
+times as fast. **Run in slow time** slows it to a third and lets the hero keep
+running in it, which gives them time to act before something that is falling
+has landed. The factors are under **Tuning > Falling and time**. While a puzzle is
+being played, Ctrl, Shift and Alt no longer turn a movement key into an editor
+shortcut, so `Ctrl+S` walks down.
 
 **Options → UI Scale** adjusts menus, lecterns, and gameplay prompts (default 125%).
 In Maker, use **Options → Maker UI Scale** on the toolbar to resize the editor
@@ -184,8 +207,8 @@ Click it again to give that space back to the tile list.
 Bindings can be changed from Options > Controls and are persisted in the
 shared settings profile. A keyboard binding may be a chord: hold Ctrl, Shift
 or Alt while pressing the key during capture. When several bindings on one key
-match the held modifiers, only the one needing the most modifiers fires, so
-`Ctrl+S` does not also move down.
+match the held modifiers, only the one needing the most modifiers fires, so in
+the editors `Ctrl+S` does not also move down.
 
 The ImGui workspace's top row provides a persistent 0x-10x Simulation Speed
 slider. Ctrl-clicking the slider accepts an arbitrary non-negative
@@ -250,13 +273,15 @@ minimum exceeds the maximum, the minimum takes precedence.
 
 Space is Activate: it pulses every button and toggles every lever occupied by a living hero, and
 activates all eligible magic mirrors together, across all characters and copies.
+A hero who stands on an elevator rides it with the same key.
 Buttons use `b`, `y`, `z`, and `~` for north, east, south, and west edge
 placements in board grids, and share the pressure plates' link colors. Each
 round button sits on a raised metal pedestal facing the center of its tile.
 Choose its edge in the Button palette submenu, like other directional tiles.
 Existing `b` buttons and the `Button` plate name use the north placement.
 A pulse triggers linked rotators and minecarts once per press. Gates receive input through the next
-game step and then close, using their normal obstruction and crushing rules.
+game step and then close, using their normal obstruction and crushing rules. What
+such a gate lets fall comes down within the pulse.
 
 Levers use `%`, `&`, `[`, and `]` for north, east, south, and west edge
 placements. Their long housing and handle travel run parallel to the chosen
@@ -958,7 +983,7 @@ directive that identifies its cell, the pressure plates, buttons or levers that 
 RGB color. Each Rotator tile likewise has an `@rotator` directive with the
 same fields. Each Elevator has an `@elevator` record with its starting
 `cell`, two `levels` and an optional display `color`. A `@plate` directive records
-a plate authored beneath something already standing on it (see Plates below).
+a plate authored beneath something already standing on it, a gate or water (see Plates below).
 A `@objectlink {"cell":[x,y,z],"color":[r,g,b]}` directive gives a rock,
 ice block, or turret a linked-object color. Movable objects of the same color
 repeat one another's successful moves when their own destination is available.
@@ -1097,6 +1122,16 @@ model is generated by `tools/make_lily_pad_model.py`.
 The [curved-stream gallery](docs/examples/water-stream-curves.scr) shows all
 four clockwise and counterclockwise corners.
 
+A **Tree** is a living block that nothing moves. A hero can stand on it, it needs
+nothing under it, light passes through it, and pink light does not take it anywhere. A
+Druid turns a tree into a crystal, and a crystal that was never a unit into a
+tree. One made while the crystal is falling stays in the air as a step. The board has a `D` in its
+cell and a record `@tree {"cell":[x,y,z]}`.
+
+A crystal that fills water is a raft for a Bard: when the Bard moves, it floats on
+to the next water tile with everything that stands on it. See
+[Heroes](#heroes).
+
 Choose **Round Rock** from the editor's **Paint** palette to place a rounded,
 irregular boulder. On ground it moves like an ordinary rock. Pushing one onto
 open water starts a straight skip that continues until it reaches land or an
@@ -1136,11 +1171,18 @@ units pass through it and fall through it. An open Gate with water beside it,
 directly or through neighbouring Gates, fills with that water: heroes drown in
 it, and a rock that sinks there makes a way across until the Gate closes. When a Gate opens, the column of
 units resting on top of it drops at once (bottom first), and can land on
-further plates. A Gate that closes destroys whatever is in its cell: a hero, an
+further plates, or fall out of the board where there is nothing below. A Gate that closes destroys whatever is in its cell: a hero, an
 enemy, or any object, including one that sank into its water. Nothing but the
-extended head of a piston holds a Gate open.
-A unit with nothing below an opened Gate to land on stays where it is, as a
-move into a bottomless column is refused. The gate and its linked plates share
+extended head of a piston holds a Gate open. With `"lifts":true` in its record,
+or **When It Closes > Lifts What Is In It** in Maker, a Gate comes up out of the floor instead: it
+raises what is in its cell, and all that stands on that, onto its top. Without
+room above it destroys as any other Gate does.
+
+A Gate can cover an End, which needs a `@plate` record for the End under the
+Gate. Heroes get to it only while the Gate is open, so no corridor is needed in front of a
+goal. The level tool draws both with two marks for one cell, see
+[the level tools](docs/level-tools.md).
+The gate and its linked plates share
 the configured color in the game. Links are authored with link colors in the
 puzzle editor (see Link Colors under Puzzle Editor).
 
@@ -1161,7 +1203,7 @@ Gate), it turns the living unit standing on it a quarter turn: clockwise for
 does nothing more, and a plate already pressed when a step begins does not
 fire it. Heroes, rocks, ice blocks, turrets and enemies can all be turned. A
 turned turret fires along its new direction, immediately shooting any hero,
-enemy, crystal or turret already standing in that line. A turned enemy keeps
+enemy or turret already standing in that line. A turned enemy keeps
 that turn only until the board next changes, then goes back to facing the
 nearest hero. A Rotator with no linked
 sources never turns. The plate, its icon (a darker shade of the same color) and
@@ -1180,17 +1222,16 @@ Its board record is `@lockplate` with `cell`, `plates`, `color`, and optional
 `startEnabled: true`. The rounded-square plate and padlock model is generated by
 `tools/make_lock_plate_model.py`; disabled locks appear dimmed in gameplay.
 
-An **Elevator** connects two stops in the same column. Walk to a square
-immediately north, east, south or west of either stop to call the platform
-to that height. If you already stand beside an empty stop, step toward it
-to call the platform. Step onto the platform to ride to the other stop.
-You can wait there or step off. To return, step off and board again.
+An **Elevator** connects two stops in the same column. Stand on the platform and
+press **Activate** to ride to the other stop. A hero who walks into the stop that
+the platform has left calls it: the platform comes first, and the hero steps on in the
+same move. To pass through a shaft on a floor or over the platform is an ordinary step.
 The lift carries the whole stack of riders. A blocked shaft prevents travel.
 Buttons, levers and pressure plates do not control elevators.
 
 In [automatic_elevator.scr](docs/examples/automatic_elevator.scr), walk
-east once to call the platform down. Walk east again to ride up, then
-continue east to the goal.
+east to call the platform down and step on it, press **Activate** to ride up, then
+walk east to the goal.
 
 In Maker, paint **Elevator** on the layer where the hero stands, just like
 a pressure plate. The platform can sit on a floor or over an open shaft.
@@ -1214,7 +1255,8 @@ plate beneath it. Use the display name from `src/engine/TileTypes.hpp`, such as
 `Lever North`, `Lever East`, `Lever South`, `Lever West`,
 `Lock Plate`, `Rotator Clockwise`, `Portal North`
 or `Rail Stop East-West`. In the example above, a mirror starts on the
-Rotator. In the editor, painting a unit or mirror onto a plate, or a plate under
+Rotator. A `Pressure` plate can also lie under water, where whatever sinks onto
+it presses it. In the editor, painting a unit or mirror onto a plate, or a plate under
 a unit or mirror, stacks the two; erasing lifts the occupant off and leaves the
 plate; any other tile replaces the whole stack. Units and mirrors can also be
 moved onto an unoccupied plate.
@@ -1231,19 +1273,19 @@ pressure links, and removing one leaves its rail in place.
 There are two kinds of mirror. Both are pushable units facing one corner of
 their cell, both turn a beam of light between the two sides they face, both
 are turned by a Rotator, and both press a pressure plate while standing on
-it. They differ in what Activate does. The **Magic Mirror**, in an ornate
-silver frame around glass that glows in bands of color, also reflects organic
-units; it is the mirror the game had before there were two. The plain
-**Mirror**, in a wooden frame around flat pale glass, reflects light and
-nothing else: Activate does nothing to it, and to a magic mirror's reflection
-it is a solid object like a rock.
+it. The front of either also turns the fire of a turret, the sight of a Witch and
+the reflection of another mirror. They differ in what Activate does. The **Magic Mirror**, in an ornate
+silver frame around glass that glows in bands of color, reflects organic
+units when a hero activates it. The plain **Mirror** has a wooden frame around flat pale glass, and
+Activate does nothing to it. The back of a mirror of either kind is in the way
+like a rock. A mirror that sinks still turns the light that shines through the water.
 
 Each kind also comes as a **vertical mirror**, an open cube with a slanted
 pane: Mirror Up, Mirror Down, Magic Mirror Up and Magic Mirror Down. One of its
 faces looks to a side and the other straight up or straight down, and in all
 else it is a mirror of its kind. Rotate chooses the side. A magic reflection up
 or down needs a way through the floors between, which only a **Grate Floor**
-gives: ground, crumbling floor and elevator platforms stop it. A unit that
+or a hole gives: ground, crumbling floor and elevator platforms stop it. A unit that
 arrives where there is no floor falls to whatever is below, which can be the
 top of the mirror. Nobody can arrive inside the grate itself.
 What stands on a unit that a mirror takes away stays behind and falls.
@@ -1256,11 +1298,13 @@ activate the mirror to arrive on the grate above it, and walk right to the goal.
 Characters (heroes and enemies), Crystal, Skipping Crystal, and turrets are organic;
 organic-only effects share this classification: magic mirrors, beam powers and
 turret fire. Magic mirrors
-reflect only organic units from their current position. Other objects,
-plain mirrors among them, can still
-block their rays. Each magic mirror reflects only the closest visible organic unit
-across its two rays. Equally close units conflict and cannot swap. Red rays mark
-conflicts and other invalid reflections,
+reflect only organic units from their current position. Other objects can block their
+rays. Every magic mirror that sees a unit reflects it, so with two mirrors one crystal
+becomes two, and a hero gets a copy for each. Of the units on its two sides a
+mirror takes the nearest. Two that are equally near conflict, and nothing is
+reflected. A reflection that meets the front of another mirror goes on round the corner. Images of
+one unit that meet in a cell are one unit. A turret is turned as its image is,
+and so is a hero's facing. Red rays mark conflicts and other invalid reflections,
 including blocked sightlines and destinations. A mirror on a Rotator is turned
 by it, changing the corners it reflects between. A mirror presses a pressure
 plate while standing on it. Pushing a mirror off an
@@ -1281,7 +1325,7 @@ beam is going shows in the arrow on its emitter's top, in the spray of sparks
 where it leaves the lens, and in the streaks and motes that run down it away
 from the emitter. What a beam meets decides what happens to it:
 
-- Terrain (ground, walls and cliffs) and organic units (heroes, enemies,
+- Terrain (ground, walls and cliffs), trees and organic units (heroes, enemies,
   crystals and turrets) do not stop it.
 - A mirror, plain or magic, turns a beam that enters one of the two sides it
   faces out through the other, and stops one that hits its back. A beam and
@@ -1356,7 +1400,8 @@ crystal. It has it whether it moves itself or something moves it: a push, a
 pull, a bard's pulse, a robot, a piston, a linked object or a Force Push. Rocks,
 ice, mirrors, gems and every other object move the same in any light. What a
 lit unit carries goes where it goes, and uses no light of its own on the way.
-Slides, belts and falls use green, orange and pink light only.
+Slides, belts and falls use green, orange and pink light only. A lamp that shines straight
+up lights every unit above it, through floors and all.
 
 In a green beam a hero may walk through terrain and fences as long as each
 step starts and ends in green light. This works along a direct beam, along
@@ -1402,9 +1447,11 @@ to its emitter. Crossing beams do not change which path is followed.
 A beam that loops without an endpoint blocks forward teleporting.
 An invalid destination, or an endpoint the hero already occupies, blocks the
 move without a shorter fallback. Walking perpendicular to the beam is an
-ordinary step out of it.
-Walking toward an open end beyond the board teleports into the void and kills
-the hero, including a protected Cleric. Pink takes priority over orange step
+ordinary step out of it. The way back ends beside the emitter even when a mirror
+stands there, which then blocks it.
+An open end beyond the board leads into the void. A hero does not walk there, and
+anything else that is moved toward it is lost, a shoved hero and a protected Cleric
+too. Pink takes priority over orange step
 distance and the Witch's swap; green can still admit a lit terrain endpoint.
 The destination must be empty: a teleport cannot push, swap, crystallize or
 pull another unit, regardless of the hero's powers. A unit already at the
@@ -1441,7 +1488,8 @@ of a board always holds, since nothing is under it.
   elevator or a piston that raises a unit in a beam that goes up or down sends
   it to the end that lies that way, and a fall in one sends it to the other. It
   falls on from there. In a beam that goes up, a fall ends where the beam
-  starts. With another unit at that end the way is blocked, as it is for a step
+  starts. It also takes a unit that stands on terrain it goes through, up or down.
+  With anything at that end the way is blocked, as it is for a step
   along a level beam: a falling unit stops in mid-air, and an elevator or a
   piston stays where it is. The unit can still leave the light sideways, and it
   goes on as soon as the end is free or the light is gone. What a unit carries
@@ -1486,37 +1534,72 @@ Other gate colors and enemy gates keep their normal activation rules.
 Because a beam reaches as far as a pressure plate's signal does, an action
 that changes what any beam lights runs alone, like one that changes a plate.
 
+### Falls
+
+Whatever has nothing under it falls, one layer after another, and what stands on it comes
+down with it. A layer takes 0.075 seconds (**Tuning > Falling and time > Fall Seconds Per
+Layer**). Heroes can act meanwhile, and on every layer gates, turrets and enemies
+react as they do to a step. A hero in the air cannot walk, but can still use its
+power: a Witch swaps and a Druid crystallizes. Undo takes back the action together with the fall that it
+began. A checkpoint in the middle of a fall keeps it.
+
+A block or a unit that falls onto a hero, an enemy or a turret kills it. Over open water
+it sinks. Below the lowest layer it leaves the board.
+
+### Turrets and enemies
+
 Turrets are pushable organic movables. They shoot only characters (heroes and
-enemies), crystals and other turrets. Moving into or exposing a clear cardinal
-line of sight triggers a shot. Walls and non-organic objects, including beam
-emitters, block sight without drawing fire.
+enemies) and other turrets. Walls and every other object, crystals and beam
+emitters among them, block their sight without drawing fire. The front of a mirror of either
+kind turns the line of fire, and a portal carries it on. A turret fires at whatever comes
+into its line, or stands there once the way is clear, also when a hero got there by
+**Activate**, through a mirror or on an elevator.
 
 Enemies attack the four cells beside them on their own level: heroes, other
 enemies and turrets. All blows of a moment land together, so two enemies that
 come to stand beside each other both die. A turret beside an enemy is destroyed.
 If it points at the enemy, it fires in the same moment and both die. From further
 away a turret shoots first, and an enemy that dies like this strikes nothing.
+An enemy strikes at once, but not while it is falling.
 Units that start a level beside each other fight before the first move.
 
+### Heroes
+
 Paladin and Ranger have one point of push power. Lorekeeper uses the same
-push rules in the overworld. The knight can push any-length contiguous chains containing rocks,
+push rules in the overworld. The Knight can push any-length contiguous chains containing rocks,
 ice blocks, turrets, enemies, and other heroes, provided the entire chain has a
 valid place to move. Another hero counts against push power like any other
 unit, whichever hero is under control: one point shoves one hero that has room
 behind it, and a second unit in the line is too many. Heroes with no push
 power, such as the Cleric and the Thief, shove nobody. A shoved hero falls or
-drowns exactly as if it had walked. Thief compulsively pulls a movable unit
-directly behind it into every cell it vacates. When the witch moves toward the
-nearest visible movable unit in a cardinal line, it swaps positions with that
-unit instead; other heroes and walls block the spell's line of sight. Rocks,
-ice blocks, turrets, and enemies are all movable units for these abilities,
-pressure plates, conveyors, and ice momentum, organic or not. Hazards and enemy
-attacks still resolve normally after forced movement.
+drowns; heroes do not walk to such a death themselves.
 
-Druid has zero push power. Bumping a living hero or enemy transforms it in
+A Thief compulsively pulls what is directly behind them, a movable unit or another
+hero, into every cell they vacate.
+
+When a Witch moves toward the nearest unit in a cardinal line, the two swap
+places instead, other heroes included. The front of a mirror turns her line of sight, and from
+behind a mirror is a unit like any other. Walls, trees and closed gates block it. What is
+swapped to a place over water or a gap sinks or falls.
+
+A Druid has zero push power. Bumping a living hero, enemy or turret transforms it in
 place into a crystal rock. A Ranger becomes a round crystal rock that skips
 across water when pushed. Bumping that crystal again restores the original
-unit where the crystal is now. Druid stays on the original tile.
+unit where the crystal is now. Any other crystal becomes a tree, and a tree a crystal. The Druid
+stays on the original tile. With nothing in the cell ahead, the Druid reaches
+straight up from it to the first unit above.
+
+A Bard is surrounded by a musical aura of 5x5 tiles that reaches two layers
+above and below. Whenever the Bard moves, every hero, enemy and block in that area
+tries to move one tile in the same direction. The aura is judged where the Bard stands before the
+step. Mirrors, beam emitters, gems and trees stay where they are. The aura pushes nothing: a unit
+whose way is blocked stays, unless what blocks it moves as well. What it moves
+over a gap or water falls or sinks, and a crystal that has sunk is a raft that the
+Bard still moves through the water, with everyone on it.
+
+Rocks, ice blocks, turrets, crystals and enemies are movable for these abilities,
+pressure plates, conveyors, and ice momentum, organic or not. Hazards and enemy
+attacks resolve normally after forced movement.
 
 Each player combines their character's base abilities with grants in
 `GameState::Player::abilityGrants`. A mechanic can increase push power or
@@ -1524,13 +1607,7 @@ grant abilities such as Thief's pull, personal attack immunity, or Cleric's
 protection aura. Grants follow the player through wardrobe changes and are
 tracked in undo, checkpoints, and solution replay.
 
-The bard surrounds itself with a 5x5 musical aura that also reaches one layer
-above and below. Whenever the bard moves, each live movable unit in that area
-tries to move one tile in the same direction. Affected units remain locked to
-the elevation where the aura caught them, allowing them to float across drops
-while the aura continues to affect them. Invalid individual moves are skipped;
-an affected unit may push one movable block when the block has a valid
-destination.
+### Mesh decorations
 
 Mesh decoration positions are world-space tile coordinates, rotations are XYZ
 Euler degrees, and scales must be positive. Their `model` names must exist in
@@ -2684,9 +2761,11 @@ Emitter, Blue Beam Emitter, Yellow Beam Emitter and Red Beam Emitter are
 separate brushes in both editors, and Rotate chooses the way it casts.
 In a board file an emitter is the turret that faces the same way
 (`n`, `e`, `s` or `w`) plus a
-`@beam {"cell":[x,y,z],"color":"green"}` (or `"orange"`, `"pink"`, `"blue"`
-or `"yellow"` or `"red"`) record before the layers; the color names the beam
-and its power. The editor writes these records automatically.
+`@beam {"cell":[x,y,z],"color":"green"}` (or `"orange"`, `"pink"`, `"blue"`,
+`"yellow"` or `"red"`) record before the layers; the color names the beam
+and its power. The editor writes these records automatically. **Beam Emitter Up** is one
+brush for a lamp that lies on its back and shines straight up. Its record adds
+`"facing":"up"`.
 In Maker, Connect a regular gate to a red beam emitter in either order to
 color that gate red. The gate keeps its existing pressure-plate connections;
 the emitter supplies the color without becoming a signal source.

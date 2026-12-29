@@ -183,8 +183,8 @@ void PuzzleEditorDebugUi::drawGates(PuzzleEditor& editor)
     paragraph(
         "A closed gate is a solid block that units can stand on; an open gate "
         "is empty space. A gate opens while all its linked sources are active, "
-        "or, when it starts open, closes while they are. Closing on a hero, "
-        "enemy or turret kills it; a rock or ice block holds it open.");
+        "or, when it starts open, closes while they are. Closing destroys "
+        "whatever stands in it, unless the gate lifts it.");
     paragraph(
         "Enemy Gates react to every enemy and turret on the board. They open "
         "when all are defeated, including by water or crystallization. Start Open "
@@ -200,6 +200,29 @@ void PuzzleEditorDebugUi::drawGates(PuzzleEditor& editor)
             ? "Open while any enemies or turrets remain; closed when all are defeated. Drawn faded in the editor."
             : "Inverts the gate: open while its plates are released, closed while they are all pressed. Drawn faded in the editor.");
     if (changed) (void)editor.setGateStartOpen(selectedGate_, startOpen);
+    bool lifts = editor.gates()[selectedGate_].lifts;
+    const bool liftsChanged = ImGui::Checkbox("Lifts What Is In It", &lifts);
+    tooltip("The gate comes up out of the floor and takes what stands in its cell up with it. "
+            "Any other gate destroys that when it closes.");
+    if (liftsChanged) (void)editor.setGateLifts(selectedGate_, lifts);
+    if (!editor.gates()[selectedGate_].enemyGate) return;
+    auto area = editor.gates()[selectedGate_].enemyArea;
+    bool limited = area.has_value();
+    bool areaChanged = ImGui::Checkbox("Only Part Of The Board", &limited);
+    tooltip("React to the enemies and turrets that are inside an area, on every layer, and to no others.");
+    if (areaChanged) {
+        const GridPosition3 cell = editor.gates()[selectedGate_].cell;
+        area = limited ? std::optional { Puzzle::Gate::Area { { cell.x, cell.y }, { cell.x, cell.y } } }
+                       : std::nullopt;
+    }
+    if (area) {
+        std::array first { area->from.x, area->from.y };
+        std::array last { area->to.x, area->to.y };
+        areaChanged |= ImGui::InputInt2("Left, Top", first.data(), ImGuiInputTextFlags_EnterReturnsTrue);
+        areaChanged |= ImGui::InputInt2("Right, Bottom", last.data(), ImGuiInputTextFlags_EnterReturnsTrue);
+        area = Puzzle::Gate::Area { { first[0], first[1] }, { last[0], last[1] } };
+    }
+    if (areaChanged) (void)editor.setEnemyGateArea(selectedGate_, area);
 }
 
 void PuzzleEditorDebugUi::drawLecterns(PuzzleEditor& editor)
@@ -255,7 +278,7 @@ void PuzzleEditorDebugUi::drawElevators(PuzzleEditor& editor)
 {
     heading("Elevator Stops");
     paragraph(
-        "Walk next to either stop to call the elevator, then step on to ride to the other stop. "
+        "Stand on it and use Activate to ride to the other stop. Walking into the empty stop calls it. "
         "Set the second stop below and leave the shaft clear.");
     if (!chooseDevice("Elevator", editor.elevators(), selectedElevator_,
             "Paint an Elevator tile to configure it here.")) {

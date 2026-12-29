@@ -20,8 +20,8 @@ GameplayLoop::ButtonState buttonState(
     InputAction action)
 {
     return {
-        .pressed = input.actionPressed(action),
-        .down = input.actionDown(action),
+        .pressed = input.actionPressedInPlay(action),
+        .down = input.actionDownInPlay(action),
     };
 }
 
@@ -232,25 +232,28 @@ InputRouter::Frame InputRouter::routeFrame(
     frame.navigationKeys = navigationKeys(input);
     if (gameplayActive) {
         frame.showTopDownView =
-            input.actionDown(InputAction::ShowTopDownView);
+            input.actionDownInPlay(InputAction::ShowTopDownView);
         if (!context.makerPlaying) {
             frame.showOverworldMap =
-                input.actionDown(InputAction::ShowOverworldMap);
+                input.actionDownInPlay(InputAction::ShowOverworldMap);
             frame.previewPuzzle =
-                input.actionDown(InputAction::PreviewPuzzle);
+                input.actionDownInPlay(InputAction::PreviewPuzzle);
         }
         frame.gameplay = {
             .up = buttonState(input, InputAction::MoveUp),
             .down = buttonState(input, InputAction::MoveDown),
             .left = buttonState(input, InputAction::MoveLeft),
             .right = buttonState(input, InputAction::MoveRight),
-            .undoPressed = input.actionPressed(InputAction::Undo),
-            .undoDown = input.actionDown(InputAction::Undo),
-            .restartPressed = input.actionPressed(InputAction::Restart),
-            .cycleHeroPressed = input.actionPressed(InputAction::CycleHero),
-            .interactPressed = confirm,
-            .dismissPressed = input.actionPressed(InputAction::MenuBack),
-            .handleGemPressed = input.actionPressed(InputAction::HandleGem),
+            .undoPressed = input.actionPressedInPlay(InputAction::Undo),
+            .undoDown = input.actionDownInPlay(InputAction::Undo),
+            .restartPressed = input.actionPressedInPlay(InputAction::Restart),
+            .cycleHeroPressed = input.actionPressedInPlay(InputAction::CycleHero),
+            .interactPressed = input.actionPressedInPlay(InputAction::MenuConfirm),
+            .dismissPressed = input.actionPressedInPlay(InputAction::MenuBack),
+            .handleGemPressed = input.actionPressedInPlay(InputAction::HandleGem),
+            .runDown = input.actionDownInPlay(InputAction::Run),
+            .fastTimeDown = input.actionDownInPlay(InputAction::FastTime),
+            .runSlowTimeDown = input.actionDownInPlay(InputAction::RunSlowTime),
         };
     }
     const bool gamepadActive = input.activeDevice() == ActiveInputDevice::Gamepad;

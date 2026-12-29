@@ -4,9 +4,9 @@ format 6
 puzzle-digest 65a50e61378c5708
 recorded-for puzzle72
 mode draft
-frame 0.016666668 L
 frame 0.016666668
 frame 0.016666668
+frame 0.016666668 Ll
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
@@ -19,11 +19,11 @@ frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
-frame 0.016666668 L
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
+frame 0.016666668 Uu
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
@@ -34,13 +34,13 @@ frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
-frame 0.016666668 R
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
+frame 0.016666668 Ll
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
@@ -49,7 +49,6 @@ frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
-frame 0.016666668 U
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
@@ -58,13 +57,13 @@ frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
+frame 0.016666668 Uu
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
-frame 0.016666668 L
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
@@ -75,11 +74,11 @@ frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
+frame 0.016666668 Ll
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
-frame 0.016666668 U
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
@@ -92,9 +91,9 @@ frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
+frame 0.016666668 Ll
 frame 0.016666668
 frame 0.016666668
-frame 0.016666668 L
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
@@ -109,7 +108,7 @@ frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
-frame 0.016666668 L
+frame 0.016666668 Ll
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
@@ -124,9 +123,9 @@ frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
-frame 0.016666668 L
 frame 0.016666668
 frame 0.016666668
+frame 0.016666668 Ll
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
@@ -139,11 +138,11 @@ frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
-frame 0.016666668 L
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
+frame 0.016666668 Dd
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
@@ -154,22 +153,15 @@ frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
-frame 0.016666668 D
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
+frame 0.016666668 Dd
 frame 0.016666668
 frame 0.016666668
-frame 0.016666668
-frame 0.016666668
-frame 0.016666668
-frame 0.016666668
-frame 0.016666668
-frame 0.016666668
-frame 0.016666668 D
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
@@ -185,7 +177,9 @@ frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668 C
-frame 0.016666668 L
+frame 0.016666668
+frame 0.016666668
+frame 0.016666668 Ll
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
@@ -200,7 +194,9 @@ frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
-frame 0.016666668 R
+frame 0.016666668
+frame 0.016666668
+frame 0.016666668 Rr
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
@@ -215,7 +211,9 @@ frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
-frame 0.016666668 R
+frame 0.016666668
+frame 0.016666668
+frame 0.016666668 Rr
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
@@ -230,7 +228,11 @@ frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
-frame 0.016666668 R
+frame 0.016666668
+frame 0.016666668
+frame 0.016666668 Rr
+frame 0.016666668
+frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
@@ -246,9 +248,9 @@ frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668 C
-frame 0.016666668 R
 frame 0.016666668
 frame 0.016666668
+frame 0.016666668 Rr
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
@@ -261,11 +263,11 @@ frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
-frame 0.016666668 R
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
+frame 0.016666668 Rr
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
@@ -276,13 +278,13 @@ frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
-frame 0.016666668 U
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
+frame 0.016666668 Uu
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
@@ -291,7 +293,6 @@ frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
-frame 0.016666668 R
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
@@ -300,13 +301,13 @@ frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
+frame 0.016666668 Rr
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
-frame 0.016666668 R
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
@@ -317,11 +318,11 @@ frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
+frame 0.016666668 Rr
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
-frame 0.016666668 D
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
@@ -334,9 +335,9 @@ frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
+frame 0.016666668 Dd
 frame 0.016666668
 frame 0.016666668
-frame 0.016666668 L
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
@@ -351,7 +352,7 @@ frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
-frame 0.016666668 R
+frame 0.016666668 Ll
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
@@ -366,7 +367,28 @@ frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
-frame 0.016666668 R
+frame 0.016666668
+frame 0.016666668
+frame 0.016666668 Rr
+frame 0.016666668
+frame 0.016666668
+frame 0.016666668
+frame 0.016666668
+frame 0.016666668
+frame 0.016666668
+frame 0.016666668
+frame 0.016666668
+frame 0.016666668
+frame 0.016666668
+frame 0.016666668
+frame 0.016666668
+frame 0.016666668
+frame 0.016666668
+frame 0.016666668
+frame 0.016666668
+frame 0.016666668 Rr
+frame 0.016666668
+frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
@@ -382,7 +404,11 @@ frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668 C
-frame 0.016666668 L
+frame 0.016666668
+frame 0.016666668
+frame 0.016666668 Ll
+frame 0.016666668
+frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668
@@ -398,5 +424,5 @@ frame 0.016666668
 frame 0.016666668
 frame 0.016666668
 frame 0.016666668 I
-win 30
-state {"activeButtons":[],"activeHeroController":2,"activeLevers":[],"automaticMotionPaused":false,"elevators":[],"enemies":[],"minecarts":[],"movables":[{"cell":[3,3,1],"dead":false,"fallen":false,"id":3,"quarterTurns":0,"sliding":null,"type":"Mirror South-East"},{"cell":[11,3,1],"dead":false,"fallen":false,"id":4,"quarterTurns":0,"sliding":null,"type":"Mirror North-East"}],"players":[{"cell":[3,6,1],"character":"paladin","controller":1,"dead":false,"drowned":false,"facing":3,"id":1,"quarterTurns":0,"sliding":null},{"cell":[11,0,1],"character":"paladin","controller":2,"dead":false,"drowned":false,"facing":2,"id":2,"quarterTurns":0,"sliding":null}],"wardrobes":[]}
+win 28
+state {"activeButtons":[],"activeHeroController":2,"activeLevers":[],"automaticMotionPaused":false,"elevators":[],"enemies":[],"minecarts":[],"movables":[{"cell":[3,3,1],"dead":false,"fallen":false,"id":3,"quarterTurns":0,"sliding":null,"type":"Mirror South-East"},{"cell":[11,3,1],"dead":false,"fallen":false,"id":4,"quarterTurns":0,"sliding":null,"type":"Mirror North-East"}],"players":[{"cell":[3,6,1],"character":"paladin","controller":1,"dead":false,"drowned":false,"facing":1,"id":1,"quarterTurns":0,"sliding":null},{"cell":[11,0,1],"character":"paladin","controller":2,"dead":false,"drowned":false,"facing":1,"id":2,"quarterTurns":0,"sliding":null}],"wardrobes":[]}

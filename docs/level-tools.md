@@ -74,7 +74,8 @@ The lines before the board:
     their color, two portals of a color are a pair, and movable things of a
     color move together. Plates and gates are yellow unless they say otherwise,
     and portals are purple. A gate of the color `red` also opens in red light;
-  - `open` for a gate that starts open, `enabled` for a lock plate;
+  - `open` for a gate that starts open, `lifting` for one that raises what is in it
+    when it closes, `enabled` for a lock plate;
   - the layers an elevator stops at: `elevator 1 3`;
   - which way a minecart starts or a hero looks: `minecart east`;
   - `vertical` for a wardrobe that leads from top to bottom. The others lead from
@@ -82,7 +83,7 @@ The lines before the board:
 - `key X  THING on THING` stacks them, such as `rock on plate` or
   `minecart on rail stop east-west`. The last can also be what is below:
   `rock on water`, `gate on crumbling floor`, `plate on nothing`. Otherwise
-  that is ground.
+  that is ground. `gate cyan on end` is a goal behind its own gate.
 - `fence COLUMN,ROW SIDE` puts a fence on one side of a cell. Columns and rows
   start at 0.
 - A line that starts with `@` goes into the board file as it is. That is the way

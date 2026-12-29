@@ -87,6 +87,9 @@ public:
     [[nodiscard]] std::optional<GridPosition3> readingLectern() const { return readingLectern_; }
     void dismissLectern();
 
+    // While set, a hero's own steps take less time than anything else's.
+    void setRunning(bool running) { running_ = running; }
+
     [[nodiscard]] bool tryStartNextAction(const Puzzle& puzzle, const Controls& controls);
     void advanceActiveAction(float dt);
     void completeActiveAction(std::vector<GridPosition3>* crystalPuffs = nullptr);
@@ -345,6 +348,10 @@ private:
     // Entities an action already owns are left out, or the same motion would be
     // planned twice and the copy refused by the claims of the original.
     [[nodiscard]] StartOutcome tryStartAmbientMotion(const Puzzle& puzzle);
+    // What hangs in the air, one layer further down. It folds into the last undo
+    // entry: undo puts the board back as it was when that action began, with
+    // whatever was in the air then still in the air.
+    [[nodiscard]] StartOutcome tryStartFalls(const Puzzle& puzzle);
     [[nodiscard]] StartOutcome planAmbientMotion(const Puzzle& puzzle);
     [[nodiscard]] StartOutcome tryStartActivationAction(const Puzzle& puzzle);
     [[nodiscard]] StartOutcome planActivationAction(const Puzzle& puzzle);
@@ -397,6 +404,7 @@ private:
     std::vector<BlockedStep> blockedSteps_;
     std::array<FailedPlanningAttempt, 4> failedPlayerAttempts_;
     FailedPlanningAttempt failedAmbientAttempt_;
+    FailedPlanningAttempt failedFallAttempt_;
     FailedPlanningAttempt failedActivationAttempt_;
     mutable const Puzzle* previewPuzzleBoard_ = nullptr;
     mutable std::array<uint64_t, 2> previewRevisions_ {};
@@ -529,6 +537,7 @@ private:
     // Rewinding freezes pending slides and conveyors until the next
     // input-driven step.
     bool autoMotionPaused_ = false;
+    bool running_ = false;
     ActionAdmissionPolicy actionAdmissionPolicy_;
     std::vector<PlayerInput> inputLog_;
 };

@@ -139,6 +139,7 @@ ActionPresentationTimeline PresentationTransactionBuilder::build() const
             .startSeconds = start,
             .durationSeconds = duration,
             .clipStartSeconds = intent.clipStartSeconds,
+            .clipSpeedup = intent.clipSpeedup,
             .loops = intent.loops,
         });
         result.durationSeconds = std::max(result.durationSeconds, start + duration);
@@ -205,8 +206,7 @@ ActionPresentationTimeline concatenateTimelines(
                     std::abs(previousEnd - shifted.startSeconds) <
                         adjacencyEpsilon) {
                     shifted.clipStartSeconds =
-                        previous.clipStartSeconds +
-                        previous.durationSeconds;
+                        previous.clipTimeAfter(previous.durationSeconds);
                 }
             }
             into.segments.push_back(shifted);

@@ -83,7 +83,7 @@ SOKOBAN_TEXT(ChooseEditMoodToPreviewSun, "Choose Edit mood to preview sun, ambie
 SOKOBAN_TEXT(InspectATile, "Inspect a tile")
 SOKOBAN_TEXT(OpenPropertiesBelowThePaletteAnd, "Right-click a tile to open Tile Properties. Left-click another tile to switch to it. If several pieces share a cell, choose one to change its model, color or direction. Use Edit Connections to manage its links.")
 SOKOBAN_TEXT(GatesAndLockPlates, "Gates and lock plates")
-SOKOBAN_TEXT(ChooseWhetherAGateStartsOpen, "Choose whether a gate starts open or closed, or whether a lock plate starts enabled or disabled.")
+SOKOBAN_TEXT(ChooseWhetherAGateStartsOpen, "Choose whether a gate starts open or closed, and whether it lifts or destroys what is in it when it closes. Choose whether a lock plate starts enabled or disabled.")
 SOKOBAN_TEXT(Minecarts, "Minecarts")
 SOKOBAN_TEXT(ChooseAnAvailableLaunchDirectionAnd, "Choose an available launch direction and read the route summary.")
 SOKOBAN_TEXT(SelectAnElevatorInPropertiesAnd, "Right-click the elevator and use - or + to change the other stop. To pick it on the board, choose Set Other Stop, click a layer and choose Apply. The starting stop stays on the painted layer.")

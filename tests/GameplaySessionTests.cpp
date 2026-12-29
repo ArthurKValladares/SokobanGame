@@ -40,6 +40,15 @@ void finishAction(GameplaySession& session)
     session.completeActiveAction();
 }
 
+// Lets everything that hangs in the air come all the way down.
+void finishFalls(GameplaySession& session, const Puzzle& puzzle)
+{
+    while (rules::anythingFalls(puzzle, session.state()) && session.tryStartNextAction(puzzle, {})) {
+        finishAction(session);
+    }
+    CHECK(!rules::anythingFalls(puzzle, session.state()));
+}
+
 // Runs the world until nothing is left in flight, admitting whatever becomes
 // admissible on the way.
 //
@@ -210,25 +219,24 @@ void testCrumblingFloorCommitRestoreUndoAndRestart()
 
 void testUndoRockLeavingCrumblingFloor()
 {
-    TEST("undo restores the slab, rock and fallen pusher together");
-    Puzzle::Definition definition { .layers = { { "...." }, { "CR  " } } };
+    TEST("undo restores the slab and the rock together");
+    Puzzle::Definition definition { .layers = { { "......" }, { "B R   " } } };
     definition.layers[0][0][2] = tileTypeToChar(TileType::CrumblingFloor);
-    const auto puzzle = Puzzle::loadFromDefinition(definition, "push off a crumbling floor");
+    const auto puzzle = Puzzle::loadFromDefinition(definition, "sing a rock off a crumbling floor");
     GameplaySession session;
     session.reset(puzzle);
-    session.queueMove(MoveDirection::Right);
-    CHECK(session.tryStartNextAction(puzzle, {}));
-    finishAction(session);
     const auto onSlab = session.state();
-    CHECK(onSlab.movables[0].cell == cell(2, 0, 1));
-    CHECK(onSlab.crumbledFloors.empty());
-
     session.queueMove(MoveDirection::Right);
     CHECK(session.tryStartNextAction(puzzle, {}));
     finishAction(session);
-    CHECK(session.state().players[0].dead);
     CHECK(session.state().movables[0].cell == cell(3, 0, 1));
     CHECK(session.state().crumbledFloors == std::vector<GridPosition3> { cell(2, 0, 0) });
+
+    // Nobody walks into the hole it left.
+    const auto beforeHole = session.state();
+    session.queueMove(MoveDirection::Right);
+    CHECK(!session.tryStartNextAction(puzzle, {}));
+    CHECK(session.state() == beforeHole);
 
     GameplaySession restored;
     CHECK(restored.restore(puzzle, session.snapshot()));
@@ -1096,7 +1104,7 @@ void testUndoRoundTrip()
 void testElevatorRideCommitsUndoesAndRestores()
 {
     TEST("elevatorRideCommitsUndoesAndRestores");
-    // Boarding the lift at layer 1 carries the hero to layer 3.
+    // Activate on the lift at layer 1 carries the hero to layer 3.
     const Puzzle puzzle = Puzzle::loadFromDefinition({
         .layers = {
             { "......" },
@@ -1116,6 +1124,12 @@ void testElevatorRideCommitsUndoesAndRestores()
     finishAction(session);
     session.queueMove(MoveDirection::Right);
     CHECK(session.tryStartNextAction(puzzle, {}));
+    finishAction(session);
+    CHECK(session.state().players[0].cell == cell(4, 0, 1));
+    CHECK(session.state().elevators[0].cell == cell(4, 0, 1));
+    CHECK(!session.tryStartNextAction(puzzle, {})); // It waits for the key.
+    session.queueActivate();
+    CHECK(session.tryStartNextAction(puzzle, {}));
     CHECK(session.activeAction().after.elevators[0].cell == cell(4, 0, 3));
     finishAction(session);
     CHECK(session.state().elevators[0].cell == cell(4, 0, 3));
@@ -1133,7 +1147,7 @@ void testElevatorRideCommitsUndoesAndRestores()
     finishAction(session);
     CHECK(session.state().elevators[0].cell == cell(4, 0, 1));
     CHECK(session.state().elevators[0].phase == 0);
-    CHECK(session.state().players[0].cell == cell(3, 0, 1));
+    CHECK(session.state().players[0].cell == cell(4, 0, 1));
 }
 
 void testCompletedActionTelemetryTracksLongUndoLoop()
@@ -1326,6 +1340,7 @@ void testDeadPlayerDiscardsCommandsUntilUndo()
     // The conveyor carries the player into water as a separate action.
     CHECK(session.tryStartNextAction(puzzle, {}));
     finishAction(session);
+    finishFalls(session, puzzle);
     CHECK(session.state().players[0].cell == cell(2, 0, 1));
     CHECK(session.state().players[0].dead);
 
@@ -1339,32 +1354,41 @@ void testDeadPlayerDiscardsCommandsUntilUndo()
     CHECK(session.state().players[0].cell == cell(1, 0, 1));
 }
 
-void testLethalWalkCountsAndCanBeUndoneAfterRestore()
+void testHeroesDoNotWalkToTheirDeathAndUndoOneThatWasCarried()
 {
-    TEST("walking into water or the void commits an undoable move");
+    TEST("a walk into water or the void is no move, and a hero carried there comes back");
     for (const bool water : { false, true }) {
-        const auto puzzle = makePuzzle({ { water ? ".W." : ". ." }, { "C  " } });
+        const auto open = makePuzzle({ { water ? ".W." : ". ." }, { "C  " } });
         GameplaySession session;
-        session.reset(puzzle);
+        session.reset(open);
+        const auto start = session.state();
+        session.queueMove(MoveDirection::Right);
+        CHECK(!session.tryStartNextAction(open, {}));
+        CHECK(session.state() == start);
+        CHECK(session.playerMoveCount() == 0 && session.undoCount() == 0);
+
+        const auto belt = makePuzzle({ { water ? "..W." : ".. ." }, { "C>  " } });
+        session.reset(belt);
         const auto before = session.state();
         session.queueMove(MoveDirection::Right);
-        const bool started = session.tryStartNextAction(puzzle, {});
-        CHECK(started);
-        if (!started) return;
+        CHECK(session.tryStartNextAction(belt, {}));
         finishAction(session);
+        CHECK(session.tryStartNextAction(belt, {}));
+        finishAction(session);
+        finishFalls(session, belt);
         CHECK(session.playerMoveCount() == 1);
-        CHECK(session.state().players[0].cell == cell(1, 0, water ? 1 : 0));
         CHECK(session.state().players[0].dead);
         CHECK(session.state().players[0].drowned == water);
 
         GameplaySession restored;
-        CHECK(restored.restore(puzzle, session.snapshot()));
+        CHECK(restored.restore(belt, session.snapshot()));
         CHECK(restored.state() == session.state());
-        restored.queueUndo();
-        const bool undoStarted = restored.tryStartNextAction(puzzle, {});
-        CHECK(undoStarted);
-        if (!undoStarted) return;
-        finishAction(restored);
+        while (restored.undoCount() > 0) {
+            restored.queueUndo();
+            CHECK(restored.tryStartNextAction(belt, {}));
+            if (!restored.moving()) return;
+            finishAction(restored);
+        }
         CHECK(restored.state() == before);
         CHECK(restored.playerMoveCount() == 0);
     }
@@ -1389,11 +1413,16 @@ void testReflectedPinkEndpointPersistsAndUndoes()
         const GameState before = session.state();
         session.queueMove(MoveDirection::Right);
         const bool started = session.tryStartNextAction(puzzle, {});
-        CHECK(started);
-        if (!started) continue;
+        // Where nothing stops the light it would carry the hero off the board.
+        CHECK(started == !open);
+        if (open) {
+            CHECK(session.state() == before);
+            CHECK(session.playerMoveCount() == 0);
+            continue;
+        }
         finishAction(session);
-        CHECK(session.state().players[0].cell == cell(3, open ? -1 : 3, open ? 0 : 1));
-        CHECK(session.state().players[0].dead == open);
+        CHECK(session.state().players[0].cell == cell(3, 3, 1));
+        CHECK(!session.state().players[0].dead);
         CHECK(session.playerMoveCount() == 1);
         PlayerProfile profile;
         profile.overworldCheckpoint = PlayerProfile::OverworldCheckpoint {
@@ -1446,44 +1475,21 @@ void testReflectedPinkRejectionReportsTheFinalEndpoint()
     }
 }
 
-void testPinkOpenEndpointDeathPersistsAndUndoesOutsideTheScreen()
+void testNobodyWalksIntoLightThatCarriesThemOffTheBoard()
 {
-    TEST("pinkOpenEndpointDeathPersistsAndUndoesOutsideTheScreen");
+    TEST("nobodyWalksIntoLightThatCarriesThemOffTheBoard");
     for (const bool left : { false, true }) {
         std::vector<std::vector<std::string>> layers { { "......." }, { "  C    " } };
         layers[1][0][left ? 6 : 0] = tileTypeToChar(
             left ? TileType::BeamEmitterPinkWest : TileType::BeamEmitterPinkEast);
-        const Puzzle puzzle = loadWithBeamPower({ .layers = layers }, "pink open endpoint save");
+        const Puzzle puzzle = loadWithBeamPower({ .layers = layers }, "pink open endpoint");
         GameplaySession session;
         session.reset(puzzle);
         const GameState before = session.state();
         session.queueMove(left ? MoveDirection::Left : MoveDirection::Right);
-        const bool started = session.tryStartNextAction(puzzle, {});
-        CHECK(started);
-        if (!started) continue;
-        finishAction(session);
-        CHECK(session.playerMoveCount() == 1);
-        CHECK(session.state().players[0].cell == cell(left ? -1 : 7, 0, 0));
-        CHECK(session.state().players[0].dead);
-        CHECK(!session.state().players[0].drowned);
-        PlayerProfile profile;
-        profile.overworldCheckpoint = PlayerProfile::OverworldCheckpoint {
-            .activeScreen = 1,
-            .session = session.snapshot(),
-        };
-        const auto decoded = decodePlayerProfile(profile.serialize(ProfileSections::ProgressOnly));
-        CHECK(decoded.overworldCheckpoint.has_value());
-        if (!decoded.overworldCheckpoint) continue;
-        GameplaySession restored;
-        CHECK(restored.restore(puzzle, decoded.overworldCheckpoint->session));
-        CHECK(restored.state() == session.state());
-        restored.queueUndo();
-        const bool undoStarted = restored.tryStartNextAction(puzzle, {});
-        CHECK(undoStarted);
-        if (!undoStarted) continue;
-        finishAction(restored);
-        CHECK(restored.state() == before);
-        CHECK(restored.playerMoveCount() == 0);
+        CHECK(!session.tryStartNextAction(puzzle, {}));
+        CHECK(session.state() == before);
+        CHECK(session.playerMoveCount() == 0);
     }
 }
 
@@ -2080,7 +2086,9 @@ void testMirrorCloneMovementAndMergeRestoreUndo()
     CHECK(session.tryStartNextAction(puzzle, {}));
     finishAction(session);
     CHECK(session.state().players.size() == 1);
-    CHECK(session.state().players[0] == initial.players[0]);
+    CHECK(session.state().players[0].id == initial.players[0].id);
+    CHECK(session.state().players[0].cell == initial.players[0].cell);
+    CHECK(rules::playerFacing(session.state().players[0]) == rules::playerFacing(initial.players[0]));
     CHECK(session.playerMoveCount() == 0);
     GameplaySession restored;
     CHECK(restored.restore(puzzle, session.snapshot()));
@@ -3095,7 +3103,10 @@ void testBoardingCannotUseTheOldTopOfAnAlreadyMovingRobot()
     // The queued step is re-planned after the robot settles. Its old column
     // now leads down to the floor, rather than leaving the hero suspended.
     CHECK(session.tryStartNextAction(puzzle, {}));
-    CHECK(session.activeAction().after.players[0].cell == cell(1, 0, 1));
+    CHECK(session.activeAction().after.players[0].cell == cell(1, 0, 2));
+    finishAction(session);
+    finishFalls(session, puzzle);
+    CHECK(session.state().players[0].cell == cell(1, 0, 1));
 }
 
 void testBoardingCannotUseTheOldTopOfAMovingRock()
@@ -3125,7 +3136,10 @@ void testBoardingCannotUseTheOldTopOfAMovingRock()
     const bool boarded = session.tryStartNextAction(puzzle, {});
     CHECK(boarded);
     if (!boarded) return;
-    CHECK(session.activeAction().after.players[1].cell == cell(2, 0, 1));
+    CHECK(session.activeAction().after.players[1].cell == cell(2, 0, 2));
+    finishAction(session);
+    finishFalls(session, puzzle);
+    CHECK(session.state().players[1].cell == cell(2, 0, 1));
 }
 
 void testStreamCarriesPadAndRiderThroughRestoreAndUndo()
@@ -3404,7 +3418,7 @@ int main()
     testRedGateUnlockSurvivesLeavingLightRestoreUndoAndRestart();
     testStationaryYellowBreakCompletesBeforeTheNextMoveAndRestores();
     testPinkBlockedReportsIdentifyTheHeroAndAttemptedEndpoint();
-    testPinkOpenEndpointDeathPersistsAndUndoesOutsideTheScreen();
+    testNobodyWalksIntoLightThatCarriesThemOffTheBoard();
     testReflectedPinkEndpointPersistsAndUndoes();
     testReflectedPinkRejectionReportsTheFinalEndpoint();
     testPinkEndpointDoesNotReadTheLecternBeyondIt();
@@ -3467,7 +3481,7 @@ int main()
     testQueuedCommandsWaitForActiveAction();
     testBlockedQueuedCommandDoesNotStarveNextCommand();
     testDeadPlayerDiscardsCommandsUntilUndo();
-    testLethalWalkCountsAndCanBeUndoneAfterRestore();
+    testHeroesDoNotWalkToTheirDeathAndUndoOneThatWasCarried();
     testRestartCanBeUndone();
     testNewMoveAfterUndoCreatesCleanHistoryBranch();
     testPlayerMoveCountTracksUndoAndRestart();

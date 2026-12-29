@@ -97,6 +97,7 @@ inline constexpr std::array<JoinedWallEntry, joinedWallFamilyCount> joinedWalls 
         group && group->rotationOnly) {
         tile = group->variants().front();
     }
+    if (beamEmitterUpTiles.contains(tile)) tile = beamEmitterUpTiles.first;
     if (tileTypeIsGround(tile)) {
         return { tr(MakerGuideText::GroundDescription),
                  tr(MakerGuideText::GroundPlacement),
@@ -189,6 +190,14 @@ inline constexpr std::array<JoinedWallEntry, joinedWallFamilyCount> joinedWalls 
         return { tr(MakerGuideText::CrystalDescription),
                  tr(MakerGuideText::CrystalPlacement),
                  "crystal rock block" };
+    case TileType::Tree:
+        return { tr(MakerGuideText::TreeDescription),
+                 tr(MakerGuideText::TreePlacement),
+                 "wood forest druid grow organic block" };
+    case TileType::BeamEmitterGreenUp:
+        return { tr(MakerGuideText::BeamEmitterUpDescription),
+                 tr(MakerGuideText::BeamEmitterUpPlacement),
+                 "light ray beamcaster lantern vertical upward ceiling" };
     case TileType::Gem:
         return { tr(MakerGuideText::GemDescription),
                  tr(MakerGuideText::GemPlacement),

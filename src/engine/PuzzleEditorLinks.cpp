@@ -620,6 +620,26 @@ bool PuzzleEditor::setGateStartOpen(std::size_t index, bool startOpen)
     return edit(status, [&] { gate.startOpen = startOpen; });
 }
 
+bool PuzzleEditor::setGateLifts(std::size_t index, bool lifts)
+{
+    if (index >= document_.gates.size() || document_.gates[index].lifts == lifts) return false;
+    return edit(lifts ? "Gate now lifts what stands in it when it closes."
+                      : "Gate now destroys what stands in it when it closes.",
+        [&] { document_.gates[index].lifts = lifts; });
+}
+
+bool PuzzleEditor::setEnemyGateArea(std::size_t index, std::optional<Puzzle::Gate::Area> area)
+{
+    if (index >= document_.gates.size() || !document_.gates[index].enemyGate ||
+        document_.gates[index].enemyArea == area) return false;
+    if (area && (area->from.x > area->to.x || area->from.y > area->to.y)) {
+        return refuse("The area must go from its left and top edges to its right and bottom ones.");
+    }
+    return edit(area ? "Enemy gate now reacts to the enemies and turrets in its area."
+                     : "Enemy gate now reacts to every enemy and turret.",
+        [&] { document_.gates[index].enemyArea = area; });
+}
+
 bool PuzzleEditor::setLockPlateStartEnabled(std::size_t index, bool startEnabled)
 {
     if (index >= document_.lockPlates.size() ||

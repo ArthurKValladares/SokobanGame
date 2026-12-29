@@ -286,7 +286,7 @@ GameplayRouteInput packGameplayRouteInput(const InputRouter::Frame& input)
         keys.left.pressed, keys.left.down, keys.right.pressed, keys.right.down,
         keys.undoPressed, keys.undoDown, keys.restartPressed, keys.cycleHeroPressed,
         keys.interactPressed, keys.dismissPressed,
-        keys.handleGemPressed,
+        keys.handleGemPressed, keys.runDown, keys.fastTimeDown, keys.runSlowTimeDown,
     };
     GameplayRouteInput result;
     for (std::size_t index = 0; index < states.size(); ++index) {
@@ -310,7 +310,7 @@ InputRouter::Frame unpackGameplayRouteInput(GameplayRouteInput input)
         &keys.left.pressed, &keys.left.down, &keys.right.pressed, &keys.right.down,
         &keys.undoPressed, &keys.undoDown, &keys.restartPressed, &keys.cycleHeroPressed,
         &keys.interactPressed, &keys.dismissPressed,
-        &keys.handleGemPressed,
+        &keys.handleGemPressed, &keys.runDown, &keys.fastTimeDown, &keys.runSlowTimeDown,
     };
     for (std::size_t index = 0; index < targets.size(); ++index) {
         *targets[index] = (input.gameplay & (1U << index)) != 0;

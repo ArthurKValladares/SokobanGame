@@ -511,9 +511,18 @@ void readGate(const Json& record, BoardFile& file)
         .color = color(record),
         .startOpen = flag(record, "startOpen"),
         .enemyGate = flag(record, "enemyGate"),
+        .lifts = flag(record, "lifts"),
     });
     const Puzzle::Gate& gate = file.board.gates.back();
     if (gate.enemyGate) file.pieces.push_back({ gate.cell, TileType::EnemyGate, "enemy gate" });
+    if (has(record, "enemyArea")) {
+        const auto corners = record.at("enemyArea").get<std::vector<int>>();
+        if (corners.size() != 4 || corners[0] > corners[2] || corners[1] > corners[3]) {
+            fail("'enemyArea' has to be [left, top, right, bottom]");
+        }
+        file.board.gates.back().enemyArea = Puzzle::Gate::Area {
+            { corners[0], corners[1] }, { corners[2], corners[3] } };
+    }
 }
 
 void writeGates(const Board& board, Lines& lines)
@@ -522,6 +531,10 @@ void writeGates(const Board& board, Lines& lines)
         Json record = deviceJson(gate);
         if (gate.startOpen) record["startOpen"] = true;
         if (gate.enemyGate) record["enemyGate"] = true;
+        if (gate.lifts) record["lifts"] = true;
+        if (const auto& area = gate.enemyArea) {
+            record["enemyArea"] = { area->from.x, area->from.y, area->to.x, area->to.y };
+        }
         lines.push_back(line("gate", record));
     }
 }
@@ -756,10 +769,18 @@ void readCrystal(const Json& record, BoardFile& file)
         { cell(record), flag(record, "skipping") ? TileType::SkippingCrystal : TileType::Crystal, "crystal" });
 }
 
+void readTree(const Json& record, BoardFile& file)
+{
+    file.pieces.push_back({ cell(record), TileType::Tree, "tree" });
+}
+
 void readBeam(const Json& record, BoardFile& file)
 {
+    const BeamColor color = named(record, "color", beamColorFromName);
+    const std::string facing = record.value("facing", std::string());
+    if (!facing.empty() && facing != "up") fail("A beam emitter's \"facing\" can only be \"up\"");
     file.pieces.push_back(
-        { cell(record), beamEmitterTile(named(record, "color", beamColorFromName), 0), "beam emitter" });
+        { cell(record), facing.empty() ? beamEmitterTile(color, 0) : beamEmitterUpTile(color), "beam emitter" });
 }
 
 void readPiston(const Json& record, BoardFile& file)
@@ -832,6 +853,7 @@ constexpr std::array recordTable {
     RecordType { "gem", "gem", fromJson<readGem>, nullptr, RecordRule::Anywhere },
     RecordType { "gemreceiver", "gem receiver", fromJson<readGemReceiver>, nullptr, RecordRule::Anywhere },
     RecordType { "crystal", "crystal", fromJson<readCrystal>, nullptr, RecordRule::Anywhere },
+    RecordType { "tree", "tree", fromJson<readTree>, nullptr, RecordRule::Anywhere },
     RecordType { "beam", "beam emitter", fromJson<readBeam>, nullptr, RecordRule::Anywhere },
     RecordType { "piston", "piston", fromJson<readPiston> },
     RecordType { "mirror", "mirror", fromJson<readMirror>, nullptr, RecordRule::Anywhere },
@@ -868,14 +890,14 @@ char printedSymbol(TileType tile)
     if (tileTypeIsPiston(tile) || tileTypeIsPowerup(tile)) return placeholderSymbol;
     TileType shown = tile;
     if (tileTypeIsBeamEmitter(tile)) {
-        shown = rotateTileType(TileType::TurretNorth, static_cast<int>(*tileTypeQuarterTurns(tile)));
+        shown = rotateTileType(TileType::TurretNorth, static_cast<int>(tileTypeQuarterTurns(tile).value_or(0)));
     } else if (tileTypeIsVerticalMirror(tile)) {
         // Of the four symbols, the one as many turns from the first.
         shown = rotateTileType(TileType::MagicMirrorNorthWest, static_cast<int>(*tileTypeQuarterTurns(tile)));
     } else if (tileTypeIsPlainMirror(tile)) {
         // A mirror without a record is the magic one that it always was.
         shown = magicMirrorTileFor(tile);
-    } else if (tile == TileType::Crystal || tile == TileType::Gem) {
+    } else if (tile == TileType::Crystal || tile == TileType::Gem || tile == TileType::Tree) {
         shown = TileType::Rock;
     } else if (tile == TileType::SkippingCrystal) {
         shown = TileType::RoundRock;
@@ -913,8 +935,10 @@ PieceRecord pieceRecord(TileType tile, GridPosition3 cell, const std::vector<Puz
         record["skipping"] = tile == TileType::SkippingCrystal;
         return { 4, line("crystal", record) };
     }
+    if (tile == TileType::Tree) return { 4, line("tree", record) };
     if (const auto beam = beamColorForTile(tile)) {
         record["color"] = beamColorName(*beam);
+        if (beamEmitterUpTiles.contains(tile)) record["facing"] = "up";
         return { 5, line("beam", record) };
     }
     if (tileTypeIsPiston(tile)) {

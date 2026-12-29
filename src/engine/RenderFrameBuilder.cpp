@@ -320,6 +320,7 @@ RenderTile sunkenMovableTile(const Input& input, std::size_t index)
         tile.animationInstanceId = tile.renderableId;
         tile.animationTimeSeconds = visual ? visual->robotDriveTimeSeconds : 0.0f;
     }
+    aimEmitterUp(tile, movable.type);
     return tile;
 }
 
@@ -331,6 +332,22 @@ bool drawnByStaticPass(TileType tile)
         !tileTypeIsGate(tile) && !tileTypeIsRotator(tile) && !tileTypeIsLockPlate(tile) &&
         !tileTypeIsPiston(tile) && !tileTypeIsPowerup(tile) &&
         !tileTypeIsElevator(tile) && !tileTypeIsMinecart(tile);
+}
+
+// A tile of the grid, or a plate, as the board's signals color it.
+RenderTile plateOrTileVisual(const Input& input, TileType type, GridPosition3 cell)
+{
+    RenderTile tile = tileVisual(type, cell, input.manifest, input.settings);
+    if (tileTypeIsLever(type) && contains(input.state.activeLevers, cell)) {
+        tile.model = input.manifest.findModelIdByName("LeverOn").value_or(tile.model);
+    }
+    if (tileTypeIsSignalSource(type)) {
+        if (const auto linkColor = input.puzzle.pressurePlateLinkColor(cell)) {
+            tile.color = deviceColor(*linkColor,
+                rules::isPressurePlateActive(input.puzzle, input.state, cell), 0.42f);
+        }
+    }
+    return tile;
 }
 
 void appendStaticCell(RenderFrameData& frame, const Input& input, GridPosition3 cell)
@@ -361,16 +378,7 @@ void appendStaticCell(RenderFrameData& frame, const Input& input, GridPosition3 
         // pass instead of leaving a copy in the grid.
         return;
     }
-    RenderTile tile = tileVisual(type, cell, input.manifest, input.settings);
-    if (tileTypeIsLever(type) && contains(state.activeLevers, cell)) {
-        tile.model = input.manifest.findModelIdByName("LeverOn").value_or(tile.model);
-    }
-    if (tileTypeIsSignalSource(type)) {
-        if (const auto linkColor = input.puzzle.pressurePlateLinkColor(cell)) {
-            tile.color = deviceColor(*linkColor,
-                rules::isPressurePlateActive(input.puzzle, state, cell), 0.42f);
-        }
-    }
+    RenderTile tile = plateOrTileVisual(input, type, cell);
     if (tileTypeIsPortal(type)) {
         const Puzzle::Portal* portal = input.puzzle.portalAt(cell);
         tile.color = deviceColor(portal ? portal->color : Vec3 { 0.64f, 0.30f, 1.0f },
@@ -383,15 +391,19 @@ void appendStaticCell(RenderFrameData& frame, const Input& input, GridPosition3 
 }
 
 // Units standing on a plate leave it in the board grid, where the static pass
-// draws it. Carts and minecart gates retain their covered rail in metadata,
-// so it is drawn here.
-void appendCoveredRails(RenderFrameData& frame, const Input& input)
+// draws it. Carts, gates and water stay in the grid and keep what they cover in
+// metadata, so it is drawn here.
+void appendCoveredPlates(RenderFrameData& frame, const Input& input)
 {
     for (const Puzzle::Plate& plate : input.puzzle.coveredPlates()) {
         const TileType occupant = input.puzzle.authoredTileAt(plate.cell);
-        if ((tileTypeIsMinecart(occupant) || occupant == TileType::MinecartGate) &&
+        const bool water = tileTypeIsWater(occupant);
+        if ((water || tileTypeIsMinecart(occupant) || tileTypeIsGate(occupant) ||
+                occupant == TileType::MinecartGate) &&
             cellVisible(input, plate.cell)) {
-            frame.tiles.push_back(tileVisual(plate.tile, plate.cell, input.manifest, input.settings));
+            RenderTile tile = plateOrTileVisual(input, plate.tile, plate.cell);
+            if (water) tile.baseElevation += config::plateHeightAboveWaterBed;
+            frame.tiles.push_back(tile);
         }
     }
 }
@@ -722,7 +734,7 @@ void appendWorld(RenderFrameData& frame, const Input& input)
         if (cellVisible(input, cell)) appendStaticCell(frame, input, cell);
     });
     appendWardrobes(frame, input);
-    appendCoveredRails(frame, input);
+    appendCoveredPlates(frame, input);
     appendPowerups(frame, input);
     appendGemReceivers(frame, input);
     appendDecorations(frame, input.puzzle.decorations(), input.manifest,
@@ -1137,6 +1149,7 @@ void appendMovables(RenderFrameData& frame, const Input& input, float turnProgre
             applyLilyPadVisual(tile, input.presentation.worldAnimationTimeSeconds(),
                 lilyPadFloatingAmount(input, index));
         }
+        aimEmitterUp(tile, movable.type);
         tile.baseElevation += riderElevationOffset(input, visual);
         if (const std::optional<Vec3> linkColor = input.puzzle.movableLinkColor(index)) {
             appendLinkedObjectAura(frame, tile, *linkColor);
@@ -1383,7 +1396,7 @@ void appendMirrorGhost(RenderFrameData& frame, const Input& input, const MirrorP
     if (entity.player) {
         ghost.model = input.manifest.characterModel(
             state.players[entity.playerIndex].character.value_or(input.puzzle.character()));
-        ghost.animationInstanceId = mirrorGhostAnimationInstance(entity.resultPlayerIndex);
+        ghost.animationInstanceId = mirrorGhostAnimationInstance(entity.resultIndex);
         ghost.modelRotationQuarterTurns = preview.player ? preview.player->facingQuarterTurns : 0U;
         playAnimation(ghost, input.animations, input.manifest,
             nearest.fallen ? AnimationUse::MirrorPreviewPlayerDeadIdle : AnimationUse::MirrorPreviewPlayerIdle,
@@ -1509,7 +1522,7 @@ void appendValidMirrorPreview(RenderFrameData& frame, const Input& input,
         const bool drawn = entity.player &&
             std::ranges::any_of(frame.tiles, [&](const RenderTile& tile) {
                 return tile.effect == RenderSurfaceEffect::MirrorEnergy &&
-                    tile.animationInstanceId == mirrorGhostAnimationInstance(entity.resultPlayerIndex);
+                    tile.animationInstanceId == mirrorGhostAnimationInstance(entity.resultIndex);
             });
         if (!drawn) {
             appendMirrorGhost(frame, input, preview, activation.after,

@@ -138,6 +138,7 @@ void fields(Archive& json, Field<Archive, GameState::CrystalOrigin>& origin)
     json("controller", origin.controller);
     json("abilityGrants", origin.abilityGrants);
     json("quarterTurns", origin.quarterTurns);
+    json.optional("turret", origin.turret);
     // A number in both styles.
     using Number = JsonForm<SolutionJson, MoveDirection>;
     std::optional<uint8_t> facing;
@@ -170,9 +171,9 @@ void fields(Archive& json, Field<Archive, GameState::Movable>& movable)
     json.optional("crystalOrigin", movable.crystalOrigin);
     json.check(isTurn(movable.quarterTurns), "'quarterTurns' has to be from 0 to 3");
     if (!movable.crystalOrigin) return;
-    json.check(tileTypeIsCrystal(movable.type) &&
-            (movable.type == TileType::SkippingCrystal) ==
-                (movable.crystalOrigin->character == CharacterType::Ranger),
+    json.check(movable.type == TileType::Tree || (tileTypeIsCrystal(movable.type) &&
+                   (movable.type == TileType::SkippingCrystal) ==
+                       (movable.crystalOrigin->character == CharacterType::Ranger)),
         "'crystalOrigin' does not match its rock");
 }
 

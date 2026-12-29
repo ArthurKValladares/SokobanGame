@@ -58,14 +58,20 @@ int lowestStanding(const Puzzle& puzzle)
     return 0;
 }
 
+bool hasMagicMirror(const Puzzle& puzzle)
+{
+    return std::ranges::any_of(puzzle.movableTiles(), [](const auto& thing) { return tileTypeIsMagicMirror(thing.type); });
+}
+
 // A hero uses some powers where it looks. It also turns what it carries on its
 // head, for which a thing that has a direction must first get up there.
 bool headingsMatterOn(const Puzzle& puzzle)
 {
     if (!puzzle.powerups().empty() || !puzzle.wardrobes().empty()) return true;
-    // These bring a turret onto a head, or a hero under one.
-    if (std::ranges::any_of(puzzle.movableTiles(), [](const auto& thing) {
-            return tileTypeIsMagicMirror(thing.type) && tileTypeIsVerticalMirror(thing.type);
+    // These bring a turret onto a head, or a hero under one. A plain mirror can
+    // turn what a magic one reflects up or down.
+    if (hasMagicMirror(puzzle) && std::ranges::any_of(puzzle.movableTiles(), [](const auto& thing) {
+            return tileTypeIsVerticalMirror(thing.type);
         })) return true;
     const auto usesHeading = [&](const auto& hero) {
         return hasAbility(puzzle, hero, CharacterAbility::ForcePush) || hasAbility(puzzle, hero, CharacterAbility::Rotator);
@@ -81,15 +87,10 @@ bool headingsMatterOn(const Puzzle& puzzle)
     return highest > lowestStanding(puzzle);
 }
 
-bool hasMagicMirror(const Puzzle& puzzle)
-{
-    return std::ranges::any_of(puzzle.movableTiles(), [](const auto& thing) { return tileTypeIsMagicMirror(thing.type); });
-}
-
 // Whether the activate key can ever do anything but use a magic mirror.
 bool canActivateOtherwise(const Puzzle& puzzle)
 {
-    if (!puzzle.powerups().empty() || !puzzle.wardrobes().empty()) return true;
+    if (!puzzle.powerups().empty() || !puzzle.wardrobes().empty() || !puzzle.elevators().empty()) return true;
     return std::ranges::any_of(puzzle.pressurePlates(), [&](GridPosition3 cell) {
             const TileType plate = puzzle.plateAt(cell).value_or(TileType::Air);
             return tileTypeIsButton(plate) || tileTypeIsLever(plate);
@@ -236,14 +237,19 @@ std::optional<GridPosition3> BoardMover::plainStep(
     const GridPosition3 to { from.x + offset.x, from.y + offset.y, from.z };
     if (floors_.empty() || floorAt(from) != Floor::Plain || !state.activeButtons.empty()) return std::nullopt;
     const Floor floor = floorAt(to);
-    if (floor == Floor::Other || (floor == Floor::Wall && headingsMatter_)) return std::nullopt;
+    // A hero only turns to a wall, and to water, where it would drown.
+    if (floor == Floor::Other || (floor != Floor::Plain && headingsMatter_)) return std::nullopt;
 
     const CharacterAbilities abilities = walker.abilities(puzzle_.character());
     if (abilities.has(CharacterAbility::Swap) && seesSomething(state, from, direction)) return std::nullopt;
-    if (abilities.has(CharacterAbility::MovementAura) && std::ranges::any_of(state.movables, [&](const auto& thing) {
+    if (abilities.has(CharacterAbility::MovementAura)) {
+        const auto close = [&](const auto& unit) {
             // One further than the aura reaches, as it is also there after the step.
-            return !thing.dead && std::abs(thing.cell.x - from.x) <= 3 && std::abs(thing.cell.y - from.y) <= 3;
-        })) return std::nullopt;
+            return !unit.dead && std::abs(unit.cell.x - from.x) <= 3 && std::abs(unit.cell.y - from.y) <= 3 &&
+                unit.cell != from;
+        };
+        if (std::ranges::any_of(state.movables, close) || std::ranges::any_of(state.players, close)) return std::nullopt;
+    }
     const bool pulls = abilities.has(CharacterAbility::Pull);
     // In front, on the hero's head, and behind a hero that pulls.
     const auto near = [&](GridPosition3 cell) {
@@ -275,7 +281,8 @@ bool BoardMover::seesSomething(const GameState& state, GridPosition3 from, MoveD
         const int y = unit.cell.y - from.y;
         return !unit.dead && unit.cell.z == from.z && x * offset.y == y * offset.x && x * offset.x + y * offset.y > 0;
     };
-    if (std::ranges::any_of(state.movables, ahead) || std::ranges::any_of(state.enemies, ahead)) return true;
+    if (std::ranges::any_of(state.movables, ahead) || std::ranges::any_of(state.enemies, ahead) ||
+        std::ranges::any_of(state.players, ahead)) return true;
     if (puzzle_.portals().empty()) return false;
     // It may be anywhere behind a portal.
     for (GridPosition3 cell = from; puzzle_.inBounds(cell); cell.x += offset.x, cell.y += offset.y) {
@@ -287,7 +294,7 @@ bool BoardMover::seesSomething(const GameState& state, GridPosition3 from, MoveD
 bool BoardMover::mayActivate(const GameState& state) const
 {
     if (!canActivate_ || !onlyMirrorsActivate_ || !puzzle_.portals().empty()) return canActivate_;
-    // A mirror needs someone or something in line with it.
+    // A mirror needs someone or something in line with it, if only another mirror.
     return std::ranges::any_of(state.movables, [&](const auto& mirror) {
         if (mirror.dead || !tileTypeIsMagicMirror(mirror.type)) return false;
         const auto inLine = [&](const auto& unit) {
@@ -296,7 +303,7 @@ bool BoardMover::mayActivate(const GameState& state) const
                 : xy(unit.cell) == xy(mirror.cell));
         };
         return std::ranges::any_of(state.players, inLine) || std::ranges::any_of(state.enemies, inLine) ||
-            std::ranges::any_of(state.movables, [&](const auto& thing) { return !tileTypeIsMagicMirror(thing.type) && inLine(thing); });
+            std::ranges::any_of(state.movables, inLine);
     });
 }
 
@@ -310,7 +317,7 @@ void BoardMover::checkPlainStep(
     if (to == Floor::Plain) expected.players[hero].cell = rules::movementTarget(state.players[hero].cell, direction);
     expected.players[hero].facing = direction;
     const auto real = after(state, { key, rules::playerControllerId(state, hero) });
-    if (!real || (to == Floor::Water ? !rules::anyPlayerDead(*real) : played(*real) != played(expected)))
+    if (!real || played(*real) != played(expected))
         throw std::logic_error("the solver takes a step for a plain one that is not (BoardMover::plainStep)");
 }
 
@@ -345,7 +352,7 @@ GameState BoardMover::played(const GameState& state) const
     for (std::size_t index = 0; index < result.movables.size(); ++index) {
         auto& thing = result.movables[index];
         thing.id = link(index);
-        if (!hasDirection(thing.type)) thing.quarterTurns = 0;
+        if (!hasDirection(thing.type) && !(thing.crystalOrigin && thing.crystalOrigin->turret)) thing.quarterTurns = 0;
         if (!thing.crystalOrigin) continue;
         auto& origin = *thing.crystalOrigin;
         forgetLook(origin, origin.facing.value_or(rules::rotateDirection(MoveDirection::Down, origin.quarterTurns)));

@@ -1,6 +1,7 @@
 #include "engine/ActionPlan.hpp"
 
 #include "engine/Beams.hpp"
+#include "engine/EntityPose.hpp"
 #include "engine/Lookup.hpp"
 #include "engine/StateDelta.hpp"
 #include "engine/StateUnits.hpp"
@@ -160,6 +161,13 @@ void addChanged(
     return found;
 }
 
+[[nodiscard]] bool anyFallsWithin(const Puzzle& puzzle, const GameState& state,
+    const std::vector<EntityId>& closure)
+{
+    return rules::anythingFalls(puzzle, state) && std::ranges::any_of(closure,
+        [&](EntityId id) { return rules::isFalling(puzzle, state, id); });
+}
+
 // The one planning core. Every planner is this with a different scope and a
 // different answer to whether it chains, which keeps them from drifting apart.
 [[nodiscard]] std::optional<plans::PlannedAction> planScoped(
@@ -180,6 +188,11 @@ void addChanged(
     plans::PlannedAction planned;
     planned.crystalChanges = std::move(first.crystalChanges);
     const auto addLeg = [&](rules::StepResult step) {
+        if (step.calledLift && planned.legs.empty() && plans::anyPlayerMoved(*step.calledLift, step.state) &&
+            plans::stepDurationWeight(&puzzle, state, *step.calledLift) == 0.0f) {
+            planned.legs.push_back(std::move(*step.calledLift));
+            planned.liftComesFirst = true;
+        }
         const std::size_t legIndex = planned.legs.size();
         planned.legs.push_back(std::move(step.state));
         planned.pressurePlateActivityChanged |= step.pressurePlateActivityChanged;
@@ -187,7 +200,7 @@ void addChanged(
             planned.pistonChanges.push_back({ change, legIndex });
         }
         for (const auto& move : step.lightMoves) {
-            planned.lightMoves.push_back({ move, legIndex });
+            planned.lightMoves.push_back({ move, move.onElevator && planned.liftComesFirst ? 0 : legIndex });
         }
         for (const auto& transit : step.portalTransits) {
             planned.portalTransits.push_back({ transit, legIndex });
@@ -206,8 +219,11 @@ void addChanged(
         rules::StepScope chainScope = scope;
         addChanged(state, planned.legs.back(), chainScope.actors);
 
+        // What slides over an edge ends the chain: it comes down on its own
+        // clock, and whatever still slides goes on beside it.
         while (static_cast<int>(planned.legs.size()) < plans::maxChainedSteps &&
-            anySlideMomentumWithin(planned.legs.back(), chainScope.actors)) {
+            anySlideMomentumWithin(planned.legs.back(), chainScope.actors) &&
+            !anyFallsWithin(puzzle, planned.legs.back(), chainScope.actors)) {
             const GameState& current = planned.legs.back();
             rules::StepResult step = rules::scopedStepWithEvents(
                 puzzle, current, std::nullopt, rates, chainScope);
@@ -231,25 +247,28 @@ void addChanged(
         durationWeight += plans::stepDurationWeight(&puzzle, *previous, leg);
         previous = &leg;
     }
-    plan.durationSeconds = stepDurationSeconds * durationWeight;
+    plan.durationSeconds = stepDurationSeconds * (durationWeight > 0.0f ? durationWeight : 1.0f);
 
-    // Only the first leg is input-driven, so a push or pull is judged there.
-    const GameState& firstLeg = planned.legs.front();
-    if (plans::anyPlayerMoved(state, firstLeg)) {
+    // Only the leg that the hero walks first is input-driven, so a push or pull
+    // is judged there.
+    const std::size_t walk = planned.liftComesFirst ? 1 : 0;
+    const GameState& start = walk ? planned.legs.front() : state;
+    const GameState& firstLeg = planned.legs[walk];
+    if (plans::anyPlayerMoved(start, firstLeg)) {
         plan.playerPushing = playerInput &&
-            (pushedAlly || derivePlayerPushing(puzzle, state, firstLeg, *playerInput));
-        plan.playerPulling = derivePlayerPulling(puzzle, state, firstLeg, playerInput);
+            (pushedAlly || derivePlayerPushing(puzzle, start, firstLeg, *playerInput));
+        plan.playerPulling = derivePlayerPulling(puzzle, start, firstLeg, playerInput);
     }
     plan.facingDirection = playerInput;
     if (!playerInput) {
         // Nothing was driving a facing, so take it from whoever moved - a
         // conveyor rider or a sliding player still turns to face their travel.
-        const auto transit = std::ranges::find_if(planned.portalTransits, [](const auto& cue) {
-            return cue.legIndex == 0 && cue.transit.target.kind == EntityKind::Player;
+        const auto transit = std::ranges::find_if(planned.portalTransits, [&](const auto& cue) {
+            return cue.legIndex == walk && cue.transit.target.kind == EntityKind::Player;
         });
         plan.facingDirection = transit != planned.portalTransits.end()
             ? transit->transit.direction
-            : plans::firstPlayerMovementDirection(state, firstLeg);
+            : plans::firstPlayerMovementDirection(start, firstLeg);
     }
     return planned;
 }
@@ -270,7 +289,8 @@ void addChanged(
         return std::nullopt;
     }
     return planScoped(puzzle, state, std::nullopt, rates, stepDurationSeconds,
-        { .actors = std::move(actors), .deferLilyPadStreamRides = chainSlides }, chainSlides);
+        { .actors = std::move(actors), .deferLilyPadStreamRides = chainSlides,
+            .leavesFalling = true }, chainSlides);
 }
 
 // Everyone still alive in one authored hero's control group. A missing
@@ -446,10 +466,26 @@ bool movesOnWater(const Puzzle& puzzle, const PlannedAction& planned)
     });
 }
 
+namespace {
+
+// Whether all that happened is that lifts went up or down with what is on them.
+bool onlyLiftsMoved(const GameState& before, const GameState& after)
+{
+    const auto stayed = [](const auto& from, const auto& to) {
+        return std::ranges::equal(from, to, [](const auto& a, const auto& b) { return xy(a.cell) == xy(b.cell); });
+    };
+    return before.elevators != after.elevators && before.minecarts == after.minecarts &&
+        stayed(before.players, after.players) && stayed(before.movables, after.movables) &&
+        stayed(before.enemies, after.enemies);
+}
+
+} // namespace
+
 float stepDurationWeight(
     const Puzzle* puzzle, const GameState& before, const GameState& after)
 {
     if (puzzle == nullptr) return 1.0f;
+    if (onlyLiftsMoved(before, after)) return 0.0f;
     for (std::size_t index = 0; index < before.movables.size(); ++index) {
         if (rules::lilyPadDrivenByRock(*puzzle, before, after, index)) {
             return config::rockDrivenLilyPadMovementDurationMultiplier;
@@ -485,6 +521,11 @@ std::vector<float> legDurations(
         durations.push_back(next);
         weight += next;
         previous = &leg;
+    }
+    if (weight <= 0.0f) {
+        // A lift that came to a hero who then could not walk onto it.
+        std::ranges::fill(durations, 1.0f);
+        weight = static_cast<float>(durations.size());
     }
     for (auto& duration : durations) duration *= std::max(totalSeconds, 0.0f) / weight;
     return durations;
@@ -546,8 +587,19 @@ std::optional<PlannedAction> planPlayerStep(
         input,
         rates,
         stepDurationSeconds,
-        rules::StepScope { .actors = std::move(players) },
+        rules::StepScope { .actors = std::move(players), .leavesFalling = true },
         false);
+}
+
+std::optional<PlannedAction> planFalls(const Puzzle& puzzle, const GameState& state,
+    std::vector<EntityId> staying, float secondsPerLayer)
+{
+    if (!rules::anythingFalls(puzzle, state)) return std::nullopt;
+    auto planned = planScoped(puzzle, state, std::nullopt, {}, secondsPerLayer,
+        { .leavesFalling = true, .onlyFalls = true, .staying = std::move(staying) }, false);
+    if (!planned) return std::nullopt;
+    planned->action.durationSeconds = secondsPerLayer;
+    return planned;
 }
 
 std::optional<PlannedAction> planSlides(
@@ -689,6 +741,7 @@ ActionPlan inverted(const ActionPlan& plan)
         .after = plan.before,
         .playerPushing = plan.playerPushing,
         .playerPulling = plan.playerPulling,
+        .playerRunning = plan.playerRunning,
         .rotatedEmitters = plan.rotatedEmitters,
         .reversed = true,
         .playerMoveCountBefore = plan.playerMoveCountAfter,

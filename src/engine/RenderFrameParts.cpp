@@ -476,6 +476,18 @@ void applyLilyPadVisual(RenderFrameData::Tile& tile, float timeSeconds,
     tile.color = { 1.0f, 1.0f, 1.0f, tile.color.w };
 }
 
+void aimEmitterUp(RenderFrameData::Tile& tile, TileType type)
+{
+    if (!beamEmitterUpTiles.contains(type)) return;
+    tile.modelTransform = RenderFrameData::ModelTransform {
+        .translation = { tile.position.x + tile.size.x * 0.5f, tile.position.y + tile.size.y * 0.5f,
+            tile.baseElevation + tile.height * 0.5f },
+        .rotationRadians = { -1.57079632679f, 0.0f, 0.0f },
+        .scale = { tile.size.x, tile.size.y, tile.height },
+        .pivot = { 0.5f, 0.5f, 0.5f },
+    };
+}
+
 RenderFrameData::WaterGridBounds waterGridBoundsFor(const RenderFrameData::CameraExtent& extent)
 {
     return { .originX = extent.originX, .originY = extent.originY, .width = extent.width, .height = extent.height };

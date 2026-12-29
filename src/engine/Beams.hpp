@@ -71,6 +71,15 @@ struct LightDirection {
     bool operator==(const LightDirection&) const = default;
 };
 
+// Where a line that goes `direction` into the mirror in `cell` goes on, or
+// nothing when it meets the back of one or there is none. Light, a turret's
+// fire and the Witch's sight all turn like this.
+[[nodiscard]] std::optional<LightDirection> turnedByMirror(const Puzzle& puzzle,
+    const GameState& state, GridPosition3 cell, LightDirection direction);
+// The same for a tile, which need not be a mirror.
+[[nodiscard]] std::optional<LightDirection> turnedByMirror(
+    TileType tile, LightDirection direction);
+
 // What ends one straight run of a beam.
 enum class BeamEnd : uint8_t {
     // Left the board with nothing in its way.
@@ -134,6 +143,7 @@ struct BeamTrace {
 // The direction a live emitter casts: its authored direction turned by the
 // quarter turns rotators, carriers and portals have applied. Empty for
 // anything that is not an emitter.
+// Nothing for a lamp that shines straight up.
 [[nodiscard]] std::optional<MoveDirection> beamEmitterDirection(
     const GameState::Movable& movable);
 // Whether any live emitter exists. Receiver power is checked by traceBeams;

@@ -64,12 +64,18 @@ void moveCells(Puzzle::Definition& definition, const auto& movedTo)
 }
 
 // Moves what follows the board's first cell without standing in a cell itself:
-// decorations, and the part of the board that the camera frames.
+// decorations, the area of an enemy gate, and the part of the board that the
+// camera frames.
 inline void shiftScenery(Puzzle::Definition& definition, GridPosition offset)
 {
     for (Puzzle::Decoration& decoration : definition.decorations) {
         decoration.position.x += static_cast<float>(offset.x);
         decoration.position.y += static_cast<float>(offset.y);
+    }
+    for (Puzzle::Gate& gate : definition.gates) {
+        if (!gate.enemyArea) continue;
+        gate.enemyArea->from = gate.enemyArea->from + offset;
+        gate.enemyArea->to = gate.enemyArea->to + offset;
     }
     if (definition.zoom) definition.zoom->cell = definition.zoom->cell + offset;
 }

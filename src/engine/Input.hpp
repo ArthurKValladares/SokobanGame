@@ -69,6 +69,10 @@ public:
 
     [[nodiscard]] bool actionDown(InputAction action) const;
     [[nodiscard]] bool actionPressed(InputAction action) const;
+    // The same while somebody plays. Only the shortcuts of play can hide a key
+    // then, so S still walks down with Ctrl held, though Ctrl+S saves a draft.
+    [[nodiscard]] bool actionDownInPlay(InputAction action) const;
+    [[nodiscard]] bool actionPressedInPlay(InputAction action) const;
     [[nodiscard]] bool keyBoundToAction(SDL_Scancode key, InputAction action) const;
     [[nodiscard]] bool keyDown(SDL_Scancode scancode) const;
     [[nodiscard]] bool keyPressed(SDL_Scancode scancode) const;
@@ -118,18 +122,30 @@ private:
     void clearGamepadState();
     void pollActiveGamepadState();
     [[nodiscard]] SDL_Gamepad* gamepadHandle(SDL_JoystickID id) const;
-    [[nodiscard]] bool bindingDown(const CompiledBinding& binding, bool previousAxis) const;
-    [[nodiscard]] bool bindingPressed(const CompiledBinding& binding) const;
-    [[nodiscard]] std::uint8_t selectKeyboardChords(
-        SDL_Scancode key, std::uint8_t held) const;
+    // One bit for each combination of Ctrl, Shift and Alt, for every key.
+    using KeyChords = std::array<std::uint8_t, SDL_SCANCODE_COUNT>;
+    // The chords that a set of actions binds, and the ones chosen among them
+    // when their key went down, kept separately from the raw key state.
+    struct Keyboard {
+        KeyChords bound {};
+        KeyChords down {};
+        KeyChords pressed {};
+    };
+
+    [[nodiscard]] bool actionDown(InputAction action, const Keyboard& keyboard) const;
+    [[nodiscard]] bool actionPressed(InputAction action, const Keyboard& keyboard) const;
+    [[nodiscard]] bool bindingDown(const CompiledBinding& binding, bool previousAxis,
+        const Keyboard& keyboard) const;
+    [[nodiscard]] bool bindingPressed(
+        const CompiledBinding& binding, const Keyboard& keyboard) const;
+    [[nodiscard]] static std::uint8_t selectKeyboardChords(
+        std::uint8_t bound, std::uint8_t held);
 
     InputBindings bindings_ = defaultInputBindings();
     std::array<std::vector<CompiledBinding>, inputActionCount> compiledBindings_;
-    // Each bit represents one combination of Ctrl, Shift and Alt. Resolve at
-    // key-down and retain the chosen chords separately from raw key state.
-    std::array<std::uint8_t, SDL_SCANCODE_COUNT> keyboardChords_ {};
-    std::array<std::uint8_t, SDL_SCANCODE_COUNT> keyboardChordsDown_ {};
-    std::array<std::uint8_t, SDL_SCANCODE_COUNT> keyboardChordsPressed_ {};
+    Keyboard keyboard_;
+    // Without what only the editor and the Maker bind.
+    Keyboard playKeyboard_;
     std::array<bool, SDL_SCANCODE_COUNT> keysDown_ {};
     std::array<bool, SDL_SCANCODE_COUNT> keysPressed_ {};
     std::array<bool, 8> mouseButtonsDown_ {};

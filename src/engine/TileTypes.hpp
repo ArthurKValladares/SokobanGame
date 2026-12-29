@@ -45,6 +45,8 @@ inline constexpr std::array beamEmitterTiles {
     TileRun { TileType::BeamEmitterYellowNorth, TileType::BeamEmitterYellowWest },
     TileRun { TileType::BeamEmitterRedNorth, TileType::BeamEmitterRedWest },
 };
+// The same six colors shining straight up.
+inline constexpr TileRun beamEmitterUpTiles { TileType::BeamEmitterGreenUp, TileType::BeamEmitterRedUp };
 inline constexpr std::array<std::string_view, beamEmitterTiles.size()> beamColorNames {
     "green", "orange", "pink", "blue", "yellow", "red",
 };
@@ -54,6 +56,7 @@ inline constexpr std::array<std::string_view, beamEmitterTiles.size()> beamColor
     for (std::size_t color = 0; color < beamEmitterTiles.size(); ++color) {
         if (beamEmitterTiles[color].contains(tile)) return static_cast<BeamColor>(color);
     }
+    if (beamEmitterUpTiles.contains(tile)) return static_cast<BeamColor>(beamEmitterUpTiles.indexOf(tile));
     return std::nullopt;
 }
 
@@ -66,6 +69,11 @@ inline constexpr std::array<std::string_view, beamEmitterTiles.size()> beamColor
 [[nodiscard]] constexpr TileType beamEmitterTile(BeamColor color, uint32_t quarterTurns)
 {
     return beamEmitterTiles[static_cast<std::size_t>(color)][quarterTurns % 4];
+}
+
+[[nodiscard]] constexpr TileType beamEmitterUpTile(BeamColor color)
+{
+    return beamEmitterUpTiles[static_cast<std::size_t>(color)];
 }
 
 [[nodiscard]] constexpr std::string_view beamColorName(BeamColor color)
@@ -474,6 +482,13 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
     TileTypeDefinition { TileType::PlainMirrorDownWest, '\xcc', "Plain Mirror Down West", { 1.0f, 1.0f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::GrateFloor, '\xcd', "Grate Floor", { 1.0f, 1.0f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::PistonUp, '\xce', "Piston Up", { 0.95f, 0.55f, 0.16f, 1.0f } },
+    TileTypeDefinition { TileType::Tree, '\xcf', "Tree", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::BeamEmitterGreenUp, '\xd0', "Green Beam Emitter Up", { 0.20f, 1.0f, 0.42f, 1.0f } },
+    TileTypeDefinition { TileType::BeamEmitterOrangeUp, '\xd1', "Orange Beam Emitter Up", { 1.0f, 0.42f, 0.08f, 1.0f } },
+    TileTypeDefinition { TileType::BeamEmitterPinkUp, '\xd2', "Pink Beam Emitter Up", { 1.0f, 0.12f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::BeamEmitterBlueUp, '\xd3', "Blue Beam Emitter Up", { 0.08f, 0.95f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::BeamEmitterYellowUp, '\xd4', "Yellow Beam Emitter Up", { 1.0f, 0.92f, 0.06f, 1.0f } },
+    TileTypeDefinition { TileType::BeamEmitterRedUp, '\xd5', "Red Beam Emitter Up", { 1.0f, 0.06f, 0.04f, 1.0f } },
 };
 
 [[nodiscard]] constexpr const auto& tileTypeDefinitions() { return tileTypeDefinitionTable; }
@@ -728,7 +743,7 @@ inline constexpr auto wardrobeCharactersByTile = [] {
 [[nodiscard]] constexpr bool tileTypeIsMovableObject(TileType type)
 {
     return tileTypeIsStone(type) || type == TileType::Gem || type == TileType::Ice || type == TileType::LilyPad ||
-        tileTypeIsTurret(type) || tileTypeIsMirror(type) || tileTypeIsRobot(type) || tileTypeIsBeamEmitter(type);
+        type == TileType::Tree || tileTypeIsTurret(type) || tileTypeIsMirror(type) || tileTypeIsRobot(type) || tileTypeIsBeamEmitter(type);
 }
 [[nodiscard]] constexpr bool tileTypeOccupiesBoardCell(TileType type)
 {
@@ -741,11 +756,15 @@ inline constexpr auto wardrobeCharactersByTile = [] {
 {
     return tileTypeOccupiesBoardCell(type) || tileTypeIsMinecart(type);
 }
-// Valid authored overlays, including a gate over any rail piece.
+// Valid authored overlays, including a gate over any rail piece, and one over
+// the end of a puzzle, which has to be open for a hero to get there.
 [[nodiscard]] constexpr bool tileTypeCanCoverSurface(TileType occupant, TileType surface)
 {
     if (occupant == TileType::MinecartGate) return tileTypeIsRail(surface);
     if (tileTypeIsMinecart(occupant)) return tileTypeIsRailStop(surface);
+    if (tileTypeIsGate(occupant)) return surface == TileType::End;
+    // A plate on the bed is pressed by what sinks onto it.
+    if (tileTypeIsWater(occupant)) return surface == TileType::PressurePlate;
     return tileTypeOccupiesBoardCell(occupant) && tileTypeIsPlate(surface);
 }
 [[nodiscard]] constexpr bool tileTypeIsSolidBlock(TileType type)

@@ -402,7 +402,7 @@ void testCommands()
     CHECK(solved.code == 0 && solved.has("1 U  (nothing changed)") && solved.has("Solved with 3 keys."));
     CHECK(run({ "play", file("one.scr"), "R" }).has("Not solved after 1 keys."));
     CHECK(!run({ "play", file("one.scr"), "RL", "--last" }).has("1 R"));
-    CHECK(run({ "play", file("one.scr"), "L" }).has("1 L  (no hero is alive)"));
+    CHECK(run({ "play", file("one.scr"), "L" }).has("1 L  (nothing changed)"));
     CHECK(run({ "play", file("one.scr"), "Q" }).code == 2);
 
     const std::string drafts = file("maker-drafts");

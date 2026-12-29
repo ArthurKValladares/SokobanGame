@@ -1288,7 +1288,7 @@ void testPaletteSelectsDistinctObjectsAndRotators(const FontAtlas& font)
             CHECK(draw({ .position = point, .pressedAt = point, .releasedAt = point }).tile == expected[i]);
         }
     };
-    const std::array crystals { TileType::Crystal, TileType::SkippingCrystal };
+    const std::array crystals { TileType::Crystal, TileType::SkippingCrystal, TileType::Tree };
     const std::array gems { TileType::Gem };
     const std::array receivers { TileType::GemReceiver };
     const std::array rotators { TileType::RotatorClockwise, TileType::RotatorCounterClockwise };

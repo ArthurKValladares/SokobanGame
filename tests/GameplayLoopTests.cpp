@@ -1054,8 +1054,9 @@ void testPortalIceFallFiresAtStationaryHeroAndUndoesTogether()
     CHECK(session.inFlight().size() == 2);
     if (session.inFlight().size() == 2) {
         const auto& slide = session.inFlight()[1];
-        CHECK(slide.plan.after.players[0].dead);
-        CHECK(slide.turretShots.size() == 1);
+        // The ice block opens the turret's line when it falls, after the slide.
+        CHECK(!slide.plan.after.players[0].dead);
+        CHECK(slide.turretShots.empty());
         CHECK(slide.portalTransits.size() == 1);
         CHECK(slide.causalGroup == session.inFlight()[0].causalGroup);
     }
@@ -1418,6 +1419,9 @@ void testGateClosesAudiblyOnARock()
         { .left = { .pressed = true } }, 0.15f, false);
     CHECK(std::ranges::count(opened.sounds,
         GameplaySound::GateOpen, &GameplaySoundEvent::sound) == 1);
+    // The rock drops into the open gate once the step is over.
+    (void)GameplayLoop::update(puzzle, session, presentation, {}, 0.05f, false);
+    CHECK(!session.moving());
     CHECK(session.state().movables[0].cell == GridPosition3({ 3, 0, 1 }));
     const auto released = GameplayLoop::update(puzzle, session, presentation,
         { .right = { .pressed = true } }, 0.15f, false);
@@ -1616,9 +1620,9 @@ void testSwitchMinecartTravelUsesConfiguredStepDuration()
     }
 }
 
-void testApproachingElevatorCallsItsRider()
+void testWalkingIntoAStopCallsTheElevatorAndItsRider()
 {
-    TEST("approachingElevatorCallsItsRider");
+    TEST("walkingIntoAStopCallsTheElevatorAndItsRider");
     const Puzzle puzzle = Puzzle::loadFromDefinition({
         .layers = { { "......" }, { "  Q   " }, { "      " }, { "    R " } },
         .plates = { { { 4, 0, 3 }, TileType::Elevator } },
@@ -1629,8 +1633,13 @@ void testApproachingElevatorCallsItsRider()
     session.setStepDurationSeconds(0.4f);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
+    // Beside the shaft nothing happens yet.
+    (void)GameplayLoop::update(puzzle, session, presentation,
+        { .right = { .pressed = true } }, 0.45f, false);
+    CHECK(!session.moving());
+    CHECK(session.state().elevators[0].cell == GridPosition3({ 4, 0, 3 }));
     const auto started = GameplayLoop::update(puzzle, session, presentation,
-        { .right = { .pressed = true } }, 0.6f, false);
+        { .right = { .pressed = true } }, 0.2f, false);
     CHECK(std::ranges::count(started.sounds,
         GameplaySound::ButtonPress, &GameplaySoundEvent::sound) == 0);
     CHECK(presentation.elevators()[0].moving);
@@ -1639,11 +1648,15 @@ void testApproachingElevatorCallsItsRider()
     checkNear(presentation.movables()[0].renderPosition.z,
         presentation.elevators()[0].renderPosition.z,
         "called elevator carries rider throughout travel");
-    (void)GameplayLoop::update(puzzle, session, presentation, {}, 0.5f, false);
+    // The hero waits for it, and then pushes the rock off it.
+    checkNear(presentation.players()[0].motion.renderPosition.x, 3.0f, "hero waits for the elevator");
+    checkNear(presentation.players()[0].motion.renderPosition.z, 1.0f, "hero stays on the ground");
+    (void)GameplayLoop::update(puzzle, session, presentation, {}, 1.0f, false);
     CHECK(!session.moving());
     CHECK(!presentation.elevators()[0].moving);
     CHECK(session.state().elevators[0].cell == GridPosition3({ 4, 0, 1 }));
-    CHECK(session.state().movables[0].cell == GridPosition3({ 4, 0, 1 }));
+    CHECK(session.state().players[0].cell == GridPosition3({ 4, 0, 1 }));
+    CHECK(session.state().movables[0].cell == GridPosition3({ 5, 0, 1 }));
 }
 
 void testElevatorLoopUsesPlatformMotionOnly()
@@ -1662,8 +1675,10 @@ void testElevatorLoopUsesPlatformMotionOnly()
         { .right = { .pressed = true } }, 0.15f, false));
     CHECK(!presentation.elevators()[0].moving);
     static_cast<void>(GameplayLoop::update(puzzle, session, presentation,
-        { .right = { .pressed = true } }, 0.01f, false));
+        { .right = { .pressed = true } }, 0.15f, false));
     CHECK(!presentation.elevators()[0].moving);
+    static_cast<void>(GameplayLoop::update(puzzle, session, presentation,
+        { .interactPressed = true }, 0.01f, false));
     bool observedTravel = false;
     std::size_t platePresses = 0;
     std::size_t plateReleases = 0;
@@ -1783,15 +1798,15 @@ void testWaterRippleStartsAtContactAndPersistsAfterCommit()
         presentation.appendWaterRippleRenderData(frame);
         return frame;
     };
-    const float entrySeconds = 0.25f * 0.5f /
-        (1.0f + config::sunkenMovableDepthBelowGround);
-    update({ .right = { .pressed = true } }, 0.05f);
+    // The rock goes out over the water, and then down through its surface.
+    const float entrySeconds = 0.25f + config::fallSecondsPerLayer * config::waterDepthBelowGround;
+    update({ .right = { .pressed = true } }, 0.24f);
     CHECK(ripples().waterRippleCount == 0);
-    update({}, 0.1f);
+    update({}, 0.03f);
     CHECK(ripples().waterRippleCount == 1);
     CHECK(!session.state().movables[0].fallen);
     CHECK(rules::isUnfilledWater(puzzle, session.state(), { 2, 0, 1 }));
-    update({}, 0.11f);
+    update({}, 0.06f);
     CHECK(session.state().movables[0].fallen);
     const auto contact = ripples();
     CHECK(contact.waterRippleCount == 1);
@@ -1800,12 +1815,12 @@ void testWaterRippleStartsAtContactAndPersistsAfterCommit()
         CHECK(std::abs(contact.waterRipples[0].position.y - 0.5f) < 0.0001f);
         CHECK(std::abs(contact.waterRipples[0].position.z - 0.82f) < 0.0001f);
         CHECK(std::abs(contact.waterRipples[0].ageSeconds -
-            (0.26f - entrySeconds)) < 0.0001f);
+            (0.33f - entrySeconds)) < 0.0001f);
     }
     update({}, 0.2f);
     CHECK(ripples().waterRippleCount == 1);
     CHECK(std::abs(ripples().waterRipples[0].ageSeconds -
-        (0.46f - entrySeconds)) < 0.0001f);
+        (0.53f - entrySeconds)) < 0.0001f);
     // Undo removes the entry effect and reversing the recorded motion cannot
     // emit another one. A later forward push still produces a fresh ripple.
     update({ .undoPressed = true }, 0.01f);
@@ -1813,7 +1828,7 @@ void testWaterRippleStartsAtContactAndPersistsAfterCommit()
     update({}, 0.4f);
     CHECK(!session.state().movables[0].fallen);
     CHECK(ripples().waterRippleCount == 0);
-    update({ .right = { .pressed = true } }, 0.3f);
+    update({ .right = { .pressed = true } }, 0.35f);
     CHECK(ripples().waterRippleCount == 1);
     update({ .restartPressed = true }, 0.01f);
     CHECK(ripples().waterRippleCount == 0);
@@ -1830,12 +1845,12 @@ void testDeferredWaterEntryMatchesLongFrameCatchUp()
         GameplayPresentation presentation;
         presentation.resetEntities(session.state());
         (void)GameplayLoop::update(puzzle, session, presentation,
-            { .right = { .pressed = true } }, split ? 0.55f : 0.9f, false);
+            { .right = { .pressed = true } }, split ? 0.75f : 0.9f, false);
         if (split) {
             RenderFrameData pending;
             presentation.appendWaterRippleRenderData(pending);
             CHECK(pending.waterRippleCount == 0);
-            (void)GameplayLoop::update(puzzle, session, presentation, {}, 0.35f, false);
+            (void)GameplayLoop::update(puzzle, session, presentation, {}, 0.15f, false);
         }
         CHECK(session.state().movables[0].fallen);
         RenderFrameData frame;
@@ -1846,8 +1861,7 @@ void testDeferredWaterEntryMatchesLongFrameCatchUp()
     const auto catchUp = run(false);
     CHECK(split.waterRippleCount == 1);
     CHECK(catchUp.waterRippleCount == 1);
-    const float entrySeconds = 0.5f + 0.25f * 0.5f /
-        (1.0f + config::sunkenMovableDepthBelowGround);
+    const float entrySeconds = 0.75f + config::fallSecondsPerLayer * config::waterDepthBelowGround;
     CHECK(std::abs(split.waterRipples[0].ageSeconds -
         (0.9f - entrySeconds)) < 0.0001f);
     CHECK(std::abs(split.waterRipples[0].ageSeconds -
@@ -2199,7 +2213,7 @@ int main()
     testMinecartGateSoundFollowsTheMovingCart();
     testButtonMinecartAnimatesRiderRepeatedPulsesAndUndo();
     testSwitchMinecartTravelUsesConfiguredStepDuration();
-    testApproachingElevatorCallsItsRider();
+    testWalkingIntoAStopCallsTheElevatorAndItsRider();
     testElevatorLoopUsesPlatformMotionOnly();
     testPortalIceFallFiresAtStationaryHeroAndUndoesTogether();
     testPortalCrossingsReachTheLivePresentation();

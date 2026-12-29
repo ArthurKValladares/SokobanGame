@@ -16,7 +16,7 @@ namespace sokoban {
 inline constexpr std::size_t gameplayRouteMaximumFrames = 216'000;
 inline constexpr std::size_t gameplayRouteMaximumProfileBytes = 16 * 1024 * 1024;
 inline constexpr std::size_t gameplayRouteMaximumFileBytes = 64 * 1024 * 1024;
-inline constexpr uint32_t gameplayRouteGameplayMask = (1U << 15U) - 1U;
+inline constexpr uint32_t gameplayRouteGameplayMask = (1U << 18U) - 1U;
 inline constexpr uint32_t gameplayRouteViewMask = 7U;
 
 struct GameplayRouteInput {

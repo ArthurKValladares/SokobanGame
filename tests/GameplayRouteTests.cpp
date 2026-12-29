@@ -92,7 +92,7 @@ void testInputWireContract()
     CHECK(!gameplayOnly.title.confirm && !gameplayOnly.options.confirm);
     CHECK(!gameplayOnly.pointer.primaryDown && !gameplayOnly.editor.savePressed);
     CHECK(!gameplayOnly.toggleMakerPlaytestPressed);
-    checkThrows([] { (void)sokoban::unpackGameplayRouteInput({ 1U << 15U, 0 }); },
+    checkThrows([] { (void)sokoban::unpackGameplayRouteInput({ 1U << 18U, 0 }); },
         "unknown gameplay bits are rejected");
     checkThrows([] { (void)sokoban::unpackGameplayRouteInput({ 0, 8 }); },
         "unknown view bits are rejected");

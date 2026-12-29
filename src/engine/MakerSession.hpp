@@ -84,6 +84,7 @@ public:
         FrameArray<TileType> variants;
         std::optional<uint32_t> rotationQuarterTurns;
         std::optional<bool> gateStartOpen;
+        std::optional<bool> gateLifts;
         std::optional<bool> lockPlateStartEnabled;
         std::optional<uint8_t> minecartDirection;
         uint8_t minecartDirectionsMask = 0;
@@ -327,6 +328,7 @@ public:
     bool setInspectedTileVariant(TileType tile);
     bool setInspectedTileRotation(uint32_t quarterTurns);
     bool setInspectedGateStartOpen(bool startOpen);
+    bool setInspectedGateLifts(bool lifts);
     bool setInspectedLockPlateStartEnabled(bool startEnabled);
     bool setInspectedMinecartDirection(uint8_t direction);
     bool setElevatorRoute(GridPosition3 cell, std::vector<int> stops);

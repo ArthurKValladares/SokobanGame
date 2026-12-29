@@ -50,7 +50,7 @@ std::pair<Vec3, Vec3> segmentPoints(const rules::TurretRaySegment& segment,
 {
     const Vec3 from = first ? muzzle : cellPoint(segment.from, segment.fromEdge, elevation);
     Vec3 to = cellPoint(segment.to, segment.toEdge, elevation);
-    if (last && segment.toEdge == GridPosition {}) {
+    if (last && segment.toEdge == GridPosition3 {}) {
         to.z = static_cast<float>(segment.to.z) + config::turretTargetElevation;
     }
     if (last && impactPosition) {
@@ -215,6 +215,7 @@ void TurretFlameSystem::update(const Puzzle& puzzle, const GameState& state, flo
     int minimumY = 0;
     int maximumX = static_cast<int>(puzzle.width()) - 1;
     int maximumY = static_cast<int>(puzzle.height()) - 1;
+    int maximumZ = static_cast<int>(puzzle.depth());
     const auto includeInRayBounds = [&](int x, int y) {
         minimumX = std::min(minimumX, x);
         minimumY = std::min(minimumY, y);
@@ -224,12 +225,20 @@ void TurretFlameSystem::update(const Puzzle& puzzle, const GameState& state, flo
     const auto addBlockers = [&](const auto& units, float radius, const auto& isOrganic) {
         for (std::size_t index = 0; index < units.size(); ++index) {
             if (!rules::isLive(units[index])) continue;
+            // The path itself turns at a mirror, or ends at its back.
+            if constexpr (requires { units[index].type; }) {
+                if (tileTypeIsMirror(units[index].type)) {
+                    includeInRayBounds(units[index].cell.x, units[index].cell.y);
+                    continue;
+                }
+            }
             const EntityTarget target = rules::targetAt(units, index);
             const GridPosition3 cell = units[index].cell;
             const Vec3 center = shownPosition(presentation, target, cell, index) +
                 Vec3 { 0.5f, 0.5f, config::turretTargetElevation };
             blockers.push_back({ target, cell, center, radius, isOrganic(units[index]) });
             includeInRayBounds(cell.x, cell.y);
+            maximumZ = std::max(maximumZ, cell.z);
             includeInRayBounds(static_cast<int>(std::floor(center.x - radius)),
                 static_cast<int>(std::floor(center.y - radius)));
             includeInRayBounds(static_cast<int>(std::floor(center.x + radius)),
@@ -269,6 +278,7 @@ void TurretFlameSystem::update(const Puzzle& puzzle, const GameState& state, flo
         const int rayMinimumY = std::min(minimumY, origin.y);
         const int rayMaximumX = std::max(maximumX, origin.x);
         const int rayMaximumY = std::max(maximumY, origin.y);
+        const int rayMaximumZ = std::max(maximumZ, origin.z);
         const auto offset = rules::directionOffset(*direction);
         const Vec3 muzzle = source + Vec3 {
             0.5f + static_cast<float>(offset.x) * config::turretMuzzleForwardOffset,
@@ -279,17 +289,21 @@ void TurretFlameSystem::update(const Puzzle& puzzle, const GameState& state, flo
         ArenaVector<rules::TurretRaySegment> segments(*scratch_);
         rules::traceTurretRayWithSegments(origin, *direction, std::nullopt,
             [&](GridPosition3 cell) {
-                if (cell.x < rayMinimumX || cell.y < rayMinimumY ||
-                    cell.x > rayMaximumX || cell.y > rayMaximumY ||
+                if (cell.x < rayMinimumX || cell.y < rayMinimumY || cell.z < 0 ||
+                    cell.x > rayMaximumX || cell.y > rayMaximumY || cell.z > rayMaximumZ ||
                     !rules::cellAllowsEntity(puzzle, state, cell)) {
                     // Terrain and closed gates occlude organic targets
                     // without themselves drawing fire.
                     return rules::TurretRayCell::Blocked;
                 }
-                return rules::TurretRayCell::Open;
+                return rules::mirrorTileAt(puzzle, state, cell)
+                    ? rules::TurretRayCell::Occupied : rules::TurretRayCell::Open;
             },
-            [&](GridPosition3 cell, MoveDirection ray) {
-                return puzzle.portalCrossing(cell, rules::directionOffset(ray));
+            [&](GridPosition3 cell, rules::LightDirection ray) {
+                return puzzle.portalCrossing(cell, xy(ray.offset));
+            },
+            [&](GridPosition3 cell, rules::LightDirection ray) {
+                return rules::turnedByMirror(puzzle, state, cell, ray);
             }, [&](const rules::TurretRaySegment& segment) { segments.push_back(segment); });
         std::optional<Vec3> impactPosition;
         std::optional<EntityTarget> impactTarget;

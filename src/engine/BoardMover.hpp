@@ -47,7 +47,7 @@ public:
     // Most moves are steps over plain ground with nothing near that could take
     // notice. This says where such a step leads, and nothing if the rules have to
     // be asked. It is the hero's own cell if the step leads to no other position,
-    // as there is a wall or the hero would drown. Now and then it asks the rules
+    // as there is a wall or water. Now and then it asks the rules
     // all the same, and throws std::logic_error if they disagree.
     [[nodiscard]] std::optional<GridPosition3> plainStep(
         const GameState& state, std::size_t hero, MoveDirection direction) const;

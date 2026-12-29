@@ -690,7 +690,7 @@ void testTurretQueryAllocations()
 {
     using namespace sokoban;
     const auto openCell = [](GridPosition3) { return rules::TurretRayCell::Open; };
-    const auto loopPortal = [](GridPosition3 cell, MoveDirection)
+    const auto loopPortal = [](GridPosition3 cell, rules::LightDirection)
         -> std::optional<Puzzle::PortalCrossing> {
         return cell.x == 1
             ? std::optional<Puzzle::PortalCrossing> { { { 0, 0, 0 }, { 1, 0 }, 0 } }
@@ -699,7 +699,9 @@ void testTurretQueryAllocations()
     checkNoFrameAllocations("turret_loop_detection", [&] {
         std::size_t segments = 0;
         CHECK(!rules::traceTurretRayWithSegments({ 0, 0, 0 }, MoveDirection::Right,
-            std::nullopt, openCell, loopPortal, [&](const auto&) { ++segments; }));
+            std::nullopt, openCell, loopPortal,
+            [](GridPosition3, rules::LightDirection) { return std::optional<rules::LightDirection>(); },
+            [&](const auto&) { ++segments; }));
         CHECK(segments < 16);
     });
     const std::string row = std::string("C ") +
