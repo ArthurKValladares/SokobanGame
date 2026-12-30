@@ -1303,7 +1303,8 @@ or down needs a way through the floors between, which only a **Grate Floor**
 or a hole gives: ground, crumbling floor and elevator platforms stop it. A unit that
 arrives where there is no floor falls to whatever is below, which can be the
 top of the mirror.
-What stands on a unit that a mirror takes away stays behind and falls.
+What stands on a unit that a mirror takes away stays behind and falls. The ghost shows
+where the mirror puts a unit, before it falls from there.
 
 A grate is a thin sheet of bars at the top of its cell. Units walk on it as on ground,
 and one unit has room in the cell below the bars: it walks or is pushed in from the
@@ -1512,8 +1513,9 @@ of a board always holds, since nothing is under it.
   twice as far as it goes itself when the light is on all the way, over a
   ceiling between, and it falls from there. Without room for that it rides as
   usual.
-- **Pink-purple:** what stands on a mirror that turns pink light up or down goes along
-  the light to its other end, if there is room. A beam that leaves the board through floors or ceilings ends
+- **Pink-purple:** what a vertical magic mirror moves comes out lying down and falls to its
+  feet, even on a floor. That short fall counts: a beam that goes up or down there takes it
+  along to its end, if there is room. Whoever walks into the same light on a mirror stays. A beam that leaves the board through floors or ceilings ends
   at the last of them, and the teleport arrives standing on top of it. With no
   floor or ceiling on that last stretch the end is open, and deadly. An
   elevator or a piston that raises a unit in a beam that goes up or down sends

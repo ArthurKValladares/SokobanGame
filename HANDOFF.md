@@ -2760,8 +2760,15 @@ local edits to the bundled campaign under the save directory.
   and side 2 in its `edgeKey`, written as the same `@grate`.
   `puzzleRecords::settleGrates` turns one form into the other whenever what is
   below comes or goes, so no board has two forms and old digests stay.
-- What stands on a mirror that turns pink light up or down goes along that light
-  (`FallingLight::shinesThrough` in `fallTarget`), unless something is at its end.
+- A mirror path that turns a unit over, so that up is not up in its image, sets `tumbling` on
+  the unit: it lies on its side and has yet to come to its feet. In the cell where it
+  came out, that is a fall for vertical pink light even with a floor below
+  (`FallingLight::tumblesIn` in `fallTarget`), if the end of the light is free. The next layer of falling ends
+  it, and `standUpAtRest` ends it at once for whatever no light takes along. It is saved, as a
+  checkpoint can be made in between. Whoever walks into such light on a standing mirror stays;
+  over a mirror sunk in water, light takes them (`shinesThrough`).
+- `MirrorEntityPreview::destination` is the cell of the image, at the end of the beam. Where the unit
+  ends after a fall is in `after`.
 - Completion requires every living hero on an End and every End occupied by a
   hero. An End authored one cell above a movable binds to that original
   movable's stable index. `rules::endCell` derives its current cell; an End

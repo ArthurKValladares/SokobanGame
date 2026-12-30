@@ -44,6 +44,10 @@ struct GameState {
         // actor on the board, while water deaths render below the surface.
         bool drowned = false;
         std::optional<MoveDirection> sliding;
+        // An upward or downward mirror has put it down on its side, and it has
+        // yet to come to its feet. That is a fall, however short, so pink light
+        // that goes up or down takes it along even from a floor.
+        bool tumbling = false;
         // Clockwise quarter turns (0-3) applied by rotators or a carrier.
         uint8_t quarterTurns = 0;
 
@@ -105,6 +109,8 @@ struct GameState {
         // undo/save deltas, but no longer block, move, fire, or render.
         bool dead = false;
         std::optional<MoveDirection> sliding;
+        // As for a hero.
+        bool tumbling = false;
         // Clockwise quarter turns (0-3) applied since the unit was authored.
         // Carriers and portals turn payloads too. Turrets fire and robots patrol along their
         // authored direction turned by this amount. Robots also add two
@@ -123,6 +129,8 @@ struct GameState {
         // They no longer block, support, attack, occlude, or render.
         bool dead = false;
         std::optional<MoveDirection> sliding;
+        // As for a hero.
+        bool tumbling = false;
         // Clockwise quarter turns (0-3) applied by rotator plates. It has no
         // rule effect: the presentation turns the enemy when this changes and
         // returns it to facing the nearest hero when the next action begins.
@@ -633,7 +641,10 @@ struct MirrorEntityPreview {
     std::size_t movableIndex = 0;
     std::size_t enemyIndex = 0;
     GridPosition3 start {};
+    // Where the image is, at the end of the beam. A unit with nothing below it
+    // there falls on from it.
     GridPosition3 destination {};
+    // It sinks into the water there.
     bool fallen = false;
     std::vector<MirrorBeamSegment> beamSegments;
 

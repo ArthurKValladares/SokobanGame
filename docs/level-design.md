@@ -620,7 +620,9 @@ New here, and none of our levels uses any of it yet:
   they have one color: `key a  paladin blue`.
 - **Room under a grate.** A grate is a thin sheet with a cell of space below it, so floors can lie one layer
   apart (Endpoints 1). What stands on the bars is no load for the unit below, and no blow lands
-  through them. Pink light that a mirror turns up or down takes what lands on the mirror.
+  through them. What a vertical magic mirror moves comes out lying
+  down and falls to its feet, even on a floor, so pink light that goes up or down there takes it
+  along. Whoever walks into the same light on a mirror stays.
 - **A turret that turns.** The Bard aims it by walking (Water 13).
 - **A raft.** The Bard moves a crystal that has sunk, with whoever stands on it (Water
   15, 16, 21, 22 and 23).

@@ -1390,8 +1390,9 @@ MirrorPreview previewOf(const Input& input, const MirrorEntity& entity, std::spa
     return preview;
 }
 
-// The translucent ghost where a reflection ends up. `result` is the board the
-// ghost stands on, and `resultAfter` the one it slides to.
+// The translucent ghost where a reflection comes out of the mirrors, before
+// any fall from there. `result` is the board around the ghost, and
+// `resultAfter` the one it slides to.
 void appendMirrorGhost(RenderFrameData& frame, const Input& input, const MirrorPreview& preview,
     const GameState& result, const GameState* resultAfter, Vec4 color)
 {

@@ -122,6 +122,7 @@ void fields(Archive& json, Field<Archive, GameState::Player>& player)
     json("drowned", player.drowned);
     json("sliding", player.sliding);
     json.sparse("quarterTurns", player.quarterTurns);
+    json.optional("tumbling", player.tumbling);
     json.optional("abilityGrants", player.abilityGrants);
     json.optional("facing", player.facing);
     json.optional("enteredWardrobe", player.enteredWardrobe);
@@ -168,6 +169,7 @@ void fields(Archive& json, Field<Archive, GameState::Movable>& movable)
     json("dead", movable.dead);
     json("sliding", movable.sliding);
     json.sparse("quarterTurns", movable.quarterTurns);
+    json.optional("tumbling", movable.tumbling);
     json.optional("crystalOrigin", movable.crystalOrigin);
     json.check(isTurn(movable.quarterTurns), "'quarterTurns' has to be from 0 to 3");
     if (!movable.crystalOrigin) return;
@@ -186,6 +188,7 @@ void fields(Archive& json, Field<Archive, GameState::Enemy>& enemy)
     json("dead", enemy.dead);
     json("sliding", enemy.sliding);
     json.sparse("quarterTurns", enemy.quarterTurns);
+    json.optional("tumbling", enemy.tumbling);
     json.check(isTurn(enemy.quarterTurns), "'quarterTurns' has to be from 0 to 3");
 }
 

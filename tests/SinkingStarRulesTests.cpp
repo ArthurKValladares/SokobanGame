@@ -587,20 +587,90 @@ void testNothingRisesThroughAGrate()
     }
 }
 
-void testPinkLightTakesWhatStandsOnAMirror()
+void testPinkLightTakesWhatAMirrorPutsDown()
 {
-    TEST("pink light that a mirror turns up takes what lands on the mirror");
-    // The hero comes out over the mirror, and goes down the light to the lamp.
-    const std::string_view room =
-        "hero paladin\nkey m  magic mirror up east\nkey p  pink beam emitter west\nboard\n.mC...p\nabove\n.......\n";
+    TEST("pink light that goes up takes what an upward mirror puts into it, and nobody who walks there");
     const auto lit = [](std::string_view drawing) {
         return loadWithBeamPower(boardSketch::parse(drawing), "lit mirror");
     };
-    CHECK(after(lit(room), "A").players[0].cell == cell(5, 0, 1));
-    // With something at the other end, the mirror holds them.
+    // The step of Vertical Endpoints 1: the hero comes out over the mirror on
+    // their side, and that short fall sends them down the light to the lamp.
+    const std::string_view room =
+        "hero paladin\nkey m  magic mirror up east\nkey p  pink beam emitter west\nboard\n.mC...p\nabove\n.......\n";
+    const Puzzle puzzle = lit(room);
+    GameState state = after(puzzle, "A");
+    CHECK(state.players[0].cell == cell(5, 0, 1));
+    CHECK(!state.players[0].tumbling);
+    // The image is over the mirror, whatever becomes of the hero after it.
+    const auto preview = rules::previewMirrorActivation(puzzle, rules::initialState(puzzle));
+    CHECK(preview && preview->entities[0].destination == cell(1, 0, 2));
+    CHECK(preview && preview->after.players[0].cell == cell(5, 0, 1));
+
+    // With something at the other end they stay, and also once it is gone.
     std::string full(room);
     full.replace(full.find(".p\nabove"), 2, "Rp");
-    CHECK(after(lit(full), "A").players[0].cell == cell(1, 0, 2));
+    const Puzzle blocked = lit(full);
+    state = after(blocked, "A");
+    CHECK(state.players[0].cell == cell(1, 0, 2));
+    CHECK(!state.players[0].tumbling);
+    std::ranges::find(state.movables, TileType::Rock, &GameState::Movable::type)->dead = true;
+    CHECK(!rules::anythingFalls(blocked, state));
+
+    // Whoever walks onto the mirror has not fallen.
+    const Puzzle walk = lit("hero paladin\nkey m  magic mirror up east\nkey p  pink beam emitter west\nboard\n"
+                            "%m....p\nabove\nC......\n");
+    CHECK(after(walk, "R").players[0].cell == cell(1, 0, 2));
+
+    // A crystal goes the same way.
+    const Puzzle crystal = lit("hero paladin\nkey m  magic mirror up east\nkey c  crystal\n"
+                               "key p  pink beam emitter west\nboard\n.mc...p\n..C....\nabove\n.......\n.......\n");
+    CHECK(after(crystal, "A").movables[1].cell == cell(5, 0, 1));
+}
+
+void testASwapIntoPinkLightTakesTwoSteps()
+{
+    TEST("a hero is seen over the mirror before the light takes them along, and can be saved there");
+    Game game(loadWithBeamPower(boardSketch::parse(
+        "hero paladin\nkey m  magic mirror up east\nkey p  pink beam emitter west\nboard\n.mC...p\nabove\n.......\n"),
+        "lit mirror"));
+    const GameState start = game.session.state();
+    const auto shown = [&] { return game.presentation.players()[0].motion.renderPosition; };
+    float overMirror = 0.0f;
+    std::optional<decltype(game.session.snapshot())> saved;
+    game.run({ .interactPressed = true });
+    for (float seconds = 0.0f; seconds < 2.0f; seconds += 0.01f) {
+        const Vec3 position = shown();
+        const bool mirror = position == Vec3 { 1.0f, 0.0f, 2.0f };
+        CHECK(mirror || position == (Vec3 { 5.0f, 0.0f, 1.0f }));
+        if (mirror) overMirror += 0.01f;
+        if (!saved && game.session.state().players[0].tumbling) saved = game.session.snapshot();
+        game.run();
+    }
+    CHECK(overMirror > 0.0f && overMirror < 1.0f);
+    CHECK(game.session.state().players[0].cell == cell(5, 0, 1));
+    game.run({ .undoPressed = true }, 1.0f);
+    CHECK(game.session.state() == start);
+
+    CHECK(saved.has_value());
+    if (!saved) return;
+    GameplaySession restored;
+    CHECK(restored.restore(game.puzzle, *saved));
+    GameplayPresentation presentation;
+    presentation.resetEntities(restored.state());
+    (void)GameplayLoop::update(game.puzzle, restored, presentation, {}, 2.0f, true);
+    CHECK(restored.state().players[0].cell == cell(5, 0, 1));
+}
+
+void testTheImageOfAMirrorIsWhereItComesOut()
+{
+    TEST("the image in an upward mirror is as high as the beam goes, not where the hero lands");
+    const Puzzle puzzle = boardOf(
+        "hero paladin\nkey m  magic mirror up east\nboard\n.m.C..\nabove\n......\nabove\n......\nabove\n......\n");
+    const auto preview = rules::previewMirrorActivation(puzzle, rules::initialState(puzzle));
+    CHECK(preview && preview->entities[0].destination == cell(1, 0, 3));
+    CHECK(preview && preview->entities[0].destination == preview->entities[0].beamSegments.back().to);
+    CHECK(preview && preview->after.players[0].cell == cell(1, 0, 2));
+    CHECK(preview && !preview->entities[0].fallen);
 }
 
 void testRootsEncloseWhatIsUnderATree()
@@ -1121,7 +1191,9 @@ int main()
     testAnEnemyStrikesWhoStandsOnIt();
     testUnitsStandUnderAGrate();
     testNothingRisesThroughAGrate();
-    testPinkLightTakesWhatStandsOnAMirror();
+    testPinkLightTakesWhatAMirrorPutsDown();
+    testASwapIntoPinkLightTakesTwoSteps();
+    testTheImageOfAMirrorIsWhereItComesOut();
     testRootsEncloseWhatIsUnderATree();
     testATurretTurnsWithTheBard();
     testWhatFallsTogetherStaysLevelInASwap();

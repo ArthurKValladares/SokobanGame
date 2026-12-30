@@ -437,7 +437,13 @@ public:
         , state_(state)
         , organic_(unitIsOrganic(state, unit))
     {
+        visitUnit(state, unit, [&](const auto& stored) {
+            if (stored.tumbling) tumblesIn_ = stored.cell;
+        });
     }
+
+    // Whether the unit falls there though something holds it.
+    [[nodiscard]] bool tumblesIn(GridPosition3 cell) const { return tumblesIn_ == cell; }
 
     // The lowest floor holds in any light: there is nothing under it.
     [[nodiscard]] bool admits(GridPosition3 from, GridPosition3 to)
@@ -462,12 +468,12 @@ public:
     }
 
     // Whether that beam goes through the terrain in `cell`, or up or down from
-    // a mirror that stands there or lies in the water.
+    // a mirror that lies in the water there.
     [[nodiscard]] bool shinesThrough(GridPosition3 cell)
     {
         if (!uses(BeamColor::Pink)) return false;
-        const bool mirror = isMirror(movableAt(state_, cell)) ||
-            isMirror(fallenMovableAt(state_, { cell.x, cell.y, cell.z + 1 }));
+        const auto* sunk = fallenMovableAt(state_, { cell.x, cell.y, cell.z + 1 });
+        const bool mirror = sunk != nullptr && tileTypeIsMirror(sunk->type);
         return std::ranges::any_of(trace().cells, [&](const BeamCell& lit) {
                 return lit.color == BeamColor::Pink && lit.terrain && lit.direction.vertical() &&
                     lit.cell == cell;
@@ -484,11 +490,6 @@ private:
         return organic_ && hasLiveBeamEmitter(state_, color);
     }
 
-    [[nodiscard]] static bool isMirror(const GameState::Movable* unit)
-    {
-        return unit != nullptr && tileTypeIsMirror(unit->type);
-    }
-
     [[nodiscard]] const BeamTrace& trace()
     {
         if (!trace_) trace_ = traceBeams(puzzle_, state_);
@@ -498,6 +499,7 @@ private:
     const Puzzle& puzzle_;
     const GameState& state_;
     bool organic_;
+    std::optional<GridPosition3> tumblesIn_;
     std::optional<BeamTrace> trace_;
 };
 
@@ -591,9 +593,10 @@ FallResult fallTarget(
         const GridPosition3 below { current.x, current.y, current.z - 1 };
         const TileType support = liveTileAt(puzzle, state, below);
         const auto taken = [&] {
-            const auto end = light.shinesThrough(below) ? pinkEnd() : std::nullopt;
+            const auto end = light.tumblesIn(current) || light.shinesThrough(below)
+                ? pinkEnd() : std::nullopt;
             if (!end || (end->lethal && xy(end->cell) == xy(current))) return false;
-            // A mirror holds what stands on it when nothing fits at the other end.
+            // What stands there holds it when nothing fits at the other end.
             return !occupiedBelow(below) || end->lethal || open(end->cell);
         };
         const bool passable =
@@ -2127,6 +2130,12 @@ UnitSet dropUnsupported(const Puzzle& puzzle, GameState& state, FallImpacts& imp
             impacts.victims.push_back(*hit);
         }
     }
+    const auto standUp = [&](auto& units) {
+        for (auto& unit : units) unit.tumbling = unit.tumbling && contains(staying, unit.id);
+    };
+    standUp(state.players);
+    standUp(state.movables);
+    standUp(state.enemies);
     return moved;
 }
 
@@ -3172,8 +3181,9 @@ struct ReflectedPath {
     std::vector<MirrorBeamSegment> beamSegments;
     // Activation cannot commit this path. Warning previews still draw it.
     bool blocked = false;
-    // The images of what points along x and along y.
-    std::array<GridPosition3, 2> axes { GridPosition3 { 1, 0, 0 }, GridPosition3 { 0, 1, 0 } };
+    // The images of what points along x, along y and up.
+    std::array<GridPosition3, 3> axes {
+        GridPosition3 { 1, 0, 0 }, GridPosition3 { 0, 1, 0 }, GridPosition3 { 0, 0, 1 } };
 };
 
 // Where a mirror sends what it sees, following chains of mirrors.
@@ -3636,6 +3646,7 @@ std::optional<Reflections> reflectUnits(
                     images[index].enteredWardrobe.reset();
                 }
                 turnAsImage(images[index], path);
+                images[index].tumbling = path.axes[2] != GridPosition3 { 0, 0, 1 };
                 stopUnit(after, { kind, index });
                 result.moved.push_back({ kind, index });
                 result.entities.push_back({
@@ -3662,6 +3673,21 @@ std::optional<Reflections> reflectUnits(
     uniteImages(after.movables, EntityKind::Movable, result);
     uniteImages(after.enemies, EntityKind::Enemy, result);
     return result;
+}
+
+// Only those that light takes along are still falling once they are on a floor.
+void standUpAtRest(const Puzzle& puzzle, GameState& state)
+{
+    const auto settle = [&](EntityKind kind, auto& units) {
+        for (std::size_t index = 0; index < units.size(); ++index) {
+            if (units[index].tumbling && !isFalling(puzzle, state, { kind, index })) {
+                units[index].tumbling = false;
+            }
+        }
+    };
+    settle(EntityKind::Player, state.players);
+    settle(EntityKind::Movable, state.movables);
+    settle(EntityKind::Enemy, state.enemies);
 }
 
 enum class Reflecting : bool { No, Yes };
@@ -3701,6 +3727,7 @@ std::optional<MirrorActivationPreview> attemptActivation(
             crumbleFloorOnDeparture(puzzle, after, entity.start);
         }
     }
+    standUpAtRest(puzzle, after);
     // Nothing is reflected into the void.
     if (std::ranges::any_of(reflections.moved, [&](UnitAt unit) {
             return !unitFallTarget(puzzle, after, unit, unitCell(after, unit)).supported;
@@ -3750,20 +3777,23 @@ std::optional<MirrorActivationPreview> attemptActivation(
     if (!leavesFalling) {
         settleFalls(puzzle, after, &pressurePlateActivityChanged, impacts.lightMoves);
     }
+    standUpAtRest(puzzle, after);
     (void)collectPowerups(puzzle, after);
     // A lift whose shaft is blocked does not move.
     if (rides && !signals.pulse && after == state) return std::nullopt;
     for (MirrorEntityPreview& entity : entities) {
-        const auto settle = [&](GridPosition3 cell, bool fallen) {
-            entity.destination = cell;
-            entity.fallen = fallen;
+        const auto sinks = [&](const auto& unit, bool sunk) {
+            return sunk && unit.cell == entity.destination;
         };
         if (entity.player) {
-            settle(after.players[entity.resultIndex].cell, after.players[entity.resultIndex].drowned);
+            const auto& hero = after.players[entity.resultIndex];
+            entity.fallen = sinks(hero, hero.drowned);
         } else if (entity.enemy) {
-            settle(after.enemies[entity.resultIndex].cell, after.enemies[entity.resultIndex].fallen);
+            const auto& enemy = after.enemies[entity.resultIndex];
+            entity.fallen = sinks(enemy, enemy.fallen);
         } else {
-            settle(after.movables[entity.resultIndex].cell, after.movables[entity.resultIndex].fallen);
+            const auto& thing = after.movables[entity.resultIndex];
+            entity.fallen = sinks(thing, thing.fallen);
         }
     }
     return MirrorActivationPreview {
