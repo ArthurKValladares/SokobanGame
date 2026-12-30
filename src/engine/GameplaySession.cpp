@@ -376,6 +376,33 @@ bool matchesForwardTransition(
     return replayMatchesWithFalls(puzzle, action, rates, scope);
 }
 
+// How an action moves what hangs in the air sideways.
+enum class MidAirMove : uint8_t { None, ChangesPlaces, CarriesOn };
+
+MidAirMove midAirMove(const Puzzle& puzzle, const ActionPlan& action)
+{
+    if (!rules::anythingFalls(puzzle, action.before)) return MidAirMove::None;
+    const auto cellAfter = [&](EntityId wanted) {
+        std::optional<GridPosition3> cell;
+        rules::forEachUnit(action.after, [&](EntityId id, const auto& unit) {
+            if (id == wanted) cell = unit.cell;
+        });
+        return cell;
+    };
+    MidAirMove result = MidAirMove::None;
+    rules::forEachUnit(action.before, [&](EntityId id, const auto& unit) {
+        if (result == MidAirMove::CarriesOn) return;
+        const auto to = cellAfter(id);
+        if (!to || xy(*to) == xy(unit.cell) || !rules::isFalling(puzzle, action.before, id)) return;
+        bool changesPlaces = false;
+        rules::forEachUnit(action.before, [&](EntityId other, const auto& neighbor) {
+            changesPlaces |= other != id && neighbor.cell == *to && cellAfter(other) == unit.cell;
+        });
+        result = changesPlaces ? MidAirMove::ChangesPlaces : MidAirMove::CarriesOn;
+    });
+    return result;
+}
+
 // Both cells of every swap a hero made during the action.
 std::vector<GridPosition3> witchSwapDestinations(
     const Puzzle& puzzle, const ActionPlan& action)
@@ -419,6 +446,8 @@ void GameplaySession::clearTransientState()
     robotPatrolActions_.clear();
     failedAmbientAttempt_.valid = false;
     failedFallAttempt_.valid = false;
+    midAirSwap_.reset();
+    fallenLayer_.clear();
     pendingCommands_.clear();
     blockedSteps_.clear();
     readingLectern_.reset();
@@ -861,18 +890,41 @@ GameplaySession::StartOutcome GameplaySession::runCommand(
         puzzle, command.direction, perpendicular, command.controller);
 }
 
+bool GameplaySession::tryStartDuringFall(const Puzzle& puzzle, const Controls& controls)
+{
+    if (pendingCommands_.empty() || waitingForMoveRelease_ || isStale(pendingCommands_.front()) ||
+        !rules::anythingFalls(puzzle, planningState())) {
+        return false;
+    }
+    // Over the edge it has no layer behind it yet, and nobody uses it up there.
+    bool hangs = false;
+    rules::forEachUnit(planningState(), [&](EntityId id, const auto&) {
+        hangs |= std::ranges::find(fallenLayer_, id) == fallenLayer_.end() &&
+            rules::isFalling(puzzle, planningState(), id);
+    });
+    if (hangs) return false;
+    const Command command = pendingCommands_.front();
+    pendingCommands_.pop_front();
+    if (runCommand(puzzle, command, controls) == StartOutcome::Started) return true;
+    // It gets its answer below, with everything else that waits.
+    pendingCommands_.push_front(command);
+    return false;
+}
+
 bool GameplaySession::tryStartNextAction(const Puzzle& puzzle, const Controls& controls)
 {
     if (readingLectern_ && moving()) return false;
-    // What hangs in the air falls before anyone acts again, so a hero who keeps
-    // pushing finds the crate in the hole and not above it. An undo or a restart
-    // does not wait for the fall to end.
+    // After the first layer of a fall a key that was pressed goes first, so it can act
+    // on what passes by. A direction that is only held waits, and so does all that
+    // would carry on what hangs in the air: a hero who keeps pushing finds the crate
+    // in the hole and not above it. An undo or a restart does not wait for the fall
+    // to end.
     const bool rewrites = controls.undoHeld || std::ranges::any_of(pendingCommands_,
         [](const Command& command) {
             return command.type == CommandType::Undo || command.type == CommandType::Restart;
         });
     if (!rewrites && !readingLectern_ && !autoMotionPaused_ &&
-        tryStartFalls(puzzle) == StartOutcome::Started) {
+        (tryStartDuringFall(puzzle, controls) || tryStartFalls(puzzle) == StartOutcome::Started)) {
         return true;
     }
     if (waitingForMoveRelease_) {
@@ -899,7 +951,17 @@ bool GameplaySession::tryStartNextAction(const Puzzle& puzzle, const Controls& c
         }
 
         const auto readingBeforeCommand = readingLectern_;
+        const std::size_t blockedBefore = blockedSteps_.size();
         const StartOutcome outcome = runCommand(puzzle, command, controls);
+        // What a spell needs may still be on its way down to here, or just going over
+        // the edge. Each layer asks again, and only when nothing falls any more is the
+        // hero blocked.
+        if (outcome == StartOutcome::Impossible && command.type == CommandType::Move &&
+            !autoMotionPaused_ && rules::anythingFalls(puzzle, projectedStateView())) {
+            blockedSteps_.resize(std::min(blockedBefore, blockedSteps_.size()));
+            pendingCommands_.push_front(command);
+            return false;
+        }
         if ((outcome == StartOutcome::Impossible || outcome == StartOutcome::Started) &&
             command.type == CommandType::Move) {
             // Whatever this command found blocked, it found for a press.
@@ -1309,6 +1371,13 @@ GameplaySession::StartOutcome GameplaySession::planPlayerStep(
     if (actionUsesMovingPlatformSupport(step->action)) {
         return StartOutcome::Refused;
     }
+    // Nobody walks on in the air or shoves something over a gap before it has
+    // fallen. To change places with it, or to change it, is not to carry it on.
+    const MidAirMove midAir = midAirMove(puzzle, step->action);
+    if (midAir == MidAirMove::CarriesOn) {
+        autoMotionPaused_ = false;
+        return StartOutcome::Refused;
+    }
 
     step->action.playerRunning = running_;
     // The plan settles the outcome; the session only knows the running move
@@ -1359,6 +1428,7 @@ GameplaySession::StartOutcome GameplaySession::planPlayerStep(
     }
     autoMotionPaused_ = false;
     const Action& started = scheduler_.inFlight()[stepIndex].plan;
+    if (midAir == MidAirMove::ChangesPlaces) midAirSwap_ = scheduler_.inFlight()[stepIndex].id;
     noteBlockedTeleports(puzzle, started, input, controller);
     if (readingLectern_ && !canReachLectern(puzzle)) {
         // Close as the admitted move starts, without suppressing held
@@ -1390,7 +1460,13 @@ void GameplaySession::noteBlockedTeleports(const Puzzle& puzzle,
         if (attempted.teleportBeam != BeamColor::Pink) continue;
         const EntityId id = rules::idAt(heroes, index);
         const auto* after = rules::findUnit(step.after.players, id, index);
-        if (after && after->cell == hero.cell) {
+        // A Druid does not go there, but reaches that far.
+        const bool changed = std::ranges::any_of(step.after.movables, [&](const auto& movable) {
+            const auto* was = rules::findUnit(step.before.movables, movable.id);
+            return movable.cell == attempted.cell && !movable.dead &&
+                (was == nullptr || was->dead || was->type != movable.type);
+        });
+        if (after && after->cell == hero.cell && !changed) {
             noteBlockedStep({ controller, input, true, id, attempted.cell });
         }
     }
@@ -1448,7 +1524,15 @@ GameplaySession::StartOutcome GameplaySession::tryStartFalls(const Puzzle& puzzl
     }
     const auto attempt = [&] {
         const GameState& current = planningState();
-        if (!rules::anythingFalls(puzzle, current)) return StartOutcome::Impossible;
+        if (!rules::anythingFalls(puzzle, current)) {
+            fallenLayer_.clear();
+            return StartOutcome::Impossible;
+        }
+        // What falls together stays level, so all of it waits for a swap in the air.
+        if (midAirSwap_ && std::ranges::any_of(scheduler_.inFlight(),
+                [this](const auto& action) { return action.id == *midAirSwap_; })) {
+            return StartOutcome::Impossible;
+        }
         std::vector<EntityId> onTheirWay;
         for (const ActionScheduler::InFlight& action : scheduler_.inFlight()) {
             const auto moving =
@@ -1458,6 +1542,8 @@ GameplaySession::StartOutcome GameplaySession::tryStartFalls(const Puzzle& puzzl
         auto falls = plans::planFalls(
             puzzle, current, std::move(onTheirWay), config::fallSecondsPerLayer);
         if (!falls) return StartOutcome::Impossible;
+        const auto fallers =
+            StateDelta::changedEntityIds(falls->action.before, falls->action.after);
         falls->action.playerMoveCountBefore = playerMoveCount_;
         falls->action.playerMoveCountAfter = playerMoveCount_;
         ActionScheduler::Pending pending = makePending(puzzle, std::move(*falls));
@@ -1466,9 +1552,12 @@ GameplaySession::StartOutcome GameplaySession::tryStartFalls(const Puzzle& puzzl
         const std::size_t group = !undoGroups_.empty() ? undoGroups_.back()
             : scheduler_.inFlight().empty()            ? 0
                                             : scheduler_.inFlight().front().causalGroup;
-        return std::holds_alternative<ActionScheduler::Started>(
-                   scheduler_.tryStart(std::move(pending), group))
-            ? StartOutcome::Started : StartOutcome::Refused;
+        if (!std::holds_alternative<ActionScheduler::Started>(
+                scheduler_.tryStart(std::move(pending), group))) {
+            return StartOutcome::Refused;
+        }
+        fallenLayer_.insert(fallenLayer_.end(), fallers.begin(), fallers.end());
+        return StartOutcome::Started;
     };
     const StartOutcome outcome = attempt();
     failedFallAttempt_ = { stamp, invalidEntityId, outcome, outcome != StartOutcome::Started };

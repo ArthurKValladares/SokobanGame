@@ -822,14 +822,20 @@ private:
         }
     }
 
-    // Whether the enemy strikes this hero: one that dies beside it, or one that
-    // is immune and has only now come within its reach.
+    [[nodiscard]] bool reaches(GridPosition3 enemy, GridPosition3 hero) const
+    {
+        return puzzle_ ? rules::enemyReaches(*puzzle_, after_, enemy, hero)
+                       : enemy.z == hero.z && gridDistance(enemy, hero) == 1;
+    }
+
+    // Whether the enemy strikes this hero: one that dies within its reach, or
+    // one that is immune and has only now come within it.
     [[nodiscard]] bool attacks(const UnitStep<GameState::Enemy>& enemy,
         const GameState::Player& before, const GameState::Player& after)
     {
         if (before.dead || after.drowned || lostToVoid(after_, after) ||
             (!rules::isLive(enemy.after) && !rules::foeKilledBeside(before_, after_, enemy.target.id)) ||
-            after.cell.z != enemy.after.cell.z || gridDistance(after.cell, enemy.after.cell) != 1) {
+            !reaches(enemy.after.cell, after.cell)) {
             return false;
         }
         if (after.dead) return true;

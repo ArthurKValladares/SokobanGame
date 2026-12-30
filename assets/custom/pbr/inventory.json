@@ -2996,6 +2996,28 @@
       }
     },
     {
+      "name": "Tree",
+      "source": "custom/models/tree.glb",
+      "output": "custom/pbr/models/Tree.glb",
+      "triangles": 6732,
+      "source_vertices": 20196,
+      "output_vertices": 20196,
+      "surface_triangles": {
+        "ceramic": 6732
+      }
+    },
+    {
+      "name": "TreeRoots",
+      "source": "custom/models/tree_roots.glb",
+      "output": "custom/pbr/models/TreeRoots.glb",
+      "triangles": 4480,
+      "source_vertices": 13440,
+      "output_vertices": 13440,
+      "surface_triangles": {
+        "wood": 4480
+      }
+    },
+    {
       "name": "SkippingCrystal",
       "source": "custom/models/skipping_crystal.glb",
       "output": "custom/pbr/models/SkippingCrystal.glb",
@@ -9908,6 +9930,174 @@
         "glass": 52,
         "paint": 19,
         "steel": 288
+      }
+    },
+    {
+      "name": "CrystalBeamEmitterGreen",
+      "source": "custom/models/crystal_beam_emitter_green.glb",
+      "output": "custom/pbr/models/CrystalBeamEmitterGreen.glb",
+      "triangles": 2135,
+      "source_vertices": 6405,
+      "output_vertices": 6405,
+      "surface_triangles": {
+        "brass": 240,
+        "ceramic": 1824,
+        "glass": 52,
+        "paint": 19
+      }
+    },
+    {
+      "name": "CrystalBeamEmitterOrange",
+      "source": "custom/models/crystal_beam_emitter_orange.glb",
+      "output": "custom/pbr/models/CrystalBeamEmitterOrange.glb",
+      "triangles": 2135,
+      "source_vertices": 6405,
+      "output_vertices": 6405,
+      "surface_triangles": {
+        "brass": 240,
+        "ceramic": 1824,
+        "glass": 52,
+        "paint": 19
+      }
+    },
+    {
+      "name": "CrystalBeamEmitterPink",
+      "source": "custom/models/crystal_beam_emitter_pink.glb",
+      "output": "custom/pbr/models/CrystalBeamEmitterPink.glb",
+      "triangles": 2135,
+      "source_vertices": 6405,
+      "output_vertices": 6405,
+      "surface_triangles": {
+        "brass": 240,
+        "ceramic": 1824,
+        "glass": 52,
+        "paint": 19
+      }
+    },
+    {
+      "name": "CrystalBeamEmitterBlue",
+      "source": "custom/models/crystal_beam_emitter_blue.glb",
+      "output": "custom/pbr/models/CrystalBeamEmitterBlue.glb",
+      "triangles": 2135,
+      "source_vertices": 6405,
+      "output_vertices": 6405,
+      "surface_triangles": {
+        "brass": 240,
+        "ceramic": 1824,
+        "glass": 52,
+        "paint": 19
+      }
+    },
+    {
+      "name": "CrystalBeamEmitterYellow",
+      "source": "custom/models/crystal_beam_emitter_yellow.glb",
+      "output": "custom/pbr/models/CrystalBeamEmitterYellow.glb",
+      "triangles": 2135,
+      "source_vertices": 6405,
+      "output_vertices": 6405,
+      "surface_triangles": {
+        "brass": 240,
+        "ceramic": 1824,
+        "glass": 52,
+        "paint": 19
+      }
+    },
+    {
+      "name": "CrystalBeamEmitterRed",
+      "source": "custom/models/crystal_beam_emitter_red.glb",
+      "output": "custom/pbr/models/CrystalBeamEmitterRed.glb",
+      "triangles": 2135,
+      "source_vertices": 6405,
+      "output_vertices": 6405,
+      "surface_triangles": {
+        "brass": 240,
+        "ceramic": 1824,
+        "glass": 52,
+        "paint": 19
+      }
+    },
+    {
+      "name": "CrystalBeamEmitterGreenOff",
+      "source": "custom/models/crystal_beam_emitter_green_off.glb",
+      "output": "custom/pbr/models/CrystalBeamEmitterGreenOff.glb",
+      "triangles": 2135,
+      "source_vertices": 6405,
+      "output_vertices": 6405,
+      "surface_triangles": {
+        "brass": 240,
+        "ceramic": 1824,
+        "glass": 52,
+        "paint": 19
+      }
+    },
+    {
+      "name": "CrystalBeamEmitterOrangeOff",
+      "source": "custom/models/crystal_beam_emitter_orange_off.glb",
+      "output": "custom/pbr/models/CrystalBeamEmitterOrangeOff.glb",
+      "triangles": 2135,
+      "source_vertices": 6405,
+      "output_vertices": 6405,
+      "surface_triangles": {
+        "brass": 240,
+        "ceramic": 1824,
+        "glass": 52,
+        "paint": 19
+      }
+    },
+    {
+      "name": "CrystalBeamEmitterPinkOff",
+      "source": "custom/models/crystal_beam_emitter_pink_off.glb",
+      "output": "custom/pbr/models/CrystalBeamEmitterPinkOff.glb",
+      "triangles": 2135,
+      "source_vertices": 6405,
+      "output_vertices": 6405,
+      "surface_triangles": {
+        "brass": 240,
+        "ceramic": 1824,
+        "glass": 52,
+        "paint": 19
+      }
+    },
+    {
+      "name": "CrystalBeamEmitterBlueOff",
+      "source": "custom/models/crystal_beam_emitter_blue_off.glb",
+      "output": "custom/pbr/models/CrystalBeamEmitterBlueOff.glb",
+      "triangles": 2135,
+      "source_vertices": 6405,
+      "output_vertices": 6405,
+      "surface_triangles": {
+        "brass": 240,
+        "ceramic": 1824,
+        "glass": 52,
+        "paint": 19
+      }
+    },
+    {
+      "name": "CrystalBeamEmitterYellowOff",
+      "source": "custom/models/crystal_beam_emitter_yellow_off.glb",
+      "output": "custom/pbr/models/CrystalBeamEmitterYellowOff.glb",
+      "triangles": 2135,
+      "source_vertices": 6405,
+      "output_vertices": 6405,
+      "surface_triangles": {
+        "brass": 240,
+        "ceramic": 1824,
+        "glass": 52,
+        "paint": 19
+      }
+    },
+    {
+      "name": "CrystalBeamEmitterRedOff",
+      "source": "custom/models/crystal_beam_emitter_red_off.glb",
+      "output": "custom/pbr/models/CrystalBeamEmitterRedOff.glb",
+      "triangles": 2135,
+      "source_vertices": 6405,
+      "output_vertices": 6405,
+      "surface_triangles": {
+        "brass": 240,
+        "ceramic": 1824,
+        "glass": 52,
+        "paint": 19
       }
     },
     {

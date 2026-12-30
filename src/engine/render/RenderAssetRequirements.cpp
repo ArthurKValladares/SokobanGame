@@ -418,6 +418,12 @@ RenderAssetRequirements puzzleAssetRequirements(
     RenderAssetRequirements requirements =
         renderActionAssetRequirementsForPuzzle(puzzle, manifest, animations);
 
+    const auto requireTree = [&] {
+        requirements.requireModel(manifest.modelForTile(TileType::Tree));
+        if (const auto roots = manifest.findModelIdByName(renderFrameParts::treeRootsModelName)) {
+            requirements.requireModel(*roots);
+        }
+    };
     const auto requireCharacter = [&](CharacterType character) {
         requirements.requireModel(manifest.characterModel(character));
         const auto abilities = baseCharacterAbilities(character);
@@ -427,7 +433,7 @@ RenderAssetRequirements puzzleAssetRequirements(
         if (abilities.has(CharacterAbility::Crystallize)) {
             requirements.requireModel(manifest.modelForTile(TileType::Crystal));
             requirements.requireModel(manifest.modelForTile(TileType::SkippingCrystal));
-            requirements.requireModel(manifest.modelForTile(TileType::Tree));
+            requireTree();
             for (std::string_view name : config::mirrorSwapSmokeTextureNames) {
                 requirements.requireTexture(manifest.textureIdByName(name));
             }
@@ -480,15 +486,16 @@ RenderAssetRequirements puzzleAssetRequirements(
     };
     puzzle.forEachCell([&](const GridPosition3& cell) {
         const TileType tile = puzzle.tileAt(cell);
-        if (!included(cell) || tileTypeIsWater(tile) || tileTypeIsGate(tile)) return;
-        requireTile(tile);
-        // A plate under a unit or a mirror is not in the grid; ask for it too.
+        if (!included(cell)) return;
+        // A plate under a unit, a mirror, a gate or water is not in the grid; ask for it too.
         const auto plate = puzzle.plateAt(cell);
         if (plate && *plate != tile) requireTile(*plate);
+        if (!tileTypeIsWater(tile) && !tileTypeIsGate(tile)) requireTile(tile);
     });
     for (const Puzzle::MovableTile& movable : puzzle.movableTiles()) {
         if (included(movable.position)) {
             requirements.requireModel(manifest.modelForTile(movable.type));
+            if (movable.type == TileType::Tree) requireTree();
             if (tileTypeIsBeamEmitter(movable.type)) {
                 requirements.requireModel(beamEmitterModel(manifest, movable.type, false));
             }

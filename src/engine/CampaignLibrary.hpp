@@ -5,6 +5,8 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -60,6 +62,9 @@ public:
     // Make shipped puzzles and previously campaign-local saved drafts available in Maker.
     void preparePuzzleLibrary() const;
     [[nodiscard]] std::vector<std::string> defaultPuzzleIds() const;
+    // The number that each puzzle of the default campaign has, by its saved ID.
+    // puzzle60.scr is number 60, whatever its name.
+    [[nodiscard]] std::map<std::string, PuzzleId, std::less<>> defaultPuzzleNumbers() const;
     // Unique puzzle IDs linked from the campaign's saved working overworld.
     [[nodiscard]] std::vector<std::string> puzzleIds(const CampaignInfo& campaign) const;
     // Returns the working overworld and recovery directory.

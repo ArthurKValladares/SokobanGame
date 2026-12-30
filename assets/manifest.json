@@ -2824,7 +2824,10 @@
       "name": "Crystal", "path": "custom/pbr/models/Crystal.glb", "preserveAspectRatio": true
     },
     {
-      "name": "Tree", "path": "custom/models/scenery/highland_young_pine.glb", "preserveAspectRatio": true
+      "name": "Tree", "path": "custom/pbr/models/Tree.glb", "preserveSourceScale": true
+    },
+    {
+      "name": "TreeRoots", "path": "custom/pbr/models/TreeRoots.glb", "preserveSourceScale": true
     },
     {
       "name": "SkippingCrystal", "path": "custom/pbr/models/SkippingCrystal.glb", "preserveAspectRatio": true
@@ -7429,6 +7432,66 @@
       "preserveSourceScale": true
     },
     {
+      "name": "CrystalBeamEmitterGreen",
+      "path": "custom/pbr/models/CrystalBeamEmitterGreen.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "CrystalBeamEmitterOrange",
+      "path": "custom/pbr/models/CrystalBeamEmitterOrange.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "CrystalBeamEmitterPink",
+      "path": "custom/pbr/models/CrystalBeamEmitterPink.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "CrystalBeamEmitterBlue",
+      "path": "custom/pbr/models/CrystalBeamEmitterBlue.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "CrystalBeamEmitterYellow",
+      "path": "custom/pbr/models/CrystalBeamEmitterYellow.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "CrystalBeamEmitterRed",
+      "path": "custom/pbr/models/CrystalBeamEmitterRed.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "CrystalBeamEmitterGreenOff",
+      "path": "custom/pbr/models/CrystalBeamEmitterGreenOff.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "CrystalBeamEmitterOrangeOff",
+      "path": "custom/pbr/models/CrystalBeamEmitterOrangeOff.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "CrystalBeamEmitterPinkOff",
+      "path": "custom/pbr/models/CrystalBeamEmitterPinkOff.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "CrystalBeamEmitterBlueOff",
+      "path": "custom/pbr/models/CrystalBeamEmitterBlueOff.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "CrystalBeamEmitterYellowOff",
+      "path": "custom/pbr/models/CrystalBeamEmitterYellowOff.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "CrystalBeamEmitterRedOff",
+      "path": "custom/pbr/models/CrystalBeamEmitterRedOff.glb",
+      "preserveSourceScale": true
+    },
+    {
       "name": "Mirror",
       "path": "custom/pbr/models/Mirror.glb",
       "preserveSourceScale": true
@@ -9221,6 +9284,126 @@
     {
       "tile": "Red Beam Emitter Up",
       "model": "BeamEmitterRed"
+    },
+    {
+      "tile": "Green Crystal Beam Emitter North",
+      "model": "CrystalBeamEmitterGreen"
+    },
+    {
+      "tile": "Green Crystal Beam Emitter East",
+      "model": "CrystalBeamEmitterGreen"
+    },
+    {
+      "tile": "Green Crystal Beam Emitter South",
+      "model": "CrystalBeamEmitterGreen"
+    },
+    {
+      "tile": "Green Crystal Beam Emitter West",
+      "model": "CrystalBeamEmitterGreen"
+    },
+    {
+      "tile": "Orange Crystal Beam Emitter North",
+      "model": "CrystalBeamEmitterOrange"
+    },
+    {
+      "tile": "Orange Crystal Beam Emitter East",
+      "model": "CrystalBeamEmitterOrange"
+    },
+    {
+      "tile": "Orange Crystal Beam Emitter South",
+      "model": "CrystalBeamEmitterOrange"
+    },
+    {
+      "tile": "Orange Crystal Beam Emitter West",
+      "model": "CrystalBeamEmitterOrange"
+    },
+    {
+      "tile": "Pink Crystal Beam Emitter North",
+      "model": "CrystalBeamEmitterPink"
+    },
+    {
+      "tile": "Pink Crystal Beam Emitter East",
+      "model": "CrystalBeamEmitterPink"
+    },
+    {
+      "tile": "Pink Crystal Beam Emitter South",
+      "model": "CrystalBeamEmitterPink"
+    },
+    {
+      "tile": "Pink Crystal Beam Emitter West",
+      "model": "CrystalBeamEmitterPink"
+    },
+    {
+      "tile": "Blue Crystal Beam Emitter North",
+      "model": "CrystalBeamEmitterBlue"
+    },
+    {
+      "tile": "Blue Crystal Beam Emitter East",
+      "model": "CrystalBeamEmitterBlue"
+    },
+    {
+      "tile": "Blue Crystal Beam Emitter South",
+      "model": "CrystalBeamEmitterBlue"
+    },
+    {
+      "tile": "Blue Crystal Beam Emitter West",
+      "model": "CrystalBeamEmitterBlue"
+    },
+    {
+      "tile": "Yellow Crystal Beam Emitter North",
+      "model": "CrystalBeamEmitterYellow"
+    },
+    {
+      "tile": "Yellow Crystal Beam Emitter East",
+      "model": "CrystalBeamEmitterYellow"
+    },
+    {
+      "tile": "Yellow Crystal Beam Emitter South",
+      "model": "CrystalBeamEmitterYellow"
+    },
+    {
+      "tile": "Yellow Crystal Beam Emitter West",
+      "model": "CrystalBeamEmitterYellow"
+    },
+    {
+      "tile": "Red Crystal Beam Emitter North",
+      "model": "CrystalBeamEmitterRed"
+    },
+    {
+      "tile": "Red Crystal Beam Emitter East",
+      "model": "CrystalBeamEmitterRed"
+    },
+    {
+      "tile": "Red Crystal Beam Emitter South",
+      "model": "CrystalBeamEmitterRed"
+    },
+    {
+      "tile": "Red Crystal Beam Emitter West",
+      "model": "CrystalBeamEmitterRed"
+    },
+    {
+      "tile": "Green Crystal Beam Emitter Up",
+      "model": "CrystalBeamEmitterGreen"
+    },
+    {
+      "tile": "Orange Crystal Beam Emitter Up",
+      "model": "CrystalBeamEmitterOrange"
+    },
+    {
+      "tile": "Pink Crystal Beam Emitter Up",
+      "model": "CrystalBeamEmitterPink"
+    },
+    {
+      "tile": "Blue Crystal Beam Emitter Up",
+      "model": "CrystalBeamEmitterBlue"
+    },
+    {
+      "tile": "Yellow Crystal Beam Emitter Up",
+      "model": "CrystalBeamEmitterYellow"
+    },
+    {
+      "tile": "Red Crystal Beam Emitter Up",
+      "model": "CrystalBeamEmitterRed"
     },
     {
       "tile": "Plain Mirror North-West",

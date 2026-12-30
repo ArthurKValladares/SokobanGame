@@ -932,10 +932,15 @@ MakerDraftDialogAction MakerView::drawPickerDialog(
         ui.frameArena(), state.puzzles.size() + state.archivedPuzzles.size());
     for (const auto& puzzle : state.puzzles) {
         if ((puzzle.tiles & puzzleTileFilter_) != puzzleTileFilter_) continue;
+        const std::string_view number = puzzle.number
+            ? trf(ui.frameArena(), MakerText::PuzzleNumber, { { "number", puzzle.number->value } })
+            : std::string_view {};
         entries.push_back({ .label = puzzle.name,
                             .key = puzzle.id,
                             .tab = puzzle.defaultPuzzle ? 1U : 0U,
-                            .canDelete = !puzzle.shippedPuzzle });
+                            .canDelete = !puzzle.shippedPuzzle,
+                            // A puzzle that nobody named is already called this.
+                            .note = number == puzzle.name ? std::string_view {} : number });
     }
     for (const auto& puzzle : state.archivedPuzzles) {
         entries.push_back({ .label = puzzle.name,

@@ -726,6 +726,33 @@ void appendWaterAndLadders(RenderFrameData& frame, const Input& input)
     setWaterOffshoreDistances(frame, shorelineAt);
 }
 
+// The roots of every tree that has no ground under it, around whatever is there.
+void appendTreeRoots(RenderFrameData& frame, const Input& input)
+{
+    const auto model = input.manifest.findModelIdByName(treeRootsModelName);
+    if (!model) return;
+    for (const GameState::Movable& tree : input.state.movables) {
+        if (tree.type != TileType::Tree || tree.dead || tree.fallen) continue;
+        const int depth = rules::treeRootDepth(input.puzzle, input.state, tree.cell);
+        for (int layer = 1; layer <= depth; ++layer) {
+            const GridPosition3 cell { tree.cell.x, tree.cell.y, tree.cell.z - layer };
+            if (!cellVisible(input, cell)) continue;
+            // Whoever stands inside is what gets picked.
+            frame.tiles.push_back({
+                .cell = cell,
+                .position = toVec2(cell),
+                .color = tileColor(TileType::Tree),
+                .baseElevation = static_cast<float>(cell.z),
+                .height = 1.0f,
+                .pickable = false,
+                .showGrid = false,
+                .affectsCameraFit = false,
+                .model = *model,
+            });
+        }
+    }
+}
+
 void appendWorld(RenderFrameData& frame, const Input& input)
 {
     frame.tiles.reserve(static_cast<std::size_t>(input.puzzle.width()) *
@@ -746,6 +773,7 @@ void appendWorld(RenderFrameData& frame, const Input& input)
     appendElevators(frame, input);
     appendMinecarts(frame, input);
     appendWaterAndLadders(frame, input);
+    appendTreeRoots(frame, input);
 }
 
 // ------------------------------------------------------------ Hero auras
@@ -1102,7 +1130,7 @@ void appendMovables(RenderFrameData& frame, const Input& input, float turnProgre
             .color = turret || robot || emitter ? white : tileColor(movable.type),
             .baseElevation = visual.renderPosition.z,
             .height = 1.0f,
-            .blurBehind = ice || crystal,
+            .blurBehind = ice || (crystal && !emitter),
             .affectsCameraFit = false,
             .interactionOutline = tileTypeHasInteractionOutline(movable.type),
             .facetedInteractionOutline = crystal,

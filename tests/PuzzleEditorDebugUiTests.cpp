@@ -872,7 +872,7 @@ void directionalFamiliesUseOneBrushAndRotateWithoutPickers()
             CHECK(std::ranges::none_of(panel.frame().icons, iconIsInPopup));
         }
     }
-    CHECK(families == 25);
+    CHECK(families == 31);
     CHECK(rotatedOrangeEmitter);
     CHECK(rotatedPinkEmitter);
     CHECK(rotatedBlueEmitter);

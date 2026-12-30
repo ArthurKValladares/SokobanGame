@@ -19,6 +19,8 @@ struct UiSearchPickerEntry {
     std::string_view key;
     std::size_t tab = 0;
     bool canDelete = true;
+    // Small print below the start of the label.
+    std::string_view note {};
 };
 
 struct UiSearchPickerOptions {

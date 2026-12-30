@@ -1380,6 +1380,33 @@ std::vector<std::string> CampaignLibrary::defaultPuzzleIds() const
     }
 }
 
+std::map<std::string, PuzzleId, std::less<>> CampaignLibrary::defaultPuzzleNumbers() const
+{
+    const FileLock lock(campaigns_ / ".library.lock", "campaign library");
+    recoverRemovals(campaigns_);
+    const auto workspace = campaigns_.parent_path() / "campaign-workspaces" / defaultId;
+    const auto sharedRoot = campaigns_.parent_path() / "maker-drafts";
+    std::map<std::string, PuzzleId, std::less<>> numbers;
+    try {
+        Json records;
+        if (fs::is_regular_file(puzzleManifestPath(workspace))) {
+            migrateWorkspace(workspace, bundled_, MakerDraftStore(sharedRoot, workspace / "maker-drafts"));
+            records = puzzleRecords(readCampaignJson(puzzleManifestPath(workspace), 2));
+        } else {
+            const auto info = get(defaultId);
+            records = importCatalog(info, usesShippedPuzzles(info), sharedRoot);
+        }
+        for (const auto& record : records) {
+            if (record.value("retired", false)) continue;
+            numbers.emplace(record.at("id").get<std::string>(), PuzzleId { record.at("puzzle").get<int>() });
+        }
+    } catch (const std::exception& error) {
+        log::warning(log::Category::Persistence) << "Puzzle numbers are not shown: " << error.what();
+        numbers.clear();
+    }
+    return numbers;
+}
+
 std::vector<std::string> CampaignLibrary::puzzleIds(const CampaignInfo& campaign) const
 {
     const FileLock lock(campaigns_ / ".library.lock", "campaign library");

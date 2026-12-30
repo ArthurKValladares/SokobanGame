@@ -39,7 +39,7 @@ constexpr PaletteSection paletteSectionOf(TileType tile)
     }
     if (tileTypeIsTurret(tile) || tile == TileType::Enemy) return PaletteSection::Hazards;
     if (tileTypeIsSignalSource(tile) || tile == TileType::GemReceiver) return PaletteSection::Activators;
-    if (tileTypeIsStone(tile) || tile == TileType::Ice || tile == TileType::Gem ||
+    if ((tileTypeIsStone(tile) && !tileTypeIsBeamEmitter(tile)) || tile == TileType::Ice || tile == TileType::Gem ||
         tile == TileType::Tree) {
         return PaletteSection::Rocks;
     }

@@ -25,9 +25,14 @@ inline RenderModel beamEmitterModel(
         "BeamEmitterGreenOff", "BeamEmitterOrangeOff", "BeamEmitterPinkOff",
         "BeamEmitterBlueOff", "BeamEmitterYellowOff", "BeamEmitterRedOff",
     };
+    constexpr std::array<std::string_view, 6> unpoweredCrystalModels {
+        "CrystalBeamEmitterGreenOff", "CrystalBeamEmitterOrangeOff", "CrystalBeamEmitterPinkOff",
+        "CrystalBeamEmitterBlueOff", "CrystalBeamEmitterYellowOff", "CrystalBeamEmitterRedOff",
+    };
     const auto color = beamColorForTile(tile);
     if (!powered && color) {
-        return manifest.findModelIdByName(unpoweredModels[static_cast<std::size_t>(*color)])
+        const auto& models = tileTypeIsCrystalBeamEmitter(tile) ? unpoweredCrystalModels : unpoweredModels;
+        return manifest.findModelIdByName(models[static_cast<std::size_t>(*color)])
             .value_or(manifest.modelForTile(tile));
     }
     return manifest.modelForTile(tile);

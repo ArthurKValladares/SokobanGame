@@ -47,6 +47,17 @@ inline constexpr std::array beamEmitterTiles {
 };
 // The same six colors shining straight up.
 inline constexpr TileRun beamEmitterUpTiles { TileType::BeamEmitterGreenUp, TileType::BeamEmitterRedUp };
+// All of these again, in a frame of crystal.
+inline constexpr std::array crystalBeamEmitterTiles {
+    TileRun { TileType::CrystalBeamEmitterGreenNorth, TileType::CrystalBeamEmitterGreenWest },
+    TileRun { TileType::CrystalBeamEmitterOrangeNorth, TileType::CrystalBeamEmitterOrangeWest },
+    TileRun { TileType::CrystalBeamEmitterPinkNorth, TileType::CrystalBeamEmitterPinkWest },
+    TileRun { TileType::CrystalBeamEmitterBlueNorth, TileType::CrystalBeamEmitterBlueWest },
+    TileRun { TileType::CrystalBeamEmitterYellowNorth, TileType::CrystalBeamEmitterYellowWest },
+    TileRun { TileType::CrystalBeamEmitterRedNorth, TileType::CrystalBeamEmitterRedWest },
+};
+inline constexpr TileRun crystalBeamEmitterUpTiles {
+    TileType::CrystalBeamEmitterGreenUp, TileType::CrystalBeamEmitterRedUp };
 inline constexpr std::array<std::string_view, beamEmitterTiles.size()> beamColorNames {
     "green", "orange", "pink", "blue", "yellow", "red",
 };
@@ -54,9 +65,12 @@ inline constexpr std::array<std::string_view, beamEmitterTiles.size()> beamColor
 [[nodiscard]] constexpr std::optional<BeamColor> beamColorForTile(TileType tile)
 {
     for (std::size_t color = 0; color < beamEmitterTiles.size(); ++color) {
-        if (beamEmitterTiles[color].contains(tile)) return static_cast<BeamColor>(color);
+        if (beamEmitterTiles[color].contains(tile) || crystalBeamEmitterTiles[color].contains(tile))
+            return static_cast<BeamColor>(color);
     }
-    if (beamEmitterUpTiles.contains(tile)) return static_cast<BeamColor>(beamEmitterUpTiles.indexOf(tile));
+    for (const TileRun up : { beamEmitterUpTiles, crystalBeamEmitterUpTiles }) {
+        if (up.contains(tile)) return static_cast<BeamColor>(up.indexOf(tile));
+    }
     return std::nullopt;
 }
 
@@ -65,15 +79,27 @@ inline constexpr std::array<std::string_view, beamEmitterTiles.size()> beamColor
     return beamColorForTile(tile).has_value();
 }
 
-// The emitter of `color` casting `quarterTurns` clockwise turns from north.
-[[nodiscard]] constexpr TileType beamEmitterTile(BeamColor color, uint32_t quarterTurns)
+// A lamp in a frame of crystal. It is a crystal in everything, and shines.
+[[nodiscard]] constexpr bool tileTypeIsCrystalBeamEmitter(TileType tile)
 {
-    return beamEmitterTiles[static_cast<std::size_t>(color)][quarterTurns % 4];
+    return TileRun { TileType::CrystalBeamEmitterGreenNorth, TileType::CrystalBeamEmitterRedUp }.contains(tile);
 }
 
-[[nodiscard]] constexpr TileType beamEmitterUpTile(BeamColor color)
+[[nodiscard]] constexpr bool beamEmitterShinesUp(TileType tile)
 {
-    return beamEmitterUpTiles[static_cast<std::size_t>(color)];
+    return beamEmitterUpTiles.contains(tile) || crystalBeamEmitterUpTiles.contains(tile);
+}
+
+// The emitter of `color` casting `quarterTurns` clockwise turns from north.
+[[nodiscard]] constexpr TileType beamEmitterTile(BeamColor color, uint32_t quarterTurns, bool crystal = false)
+{
+    const auto& tiles = crystal ? crystalBeamEmitterTiles : beamEmitterTiles;
+    return tiles[static_cast<std::size_t>(color)][quarterTurns % 4];
+}
+
+[[nodiscard]] constexpr TileType beamEmitterUpTile(BeamColor color, bool crystal = false)
+{
+    return (crystal ? crystalBeamEmitterUpTiles : beamEmitterUpTiles)[static_cast<std::size_t>(color)];
 }
 
 [[nodiscard]] constexpr std::string_view beamColorName(BeamColor color)
@@ -146,9 +172,9 @@ inline constexpr TileRun plainVerticalMirrorTiles { plainMirrorUpTiles.first, pl
 
 inline constexpr Vec3 enemyGateColor { 1.0f, 0.025f, 0.68f };
 
-[[nodiscard]] constexpr bool tileTypeIsCrystal(TileType t) { return t == TileType::Crystal || t == TileType::SkippingCrystal; }
+[[nodiscard]] constexpr bool tileTypeIsCrystal(TileType t) { return t == TileType::Crystal || t == TileType::SkippingCrystal || tileTypeIsCrystalBeamEmitter(t); }
 [[nodiscard]] constexpr bool tileTypeIsSkippingStone(TileType t) { return t == TileType::RoundRock || t == TileType::SkippingCrystal; }
-[[nodiscard]] constexpr bool tileTypeIsStone(TileType t) { return t == TileType::Rock || tileTypeIsSkippingStone(t) || t == TileType::Crystal; }
+[[nodiscard]] constexpr bool tileTypeIsStone(TileType t) { return t == TileType::Rock || tileTypeIsSkippingStone(t) || tileTypeIsCrystal(t); }
 
 [[nodiscard]] constexpr bool tileTypeIsWaterStream(TileType tile)
 {
@@ -240,7 +266,7 @@ enum class TileProperty : uint8_t {
     // Thin traversable floor geometry. Plates imply this visually; rails use
     // it without gaining plate stacking/activation semantics.
     Surface = 1U << 1U,
-    // Characters, crystal items and turrets share eligibility for organic-only
+    // Characters, crystal items (the lamps in crystal too) and turrets share eligibility for organic-only
     // effects, including turret targeting and magic mirror reflection.
     Organic = 1U << 2U,
 };
@@ -489,6 +515,36 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
     TileTypeDefinition { TileType::BeamEmitterBlueUp, '\xd3', "Blue Beam Emitter Up", { 0.08f, 0.95f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::BeamEmitterYellowUp, '\xd4', "Yellow Beam Emitter Up", { 1.0f, 0.92f, 0.06f, 1.0f } },
     TileTypeDefinition { TileType::BeamEmitterRedUp, '\xd5', "Red Beam Emitter Up", { 1.0f, 0.06f, 0.04f, 1.0f } },
+    TileTypeDefinition { TileType::CrystalBeamEmitterGreenNorth, '\xd6', "Green Crystal Beam Emitter North", { 0.20f, 1.0f, 0.42f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::CrystalBeamEmitterGreenEast, '\xd7', "Green Crystal Beam Emitter East", { 0.20f, 1.0f, 0.42f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::CrystalBeamEmitterGreenSouth, '\xd8', "Green Crystal Beam Emitter South", { 0.20f, 1.0f, 0.42f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::CrystalBeamEmitterGreenWest, '\xd9', "Green Crystal Beam Emitter West", { 0.20f, 1.0f, 0.42f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::CrystalBeamEmitterOrangeNorth, '\xda', "Orange Crystal Beam Emitter North", { 1.0f, 0.42f, 0.08f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::CrystalBeamEmitterOrangeEast, '\xdb', "Orange Crystal Beam Emitter East", { 1.0f, 0.42f, 0.08f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::CrystalBeamEmitterOrangeSouth, '\xdc', "Orange Crystal Beam Emitter South", { 1.0f, 0.42f, 0.08f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::CrystalBeamEmitterOrangeWest, '\xdd', "Orange Crystal Beam Emitter West", { 1.0f, 0.42f, 0.08f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::CrystalBeamEmitterPinkNorth, '\xde', "Pink Crystal Beam Emitter North", { 1.0f, 0.12f, 1.0f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::CrystalBeamEmitterPinkEast, '\xdf', "Pink Crystal Beam Emitter East", { 1.0f, 0.12f, 1.0f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::CrystalBeamEmitterPinkSouth, '\xe0', "Pink Crystal Beam Emitter South", { 1.0f, 0.12f, 1.0f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::CrystalBeamEmitterPinkWest, '\xe1', "Pink Crystal Beam Emitter West", { 1.0f, 0.12f, 1.0f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::CrystalBeamEmitterBlueNorth, '\xe2', "Blue Crystal Beam Emitter North", { 0.08f, 0.95f, 1.0f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::CrystalBeamEmitterBlueEast, '\xe3', "Blue Crystal Beam Emitter East", { 0.08f, 0.95f, 1.0f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::CrystalBeamEmitterBlueSouth, '\xe4', "Blue Crystal Beam Emitter South", { 0.08f, 0.95f, 1.0f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::CrystalBeamEmitterBlueWest, '\xe5', "Blue Crystal Beam Emitter West", { 0.08f, 0.95f, 1.0f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::CrystalBeamEmitterYellowNorth, '\xe6', "Yellow Crystal Beam Emitter North", { 1.0f, 0.92f, 0.06f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::CrystalBeamEmitterYellowEast, '\xe7', "Yellow Crystal Beam Emitter East", { 1.0f, 0.92f, 0.06f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::CrystalBeamEmitterYellowSouth, '\xe8', "Yellow Crystal Beam Emitter South", { 1.0f, 0.92f, 0.06f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::CrystalBeamEmitterYellowWest, '\xe9', "Yellow Crystal Beam Emitter West", { 1.0f, 0.92f, 0.06f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::CrystalBeamEmitterRedNorth, '\xea', "Red Crystal Beam Emitter North", { 1.0f, 0.06f, 0.04f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::CrystalBeamEmitterRedEast, '\xeb', "Red Crystal Beam Emitter East", { 1.0f, 0.06f, 0.04f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::CrystalBeamEmitterRedSouth, '\xec', "Red Crystal Beam Emitter South", { 1.0f, 0.06f, 0.04f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::CrystalBeamEmitterRedWest, '\xed', "Red Crystal Beam Emitter West", { 1.0f, 0.06f, 0.04f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::CrystalBeamEmitterGreenUp, '\xee', "Green Crystal Beam Emitter Up", { 0.20f, 1.0f, 0.42f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::CrystalBeamEmitterOrangeUp, '\xef', "Orange Crystal Beam Emitter Up", { 1.0f, 0.42f, 0.08f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::CrystalBeamEmitterPinkUp, '\xf0', "Pink Crystal Beam Emitter Up", { 1.0f, 0.12f, 1.0f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::CrystalBeamEmitterBlueUp, '\xf1', "Blue Crystal Beam Emitter Up", { 0.08f, 0.95f, 1.0f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::CrystalBeamEmitterYellowUp, '\xf2', "Yellow Crystal Beam Emitter Up", { 1.0f, 0.92f, 0.06f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::CrystalBeamEmitterRedUp, '\xf3', "Red Crystal Beam Emitter Up", { 1.0f, 0.06f, 0.04f, 1.0f }, {}, TileProperty::Organic },
 };
 
 [[nodiscard]] constexpr const auto& tileTypeDefinitions() { return tileTypeDefinitionTable; }
@@ -566,6 +622,18 @@ inline constexpr std::array tileRings {
         TileType::BeamEmitterYellowSouth, TileType::BeamEmitterYellowWest } },
     TileRing { { TileType::BeamEmitterRedNorth, TileType::BeamEmitterRedEast,
         TileType::BeamEmitterRedSouth, TileType::BeamEmitterRedWest } },
+    TileRing { { TileType::CrystalBeamEmitterGreenNorth, TileType::CrystalBeamEmitterGreenEast,
+        TileType::CrystalBeamEmitterGreenSouth, TileType::CrystalBeamEmitterGreenWest } },
+    TileRing { { TileType::CrystalBeamEmitterOrangeNorth, TileType::CrystalBeamEmitterOrangeEast,
+        TileType::CrystalBeamEmitterOrangeSouth, TileType::CrystalBeamEmitterOrangeWest } },
+    TileRing { { TileType::CrystalBeamEmitterPinkNorth, TileType::CrystalBeamEmitterPinkEast,
+        TileType::CrystalBeamEmitterPinkSouth, TileType::CrystalBeamEmitterPinkWest } },
+    TileRing { { TileType::CrystalBeamEmitterBlueNorth, TileType::CrystalBeamEmitterBlueEast,
+        TileType::CrystalBeamEmitterBlueSouth, TileType::CrystalBeamEmitterBlueWest } },
+    TileRing { { TileType::CrystalBeamEmitterYellowNorth, TileType::CrystalBeamEmitterYellowEast,
+        TileType::CrystalBeamEmitterYellowSouth, TileType::CrystalBeamEmitterYellowWest } },
+    TileRing { { TileType::CrystalBeamEmitterRedNorth, TileType::CrystalBeamEmitterRedEast,
+        TileType::CrystalBeamEmitterRedSouth, TileType::CrystalBeamEmitterRedWest } },
     TileRing { { TileType::ButtonNorth, TileType::ButtonEast, TileType::ButtonSouth, TileType::ButtonWest } },
     TileRing { { TileType::LeverNorth, TileType::LeverEast, TileType::LeverSouth, TileType::LeverWest } },
     TileRing { { TileType::LecternSouth, TileType::LecternWest, TileType::LecternNorth, TileType::LecternEast } },

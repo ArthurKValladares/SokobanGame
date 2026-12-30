@@ -13,6 +13,7 @@
 #include <functional>
 #include <limits>
 #include <optional>
+#include <string_view>
 #include <vector>
 
 // The parts of a render frame that both builders build.
@@ -131,6 +132,10 @@ inline void applyAuthoredTileRotation(RenderFrameData::Tile& tile, uint32_t quar
 // The model of an emitter lies on its back when it shines up. Call it when the
 // tile has its final place.
 void aimEmitterUp(RenderFrameData::Tile& tile, TileType type);
+
+// One layer of the woven roots under a tree. The pieces fit on each other, so a
+// column of them has no seams.
+inline constexpr std::string_view treeRootsModelName = "TreeRoots";
 
 void appendLinkedObjectAura(
     RenderFrameData& frame,

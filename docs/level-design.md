@@ -45,12 +45,12 @@ rules as settled and the findings as the best guess so far.
 | New 9 | green beam, mirrors, a sealed room | 40 | 4 | 37 | 5 | 7 | 68% | the best of the first ten: "slightly more non-obvious" |
 | New 10 | throwing rocks along a line | 40 | 8 | 26 | 7 | 8 | 77% | obvious |
 | New 11 | the Thief on crumbling floor | 64 | 12 | 28 | 16 | 17 | 99% | great |
-| New 12 | the Bard, rocks and walls | 96 | 11 | 38 | 18 | 19 | 0% | great, but [has no solution any more](#our-levels-under-the-new-rules) |
+| New 12 | the Bard, rocks and walls | 94 | 10 | 31 | 16 | 14 | 0% | great; two walls moved since [for new rules](#our-levels-under-the-new-rules) |
 | New 13 | portals that turn a push | 56 | 7 | 40 | 10 | 21 | 71% | "a bit simpler than the rest", but "still a very decent level" |
 | New 14 | two pistons on one plate | 70 | 9 | 40 | 11 | 22 | 49% | none yet |
 | New 15 | linked rocks and portals | 116 | 15 | 49 | 15 | 26 | 83% | great |
-| New 16 | the Bard, a green lamp and a rock | 111 | 12 | 46 | 29 | 18 | 11% | none yet; has no solution any more |
-| New 17 | the Bard, enemies and turrets that fight each other | 153 | 23 | 60 | 46 | 34 | 37% | made again for new rules, none yet |
+| New 16 | the Bard, a green lamp in crystal and a rock | 110 | 12 | 46 | 29 | 18 | 12% | none yet; its lamp was a plain one before 2026-12-29 |
+| New 17 | the Bard, enemies and turrets that fight each other | 162 | 23 | 36 | 31 | 14 | 62% | made again twice for new rules, [last](#our-levels-under-the-new-rules) for turrets that turn; none yet |
 | New 18 | ice, a lever, two lock plates that take turns | 106 | 19 | 65 | 18 | 34 | 62% | none yet |
 | New 19 | linked rocks, a lock plate and its switch | 118 | 16 | 65 | 26 | 34 | 31% | none yet |
 | New 20 | a wardrobe that leads one way (Paladin or Thief) | 99 | 17 | 76 | 24 | 34 | 54% | made again for new rules, none yet |
@@ -58,7 +58,7 @@ rules as settled and the findings as the best guess so far.
 | New 22 | two turrets on turntables, a rock, an enemy | 91 | 16 | 80 | 27 | 35 | 76% | "about as hard as levels should be for now" |
 | New 23 | two ice blocks, a piston, portals | 131 | 17 | 84 | 16 | 33 | 65% | "about as hard as levels should be for now" |
 | New 24 | the Thief, two pistons, ice and a rock | 126 | 14 | 70 | 28 | 26 | 5% | "about as hard as levels should be for now" |
-| New 25 | the Cleric and the Paladin, enemies, a turret, a gap | about 69 | 14 | 65 | 5 | not measured | 71% | "about as hard as levels should be for now" |
+| New 25 | the Cleric and the Paladin, enemies, a turret, a gap | about 69 | 14 | 67 | 5 | not measured | 71% | "about as hard as levels should be for now" |
 | New 26 | the Druid and the Cleric, enemies in the gaps | 56 | 16 | 40 | 4 | 8 | 0% | none yet |
 | New 27 | the Witch and the Paladin on two islands | 62 | 9 | 31 | 5 | 9 | 5% | none yet |
 | New 28 | the Engineer and the Paladin, orange light | 67 | 11 | 46 | 11 | 23 | 78% | none yet |
@@ -73,6 +73,10 @@ rules as settled and the findings as the best guess so far.
 | New 37 | an upward and a level mirror, a grate, copies of the Paladin | about 63 | 11 | 27 | not measured | not measured | not measured | none yet |
 | New 38 | an upward mirror and a grate, enemies and a turret on two floors | 98 | 15 | 62 | 18 | 25 | 76% | none yet |
 | New 39 | an upward mirror and two grates, crystals, a trapdoor | 99 | 16 | 61 | 13 | 23 | 80% | none yet |
+
+The gate of New 10 to 15, 17 to 24, 31, 32, 35, 36, 38 and 39 lies on the goal since 2026-12-29. The
+rows of New 12 and New 17 are for the boards of today. The others were measured with the
+corridor and are one move shorter now.
 
 - **Difficulty** is the measure of [How hard is it](#how-hard-is-it). 100 is as hard
   as levels should be.
@@ -186,42 +190,63 @@ whether a level is any good. Differences of less than about 10 mean nothing.
 
 On 2026-12-29 the owner had the rules changed to those of *Sinking Star*
 ([what that means](#what-we-took-over-from-it)). Then every level of the campaign and of the
-Maker was solved again. 60 of 79 have the same shortest solution as before, and these are the ones
-that need a look:
+Maker was solved again, and once more after the corrections of the same evening: enemies that
+strike upward, roots under trees, and gates that must be open before a swap. None of those
+three changes a level, also not the seven that have a magic mirror and a gate (New 31, 32, 35, 36,
+38 and 39, and Level 5 Screen 0, puzzle 15). These are the levels that needed a look.
+Some boards are too large to search to the end. Level 5 Screen 0 (puzzle 15), Level 5
+Screen 6 (72) and New 37 were seen up to a few moves before their shortest solution, Level 5
+Screen 1 (22) up to 29 of 34 moves, and Level 7 Screen 0 (28) only up to 9 of 29. Nothing shorter came
+up in them. In Level 6 Screen 2 (38) and Level 5 Screen 5 (60) nothing falls far enough to be
+used. Four of the test boards did not finish either.
 
 | Level | What happened |
 | --- | --- |
-| New 12 | No solution. The Bard's reach is now measured before the step, so the step into the gate takes a rock off its plate. With its two loose walls elsewhere it works again and is as hard as before (94, 10 actions, 32 moves, 16 changes, a luck of 14, no dead ends, one ending). See the drawing below. The Maker still has the old board. |
-| New 16 | No solution, and none in sight. The idea was that the Bard carries the lamp, and lamps no longer follow the Bard. |
-| Campaign 40 | Had no solution: the Bard took a rock over a channel, and now it sinks. The rock starts on the far bank instead (21 moves, difficulty 26; it was 17 and 29). |
+| New 12 | Had no solution: the Bard's reach is now measured before the step, so the step into the gate takes a rock off its plate. Two loose walls stand elsewhere now, and it works again as hard as before. |
+| New 16 | Had no solution: the Bard has to carry the lamp, and plain lamps do not follow the Bard. It has a Crystal Beam Emitter now, and the old solution works. |
+| New 17 | Was broken: the Bard turns the turrets now, and they shot everybody in 10 moves for 60. It has a new layout with the same pieces. |
+| Level 4 Screen 4 (puzzle 40) | Had no solution: the Bard took a rock over a channel, and now it sinks. The rock starts on the far bank instead (21 moves, difficulty 26; it was 17 and 29). |
+| New 25 | The old solution fails near its end: the turret that the Paladin shoves over the edge still fires before it falls. Another one works, 67 moves for 65. |
 | New 27 | A way around part of the idea: the Witch can trade places with the Paladin. 31 moves for 39, 5 changes for 7. |
 | New 30 | A second way: one of the mirrors is pushed over the edge and not needed again. 7 actions for 10. |
 | New 37 | The same idea in 27 moves for 29. |
-| Campaign 24 | The same idea in 17 moves for 19. |
-| Campaign 22 | Its lifts now need Activate. 34 moves for 32. |
+| Level 3 Screen 3 (puzzle 24) | The same idea in 17 moves for 19. |
+| Level 5 Screen 1 (puzzle 22) | Its lifts now need Activate. 34 moves for 32. |
+| New 31 | A key pressed during the fall saves one move. |
 
 ```text
-New 12, repaired
+New 12      New 17
 
-######
-#..RB#
-##...#
-#...P#
-#...##
-#P..R#
+######      #######
+#..RB#      #.>##N#
+##...#      #.#.B.#
+#...P#      #N...N#
+#...##      #...>.#
+#P..R#      ###G###
 ##G###
-  E
 ```
 
-`LLDDDDLUURDLRRDRLLLUDRRRLLUUDDDD`
+The solutions of the levels that kept their boards but need other keys now:
 
-**The corridor in front of the goal can go.** A gate can now lie on the goal itself. In 27
-levels the goal is behind a gate and nothing else leads there: New 10 to 15, 17 to 24, 31, 32,
-35, 36, 38 and 39, and campaign 6, 7, 8, 11, 12, 15 and 31. We put the gate on the goal in each of them
-and solved it again. All play as before with one step less at the end. (New 12 has to be
-repaired first.) New 26 to 29 have two goals behind one gate. With two gates side by side, each
-on a goal, they are two to four steps shorter and otherwise the same. New 25 has the same shape and is too
-large to be sure. None of these boards has been changed.
+- New 25: `URRDCRRRRRURRUULDRDLCLCDLLLLDCRCLURRRDCDCLCLCLCLCLCLULCUURCDDRCDCRCDRRCUCURRCUCULRRRRRRR`
+- New 27: `DCLLRULDLLCUCUDRUULRULCDCURDRCRRRRRCDCR`
+- New 30: `RADLLRRARRLLAUUARRAL`
+- New 37: `RDLAUAARULLAUUDLLURRRLLLADU`
+
+And of the two that were repaired:
+
+- New 12: `LLDDDDLUURDLRRDRLLLUDRRRLLUUDDD`
+- New 17: `LRDLDULLRDLUUDRRLDRUUDDLRLLRRULRUDDD`
+
+**The corridor in front of the goal is gone.** A gate can lie on the goal itself. In 27
+levels the goal was behind a gate and nothing else led there: New 10 to 15, 17 to 24, 31, 32,
+35, 36, 38 and 39, and in the campaign Level 3 Screen 0 (puzzle 6), Level 2 Screen 1 (7), Level 1
+Screen 2 (8), Level 3 Screen 1 (11), Level 2 Screen 2 - Icy River (12), Level 5 Screen 0 (15) and
+Level 4 Screen 3 (31). The gate is on the goal in all of them now, and all play
+as before with one step less at the end. The drawings and solutions further down are older and
+still show the corridor. New 26 to 29 have two goals behind one gate and are as they were. With
+two gates side by side, each on a goal, they would be two to four steps shorter and otherwise the
+same. New 25 has the same shape and is too large to be sure.
 
 ## What the great levels look like
 
@@ -245,8 +270,8 @@ New 11 (T is the Thief)   New 12 (B is the Bard)   New 15 (C is the Paladin)
                                           cell, and one on the left edge
 ```
 
-Shortest solutions, in moves up, down, left and right. The one of New 12 is for the rules
-before 2026-12-29:
+Shortest solutions, in moves up, down, left and right, for the boards as drawn. The one of New 12
+is for the rules before 2026-12-29:
 
 - New 11: `LLDUURRDURRDDULDDLULLDRRUDDD`
 - New 12: `DDDLULDDURRDUUULLLDDRRLLUUUDDDRRLUDDDD`
@@ -273,8 +298,8 @@ New 16      New 17      New 18      New 19      New 20
  E             E                       E
 ```
 
-- New 16, before 2026-12-29: `UUDLUDDRRUULLDDULLRRDRLDURRDDUULLLLDRRURDLLLDD`
-- New 17: `UDULURLUDDLDURUUDLDLRRULLDRRUUDDRLLDUUURDDLDLLRRULLDRUUDRDDD`
+- New 16: `UUDLUDDRRUULLDDULLRRDRLDURRDDUULLLLDRRURDLLLDD`
+- New 17, before 2026-12-29: `UDULURLUDDLDURUUDLDLRRULLDRRUUDDRLLDUUURDDLDLLRRULLDRUUDRDDD`
 - New 18, where `A` pulls the lever:
   `DALDRUADRRULLAULDLDRURADDRRRURULLLLAULDLDRURADDRRURULLLAULDRDDRDD`
 - New 19: `LDRRURRDLLDLURUULLDRRRURDDLLDLUURULRRDRDLLULDLDRULURRRDRUDLLLDRDD`
@@ -545,8 +570,8 @@ The best to study as boards are the hardest that could be rated: Mirrors 6 (116)
 
 ### Next to our levels
 
-115 of the 135 can be finished in our game with the saved solution, and `rate` came to an
-end for 56 of those, most of them from Hauling and Isles. The middle values:
+121 of the 135 can be finished in our game with the saved solution as it is, and `rate` came to an
+end for 56 of them, most of them from Hauling and Isles. The middle values:
 
 | | Their 56 | New 11 to 39 |
 | --- | --- | --- |
@@ -563,7 +588,7 @@ the moves are walking.
 ### What we took over from it
 
 Until 2026-12-29 only 48 of the 135 could be finished here with the saved solution. Then the owner
-asked for "parity with the mechanics in the levels here". Now 115 can be, and the game answers 10,148 of
+asked for "parity with the mechanics in the levels here". Now 131 can be, and the game answers 10,159 of
 their 10,220 moves with the same board. All of this is what the wiki recorded, and nobody has checked
 it in that game itself.
 
@@ -571,14 +596,24 @@ New here, and none of our levels uses any of it yet:
 
 - **Trees.** The Druid turns a crystal into a tree and back. A tree cannot be pushed, can be
   stood on, and never falls, so one that is made while the crystal is falling stays in the
-  air as a step (Depth 6 and 7). 14 puzzles use trees. It is the piece most worth building on.
+  air as a step (Depth 6 and 7). A tree with no ground right under it sends **roots** down to the
+  ground, through grates and around whoever stands there. They close the sides of those cells like
+  fences, so an enemy between roots hits nobody who walks past (Depth 5, 6, 10 and 11). 14 puzzles
+  use trees. It is the piece most worth building on.
+- **An enemy strikes who stands on it** or hangs right above it. So an enemy in a hole carries a Cleric
+  over that hole, and with the Cleric whoever stands beside (Depth 15). That it also
+  strikes down is our guess. No recording shows it.
 - **A gate on the goal itself.** 20 puzzles have one, and need no corridor in front of the
   goal.
 - **Gates that lift** what stands in them, when that is chosen (Buttons 3 and 4, Depth 4,
   Endpoints 12).
-- **Time during a fall.** A layer takes a moment, and others can act meanwhile (Depth 6, 7, 9 and 18,
-  Endpoints 2). Running and slow time are the player's tools for it. `solve` does not
-  see such solutions, so play these boards by hand.
+- **Time during a fall.** A layer takes a moment. The first one never waits, and after it a key
+  that is pressed goes before the next (Depth 7, 9, 18, 19, 20 and 22, Endpoints 2). So the
+  Witch can swap with what falls, or in her own fall, the Druid can stop a crystal halfway as a
+  tree, and a hero can use the light of a lamp while it goes by. A key that can do nothing
+  yet is tried again on every layer. Slow time is the player's tool for it. `solve` does not see such solutions, so play by hand whatever has a
+  deeper fall.
+- **A turret that turns.** The Bard aims it by walking (Water 13).
 - **A raft.** The Bard moves a crystal that has sunk, with whoever stands on it (Water
   15, 16, 21, 22 and 23).
 - Enemy gates that count the enemies of their own room (Mirrors 18), a
@@ -591,29 +626,32 @@ Changed here, and worth knowing for everyone who knew the old rules:
 | --- | --- | --- |
 | Turret fire, the Witch's sight, magic images | Turn at the front of a mirror, as light does | Stopped by mirrors |
 | Thief, Witch and Bard | Move other heroes too | Moved objects and enemies only |
-| Druid | Turns turrets to crystal too, and reaches straight up | Heroes and enemies on the same level |
-| Bard | Reaches two layers up and down, pushes nothing, leaves mirrors, lamps and gems | Reached one layer, pushed one block, moved all |
+| Druid | Turns turrets to crystal too, reaches straight up, and along pink light to where it would take them | Heroes and enemies on the same level |
+| Bard | Reaches two layers up and down, pushes nothing, leaves mirrors, gems and lamps (not the Crystal Beam Emitter) | Reached one layer, pushed one block, moved all |
 | What the Bard moves over a gap or water | Falls | Floated |
+| Turret that the Bard moves | Turns to face the way it goes | Kept its direction |
 | A hero at a shore or an edge | Does not walk on | Walked to their death |
 | Falling block | Kills the hero, enemy or turret it lands on | Came to rest on an enemy or turret |
 | Several magic mirrors | Every one that sees a thing acts, so a crystal can become two | Only the nearest |
 | Turret in a magic mirror | Turns, as its image does | Kept its direction |
-| Pink light | Holds a unit when anything is where the beam would take it, and lifts one from the floor | Held only for a unit, and caught only what fell |
+| Pink light | Holds a unit when anything is where the beam would take it, and lifts one from the floor, or from a gate that lifts | Held only for a unit, and caught only what fell |
 | Turrets | Do not shoot crystals | Shot them |
 | Elevator | Needs Activate | Left as soon as somebody stepped on |
 
-Still different, and meant to be:
+Still different:
 
-- An enemy strikes at once. There it waits a moment. The owner chose to keep ours.
-- A gate counts as open for a magic image if it is open before or after the swap (the owner's rule).
-  There, only before. One move in Mirrors 5 shows it.
 - Two heroes who stand side by side do not walk as one from the start. There they do in Isles
   24 and Buttons 2. Ours do it only as copies.
 
-The other 15 whose saved solution does not work here are ten where somebody acts during a fall or
-waits for something that moves by itself, two with a robot in real time, one with a tree that brings
-its own fences, one with a move that we cannot explain, and one that was not compared. The
-catalog has the reason for each.
+Not in our game: a Thief who catches a stone while it rolls past (Water 1).
+
+So 131 of the 135 can be solved with their saved solutions: 121 with every key at rest, and ten that
+need the right moment (Depth 6, 7, 9, 18, 19, 20 and 22, Endpoints 2, 10 and 13). Three need something
+from the two lists above. Endpoints 1 was not compared, as plates lie right under a thin floor
+there. The catalog has the reason for each.
+
+**To try them by hand**, the Maker has small boards whose names begin with Test, one for each new
+rule. Three of them can only be solved with a key during a fall.
 
 ## How to make one
 
@@ -698,6 +736,7 @@ catalog has the reason for each.
   themselves, but anything else can take them there.
 - The Thief pulls whatever is directly behind, on every step, wanted or not, another hero too.
 - The Bard's reach counts from where the Bard stands before the step.
+- A turret that the Bard moves turns to face the way it goes. A shove does not turn it.
 - The front of a mirror of either kind turns light, turret fire, the Witch's sight and magic
   images. The back is a wall to all of them.
 - A turret does not shoot a crystal, which is a shield for whoever stands behind it.
@@ -748,5 +787,5 @@ fall.
 The Bard was tried on boards with gaps while things still floated over them. That is
 over since 2026-12-29, so such boards are open again. So are rafts, and the Bard with other heroes.
 
-No campaign or New level uses these yet: robots, fences, trees, gates that lift, plates under
+No campaign or New level uses these yet: robots, fences, trees and their roots, gates that lift, plates under
 water, upward lamps, rafts, and anything that has to be done while something falls.

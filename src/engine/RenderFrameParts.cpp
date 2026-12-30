@@ -478,7 +478,7 @@ void applyLilyPadVisual(RenderFrameData::Tile& tile, float timeSeconds,
 
 void aimEmitterUp(RenderFrameData::Tile& tile, TileType type)
 {
-    if (!beamEmitterUpTiles.contains(type)) return;
+    if (!beamEmitterShinesUp(type)) return;
     tile.modelTransform = RenderFrameData::ModelTransform {
         .translation = { tile.position.x + tile.size.x * 0.5f, tile.position.y + tile.size.y * 0.5f,
             tile.baseElevation + tile.height * 0.5f },

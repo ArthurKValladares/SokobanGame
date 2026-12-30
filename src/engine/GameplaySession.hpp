@@ -348,6 +348,8 @@ private:
     // Entities an action already owns are left out, or the same motion would be
     // planned twice and the copy refused by the claims of the original.
     [[nodiscard]] StartOutcome tryStartAmbientMotion(const Puzzle& puzzle);
+    // A key that was pressed, between two layers of a fall. False leaves it queued.
+    [[nodiscard]] bool tryStartDuringFall(const Puzzle& puzzle, const Controls& controls);
     // What hangs in the air, one layer further down. It folds into the last undo
     // entry: undo puts the board back as it was when that action began, with
     // whatever was in the air then still in the air.
@@ -405,6 +407,11 @@ private:
     std::array<FailedPlanningAttempt, 4> failedPlayerAttempts_;
     FailedPlanningAttempt failedAmbientAttempt_;
     FailedPlanningAttempt failedFallAttempt_;
+    // The swap in the air that the falls wait for.
+    std::optional<std::size_t> midAirSwap_;
+    // What has fallen a layer or more and has not come down yet. The first layer
+    // does not wait for a key.
+    std::vector<EntityId> fallenLayer_;
     FailedPlanningAttempt failedActivationAttempt_;
     mutable const Puzzle* previewPuzzleBoard_ = nullptr;
     mutable std::array<uint64_t, 2> previewRevisions_ {};

@@ -760,6 +760,10 @@ void checkSharedSelectorLinks()
     CHECK(!library.hasLocalChanges("default"));
     const auto shippedIds = library.defaultPuzzleIds();
     CHECK(!shippedIds.empty());
+    const auto numbers = library.defaultPuzzleNumbers();
+    CHECK(numbers.size() == loadPuzzleCatalog(SOKOBAN_TEST_CAMPAIGN).puzzles.size());
+    CHECK(std::ranges::all_of(shippedIds, [&](const auto& id) { return numbers.contains(id); }));
+    for (const auto& [id, number] : numbers) CHECK(shared.findPuzzleById(id)->soundtrack == number);
     library.preparePuzzleLibrary();
     CHECK(library.defaultPuzzleIds() == shippedIds);
     CHECK(shared.listPuzzles().size() == shippedIds.size());
@@ -786,6 +790,7 @@ void checkSharedSelectorLinks()
     const auto original = shared.loadById(starterId);
     const auto puzzle = shared.save("Passage", original);
     const auto unused = shared.save("Loose draft", original);
+    CHECK(!library.defaultPuzzleNumbers().contains(unused.id));
     const auto official = library.shipped();
     const MakerDraftStore defaultWorld(library.openWorkspace(official) / "maker-drafts");
     auto world = defaultWorld.loadOverworld("Overworld");

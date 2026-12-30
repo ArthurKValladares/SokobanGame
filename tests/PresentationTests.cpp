@@ -188,6 +188,7 @@ const AssetManifest& testManifest()
         { "name": "RotatorIconCounterClockwise", "path": "rotator-icon-ccw.glb", "preserveSourceScale": true },
         { "name": "ElevatorPlatform", "path": "platform.glb" },
         { "name": "CrumblingFloor", "path": "slab.glb" },
+        { "name": "TreeRoots", "path": "roots.glb" },
         { "name": "CrumblingFloorShards", "path": "slab.glb", "geometry": "skinned" },
         { "name": "MinecartRailStraight", "path": "rail-straight.glb", "preserveSourceScale": true },
         { "name": "MinecartRailStop", "path": "rail-stop.glb", "preserveSourceScale": true },
@@ -2949,6 +2950,36 @@ void testRotatorPlateSpinsWithTheUnitItTurns()
         });
     CHECK(editorPressure != editorFrame.tiles.end() &&
         near(editorPressure->color.x, rotatorColor.x));
+}
+
+void testATreeInTheAirIsDrawnWithItsRoots()
+{
+    TEST("a tree without ground under it has roots down to the ground, through a grate");
+    const auto& manifest = testManifest();
+    const auto roots = manifest.modelIdByName("TreeRoots");
+    // The left tree is over a grate and an enemy, the right one on the ground.
+    auto layers = Puzzle::LayerRows { { "..." }, { "N  " }, { "  ." }, { "   " }, { " C " } };
+    layers[2][0][1] = '.';
+    layers[3][0][0] = tileTypeToChar(TileType::GrateFloor);
+    layers[3][0][1] = '.';
+    layers[4][0][0] = layers[3][0][2] = tileTypeToChar(TileType::Tree);
+    const auto board = Puzzle::loadFromDefinition({ .layers = layers }, "roots");
+    CHECK(renderAssetRequirementsForPuzzle(board, manifest).contains(roots));
+    auto state = rules::initialState(board);
+    GameplayPresentation presentation;
+    presentation.resetEntities(state);
+    const auto drawn = [&] {
+        const auto frame = RenderFrameBuilder::buildGameplay({ .manifest = manifest, .puzzle = board,
+            .state = state, .projectedState = state, .presentation = presentation, .settings = {} });
+        std::vector<GridPosition3> cells;
+        for (const auto& tile : frame.tiles) {
+            if (tile.model == roots) cells.push_back(tile.cell);
+        }
+        return cells;
+    };
+    CHECK(drawn() == std::vector<GridPosition3>({ { 0, 0, 3 }, { 0, 0, 2 }, { 0, 0, 1 } }));
+    for (auto& tree : state.movables) tree.type = TileType::Crystal;
+    CHECK(drawn().empty());
 }
 
 void testCrumblingFloorPresentation()
@@ -9892,6 +9923,7 @@ int main()
     testLadderSectionsJoinAndFaceEveryAdjacentGroundWall();
     testLockPlateRendersUnderOccupantsAndDimsWhenDisabled();
     testRotatorPlateSpinsWithTheUnitItTurns();
+    testATreeInTheAirIsDrawnWithItsRoots();
     testCrumblingFloorPresentation();
     testElevatorSurfaceCarriesItsRider();
     testMinecartRendersOnItsStopAndCarriesItsRider();

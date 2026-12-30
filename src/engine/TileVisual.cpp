@@ -173,7 +173,7 @@ RenderTile tileVisual(
         .baseElevation = static_cast<float>(cell.z),
         .height = height,
         .pickHeight = pickHeightOf(tile),
-        .blurBehind = tile == TileType::Ice || tileTypeIsCrystal(tile),
+        .blurBehind = tile == TileType::Ice || (tileTypeIsCrystal(tile) && !tileTypeIsBeamEmitter(tile)),
         .showGrid = !player && tile != TileType::LilyPad,
         .affectsCameraFit = tileTypeAffectsCameraFit(tile),
         .interactionOutline = tileTypeHasInteractionOutline(tile),

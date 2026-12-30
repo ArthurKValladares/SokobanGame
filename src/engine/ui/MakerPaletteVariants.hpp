@@ -26,14 +26,14 @@ inline constexpr std::array beamColors { BeamColor::Green,
 // family of their own.
 [[nodiscard]] constexpr bool aimsToTheSide(TileType tile)
 {
-    return tileTypeIsBeamEmitter(tile) && !beamEmitterUpTiles.contains(tile);
+    return tileTypeIsBeamEmitter(tile) && !beamEmitterShinesUp(tile);
 }
 
 // Palette families affect presentation only. Every option still chooses an
 // exact authored tile, including its color, material variant and direction.
 [[nodiscard]] constexpr TileType tileFamily(TileType tile)
 {
-    if (aimsToTheSide(tile)) return TileType::BeamEmitterGreenNorth;
+    if (aimsToTheSide(tile)) return beamEmitterTile(BeamColor::Green, 0, tileTypeIsCrystalBeamEmitter(tile));
     const auto* group = editorTilePalette::groupFor(tile);
     if (!group) return tile;
     // The Maker's wardrobe palette begins with the Rogue rather than the
@@ -60,10 +60,13 @@ inline constexpr std::array beamColors { BeamColor::Green,
         (tileTypeIsGround(tile) || tileTypeIsWall(tile));
 }
 
+// The plain ones, then those in crystal.
 inline constexpr auto beamEmitterVariants = [] {
-    std::array<TileType, beamColors.size() * 4> result {};
-    for (std::size_t index = 0; index < result.size(); ++index)
-        result[index] = beamEmitterTile(beamColors[index / 4], static_cast<uint32_t>(index % 4));
+    std::array<std::array<TileType, beamColors.size() * 4>, 2> result {};
+    for (std::size_t crystal = 0; crystal < result.size(); ++crystal)
+        for (std::size_t index = 0; index < result[crystal].size(); ++index)
+            result[crystal][index] = beamEmitterTile(
+                beamColors[index / 4], static_cast<uint32_t>(index % 4), crystal != 0);
     return result;
 }();
 
@@ -79,14 +82,15 @@ inline constexpr auto lonelyVariants = [] {
 // The palette asks for these many times a frame, so they are views of tables.
 [[nodiscard]] constexpr std::span<const TileType> tileVariants(TileType tile)
 {
-    if (aimsToTheSide(tile)) return beamEmitterVariants;
+    if (aimsToTheSide(tile)) return beamEmitterVariants[tileTypeIsCrystalBeamEmitter(tile) ? 1 : 0];
     if (const auto* group = editorTilePalette::groupFor(tile)) return group->variants();
     return std::span(lonelyVariants).subspan(static_cast<std::size_t>(tile), 1);
 }
 
 [[nodiscard]] inline std::string_view tileFamilyLabel(TileType tile)
 {
-    if (aimsToTheSide(tile)) return tr(MakerText::BeamEmitter);
+    if (aimsToTheSide(tile))
+        return tr(tileTypeIsCrystalBeamEmitter(tile) ? MakerText::CrystalBeamEmitter : MakerText::BeamEmitter);
     if (const auto* group = editorTilePalette::groupFor(tile))
         return editorTilePalette::localizedName(*group);
     return tileTypeLocalizedName(tile);
@@ -101,10 +105,12 @@ inline constexpr auto lonelyVariants = [] {
     TileType tile)
 {
     const auto turns = tileTypeQuarterTurns(tile).value_or(0);
-    const bool up = beamEmitterUpTiles.contains(tile);
+    const bool up = beamEmitterShinesUp(tile);
+    const bool crystal = tileTypeIsCrystalBeamEmitter(tile);
     std::array<TileType, beamColors.size()> result {};
     for (std::size_t index = 0; index < result.size(); ++index)
-        result[index] = up ? beamEmitterUpTile(beamColors[index]) : beamEmitterTile(beamColors[index], turns);
+        result[index] = up ? beamEmitterUpTile(beamColors[index], crystal)
+                           : beamEmitterTile(beamColors[index], turns, crystal);
     return result;
 }
 

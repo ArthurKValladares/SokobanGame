@@ -124,7 +124,9 @@ void traceEmitter(
             }
             cell = next;
         }
-        const MeetingResult result = meet(puzzle, state, cell, direction);
+        // No emitter is in its own light, also not one that light goes through.
+        const MeetingResult result = cell == state.movables[emitter].cell
+            ? MeetingResult { Meeting::Stopped, emitter } : meet(puzzle, state, cell, direction);
         switch (result.meeting) {
         case Meeting::Lit:
         case Meeting::LitTerrain:

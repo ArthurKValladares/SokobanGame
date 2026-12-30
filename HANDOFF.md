@@ -97,10 +97,25 @@ Small helpers that several of them share: `Math.hpp` (vectors, curves, angles,
   [docs/level-design.md](docs/level-design.md#what-we-took-over-from-it) and the
   contracts are under Gameplay and input contracts. The source is what a wiki
   recorded of 135 puzzles, and nobody has compared the two games side by side.
-  - New suite `sinking_star_rules`. Played with the saved solutions, 10,148 of
-    10,220 moves leave the same board, and 115 of the 135 puzzles are solved
-    from start to end (48 before). The owner decided that enemies go on striking
-    at once.
+  - New suite `sinking_star_rules`. Played with the saved solutions, 10,159 of
+    10,220 moves leave the same board. 121 of the 135 puzzles are solved from
+    start to end with every key at rest (48 before), and ten more with the keys
+    at the right moment. The other four are in the level design document.
+  - What was still in the way of those ten, changed later the same day: nobody
+    could act on what was falling, a Druid did not reach along pink light, and a
+    gate that lifts did not send anyone along it. A turret that a Bard leads
+    turns to face the way it goes, which broke New 17 "Crossfire".
+  - The same evening the owner corrected three things from pictures of that game.
+    An enemy strikes a hero right above it too, so a Cleric floats over an enemy
+    in a hole (the "quick second push" that stood here for some hours was a
+    wrong reading of that and is gone). A tree sends roots down that close the
+    cells under it, and that, not a pause before the blow, is why heroes there
+    walk past enemies. And a gate has to be open before a swap to let an image
+    through. All 79 levels were searched again, some large ones not to the end:
+    none of the three breaks one.
+  - The gate now lies on the goal in 27 levels, New 12 and New 17 have repaired
+    boards, and New 16 is played with a Crystal Beam Emitter. The Test levels
+    in the Maker are small boards to try each new rule by hand.
   - The two faults that the study of those puzzles had found are fixed: a
     crystal that the Witch swapped to where she floated stayed standing on the
     water, and a hero with a load could not push a block with a load. A third
@@ -110,10 +125,12 @@ Small helpers that several of them share: `Math.hpp` (vectors, curves, angles,
     elevator needs Activate. In puzzle 40 one rock was moved, from (7,11,2) to
     (13,6,2), because the old board can no longer be solved. The owner has not
     seen that yet. All 30 campaign levels have a solution that plays.
-  - In the Maker, New 12 "In Step" and New 16 "By Lamplight" can no longer be
-    solved. A repaired board for New 12 is in the level design document. New 16
-    rests on a lamp that follows the Bard, and there is no repair for it.
-  - Looked at on a screen: the tree (a pine that was in the assets already), the
+  - In the Maker, New 12 "In Step" and New 16 "By Lamplight" could not be solved
+    for some hours. New 12 has a repaired board now and New 16 a Crystal Beam
+    Emitter, which follows the Bard. All levels of the Maker named New can be
+    solved. The old solution of New 25 "Under Fire" fails under the new rules,
+    and it has a new one of 67 moves.
+  - Looked at on a screen: the tree (still a pine that day; it has its own model with roots now), the
     lamp that shines up (the usual lamp, laid on its back) and a gate over an
     End. Not yet: a raft with its load, falls layer by layer, and running. The
     gamepad defaults for the three time actions are a guess. Only the developer
@@ -2279,6 +2296,11 @@ local edits to the bundled campaign under the save directory.
   `MakerController::loadTileGraphPuzzle`, which asks before it discards edits
   to the open puzzle. `sokoban_preview_rendering_tests --maker-tile-usage
   <dir>` writes captures of it with the shipped campaign.
+- Puzzle numbers. **Load** and **Choose Puzzle** show "Puzzle 60" below the name
+  of a puzzle of the default campaign, the number of its file. It comes from
+  `CampaignLibrary::defaultPuzzleNumbers`, once when the dialog opens. A puzzle
+  outside that campaign has no number. `sokoban_preview_rendering_tests
+  --maker-load <dir>` writes captures.
 - Suites: `maker_session`, `maker_draft_store`, `maker_recovery_store`,
   `maker_autosave_writer`, `maker_view`, `maker_tile_graph` and
   `maker_controller` run headless;
@@ -2535,6 +2557,17 @@ local edits to the bundled campaign under the save directory.
     back a move with its whole fall. The solver, `play` and the previews see
     boards at rest only, so a solution that acts in the middle of a fall is not
     found.
+  - After its first layer a key that was pressed goes before the next one
+    (`tryStartDuringFall`), so it acts on the board as it is between two layers.
+    The first does not wait (`fallenLayer_`): if it did, a lamp pushed over the
+    edge would still light the row, and New 28 "Light Switch" would have a way
+    around its idea. A pressed direction that does nothing on the board of the
+    moment stays in the queue and is tried again after every layer, and only
+    when nothing falls any more is the hero blocked. A held direction and every
+    plan that would carry on sideways what is in the air (`midAirMove`) wait
+    for the fall. Two units that change places are the exception. While they
+    do, no layer starts (`midAirSwap_`), or what falls together would get out of
+    step and lose the cover of what falls beside it.
   - A hero in the air cannot walk but can swap and crystallize. A gate that a
     button opened is open for the pulse only, so what falls through it comes all
     the way down in it.
@@ -2576,9 +2609,11 @@ local edits to the bundled campaign under the save directory.
 - Enemies strike heroes, enemies and turrets beside them. `visitEnemyFoes` finds
   the pairs of a fight; `MicroStepResolver::resolveBlows` lands the fire of the
   turrets and the blows of the enemies in the same moment, once everything has
-  moved. An enemy strikes at once (the owner's choice of 2026-12-29; in *Sinking
-  Star* it waits a moment), but not while it falls. Turrets do not shoot
-  crystals. A turret that shoots from a distance comes first. `unitsAtStandoff`
+  moved. An enemy strikes at once, but not while it falls. `enemyReaches` says
+  whom: beside it on its own layer with nothing closed in between, and heroes
+  right above or below it, which is also what makes the Cleric float
+  (`clericGravityProtection`). That it reaches down too is our guess by
+  symmetry; only the way up is on record. Turrets do not shoot crystals. A turret that shoots from a distance comes first. `unitsAtStandoff`
   lists live units that fight without a move, which `GameplaySession` plans as a
   standoff. `foeKilledBeside` tells the presentation and the audio whom an enemy
   killed.
@@ -2630,17 +2665,18 @@ local edits to the bundled campaign under the save directory.
   `GameState::movables` and `StateDelta::movables`.
   Rules resolve orientation through `rules::mirrorTileAt`; callers must use
   live state for moved mirrors.
-- A gate lets a reflection through if it is open before the swap or after it
-  (owner's rule of 2026-12-26), so a crystal that lands on a plate can open the
-  gate that the hero passes in the same swap. This also makes a swap its own
-  inverse: a unit behind a closed gate is brought back by the swap that opens
-  it. Which gates are open afterwards depends on what is reflected, so
-  `activateThroughGates` in `Rules.cpp` tries, looks at the gates and tries
-  again until both agree. When they never do, as when a hero leaves the plate
-  that would let it through, only the gates open before count. Everything else
-  in the way, such as a piston head or another unit, counts as it stands before.
-  The preview and Activate share this, so what is shown is what happens.
-  `testSwapThroughAGateThatItOpens` has the cases.
+- A gate lets a reflection through only if it is open before the swap (owner's
+  rule of 2026-12-29, as in *Sinking Star*; from 2026-12-26 until then one that
+  the swap opened counted too). So everything in the way counts as it stands
+  before, and a swap is not always its own inverse. `ReflectionBoard` in
+  `Rules.cpp` is that board, and the preview and Activate share it.
+  `testASwapNeedsItsGatesOpenBefore` has the cases.
+- The roots of a tree are not stored. `treeRootDepth` counts the cells under a
+  living tree down to the ground, and `treeRootedIn` asks whether a cell is one
+  of them. `closedBetween` joins that with fences, and every check of a closed
+  edge goes through it: steps, pushes, carts, pistons and blows. Light, sight
+  and magic images pass. A Druid who walks against roots touches their tree
+  (`treeTouchedByDruid`). `appendTreeRoots` draws one `TreeRoots` model a layer.
 - There are two kinds of mirror, and they differ in one thing. A magic mirror
   (`MagicMirror*`) reflects organic units on Activate; a plain one
   (`PlainMirror*`) does not. Everything else is shared and asks
@@ -2770,7 +2806,8 @@ local edits to the bundled campaign under the save directory.
 - What moves a unit moves heroes too: the Thief's pull, the Witch's swap and the
   Bard's aura treat them as any other unit, and must go on doing so. The aura is
   judged before the step (`deriveBardInfluences`), reaches two tiles and two
-  layers, never pushes, and leaves mirrors, emitters, gems and trees.
+  layers, never pushes, and leaves mirrors, emitters, gems and trees. A turret
+  turns with it, and with nothing else that moves it.
   `moveRaftsForBard` moves a crystal that sank, with what stands on it. A `Tree`
   is a movable entity that `isUnitLocked` always holds and `isFalling` never
   lets go. A Druid's crystal remembers what it was (`crystalOrigin`); one
@@ -4319,3 +4356,6 @@ or immediate next step changes. Keep maintained design documentation and example
 under `docs/`; write generated reports, captures and temporary probes under
 ignored `out/` or the build directory. Completed history is available through Git.
 Replace stale validation results instead of appending a chronological roadmap.
+
+Call a level by the name the Maker shows, and add its number for a campaign level:
+"Level 5 Screen 5 (puzzle 60)". The number alone says little to the owner.

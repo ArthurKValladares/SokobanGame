@@ -2364,9 +2364,9 @@ void testHeroAlreadyAtPinkEndpointBlocksAnotherTeleport()
     CHECK(!after.playerPushedAlly);
 }
 
-void testPinkTeleportCannotDisplaceOrTransformAnEndpointOccupant()
+void testPinkTeleportCannotDisplaceAnEndpointOccupant()
 {
-    TEST("pinkTeleportCannotDisplaceOrTransformAnEndpointOccupant");
+    TEST("pinkTeleportCannotDisplaceAnEndpointOccupant");
     for (const CharacterType character : { CharacterType::Knight,
              CharacterType::Witch, CharacterType::Druid }) {
         for (int kind = 0; kind < 3; ++kind) {
@@ -2386,9 +2386,18 @@ void testPinkTeleportCannotDisplaceOrTransformAnEndpointOccupant()
             CHECK(rules::heroMovementTarget(puzzle, before, 0, MoveDirection::Right).cell == cell(6, 2));
             const auto after = rules::scopedStepWithEvents(puzzle, before, MoveDirection::Right,
                 {}, { .actors = { before.players[0].id } });
-            CHECK(after.state == before);
             CHECK(!after.playerPushedAlly);
-            CHECK(after.crystalChanges.empty());
+            if (character != CharacterType::Druid) {
+                CHECK(after.state == before);
+                CHECK(after.crystalChanges.empty());
+                continue;
+            }
+            // The Druid reaches as far as the light would take them, and stays.
+            CHECK(after.state.players[0].cell == before.players[0].cell);
+            const auto changed = std::ranges::find_if(after.state.movables,
+                [&](const auto& movable) { return movable.cell == cell(6, 2) && !movable.dead; });
+            CHECK(changed != after.state.movables.end() &&
+                changed->type == (kind == 2 ? TileType::Tree : TileType::Crystal));
         }
     }
 }
@@ -4052,7 +4061,7 @@ int main()
     testPinkEndpointValidationHasNoShorterFallback();
     testPinkTeleportIgnoresTheMiddleAndOverridesOtherWalkTargets();
     testHeroAlreadyAtPinkEndpointBlocksAnotherTeleport();
-    testPinkTeleportCannotDisplaceOrTransformAnEndpointOccupant();
+    testPinkTeleportCannotDisplaceAnEndpointOccupant();
     testOccupiedPinkEndpointStillBlocksWhenItsHeroVacates();
     testPinkTeleportLeavesTheThiefsAdjacentRockBehind();
     testHeroesRefuseThePinkOpenEndAtTheScreenEdge();

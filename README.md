@@ -95,8 +95,8 @@ pipeline, and a headless editor model exposed through ImGui developer tools.
 ## Cleric
 
 The Cleric cannot push blocks or enemies and is immune to enemy and turret
-attacks. While an enemy is adjacent or a turret has a clear shot at it, the
-Cleric also ignores gravity and can cross water or air. Allies in the four
+attacks. While an enemy beside, above or below can hit it, or a turret has a clear shot
+at it, the Cleric also ignores gravity and can cross water or air. Allies in the four
 immediately adjacent cells on the same layer always share its attack immunity.
 An attack on any of them activates gravity immunity for the Cleric and its
 adjacent allies together, with golden rings and sparks on each protected hero.
@@ -1124,6 +1124,11 @@ four clockwise and counterclockwise corners.
 
 A **Tree** is a living block that nothing moves. A hero can stand on it, it needs
 nothing under it, light passes through it, and pink light does not take it anywhere. A
+tree with no ground right under it sends roots down to the ground, through grates and
+around whoever stands there. Roots close the four sides of every cell they go through as
+fences do: nobody and nothing gets in or out there, no blow lands across them, and light and sight
+still pass. Up and down stay open. They are there for as long as the tree is. A Druid
+who walks against roots, from inside or outside, turns the tree above into a crystal. A
 Druid turns a tree into a crystal, and a crystal that was never a unit into a
 tree. One made while the crystal is falling stays in the air as a step. The board has a `D` in its
 cell and a record `@tree {"cell":[x,y,z]}`.
@@ -1175,7 +1180,8 @@ further plates, or fall out of the board where there is nothing below. A Gate th
 enemy, or any object, including one that sank into its water. Nothing but the
 extended head of a piston holds a Gate open. With `"lifts":true` in its record,
 or **When It Closes > Lifts What Is In It** in Maker, a Gate comes up out of the floor instead: it
-raises what is in its cell, and all that stands on that, onto its top. Without
+raises what is in its cell, and all that stands on that, onto its top. Pink light
+that shone into the open Gate takes what it raises along, as it does on an elevator. Without
 room above it destroys as any other Gate does.
 
 A Gate can cover an End, which needs a `@plate` record for the End under the
@@ -1295,14 +1301,16 @@ reflections pass through it in every direction. In
 [vertical_mirrors.scr](docs/examples/vertical_mirrors.scr), step right once,
 activate the mirror to arrive on the grate above it, and walk right to the goal.
 
-Characters (heroes and enemies), Crystal, Skipping Crystal, and turrets are organic;
+Characters (heroes and enemies), Crystal, Skipping Crystal, Crystal Beam Emitters and
+turrets are organic;
 organic-only effects share this classification: magic mirrors, beam powers and
 turret fire. Magic mirrors
 reflect only organic units from their current position. Other objects can block their
 rays. Every magic mirror that sees a unit reflects it, so with two mirrors one crystal
 becomes two, and a hero gets a copy for each. Of the units on its two sides a
 mirror takes the nearest. Two that are equally near conflict, and nothing is
-reflected. A reflection that meets the front of another mirror goes on round the corner. Images of
+reflected. A reflection that meets the front of another mirror goes on round the corner. A gate
+lets one through only when it is open before the swap, and not when the swap itself would open it. Images of
 one unit that meet in a cell are one unit. A turret is turned as its image is,
 and so is a hero's facing. Red rays mark conflicts and other invalid reflections,
 including blocked sightlines and destinations. A mirror on a Rotator is turned
@@ -1337,6 +1345,12 @@ from the emitter. What a beam meets decides what happens to it:
   and every other solid thing (a closed gate, a minecart or its gate, a
   lectern) stops it at its near face. Light passes over elevator platforms, and
   one stops light that comes from straight above or below.
+
+A Crystal Beam Emitter has a cage of crystal and is organic, as a crystal is. The
+Bard moves it, magic mirrors reflect it and turn it as its image, other beams pass
+through it, and their light acts on it. Its own light never does: a beam that comes
+back to its emitter ends there. In everything else it is a crystal that shines. A
+Druid turns it into a tree, which is dark, and back into the same emitter.
 
 All beams on a board share gem-receiver power. They are on while the board has
 at least one Gem Receiver and every one holds a Gem, and switch off as soon as
@@ -1453,9 +1467,11 @@ An open end beyond the board leads into the void. A hero does not walk there, an
 anything else that is moved toward it is lost, a shoved hero and a protected Cleric
 too. Pink takes priority over orange step
 distance and the Witch's swap; green can still admit a lit terrain endpoint.
-The destination must be empty: a teleport cannot push, swap, crystallize or
+The destination must be empty: a teleport cannot push, swap or
 pull another unit, regardless of the hero's powers. A unit already at the
 endpoint blocks the teleport even if it moves away in the same world step.
+Only a Druid reaches through the light: they stay where they are, and change what
+is at the endpoint as if it stood beside them.
 Carried riders travel with the hero. Pink jumps use the same electric endpoint
 poofs, colored pink-purple.
 A crystal, an enemy, a turret or another hero moved along the light it stands
@@ -1539,8 +1555,15 @@ that changes what any beam lights runs alone, like one that changes a plate.
 Whatever has nothing under it falls, one layer after another, and what stands on it comes
 down with it. A layer takes 0.075 seconds (**Tuning > Falling and time > Fall Seconds Per
 Layer**). Heroes can act meanwhile, and on every layer gates, turrets and enemies
-react as they do to a step. A hero in the air cannot walk, but can still use its
-power: a Witch swaps and a Druid crystallizes. Undo takes back the action together with the fall that it
+react as they do to a step. The first layer never waits. After it a key that is pressed
+goes before the next layer, so it can act on what is passing by; a direction that is
+only held waits for the fall. A pressed direction that can do nothing yet waits too and is
+tried again on every layer, so a Witch who looks at an empty cell swaps with what falls into
+it. Nothing that is in the air is shoved, pulled or walked any
+further before it has come down.
+A hero in the air cannot walk, but can still use its power: a Witch swaps and a Druid
+crystallizes. Everything else that falls waits for a swap in the air, so what falls
+together stays level. Undo takes back the action together with the fall that it
 began. A checkpoint in the middle of a fall keeps it.
 
 A block or a unit that falls onto a hero, an enemy or a turret kills it. Over open water
@@ -1556,7 +1579,9 @@ into its line, or stands there once the way is clear, also when a hero got there
 **Activate**, through a mirror or on an elevator.
 
 Enemies attack the four cells beside them on their own level: heroes, other
-enemies and turrets. All blows of a moment land together, so two enemies that
+enemies and turrets. They also hit a hero who stands right on top of them or hangs right
+under them, so an enemy at the bottom of a hole holds a Cleric in the air above it. A fence or the
+roots of a tree between the two keep them apart. All blows of a moment land together, so two enemies that
 come to stand beside each other both die. A turret beside an enemy is destroyed.
 If it points at the enemy, it fires in the same moment and both die. From further
 away a turret shoots first, and an enemy that dies like this strikes nothing.
@@ -1592,8 +1617,9 @@ straight up from it to the first unit above.
 A Bard is surrounded by a musical aura of 5x5 tiles that reaches two layers
 above and below. Whenever the Bard moves, every hero, enemy and block in that area
 tries to move one tile in the same direction. The aura is judged where the Bard stands before the
-step. Mirrors, beam emitters, gems and trees stay where they are. The aura pushes nothing: a unit
-whose way is blocked stays, unless what blocks it moves as well. What it moves
+step. Mirrors, beam emitters that are not of crystal, gems and trees stay where they are. The aura pushes nothing: a unit
+whose way is blocked stays, unless what blocks it moves as well. A turret that it moves turns
+to face the way it goes; a shove does not turn one. What it moves
 over a gap or water falls or sinks, and a crystal that has sunk is a raft that the
 Bard still moves through the water, with everyone on it.
 
@@ -1644,6 +1670,8 @@ progress across campaigns and restarts the Official Campaign in slot 1.
    to assign a saved puzzle.
    **Default Puzzles** lists puzzles used by the default campaign.
    **Saved Puzzles** lists the rest of the shared library.
+   A puzzle of the default campaign shows its number in small print below its
+   name. **Puzzle 60** is `campaign/puzzles/puzzle60.scr`.
    In **Load**, double-click a puzzle to open it or select it and choose **Load**.
    In **Load** or **Choose Puzzle**, open **Filter by tiles**, select one or
    more tiles, and choose **Apply**. Both tabs show puzzles that use every
@@ -2765,12 +2793,13 @@ In a board file an emitter is the turret that faces the same way
 `"yellow"` or `"red"`) record before the layers; the color names the beam
 and its power. The editor writes these records automatically. **Beam Emitter Up** is one
 brush for a lamp that lies on its back and shines straight up. Its record adds
-`"facing":"up"`.
+`"facing":"up"`. The **Crystal Beam Emitter** brushes have the same colors and
+directions, and their records add `"crystal":true`.
 In Maker, Connect a regular gate to a red beam emitter in either order to
 color that gate red. The gate keeps its existing pressure-plate connections;
 the emitter supplies the color without becoming a signal source.
-The emitter's model, with the arrow on its top that points the way it casts,
-is generated by `tools/make_beam_emitter_model.py`.
+The emitters' models, with the arrow on their top that points the way they cast,
+are generated by `tools/make_beam_emitter_model.py`.
 
 Gem authoring: Maker includes Gem in Objects and Gem Receiver in Mechanisms.
 Board files write `@gem {"cell":[x,y,z]}` over a rock symbol (`R`) and

@@ -98,6 +98,11 @@ inline constexpr std::array<JoinedWallEntry, joinedWallFamilyCount> joinedWalls 
         tile = group->variants().front();
     }
     if (beamEmitterUpTiles.contains(tile)) tile = beamEmitterUpTiles.first;
+    if (tileTypeIsCrystalBeamEmitter(tile)) {
+        return { tr(MakerGuideText::CrystalBeamEmitterDescription),
+                 tr(MakerGuideText::CrystalBeamEmitterPlacement),
+                 "light ray beamcaster lantern organic bard mirror" };
+    }
     if (tileTypeIsGround(tile)) {
         return { tr(MakerGuideText::GroundDescription),
                  tr(MakerGuideText::GroundPlacement),

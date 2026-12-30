@@ -125,12 +125,16 @@ void MakerController::populatePuzzlePicker(DraftDialog& dialog)
         const auto official = campaignLibrary_.defaultPuzzleIds();
         defaults.insert(official.begin(), official.end());
     }
+    const auto numbers = campaignLibrary_.defaultPuzzleNumbers();
     dialog.puzzles.reserve(savedPuzzles_.size());
     for (const auto& saved : savedPuzzles_) {
+        const auto number = numbers.find(saved.id);
         dialog.puzzles.push_back({ saved.id,
                                    saved.name,
                                    defaults.contains(saved.id),
-                                   saved.defaultPuzzle });
+                                   saved.defaultPuzzle,
+                                   {},
+                                   number == numbers.end() ? std::nullopt : std::optional { number->second } });
     }
 }
 

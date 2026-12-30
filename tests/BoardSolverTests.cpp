@@ -76,6 +76,9 @@ std::vector<NamedBoard> manyBoards()
     boards.push_back({ "bard and lamp", boardOf(
         "hero bard\nkey j  green beam emitter south\nkey g  gem on gem receiver\nboard\n#######___\n#.....#___\n#R..C.#___\n"
         "##..j.#___\n#######___\n___E______\n_________g\n") });
+    boards.push_back({ "bard and crystal lamp", boardOf(
+        "hero bard\nkey j  green crystal beam emitter south\nkey g  gem on gem receiver\nboard\n#######___\n#.....#___\n#R..C.#___\n"
+        "##..j.#___\n#######___\n___E______\n_________g\n") });
     boards.push_back({ "wardrobes", boardOf(
         "key t  wardrobe thief\nkey v  wardrobe bard vertical\nboard\n.....\n.CtR.\n..v..\n.R...\n....E\n") });
     boards.push_back({ "fights", boardOf(

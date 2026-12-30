@@ -449,6 +449,21 @@ struct MirrorFaces {
 [[nodiscard]] bool leadsThroughWardrobe(
     const Puzzle& puzzle, GridPosition3 cell, MoveDirection direction);
 
+// How many cells the roots of a tree in `tree` enclose straight below it. A tree
+// without ground under it sends them down to the ground, through grates and
+// around whatever is there.
+[[nodiscard]] int treeRootDepth(
+    const Puzzle& puzzle, const GameState& state, GridPosition3 tree);
+// Where the living tree above stands whose roots enclose this cell, if any does.
+// Roots close the four sides of a cell as fences do, for as long as the tree
+// stands.
+[[nodiscard]] std::optional<GridPosition3> treeRootedIn(
+    const Puzzle& puzzle, const GameState& state, GridPosition3 cell);
+// Whether an enemy in one cell can hit a hero in the other: beside it with no
+// fence or roots in between, or right above or below it.
+[[nodiscard]] bool enemyReaches(
+    const Puzzle& puzzle, const GameState& state, GridPosition3 enemy, GridPosition3 hero);
+
 // The live units that fight without anything having to move: turrets in an
 // unobstructed pair where both barrels face the other, and enemies beside
 // another enemy or a turret, with whatever they stand beside.

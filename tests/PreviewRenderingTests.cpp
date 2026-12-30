@@ -753,6 +753,59 @@ void captureTileUsage(SDL_Window* window, const std::filesystem::path& root,
     }
 }
 
+// The Maker's Load dialog with the shipped campaign and one draft beside it.
+void captureLoadDialog(SDL_Window* window, const std::filesystem::path& root,
+    FontAtlas& font, const AssetManifest& manifest, const std::filesystem::path& scratch,
+    const std::filesystem::path& evidence)
+{
+    std::filesystem::create_directories(evidence);
+    const CampaignLibrary library(scratch / "saves", root / "campaign");
+    library.preparePuzzleLibrary();
+    const auto numbers = library.defaultPuzzleNumbers();
+    const MakerDraftStore drafts(scratch / "saves" / "maker-drafts");
+    std::vector<MakerPuzzleRow> puzzles { { .id = "draft", .name = "New 11 - Hard to Let Go" } };
+    for (const auto& [id, number] : numbers) {
+        // Libraries from before puzzles had numbers of their own keep names like this one.
+        if (number == PuzzleId { 60 }) (void)drafts.renamePuzzle(id, "Level 5 Screen 5");
+    }
+    for (const auto& saved : drafts.listPuzzles()) {
+        puzzles.push_back({ .id = saved.id, .name = saved.name, .defaultPuzzle = true, .shippedPuzzle = true,
+            .number = numbers.at(saved.id) });
+    }
+    for (const Vec2 size : { Vec2 { 1920, 1080 }, Vec2 { 1280, 720 } }) {
+        verify(SDL_SetWindowSize(window, static_cast<int>(size.x), static_cast<int>(size.y)), SDL_GetError());
+        SDL_PumpEvents();
+        VulkanRenderer renderer(window, root, scratch / "cache.bin", manifest, font,
+            AntiAliasingMode::None, 100, { .vsync = false }, {}, false, true, true, false);
+        const auto extent = renderer.renderExtent();
+        const Vec2 viewport { static_cast<float>(extent.width), static_cast<float>(extent.height) };
+        const MakerSession maker;
+        const PresentationSettings settings;
+        auto scene = RenderFrameBuilder::buildEditor({
+            .manifest = manifest, .editor = maker.editor(), .settings = settings,
+            .allowBoardExpansion = false,
+        });
+        scene.skyCloudsEnabled = false;
+        renderer.waitForAssets(renderAssetRequirementsForFrame(scene));
+        for (const std::string_view first : { "New 11 - Hard to Let Go", "Level 5 Screen 5" }) {
+            UiContext ui(font);
+            MakerView view;
+            view.beginDraftDialog(MakerDraftDialogMode::Load, first);
+            for (int frame = 0; frame < 3; ++frame) {
+                ui.beginFrame(viewport, {});
+                (void)view.drawDraftDialog(ui, viewport, viewport.y / 720.0f,
+                    { .mode = MakerDraftDialogMode::Load, .puzzles = puzzles });
+                ui.endFrame();
+                renderer.beginDebugUiFrame();
+                renderer.drawFrame(renderer.prepareFrame(scene), ui.drawData(), true);
+            }
+            verify(!renderer.hasFatalFailure(), "The Load dialog failed to render");
+            saveRippleEvidence(evidence / (std::to_string(extent.width) +
+                    (first.starts_with("New") ? "-saved.png" : "-default.png")), renderer.captureRenderedFrame());
+        }
+    }
+}
+
 // A stroke of every preset brush on the ground, and the Maker's panel for them:
 // as it opens, with the brush options, and for the fill tool.
 void captureGroundBrushes(SDL_Window* window, const std::filesystem::path& root,
@@ -5209,6 +5262,11 @@ int main(int argc, char** argv)
         if (makerMode == "--maker-ground-brushes") {
             verify(argc > 2, "--maker-ground-brushes requires an output directory");
             captureGroundBrushes(window.get(), root, font, manifest, temp.path(), argv[2]);
+            return 0;
+        }
+        if (makerMode == "--maker-load") {
+            verify(argc > 2, "--maker-load requires an output directory");
+            captureLoadDialog(window.get(), root, font, manifest, temp.path(), argv[2]);
             return 0;
         }
         if (makerMode == "--maker-tile-usage") {

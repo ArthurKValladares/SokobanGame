@@ -560,7 +560,7 @@ def validate(meshes):
                 raise ValueError(f"{name}: normal is not unit length")
 
 
-def write_glb(path, meshes, materials, extras):
+def write_glb(path, meshes, materials, extras, generator="tools/make_mirror_models.py"):
     validate(meshes)
     binary = bytearray()
     views, accessors, primitives = [], [], []
@@ -604,7 +604,7 @@ def write_glb(path, meshes, materials, extras):
                                 component=5125, target=34963),
             "material": material_index, "mode": 4})
     document = {
-        "asset": {"version": "2.0", "generator": "tools/make_mirror_models.py"},
+        "asset": {"version": "2.0", "generator": generator},
         "extensionsUsed": ["KHR_materials_emissive_strength"],
         "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0, "name": path.stem}],
         "meshes": [{"name": path.stem, "primitives": primitives}],

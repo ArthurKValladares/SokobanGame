@@ -303,6 +303,273 @@ void testGatesThatLiftAndGatesOverAGoal()
     CHECK(rules::isAtUnlockedEnd(goal, state));
 }
 
+void testAGateLiftsIntoPinkLight()
+{
+    TEST("what a gate lifts into pink light goes along it");
+    const Puzzle puzzle = loadWithBeamPower(boardSketch::parse(R"(key g  gate open lifting
+key e  pink beam emitter east
+key m  mirror down west
+key f  grate floor
+board
+CP...
+..g..
+above
+.....
+.....
+above
+.....
+f.f..
+above
+.....
+e.m..
+)"), "gate");
+    GameState state = rules::initialState(puzzle);
+    state.movables.push_back({ .id = 99, .type = TileType::Crystal, .cell = cell(2, 1) });
+    state = rules::settled(puzzle, rules::step(puzzle, state, Right));
+    CHECK(!rules::isGateOpen(puzzle, state, puzzle.gates()[0]));
+    const auto& crystal = *std::ranges::find(state.movables, 99u, &GameState::Movable::id);
+    CHECK(!crystal.dead);
+    // Up to the mirror and back to the lamp, and from there it falls.
+    CHECK(crystal.cell == cell(1, 1));
+}
+
+void testTheDruidReachesAlongPinkLight()
+{
+    TEST("the Druid changes what is where pink light would put them");
+    Game game(loadWithBeamPower(boardSketch::parse(
+        "hero druid\nkey e  pink beam emitter east\nkey c  crystal\nboard\ne.C..cR\n"), "druid"));
+    game.run({ .right = { true, true } }, 0.2f);
+    CHECK(game.session.takeBlockedSteps().empty());
+    game.run({}, 0.4f);
+    CHECK(game.session.state().players[0].cell == cell(2, 0));
+    CHECK(game.session.state().movables[1].type == TileType::Tree ||
+        game.session.state().movables[0].type == TileType::Tree);
+}
+
+void testAPressedKeyActsDuringAFall()
+{
+    TEST("a key that is pressed acts on what is falling, between two layers");
+    Game game(boardOf(R"(hero knight
+key c  crystal
+key d  druid
+board
+....%
+above
+%%%.%
+above
+%%%.d
+above
+Cc...
+)"));
+    // The Druid is lower down, so the Druid comes first.
+    game.run({ .cycleHeroPressed = true });
+    game.run({ .right = { true, true } }, 0.2f);
+    game.run({ .right = { true, true } }, 0.2f);
+    CHECK(game.session.state().movables[0].cell == cell(3, 0, 4));
+    // The crystal is on its way down to the layer of the Druid.
+    game.run({ .cycleHeroPressed = true });
+    game.run({ .left = { true, true } });
+    for (int frame = 0; frame < 100; ++frame) game.run();
+    CHECK(game.session.state().movables[0].type == TileType::Tree);
+    CHECK(game.session.state().movables[0].cell == cell(3, 0, 3));
+}
+
+void testAKeyWaitsForWhatIsFallingPast()
+{
+    TEST("a spell with nothing to act on waits for as long as things are falling");
+    Game game(boardOf(R"(hero knight
+key w  witch
+@fence {"cell":[3,0,2],"edge":"east"}
+board
+%%%%.
+above
+%%%w.
+above
+%%%:.
+above
+CR...
+)"));
+    // Whoever is lower down comes first.
+    game.run({ .cycleHeroPressed = true });
+    game.run({ .right = { true, true } }, 0.2f);
+    game.run({ .right = { true, true } }, 0.2f);
+    CHECK(game.session.state().movables[0].cell == cell(3, 0, 4));
+    // The crate is not even over the edge yet, two layers above the Witch.
+    game.run({ .right = { true, true } });
+    game.run({ .cycleHeroPressed = true });
+    game.run({ .right = { true, true } });
+    for (int frame = 0; frame < 150; ++frame) game.run();
+    CHECK(game.session.state().movables[0].cell == cell(3, 0, 2));
+    CHECK(heroIn(game.puzzle, game.session.state(), CharacterType::Witch).cell == cell(4, 0, 1));
+}
+
+void testTheFirstLayerDoesNotWaitForAKey()
+{
+    TEST("what goes over an edge falls a layer before a key that is pressed");
+    Game game(boardOf(R"(hero knight
+key c  crystal
+key d  druid
+board
+%%%%%
+above
+%%%.%
+above
+%%%.%
+above
+Cc..d
+)"));
+    game.run({ .right = { true, true } }, 0.2f);
+    game.run({ .right = { true, true } });
+    game.run({ .cycleHeroPressed = true });
+    game.run({ .left = { true, true } });
+    for (int frame = 0; frame < 150; ++frame) game.run();
+    CHECK(game.session.state().movables[0].type == TileType::Crystal);
+    CHECK(game.session.state().movables[0].cell == cell(3, 0, 2));
+}
+
+void testNobodyCarriesOnOverAGap()
+{
+    TEST("quick presses take neither a rock nor a hero over a gap");
+    Game game(boardOf("hero knight\nboard\n%%%.%%\nabove\nCR....\n"));
+    game.run({ .right = { true, true } }, 0.2f);
+    game.run({ .right = { true, true } }, 0.15f);
+    game.run({ .right = { true, true } });
+    for (int frame = 0; frame < 150; ++frame) game.run();
+    CHECK(game.session.state().movables[0].cell == cell(3, 0, 1));
+    CHECK(game.session.state().players[0].cell == cell(3, 0, 2));
+
+    Game walk(boardOf("hero knight\nboard\n%.%\nabove\nC..\n"));
+    walk.run({ .right = { true, true } }, 0.15f);
+    walk.run({ .right = { true, true } });
+    for (int frame = 0; frame < 150; ++frame) walk.run();
+    CHECK(walk.session.state().players[0].cell == cell(1, 0, 1));
+}
+
+void testAnEnemyStrikesWhoStandsOnIt()
+{
+    TEST("an enemy strikes the hero on its head, and a Cleric keeps them both up");
+    // The step of Heroes and Depth 15: the goblin under the Knight holds the
+    // Cleric over the hole, and then the one beside the Knight does.
+    const Puzzle alone = boardOf("hero knight\nboard\n%N%\nabove\nC..\n");
+    CHECK(rules::enemyReaches(alone, rules::initialState(alone), cell(1, 0, 1), cell(1, 0, 2)));
+    CHECK(after(alone, "R").players[0].dead);
+    CHECK(!after(boardOf("hero cleric\nboard\n%N%\nabove\nC..\n"), "R").players[0].dead);
+
+    const Puzzle both = boardOf("hero knight\nkey c  cleric\nboard\n%N..%\nabove\nCc...\n");
+    const auto over = after(both, "R");
+    CHECK(!rules::anyPlayerDead(over));
+    CHECK(heroIn(both, over, CharacterType::Knight).cell == cell(1, 0, 2));
+    CHECK(heroIn(both, over, CharacterType::Cleric).cell == cell(2, 0, 2));
+    // A floor in between, even a grate, keeps the enemy off.
+    const Puzzle grate = boardOf("hero knight\nkey g  grate floor\nboard\n%N%\nabove\n%g%\nabove\nC..\n");
+    CHECK(!after(grate, "R").players[0].dead);
+}
+
+void testRootsEncloseWhatIsUnderATree()
+{
+    TEST("the roots of a tree over a grate enclose the cells below it");
+    const std::string pit = R"(hero druid
+key g  grate floor
+key c  crystal
+key k  knight
+board
+..N..
+above
+.....
+above
+%%g%%
+above
+C.c..
+)";
+    const Puzzle puzzle = boardOf(pit);
+    GameState state = rules::initialState(puzzle);
+    CHECK(!rules::treeRootedIn(puzzle, state, cell(2, 0, 1)));
+    CHECK(rules::enemyReaches(puzzle, state, cell(2, 0, 1), cell(1, 0, 1)));
+    state = after(puzzle, "RR");
+    CHECK(state.movables[0].type == TileType::Tree);
+    CHECK(rules::treeRootDepth(puzzle, state, cell(2, 0, 4)) == 3);
+    for (int z = 1; z < 4; ++z) {
+        CHECK(rules::treeRootedIn(puzzle, state, cell(2, 0, z)) == cell(2, 0, 4));
+    }
+    CHECK(!rules::treeRootedIn(puzzle, state, cell(2, 0, 4)));
+    CHECK(!rules::treeRootedIn(puzzle, state, cell(1, 0, 1)));
+    CHECK(!rules::enemyReaches(puzzle, state, cell(2, 0, 1), cell(1, 0, 1)));
+    // They go when the tree turns back into a crystal.
+    state = after(puzzle, "RRR");
+    CHECK(state.movables[0].type == TileType::Crystal);
+    CHECK(rules::enemyReaches(puzzle, state, cell(2, 0, 1), cell(1, 0, 1)));
+
+    // Nobody walks past the enemy, or into it, while the tree stands.
+    const Puzzle walk = boardOf(R"(hero knight
+key t  tree
+board
+C....
+..N..
+.....
+above
+%....
+%%t%%
+.....
+)");
+    state = after(walk, "RRRR");
+    CHECK(!state.players[0].dead && state.players[0].cell == cell(4, 0));
+    state = after(walk, "RRD");
+    CHECK(!state.players[0].dead && state.players[0].cell == cell(2, 0));
+    CHECK(state.enemies[0].cell == cell(2, 1));
+    // A Druid touches the tree by its roots.
+    const Puzzle touch = boardOf("hero druid\nkey t  tree\nboard\n.C.\nabove\n...\nabove\n..t\n");
+    state = after(touch, "R");
+    CHECK(state.players[0].cell == cell(1, 0));
+    CHECK(state.movables[0].type == TileType::Crystal && state.movables[0].cell == cell(2, 0));
+    // A tree on the ground has no roots to show.
+    CHECK(rules::treeRootDepth(walk, state, cell(2, 1, 1)) == 0);
+}
+
+void testATurretTurnsWithTheBard()
+{
+    TEST("a turret that the Bard leads faces the way it goes, and one that is shoved does not turn");
+    const Puzzle led = boardOf("hero bard\nkey t  turret east\nboard\nC.t..\n.....\n.....\n");
+    const auto down = after(led, "D");
+    CHECK(down.movables[0].cell == cell(2, 1));
+    CHECK(rules::turretDirection(down.movables[0]) == Down);
+    const Puzzle shoved = boardOf("hero knight\nkey t  turret east\nboard\nC....\nt....\n.....\n");
+    const auto pushed = after(shoved, "D");
+    CHECK(pushed.movables[0].cell == cell(0, 2));
+    CHECK(rules::turretDirection(pushed.movables[0]) == Right);
+}
+
+void testWhatFallsTogetherStaysLevelInASwap()
+{
+    TEST("what falls together stays level while a Witch swaps in the air");
+    Game game(boardOf(R"(hero knight
+key g  gate
+key w  witch
+key c  crystal
+board
+.......
+above
+%%%....
+above
+%%%.ggg
+above
+CP..wcc
+)"));
+    game.run({ .right = { true, true } }, 0.21f);
+    CHECK(rules::anythingFalls(game.puzzle, game.session.state()));
+    game.run({ .cycleHeroPressed = true });
+    game.run({ .right = { true, true } });
+    const auto& state = game.session.state();
+    for (int frame = 0; frame < 200; ++frame) {
+        game.run();
+        const auto& witch = heroIn(game.puzzle, state, CharacterType::Witch);
+        CHECK(witch.cell.z == state.movables[0].cell.z);
+        CHECK(witch.cell.z == state.movables[1].cell.z);
+    }
+    CHECK(heroIn(game.puzzle, state, CharacterType::Witch).cell == cell(5, 0));
+    CHECK(state.movables[0].cell == cell(4, 0));
+    CHECK(state.movables[1].cell == cell(6, 0));
+}
+
 void testAnEnemyGateCanCountOnePartOfTheBoard()
 {
     TEST("an enemy gate with an area counts the enemies there");
@@ -348,6 +615,73 @@ above
     if (trace.segments.empty()) return;
     CHECK(trace.segments[0].from == cell(2, 0, 1));
     CHECK(trace.segments[0].direction == rules::LightDirection(GridPosition3 { 0, 0, 1 }));
+}
+
+void testACrystalLampIsACrystalThatShines()
+{
+    TEST("a lamp in crystal is organic, and is never in its own light");
+    constexpr std::string_view power = "key r  gem on gem receiver\n";
+    const auto lit = [&](std::string_view drawing) { return boardOf(std::string(power) + std::string(drawing)); };
+    const TileType greenEast = beamEmitterTile(BeamColor::Green, 1, true);
+
+    // The Bard takes it along, but not a plain one. It keeps its direction.
+    const Puzzle bard = lit("hero bard\nkey c  green crystal beam emitter east\nkey p  green beam emitter east\n"
+                            "board\n......\n.cC...\n..p...\n.....r\n");
+    const auto led = after(bard, "U");
+    CHECK(rules::initialState(bard).movables[0].type == greenEast);
+    CHECK(led.movables[0].cell == cell(1, 0));
+    CHECK(led.movables[1].cell == cell(2, 2));
+    CHECK(rules::beamEmitterDirection(led.movables[0]) == Right);
+
+    // Other light passes through it.
+    const Puzzle row = lit("key o  orange beam emitter east\nkey c  green crystal beam emitter north\n"
+                           "board\n......\no.c...\n......\nC....r\n");
+    const auto rowTrace = rules::traceBeams(row, rules::initialState(row));
+    CHECK(rules::beamLights(rowTrace, cell(2, 1), BeamColor::Orange));
+    CHECK(rules::beamLights(rowTrace, cell(5, 1), BeamColor::Orange));
+
+    // It goes two tiles for a push in the orange light of another lamp, and
+    // one in its own.
+    const Puzzle lent = lit("hero knight\nkey o  orange beam emitter south\nkey c  orange crystal beam emitter east\n"
+                            "board\n.o....\nCc....\n......\n.....r\n");
+    CHECK(after(lent, "R").movables[1].cell == cell(3, 1));
+    const Puzzle own = lit("hero knight\nkey c  orange crystal beam emitter east\n"
+                           "board\n......\nCc....\n......\n.....r\n");
+    CHECK(after(own, "R").movables[0].cell == cell(2, 1));
+
+    // Its light comes back to it round four mirrors, and ends there.
+    const Puzzle round = lit("key a  plain mirror north-east\nkey b  plain mirror south-east\n"
+                             "key c  plain mirror south-west\nkey d  plain mirror north-west\n"
+                             "key e  green crystal beam emitter west\n"
+                             "board\nb.c..\n.....\naed..\n.....\nC...r\n");
+    const auto ring = rules::initialState(round);
+    const auto ringTrace = rules::traceBeams(round, ring);
+    CHECK(!ringTrace.segments.empty() && ringTrace.segments.back().to == cell(1, 2));
+    CHECK(!ringTrace.segments.empty() && ringTrace.segments.back().end == rules::BeamEnd::Blocked);
+    CHECK(!rules::beamLights(ringTrace, cell(1, 2), BeamColor::Green));
+
+    // A magic mirror reflects it, and turns the way it shines.
+    const Puzzle mirror = lit("hero paladin\nkey c  green crystal beam emitter east\nkey m  magic mirror south-east\n"
+                              "board\nm..c..\n......\n......\n......\n.C...r\n");
+    const auto reflected = after(mirror, "A");
+    CHECK(reflected.movables[1].type == greenEast);
+    CHECK(reflected.movables[1].cell == cell(0, 3));
+    CHECK(rules::beamEmitterDirection(reflected.movables[1]) == Down);
+
+    // The Druid makes a tree of it, and the same lamp of the tree.
+    const Puzzle druid = lit("hero druid\nkey c  green crystal beam emitter east\nboard\nCc...\n....r\n");
+    const auto tree = after(druid, "R");
+    CHECK(tree.movables[0].type == TileType::Tree);
+    CHECK(rules::traceBeams(druid, tree).segments.empty());
+    CHECK(after(druid, "RR").movables[0].type == greenEast);
+
+    // Files keep it, both kinds of it.
+    const auto definition = boardSketch::parse("key c  pink crystal beam emitter west\nkey u  red crystal beam emitter up\n"
+                                               "board\nCc.u\n");
+    const auto lines = Puzzle::serializeDefinition(definition);
+    CHECK(std::ranges::count(lines, R"(@beam {"cell":[1,0,1],"color":"pink","crystal":true})") == 1);
+    CHECK(std::ranges::count(lines, R"(@beam {"cell":[3,0,1],"color":"red","crystal":true,"facing":"up"})") == 1);
+    CHECK(Puzzle::parseDefinition(lines, "round trip").layers == definition.layers);
 }
 
 void testActivateBringsSomeoneIntoTheLineOfATurret()
@@ -402,9 +736,20 @@ int main()
     testLinesBendAtMirrors();
     testATreeStandsWhereItWasMade();
     testGatesThatLiftAndGatesOverAGoal();
+    testAGateLiftsIntoPinkLight();
+    testTheDruidReachesAlongPinkLight();
+    testAPressedKeyActsDuringAFall();
+    testAKeyWaitsForWhatIsFallingPast();
+    testTheFirstLayerDoesNotWaitForAKey();
+    testNobodyCarriesOnOverAGap();
+    testAnEnemyStrikesWhoStandsOnIt();
+    testRootsEncloseWhatIsUnderATree();
+    testATurretTurnsWithTheBard();
+    testWhatFallsTogetherStaysLevelInASwap();
     testAnEnemyGateCanCountOnePartOfTheBoard();
     testAPlateUnderWaterIsPressedByWhatSinks();
     testALampThatShinesUp();
+    testACrystalLampIsACrystalThatShines();
     testActivateBringsSomeoneIntoTheLineOfATurret();
     testAnEnemyInTheAirDoesNotStrike();
 

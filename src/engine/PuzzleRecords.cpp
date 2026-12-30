@@ -778,9 +778,11 @@ void readBeam(const Json& record, BoardFile& file)
 {
     const BeamColor color = named(record, "color", beamColorFromName);
     const std::string facing = record.value("facing", std::string());
+    const bool crystal = record.value("crystal", false);
     if (!facing.empty() && facing != "up") fail("A beam emitter's \"facing\" can only be \"up\"");
     file.pieces.push_back(
-        { cell(record), facing.empty() ? beamEmitterTile(color, 0) : beamEmitterUpTile(color), "beam emitter" });
+        { cell(record), facing.empty() ? beamEmitterTile(color, 0, crystal) : beamEmitterUpTile(color, crystal),
+            "beam emitter" });
 }
 
 void readPiston(const Json& record, BoardFile& file)
@@ -931,14 +933,15 @@ PieceRecord pieceRecord(TileType tile, GridPosition3 cell, const std::vector<Puz
     if (tile == TileType::GrateFloor) return { 2, line("grate", record) };
     if (tile == TileType::Gem) return { 3, line("gem", record) };
     if (tile == TileType::GemReceiver) return { 3, line("gemreceiver", record) };
-    if (tileTypeIsCrystal(tile)) {
+    if (tile == TileType::Crystal || tile == TileType::SkippingCrystal) {
         record["skipping"] = tile == TileType::SkippingCrystal;
         return { 4, line("crystal", record) };
     }
     if (tile == TileType::Tree) return { 4, line("tree", record) };
     if (const auto beam = beamColorForTile(tile)) {
         record["color"] = beamColorName(*beam);
-        if (beamEmitterUpTiles.contains(tile)) record["facing"] = "up";
+        if (beamEmitterShinesUp(tile)) record["facing"] = "up";
+        if (tileTypeIsCrystalBeamEmitter(tile)) record["crystal"] = true;
         return { 5, line("beam", record) };
     }
     if (tileTypeIsPiston(tile)) {

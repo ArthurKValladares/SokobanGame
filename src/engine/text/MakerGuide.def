@@ -142,6 +142,8 @@ SOKOBAN_TEXT(BeamEmitterYellowDescription, "A pushable caster of a yellow beam. 
 SOKOBAN_TEXT(BeamEmitterYellowPlacement, "Pushing takes priority. When it fails, the targeted stone shatters while everything else stays in place. Rotate to aim.")
 SOKOBAN_TEXT(BeamEmitterRedDescription, "A pushable caster of a red beam. An organic unit in its light can unlock a closed regular gate painted red.")
 SOKOBAN_TEXT(BeamEmitterRedPlacement, "Walk or push the unit toward the gate to unlock it while staying in place. Another input enters it. It stays open until undo or restart; enemy gates cannot be unlocked this way.")
+SOKOBAN_TEXT(CrystalBeamEmitterDescription, "A beam emitter in a frame of crystal, and organic as a crystal is. The Bard moves it, magic mirrors reflect it, and light acts on it, but never its own.")
+SOKOBAN_TEXT(CrystalBeamEmitterPlacement, "Other beams pass through it. A Druid turns it into a tree and back. In water it sinks and goes dark.")
 SOKOBAN_TEXT(RailStraightDescription, "A straight piece of minecart track.")
 SOKOBAN_TEXT(RailStraightPlacement, "Rotate to connect its ends to neighboring track.")
 SOKOBAN_TEXT(RailCornerDescription, "A curved piece of minecart track.")

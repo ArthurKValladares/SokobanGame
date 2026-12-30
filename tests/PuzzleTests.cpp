@@ -1988,8 +1988,8 @@ void testOrganicPropertyIdentifiesCharactersCrystalsAndTurrets()
         TileType::TurretSouth, TileType::TurretWest,
     };
     for (const auto& definition : tileTypeDefinitions()) {
-        const bool expected = std::ranges::find(organicTypes, definition.type) !=
-            organicTypes.end();
+        const bool expected = tileTypeIsCrystalBeamEmitter(definition.type) ||
+            std::ranges::find(organicTypes, definition.type) != organicTypes.end();
         CHECK(tileTypeIsOrganic(definition.type) == expected);
         CHECK(tileTypeHasProperty(definition.type, TileProperty::Organic) == expected);
         CHECK(hasProperty(definition.properties, TileProperty::Organic) == expected);

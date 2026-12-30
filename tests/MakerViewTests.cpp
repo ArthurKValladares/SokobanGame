@@ -1105,6 +1105,14 @@ void testPaletteVariantCatalog()
     }
     for (const auto swatch : beamSwatches(TileType::BeamEmitterPinkEast))
         CHECK(tileTypeQuarterTurns(swatch) == 1);
+    // Those in crystal have the same choices, among themselves.
+    CHECK(tileFamily(TileType::CrystalBeamEmitterRedWest) == TileType::CrystalBeamEmitterGreenNorth);
+    CHECK(tileVariants(TileType::CrystalBeamEmitterGreenNorth).size() == 24);
+    for (const auto tile : { TileType::CrystalBeamEmitterPinkEast, TileType::CrystalBeamEmitterPinkUp })
+        for (const auto swatch : beamSwatches(tile)) {
+            CHECK(tileTypeIsCrystalBeamEmitter(swatch));
+            CHECK(beamEmitterShinesUp(swatch) == beamEmitterShinesUp(tile));
+        }
 }
 
 void testPaletteGroupCollapse(const FontAtlas& font)
@@ -1905,6 +1913,33 @@ void testSelectorBrowsesSharedPuzzleTabs(const FontAtlas& font)
     (void)draw({ .next = true });
     result = draw({ .activate = true }, {}, 1);
     CHECK(result.command == Command::Delete && result.puzzleId == "two");
+}
+
+void testLoadShowsPuzzleNumbers(const FontAtlas& font)
+{
+    TEST("Load shows the number of a campaign puzzle below the start of its name");
+    constexpr Vec2 viewport { 1280, 720 };
+    UiContext ui(font);
+    MakerView view;
+    const std::array puzzles {
+        MakerPuzzleRow { .id = "draft", .name = "Garden" },
+        MakerPuzzleRow { .id = "campaign", .name = "Gatehouse", .number = PuzzleId { 60 } },
+        MakerPuzzleRow { .id = "unnamed", .name = "Puzzle 7", .number = PuzzleId { 7 } },
+    };
+    view.beginDraftDialog(MakerDraftDialogMode::Load);
+    ui.beginFrame(viewport, {});
+    (void)view.drawDraftDialog(ui, viewport, 1.0f, { .mode = MakerDraftDialogMode::Load, .puzzles = puzzles });
+    ui.endFrame();
+    const auto unnumbered = uiTextSearch::find(ui, font, "Garden");
+    const auto name = uiTextSearch::find(ui, font, "Gatehouse");
+    const auto number = uiTextSearch::find(ui, font, "Puzzle 60");
+    CHECK(unnumbered && name && number);
+    if (!unnumbered || !name || !number) return;
+    CHECK(number->y > name->y + 8.0f && number->y < name->y + 24.0f);
+    CHECK(std::abs(name->y - unnumbered->y - 41.0f) < 1.0f);
+    // A name that is the number is not said twice. The last one drawn is its name.
+    const auto unnamed = uiTextSearch::find(ui, font, "Puzzle 7");
+    CHECK(unnamed && std::abs(unnamed->y - name->y - 41.0f) < 1.0f);
 }
 
 void testDoubleClickLoadsOnlyTheSamePuzzle(const FontAtlas& font)
@@ -3598,6 +3633,7 @@ int main()
     testDraftRowActionsAndRecoveryDialogs(font);
     testCampaignManagementOnSmallViewport(font);
     testSelectorBrowsesSharedPuzzleTabs(font);
+    testLoadShowsPuzzleNumbers(font);
     testDoubleClickLoadsOnlyTheSamePuzzle(font);
     testPuzzleTileFilter(font);
     testNewDraftDialog(font);

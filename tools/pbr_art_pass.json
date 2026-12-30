@@ -2241,9 +2241,28 @@
     },
     {
       "name": "Tree",
-      "ownership": "retained",
-      "source": "custom/models/scenery/highland_young_pine.glb",
-      "skip": "own painted albedo, normal, and ORM atlas (tools/make_scenery_models.py)"
+      "ownership": "generated",
+      "source": "custom/models/tree.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "materials": {
+        "Petals": "ceramic",
+        "Pods": "ceramic"
+      },
+      "note": "Native painted materials; regenerate with make_tree_model.py."
+    },
+    {
+      "name": "TreeRoots",
+      "ownership": "generated",
+      "source": "custom/models/tree_roots.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "materials": {
+        "Bark": "wood"
+      },
+      "note": "Native painted materials; regenerate with make_tree_model.py."
     },
     {
       "name": "SkippingCrystal",
@@ -8861,6 +8880,198 @@
         "Arrow": "paint"
       },
       "note": "Unpowered native materials; regenerate with make_beam_emitter_model.py."
+    },
+    {
+      "name": "CrystalBeamEmitterGreen",
+      "ownership": "generated",
+      "source": "custom/models/crystal_beam_emitter_green.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "materials": {
+        "Frame": "ceramic",
+        "Glass": "glass",
+        "LensRing": "brass",
+        "LensCore": "glass",
+        "Arrow": "paint"
+      },
+      "note": "The emitter in a cage of the crystal blocks' own material; regenerate with make_beam_emitter_model.py."
+    },
+    {
+      "name": "CrystalBeamEmitterOrange",
+      "ownership": "generated",
+      "source": "custom/models/crystal_beam_emitter_orange.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "materials": {
+        "Frame": "ceramic",
+        "Glass": "glass",
+        "LensRing": "brass",
+        "LensCore": "glass",
+        "Arrow": "paint"
+      },
+      "note": "The emitter in a cage of the crystal blocks' own material; regenerate with make_beam_emitter_model.py."
+    },
+    {
+      "name": "CrystalBeamEmitterPink",
+      "ownership": "generated",
+      "source": "custom/models/crystal_beam_emitter_pink.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "materials": {
+        "Frame": "ceramic",
+        "Glass": "glass",
+        "LensRing": "brass",
+        "LensCore": "glass",
+        "Arrow": "paint"
+      },
+      "note": "The emitter in a cage of the crystal blocks' own material; regenerate with make_beam_emitter_model.py."
+    },
+    {
+      "name": "CrystalBeamEmitterBlue",
+      "ownership": "generated",
+      "source": "custom/models/crystal_beam_emitter_blue.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "materials": {
+        "Frame": "ceramic",
+        "Glass": "glass",
+        "LensRing": "brass",
+        "LensCore": "glass",
+        "Arrow": "paint"
+      },
+      "note": "The emitter in a cage of the crystal blocks' own material; regenerate with make_beam_emitter_model.py."
+    },
+    {
+      "name": "CrystalBeamEmitterYellow",
+      "ownership": "generated",
+      "source": "custom/models/crystal_beam_emitter_yellow.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "materials": {
+        "Frame": "ceramic",
+        "Glass": "glass",
+        "LensRing": "brass",
+        "LensCore": "glass",
+        "Arrow": "paint"
+      },
+      "note": "The emitter in a cage of the crystal blocks' own material; regenerate with make_beam_emitter_model.py."
+    },
+    {
+      "name": "CrystalBeamEmitterRed",
+      "ownership": "generated",
+      "source": "custom/models/crystal_beam_emitter_red.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "materials": {
+        "Frame": "ceramic",
+        "Glass": "glass",
+        "LensRing": "brass",
+        "LensCore": "glass",
+        "Arrow": "paint"
+      },
+      "note": "The emitter in a cage of the crystal blocks' own material; regenerate with make_beam_emitter_model.py."
+    },
+    {
+      "name": "CrystalBeamEmitterGreenOff",
+      "ownership": "generated",
+      "source": "custom/models/crystal_beam_emitter_green_off.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "materials": {
+        "Frame": "ceramic",
+        "Glass": "glass",
+        "LensRing": "brass",
+        "LensCore": "glass",
+        "Arrow": "paint"
+      },
+      "note": "The emitter in a cage of the crystal blocks' own material; regenerate with make_beam_emitter_model.py."
+    },
+    {
+      "name": "CrystalBeamEmitterOrangeOff",
+      "ownership": "generated",
+      "source": "custom/models/crystal_beam_emitter_orange_off.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "materials": {
+        "Frame": "ceramic",
+        "Glass": "glass",
+        "LensRing": "brass",
+        "LensCore": "glass",
+        "Arrow": "paint"
+      },
+      "note": "The emitter in a cage of the crystal blocks' own material; regenerate with make_beam_emitter_model.py."
+    },
+    {
+      "name": "CrystalBeamEmitterPinkOff",
+      "ownership": "generated",
+      "source": "custom/models/crystal_beam_emitter_pink_off.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "materials": {
+        "Frame": "ceramic",
+        "Glass": "glass",
+        "LensRing": "brass",
+        "LensCore": "glass",
+        "Arrow": "paint"
+      },
+      "note": "The emitter in a cage of the crystal blocks' own material; regenerate with make_beam_emitter_model.py."
+    },
+    {
+      "name": "CrystalBeamEmitterBlueOff",
+      "ownership": "generated",
+      "source": "custom/models/crystal_beam_emitter_blue_off.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "materials": {
+        "Frame": "ceramic",
+        "Glass": "glass",
+        "LensRing": "brass",
+        "LensCore": "glass",
+        "Arrow": "paint"
+      },
+      "note": "The emitter in a cage of the crystal blocks' own material; regenerate with make_beam_emitter_model.py."
+    },
+    {
+      "name": "CrystalBeamEmitterYellowOff",
+      "ownership": "generated",
+      "source": "custom/models/crystal_beam_emitter_yellow_off.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "materials": {
+        "Frame": "ceramic",
+        "Glass": "glass",
+        "LensRing": "brass",
+        "LensCore": "glass",
+        "Arrow": "paint"
+      },
+      "note": "The emitter in a cage of the crystal blocks' own material; regenerate with make_beam_emitter_model.py."
+    },
+    {
+      "name": "CrystalBeamEmitterRedOff",
+      "ownership": "generated",
+      "source": "custom/models/crystal_beam_emitter_red_off.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "materials": {
+        "Frame": "ceramic",
+        "Glass": "glass",
+        "LensRing": "brass",
+        "LensCore": "glass",
+        "Arrow": "paint"
+      },
+      "note": "The emitter in a cage of the crystal blocks' own material; regenerate with make_beam_emitter_model.py."
     },
     {
       "name": "Mirror",

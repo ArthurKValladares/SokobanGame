@@ -53,7 +53,8 @@ Aabb boxOf(TileType tile)
 bool hidesOthers(TileType tile)
 {
     return !tileTypeIsWater(tile) && !tileTypeIsFence(tile) && !tileTypeIsPortal(tile) && !tileTypeIsGate(tile) &&
-        tile != TileType::Ladder && tile != TileType::Ice && tile != TileType::Air && !tileTypeIsCrystal(tile) &&
+        tile != TileType::Ladder && tile != TileType::Ice && tile != TileType::Air &&
+        (!tileTypeIsCrystal(tile) || tileTypeIsBeamEmitter(tile)) &&
         tile != TileType::CrumblingFloor && tile != TileType::GrateFloor;
 }
 

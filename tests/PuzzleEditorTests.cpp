@@ -5122,7 +5122,7 @@ void testGroupedPalettePreservesDirectionalBrushes()
             const std::string_view caption = tileTypeIsMirror(variant)
                 ? tileTypeDisplayName(variant) : tileTypeName(variant);
             // A lamp that points up names its color first, as the others do.
-            CHECK(beamEmitterUpTiles.contains(variant) ? caption.ends_with(group.name)
+            CHECK(beamEmitterShinesUp(variant) ? caption.ends_with(group.name)
                                                        : caption.starts_with(group.name));
             CHECK(variant == TileType::Ground || variant == TileType::Wall ||
                 variant == TileType::CliffWall || variant == TileType::HedgeWall ||

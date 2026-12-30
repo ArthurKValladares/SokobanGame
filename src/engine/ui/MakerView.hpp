@@ -429,6 +429,8 @@ struct MakerPuzzleRow {
     bool defaultPuzzle = false;
     bool shippedPuzzle = false;
     MakerPuzzleTiles tiles {};
+    // Its number in the default campaign, for a puzzle that is in it.
+    std::optional<PuzzleId> number {};
 };
 
 struct MakerArchivedPuzzleRow {

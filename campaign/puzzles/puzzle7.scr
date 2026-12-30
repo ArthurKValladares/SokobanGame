@@ -164,6 +164,7 @@
 @islands {"placed":[],"seed":2850585577}
 @water 1
 @gate {"cell":[13,9,2],"color":[1.0,0.7200000286102295,0.11999999731779099],"plates":[[10,8,2]]}
+@plate {"cell":[13,9,2],"tile":"End"}
 @linkcolor {"cell":[10,8,2],"color":[1.0,0.7200000286102295,0.11999999731779099]}
 @decoration {"model":"TileDecorationSnowDriftEdge03","position":[3.5,4.5,2.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
 @decoration {"model":"TileDecorationSnowDriftEdge03","position":[12.5,4.5,2.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
@@ -293,7 +294,7 @@
       ¶            
     Q I      º     
           P· ¹»º   
-       ¶     GEº   
+       ¶     G»º   
              ¹º¹   
                    
                    

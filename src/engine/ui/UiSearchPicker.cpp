@@ -412,6 +412,11 @@ void UiSearchPicker::drawRow(const Frame& frame, std::size_t row) const
     ui.pushClip({ { labelPosition.x, bounds.position.y },
         { std::max(0.0f, labelRight - labelPosition.x), bounds.size.y } });
     ui.text(labelPosition, entry.label.empty() ? options.emptyChoiceLabel : entry.label, uiTheme::ink, 17.0f * scale);
+    if (!entry.note.empty()) {
+        Vec4 ink = uiTheme::mutedInk;
+        ink.w *= 0.7f;
+        ui.text({ labelPosition.x, bounds.position.y + 23.0f * scale }, entry.note, ink, 9.5f * scale);
+    }
     ui.popClip();
 }
 

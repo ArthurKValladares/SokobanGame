@@ -2400,6 +2400,8 @@ void testCarriedStackTurnsWithHero()
     layers[6][2] = "  C  ";
     const Puzzle puzzle = makePuzzle(layers, CharacterType::Knight);
     auto state = rules::initialState(puzzle);
+    // The enemy strikes whoever stands on it.
+    state.players[1].abilityGrants.grant(CharacterAbility::AttackImmunity);
     const rules::StepScope carrier { .actors = { state.players[0].id } };
     int turns = 3;
     for (const auto direction : { MoveDirection::Right, MoveDirection::Up,
@@ -5061,9 +5063,9 @@ void testEveryMirrorOrientationReflectsBothWays()
     }
 }
 
-void testSwapThroughAGateThatItOpens()
+void testASwapNeedsItsGatesOpenBefore()
 {
-    TEST("swapThroughAGateThatItOpens");
+    TEST("aSwapNeedsItsGatesOpenBefore");
     // Where a swap leaves everyone, or nothing if it is refused.
     const auto swapped = [](const Puzzle& puzzle, const GameState& state)
         -> std::optional<std::vector<GridPosition3>> {
@@ -5093,8 +5095,8 @@ void testSwapThroughAGateThatItOpens()
     using Cells = std::vector<GridPosition3>;
 
     {
-        // The owner's board: three crystals land on the three plates while the
-        // hero lands behind the gate that they open.
+        // Three crystals land on the three plates while the hero would land
+        // behind the gate that they open: too late for the hero, so nobody goes.
         const Puzzle puzzle = Puzzle::loadFromDefinition(boardSketch::parse(
             "key c  crystal\n"
             "key a  magic mirror north-west\nkey b  magic mirror north-east\n"
@@ -5112,10 +5114,8 @@ void testSwapThroughAGateThatItOpens()
             "...........\n"
             "....cc.....\n"), "opened by the swap");
         const GameState start = rules::initialState(puzzle);
-        const int z = start.players[0].cell.z;
-        const Cells there { { 10, 5, z }, { 0, 5, z }, { 0, 6, z }, { 9, 6, z } };
         CHECK(!rules::isGateOpen(puzzle, start, puzzle.gates().front()));
-        CHECK(swapped(puzzle, start) == there);
+        CHECK(!swapped(puzzle, start));
     }
 
     const std::string keys = "key c  crystal\n"
@@ -5130,12 +5130,13 @@ void testSwapThroughAGateThatItOpens()
         const int z = start.players[0].cell.z;
         const GridPosition3 heroNear { 4, 0, z }, heroFar { 0, 4, z };
         const GridPosition3 crystalNear { 6, 2, z }, crystalFar { 8, 4, z };
-        CHECK(swapped(puzzle, start) == Cells({ heroFar, crystalFar }));
-        // The same way back. The gate is open before and closed after.
+        CHECK(!swapped(puzzle, start));
+        // The gate is open before and closed after, which is enough.
         CHECK(swapped(puzzle, at(puzzle, heroFar, { crystalFar })) == Cells({ heroNear, crystalNear }));
-        // From behind the closed gate, as the crystal opens it.
-        CHECK(swapped(puzzle, at(puzzle, heroFar, { crystalNear })) == Cells({ heroNear, crystalFar }));
         CHECK(swapped(puzzle, at(puzzle, heroNear, { crystalFar })) == Cells({ heroFar, crystalNear }));
+        // No mirror sees the hero behind the closed gate, so only the crystal
+        // goes, though it opens the gate.
+        CHECK(swapped(puzzle, at(puzzle, heroFar, { crystalNear })) == Cells({ heroFar, crystalFar }));
 
         // Nothing opens the gate, so the hero is held back and the swap with it.
         const GameState alone = at(puzzle, heroNear, { { 5, 1, z } });
@@ -5148,12 +5149,11 @@ void testSwapThroughAGateThatItOpens()
         CHECK(rules::previewInvalidMirrors(puzzle, at(puzzle, heroFar, { { 5, 1, z } })).entities.empty());
     }
     {
-        // Both plates are needed, and one is where the hero lands.
+        // Both plates are needed, and one is where the hero would land.
         const Puzzle puzzle = board("P.G.m.M.P\nE........\n");
         const GameState start = rules::initialState(puzzle);
         const int z = start.players[0].cell.z;
-        CHECK(swapped(puzzle, start) == Cells({ { 0, 4, z }, { 8, 4, z } }));
-        // The hero would shut the gate by leaving, so only the crystal goes.
+        CHECK(!swapped(puzzle, start));
         CHECK(swapped(puzzle, at(puzzle, { 0, 4, z }, { { 6, 2, z } })) ==
             Cells({ { 0, 4, z }, { 8, 4, z } }));
     }
@@ -5162,7 +5162,7 @@ void testSwapThroughAGateThatItOpens()
         const Puzzle puzzle = board("G...m.M.P\nE........\n");
         const GameState start = rules::initialState(puzzle);
         const int z = start.players[0].cell.z;
-        CHECK(swapped(puzzle, start) == Cells({ { 0, 4, z }, { 8, 4, z } }));
+        CHECK(!swapped(puzzle, start));
         CHECK(!swapped(puzzle, at(puzzle, { 4, 0, z }, { { 5, 1, z } })));
     }
     {
@@ -8185,7 +8185,7 @@ int main()
     testHeadOnSlidesStopWithoutOverlap();
     testEveryLinkedPressurePlateMustHaveLiveOccupant();
     testEveryMirrorOrientationReflectsBothWays();
-    testSwapThroughAGateThatItOpens();
+    testASwapNeedsItsGatesOpenBefore();
     testPlainMirrorsReflectNothingOnActivate();
     testPlainMirrorKeepsItsKindThroughPushesAndTurns();
     testPlainMirrorTurnsAMagicMirrorsReflection();

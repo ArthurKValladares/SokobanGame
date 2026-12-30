@@ -98,6 +98,13 @@ constexpr std::array mechanisms {
     TileType::BeamEmitterYellowNorth,
     TileType::BeamEmitterRedNorth,
     TileType::BeamEmitterGreenUp,
+    TileType::CrystalBeamEmitterGreenNorth,
+    TileType::CrystalBeamEmitterOrangeNorth,
+    TileType::CrystalBeamEmitterPinkNorth,
+    TileType::CrystalBeamEmitterBlueNorth,
+    TileType::CrystalBeamEmitterYellowNorth,
+    TileType::CrystalBeamEmitterRedNorth,
+    TileType::CrystalBeamEmitterGreenUp,
 };
 constexpr std::array rail {
     TileType::RailStraightNorthSouth, TileType::RailCornerNorthEast,
