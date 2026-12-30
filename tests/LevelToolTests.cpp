@@ -123,6 +123,27 @@ above
     const std::string redrawn = boardSketch::write(doors);
     CHECK_MESSAGE(redrawn.find("wardrobe witch vertical\n") != std::string::npos, redrawn.c_str());
     CHECK(boardSketch::parse(redrawn).tileRotations == doors.tileRotations);
+
+    // Heroes of one color move as one.
+    const auto together = boardSketch::parse("key a  paladin blue\nboard\na.a.C\n");
+    CHECK(together.objectLinks.size() == 2);
+    const std::string pair = boardSketch::write(together);
+    CHECK_MESSAGE(pair.find("paladin blue\n") != std::string::npos, pair.c_str());
+    CHECK(boardSketch::parse(pair).objectLinks == together.objectLinks);
+}
+
+void testThingsUnderAGrate()
+{
+    TEST("a drawing says what is under a grate in its own cell");
+    const auto board = boardSketch::parse(
+        "hero knight\nkey a  rock on plate under grate\nkey b  enemy under grate\nboard\nCa:E\nabove\n.b..\n");
+    CHECK(board.fences == std::vector<Puzzle::Fence>({ { { 1, 0, 1 }, TileType::GrateFloor },
+        { { 1, 0, 2 }, TileType::GrateFloor } }));
+    CHECK(tileAt(board, { 1, 0, 1 }) == TileType::Rock && board.plates.size() == 1);
+    const auto drawing = boardSketch::write(board);
+    CHECK(drawing.find("rock on plate under grate") != std::string::npos);
+    CHECK(drawing.find("enemy under grate") != std::string::npos);
+    CHECK(boardSketch::parse(drawing).fences == board.fences);
 }
 
 void testGroundOfADrawing()
@@ -488,6 +509,7 @@ int main()
     testDrawingBecomesABoard();
     testDrawingWithLayersAndRecords();
     testGroundOfADrawing();
+    testThingsUnderAGrate();
     testMistakesInDrawings();
     testCampaignSurvivesBeingDrawn();
     testMoveScripts();

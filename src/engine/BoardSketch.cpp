@@ -191,8 +191,8 @@ bool isDevice(TileType tile)
         tileTypeIsPiston(tile) || tileTypeIsMinecart(tile);
 }
 
-// The color that a tile has when its thing names none. Movable objects have
-// none: only linked ones are colored.
+// The color that a tile has when its thing names none. Movable objects and heroes
+// have none: only linked ones are colored.
 std::optional<Vec3> usualColor(TileType tile)
 {
     if (tileTypeIsPortal(tile)) return usualPortalColor;
@@ -236,7 +236,10 @@ struct CellContents {
     // From the one on top to the lowest.
     std::vector<Thing> things;
     std::optional<Floor> floor;
+    // Whether a grate lies over them in their own cell.
+    bool underGrate = false;
 };
+constexpr std::string_view underGrateWords = " under grate";
 
 Thing parseThing(std::span<const std::string> words)
 {
@@ -253,7 +256,7 @@ Thing parseThing(std::span<const std::string> words)
         const auto side = std::ranges::find(sideNames, word);
         int stop = 0;
         if (const auto color = colorFromName(word)) {
-            if (!usualColor(thing.tile) && !tileTypeIsMovableObject(thing.tile))
+            if (!usualColor(thing.tile) && !tileTypeCanSyncMoves(thing.tile))
                 fail("a " + found->first + " has no color");
             thing.color = color;
         } else if ((word == "open" && thing.tile == TileType::Gate) ||
@@ -277,9 +280,13 @@ Thing parseThing(std::span<const std::string> words)
 
 CellContents parseContents(std::string_view text)
 {
-    const std::vector<std::string> words = wordsOf(lowercase(text));
-    if (words.empty()) fail("a key needs a tile");
+    std::vector<std::string> words = wordsOf(lowercase(text));
     CellContents contents;
+    if (words.size() > 2 && words.back() == "grate" && words[words.size() - 2] == "under") {
+        contents.underGrate = true;
+        words.resize(words.size() - 2);
+    }
+    if (words.empty()) fail("a key needs a tile");
     for (auto start = words.begin();;) {
         const auto end = std::find(start, words.end(), "on");
         const std::span<const std::string> part(start, end);
@@ -512,8 +519,13 @@ private:
                 if (tileTypeIsWaterStream(thing->tile)) placeFloor(cell, Floor::Water);
                 place(cell, thing->tile);
                 if (thing->hasSettings()) withSettings_.emplace_back(cell, *thing);
-                if (thing->color && tileTypeIsMovableObject(thing->tile)) (void)editor_.setLinkColor(cell, *thing->color);
+                if (thing->color && tileTypeCanSyncMoves(thing->tile)) {
+                    editor_.clearStatus();
+                    if (!editor_.setLinkColor(cell, *thing->color) && !editor_.objectLinkColorAt(cell))
+                        fail(editor_.status());
+                }
             }
+            if (contents.underGrate) place(cell, TileType::GrateFloor);
             if (contents.things.size() > 1 && !findIn(editor_.coveredPlates(), cell, &Puzzle::Plate::cell)) {
                 fail("a " + nameOf(contents.things[0].tile) + " cannot stand on a " +
                     nameOf(contents.things[1].tile));
@@ -579,7 +591,7 @@ std::optional<Vec3> colorOf(const Puzzle::Definition& definition, GridPosition3 
     const auto look = [&](const auto& record) {
         if (record.cell == cell) color = record.color;
     };
-    if (tileTypeIsMovableObject(tile)) std::ranges::for_each(definition.objectLinks, look);
+    if (tileTypeCanSyncMoves(tile)) std::ranges::for_each(definition.objectLinks, look);
     else if (tileTypeIsPortal(tile)) std::ranges::for_each(definition.portals, look);
     else if (tileTypeIsSignalSource(tile)) std::ranges::for_each(definition.linkColors, look);
     else if (tile == TileType::Gate) std::ranges::for_each(definition.gates, look);
@@ -620,6 +632,7 @@ public:
             if (named_.contains(symbol)) text += std::string("key ") + symbol + "  " + thing + "\n";
         }
         for (const auto& fence : definition_.fences) {
+            if (fence.tile == TileType::GrateFloor) continue;
             const std::string side = nameOf(fence.tile).substr(std::string_view("fence ").size());
             text += (fence.cell.z == walkingLayer ? "fence " : "// on another layer: fence ") +
                 std::to_string(fence.cell.x) + "," + std::to_string(fence.cell.y) + " " + side + "\n";
@@ -710,6 +723,11 @@ private:
         return describeHere(top) + (plate ? " on " + describeHere(plate->tile) : "");
     }
 
+    [[nodiscard]] bool isUnderGrate(GridPosition3 cell) const
+    {
+        return contains(definition_.fences, Puzzle::Fence { cell, TileType::GrateFloor });
+    }
+
     // As parseThing() reads them. The usual ones are left out.
     [[nodiscard]] std::string settingsOf(GridPosition3 cell, TileType tile) const
     {
@@ -740,8 +758,9 @@ private:
         forEachCell(z, [&](GridPosition3 cell) {
             if (cell.x == 0 && cell.y > 0) rows += std::exchange(row, {}) + "\n";
             std::string things = thingsAt(cell);
+            const std::string_view over = isUnderGrate(cell) ? underGrateWords : std::string_view {};
             if (!withFloor) {
-                row += things.empty() ? '.' : symbolFor(things);
+                row += things.empty() ? '.' : symbolFor(things.append(over));
                 return;
             }
             const FloorName& floor = *floorOf(tileAt({ cell.x, cell.y, floorLayer }));
@@ -752,7 +771,7 @@ private:
             // What fills its whole cell hides what is below it.
             const bool hidesFloor = things == "wall" || things == "ground";
             if (floor.floor != Floor::Ground && !hidesFloor) things += " on " + std::string(floor.name);
-            row += symbolFor(things);
+            row += symbolFor(things.append(over));
         });
         return rows + row + "\n";
     }

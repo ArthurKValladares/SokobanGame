@@ -78,4 +78,11 @@ private:
     const ActionPresentationTimeline& later,
     float offsetSeconds);
 
+// Times that sum the same legs in different orders differ by less than this.
+inline constexpr float timelineEpsilon = 0.0005f;
+
+// Drops what the timeline shows after `seconds`. What is under way then stops
+// where it is.
+void endTimelineAt(ActionPresentationTimeline& timeline, float seconds);
+
 } // namespace sokoban

@@ -5,6 +5,7 @@
 #include "engine/EditorTilePalette.hpp"
 #include "engine/LinkColors.hpp"
 #include "engine/Lookup.hpp"
+#include "engine/PuzzleRecords.hpp"
 #include "engine/TileTypes.hpp"
 
 #include <algorithm>
@@ -49,6 +50,8 @@ PaintedCell paintedCell(const Puzzle::Definition& definition, GridPosition3 cell
 PaintedCell stackPaint(PaintedCell current, TileType tile)
 {
     if (tile == TileType::Air) return { .top = current.covered.value_or(TileType::Air) };
+    // What fits below the bars of a grate leaves it where it is.
+    if (tile == TileType::GrateFloor && tileTypeFitsUnderGrate(current.top)) return current;
     if (tileTypeCanCoverSurface(current.top, tile)) return { .top = current.top, .covered = tile };
     const TileType plate = current.plate();
     if (plate != TileType::Air && tileTypeCanCoverSurface(tile, plate)) return { .top = tile, .covered = plate };
@@ -83,7 +86,7 @@ bool PuzzleEditor::eraseCell(GridPosition3 position)
 std::optional<Puzzle::Fence> PuzzleEditor::fenceToErase(GridPosition3 position) const
 {
     if (!onBoard(position) || fences().empty()) return std::nullopt;
-    if (tileTypeIsFence(selectedTile())) {
+    if (tileTypeIsFence(selectedTile()) || selectedTile() == TileType::GrateFloor) {
         const auto key = Puzzle::Fence { position, selectedTile() }.edgeKey();
         const auto edge = std::ranges::lower_bound(fences(), key, {}, &Puzzle::Fence::edgeKey);
         if (edge != fences().end() && edge->edgeKey() == key) return *edge;
@@ -106,11 +109,15 @@ bool PuzzleEditor::addFence(Puzzle::Fence fence)
     if (std::ranges::binary_search(fences(), fence.edgeKey(), {}, &Puzzle::Fence::edgeKey)) return false;
     return edit("Placed " + std::string(tileTypeDisplayName(fence.tile)) + ".", [&] {
         growBoardTo(fence.cell);
-        const auto at = std::ranges::lower_bound(
-            document_.fences, fence.edgeKey(), {}, &Puzzle::Fence::edgeKey);
-        document_.fences.insert(at, fence);
+        insertFence(fence);
         document_.activeLayer = fence.cell.z;
     });
+}
+
+void PuzzleEditor::insertFence(Puzzle::Fence fence)
+{
+    document_.fences.insert(
+        std::ranges::lower_bound(document_.fences, fence.edgeKey(), {}, &Puzzle::Fence::edgeKey), fence);
 }
 
 // Changing the tile in a cell without repainting it.
@@ -277,6 +284,9 @@ bool PuzzleEditor::setCellWithRotation(GridPosition3 position, TileType tile, ui
     if (const auto error = tilePlacementError(position, tile); !error.empty()) return refuse(error);
     if (tile == TileType::Air && !onBoard(position)) return false;
     if (tileTypeIsFence(tile)) return addFence({ position, tile });
+    if (tile == TileType::GrateFloor && onBoard(position) && tileTypeFitsUnderGrate(authoredTileAt(position))) {
+        return addFence({ position, tile });
+    }
 
     if (onBoard(position)) {
         const PaintedCell current = paintedCell(document_, position);
@@ -294,6 +304,7 @@ bool PuzzleEditor::setCellWithRotation(GridPosition3 position, TileType tile, ui
 
     const PaintedCell previous = paintedCell(document_, position);
     const PaintedCell painted = stackPaint(previous, tile);
+    const bool goesUnderGrate = previous.top == TileType::GrateFloor && tileTypeFitsUnderGrate(painted.top);
     updateRecords(position, { previous.top, painted.top }, { previous.plate(), painted.plate() });
     editorParts::eraseAt(document_.plates, position);
     if (painted.covered) document_.plates.push_back({ .cell = position, .tile = *painted.covered });
@@ -303,6 +314,8 @@ bool PuzzleEditor::setCellWithRotation(GridPosition3 position, TileType tile, ui
         editorParts::eraseAt(document_.groundPaint, position);
     }
     setTile(position, painted.top);
+    if (goesUnderGrate) insertFence({ position, TileType::GrateFloor });
+    puzzleRecords::settleGrates(document_);
     if (painted.top == tile || painted.top != previous.top) setTileRotation(position, quarterTurns);
     document_.activeLayer = position.z;
 
@@ -321,6 +334,7 @@ bool PuzzleEditor::setCellWithRotation(GridPosition3 position, TileType tile, ui
 
 // Painting a pressure plate, device or movable object over itself gives it the
 // active link color. This is how an ordinary object first joins a linked group.
+// A hero joins others only when it is linked on purpose.
 bool PuzzleEditor::relinkPainted(GridPosition3 cell, TileType tile)
 {
     const bool movable = tileTypeIsMovableObject(tile);
@@ -368,7 +382,9 @@ void PuzzleEditor::updateRecords(GridPosition3 cell, TileChange top, TileChange 
 {
     const auto erase = [&](auto& records) { editorParts::eraseAt(records, cell); };
     const auto linkColor = [&] { return explicitLinkEditing_ ? unusedLinkColor() : activeLinkColor_; };
-    if (top.loses(tileTypeIsMovableObject)) erase(document_.objectLinks);
+    // One hero does not become the other, nor does an object become a hero.
+    if (top.loses(tileTypeIsMovableObject) || (top.before != top.after && tileTypeIsPlayerStart(top.before)))
+        erase(document_.objectLinks);
     if (top.loses(tileTypeIsLectern)) erase(document_.lecterns);
     if (top.gains(tileTypeIsLectern)) document_.lecterns.push_back({ .cell = cell, .text = {} });
     // One kind of gate does not become the other.

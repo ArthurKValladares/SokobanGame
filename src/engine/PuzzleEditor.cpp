@@ -358,7 +358,7 @@ std::optional<TileType> PuzzleEditor::pickTile(GridPosition3 pickedCell)
     if (tileTypeHasSplatTop(tile)) document_.selectedGroundRock = groundRockAt(*cell);
     // Picking a pressure plate, device, or linked movable object also picks
     // up its link color.
-    if (const auto color = tileTypeIsMovableObject(tile) ? objectLinkColorAt(*cell) : linkColorAt(*cell)) {
+    if (const auto color = tileTypeCanSyncMoves(tile) ? objectLinkColorAt(*cell) : linkColorAt(*cell)) {
         activeLinkColor_ = *color;
         document_.status = "Picked " + name + " and its link color.";
     }

@@ -570,7 +570,7 @@ The best to study as boards are the hardest that could be rated: Mirrors 6 (116)
 
 ### Next to our levels
 
-121 of the 135 can be finished in our game with the saved solution as it is, and `rate` came to an
+123 of the 135 can be finished in our game with the saved solution as it is, and `rate` came to an
 end for 56 of them, most of them from Hauling and Isles. The middle values:
 
 | | Their 56 | New 11 to 39 |
@@ -588,7 +588,7 @@ the moves are walking.
 ### What we took over from it
 
 Until 2026-12-29 only 48 of the 135 could be finished here with the saved solution. Then the owner
-asked for "parity with the mechanics in the levels here". Now 131 can be, and the game answers 10,159 of
+asked for "parity with the mechanics in the levels here". Now all of them can be. With the rules of that day the game answers 10,159 of
 their 10,220 moves with the same board. All of this is what the wiki recorded, and nobody has checked
 it in that game itself.
 
@@ -613,6 +613,14 @@ New here, and none of our levels uses any of it yet:
   tree when it comes past on the Druid's own level, and a hero can use the light of a lamp while it goes by. A key that can do nothing
   yet is tried again on every layer. Slow time is the player's tool for it. `solve` does not see such solutions, so play by hand whatever has a
   deeper fall.
+- **Catching what slides.** A Thief drags a stone out of its slide when the key is pressed while it is
+  on its way into the tile behind the Thief (Water 1). `solve` does not see that either.
+- **Heroes who move as one from the start** (Isles 24 and Buttons 2). They are of one kind,
+  and a wall that holds one of them changes the distance between them. In a drawing
+  they have one color: `key a  paladin blue`.
+- **Room under a grate.** A grate is a thin sheet with a cell of space below it, so floors can lie one layer
+  apart (Endpoints 1). What stands on the bars is no load for the unit below, and no blow lands
+  through them. Pink light that a mirror turns up or down takes what lands on the mirror.
 - **A turret that turns.** The Bard aims it by walking (Water 13).
 - **A raft.** The Bard moves a crystal that has sunk, with whoever stands on it (Water
   15, 16, 21, 22 and 23).
@@ -638,20 +646,17 @@ Changed here, and worth knowing for everyone who knew the old rules:
 | Turrets | Do not shoot crystals | Shot them |
 | Elevator | Needs Activate | Left as soon as somebody stepped on |
 
-Still different:
-
-- Two heroes who stand side by side do not walk as one from the start. There they do in Isles
-  24 and Buttons 2. Ours do it only as copies.
-
-Not in our game: a Thief who catches a stone while it rolls past (Water 1).
-
-So 131 of the 135 can be solved with their saved solutions: 121 with every key at rest, and ten that
-need the right moment (Depth 6, 7, 9, 18, 19, 20 and 22, Endpoints 2, 10 and 13). Three need something
-from the two lists above. Endpoints 1 was not compared, as plates lie right under a thin floor
-there. The catalog has the reason for each.
+So all 135 can be solved with their saved solutions since 2026-12-30: 123 with every key at rest, and
+12 that need the right moment. Those are Depth 6, 7, 9, 18, 19, 20 and 22, Endpoints 2, 10 and
+13, Buttons 2 (one key within a few frames) and Water 1 (one key about half a second after the
+one before).
 
 **To try them by hand**, the Maker has small boards whose names begin with Test, one for each new
-rule. Three of them can only be solved with a key during a fall.
+rule. Three of them can only be solved with a key during a fall, and Test-Catch-Ice only with a
+key during a slide.
+
+None of our levels got a new shortcut from the changes of 2026-12-30: the shortest solutions of 60
+levels in the Maker, all that a search can finish in half a minute, are as long as before.
 
 ## How to make one
 
@@ -752,6 +757,11 @@ rule. Three of them can only be solved with a key during a fall.
   Star puzzles that makes a shorter way than the saved solution, so look for it wherever
   one stands near water.
 - What a mirror brings into the line of a turret is shot at once.
+- A push fails when a hero steps off the pushed thing in the same moment, as heroes who move as one
+  can do.
+- A slide does not have to run to its end. A Thief beside its path can take the stone out of it, so
+  look at every tile next to a path that a Thief can reach.
+- The cell under a grate is a place to stand, to push into and to hide in from an enemy above.
 - Linked things each move if they can. When one is blocked the others still
   move, which is how the distance between them changes.
 

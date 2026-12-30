@@ -3750,8 +3750,8 @@ void testVerticalMirrorsReflectThroughGrates()
         CHECK(!landing(boardWith(up, below, TileType::Ground, hero)));
     for (const auto hero : { cell(0, 1, 3), below })
         CHECK(!landing(boardWith(down, above, TileType::Ground, hero)));
-    // Nothing fits into the grate itself.
-    CHECK(!landing(boardWith(up, below, grate, cell(1, 1, 1))));
+    // Right under the bars there is room too.
+    CHECK(landing(boardWith(up, below, grate, cell(1, 1, 1))) == cell(2, 1, 2));
     // With no floor there, the hero comes down onto the mirror.
     CHECK(landing(boardWith(up, below, TileType::Air, cell(0, 1, 1))) == cell(2, 1, 2));
     // The other sides are its back, and a plain mirror reflects light only.

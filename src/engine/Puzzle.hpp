@@ -209,6 +209,8 @@ public:
     // A movable object participating in a color-linked group. Objects in the
     // same authored board with the same 8-bit editor color repeat one
     // another's successful moves when their own destination is available.
+    // On the start of a hero it joins heroes of one kind instead, which then
+    // take every step together.
     struct ObjectLink {
         GridPosition3 cell {};
         Vec3 color {};
@@ -313,7 +315,8 @@ public:
     };
 
     // Occupants and plates keep their own cells. Each side can independently
-    // carry a fence at the height of the occupant.
+    // carry a fence at the height of the occupant, and the top a grate. A grate
+    // over a cell with nothing in it is that cell's tile instead.
     struct Fence {
         GridPosition3 cell {};
         TileType tile = TileType::FenceNorth;
@@ -321,6 +324,7 @@ public:
         // Upper/left endpoint and axis, identical from either adjacent cell.
         [[nodiscard]] constexpr std::array<int, 4> edgeKey() const
         {
+            if (tile == TileType::GrateFloor) return { cell.z, cell.y, cell.x, 2 };
             return { cell.z, cell.y + (tile == TileType::FenceSouth),
                 cell.x + (tile == TileType::FenceEast),
                 tile == TileType::FenceWest || tile == TileType::FenceEast };
@@ -464,6 +468,8 @@ public:
     }
     [[nodiscard]] const Wardrobe* wardrobeAt(GridPosition3 cell) const;
     [[nodiscard]] const std::vector<MovableTile>& movableTiles() const { return movableTiles_; }
+    // The first hero of those that `playerIndex` moves as one with, or itself.
+    [[nodiscard]] std::size_t leadingStart(std::size_t playerIndex) const;
     [[nodiscard]] const std::vector<ObjectLink>& objectLinks() const
     {
         return objectLinks_;
@@ -543,6 +549,9 @@ public:
     [[nodiscard]] const std::vector<Plate>& coveredPlates() const { return coveredPlates_; }
     [[nodiscard]] const std::vector<Fence>& fences() const { return fences_; }
     [[nodiscard]] bool hasFenceBetween(GridPosition3 from, GridPosition3 to) const;
+    // Whether a grate lies on top of a cell: it holds what is above it and lets
+    // nothing through but light and roots. The cell itself is open.
+    [[nodiscard]] bool hasGrate(GridPosition3 cell) const;
     [[nodiscard]] const std::vector<GridPosition3>& ends() const { return ends_; }
     [[nodiscard]] std::optional<uint32_t> waterLayer() const { return waterLayer_; }
     [[nodiscard]] std::optional<CameraAngles> cameraAngles() const { return cameraAngles_; }
@@ -592,6 +601,7 @@ public:
     [[nodiscard]] bool isEnd(GridPosition3 position) const;
 
 private:
+    void layGrates();
     void readTiles(const Definition& definition);
     void requireRecords() const;
     void findWaterGates();
@@ -628,6 +638,8 @@ private:
     std::vector<MinecartRoute> minecartRoutes_;
     std::vector<Plate> coveredPlates_;
     std::vector<Fence> fences_;
+    // By cell, or empty without any grate.
+    std::vector<char> grates_;
     std::vector<GridPosition3> ends_;
     // By cell. A unit leaves the plate beneath it in the first.
     std::vector<TileType> tiles_;

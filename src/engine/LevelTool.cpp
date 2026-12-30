@@ -207,17 +207,22 @@ std::string keysIn(const std::string& moves)
     return *std::move(keys);
 }
 
+solution::Solution readRecording(const std::filesystem::path& path)
+{
+    std::ifstream file(path, std::ios::binary);
+    std::stringstream text;
+    if (!file || !(text << file.rdbuf())) throw std::runtime_error("cannot read " + path.string());
+    return solution::parse(text.str());
+}
+
 // The keys in `moves`, which can also name a recording. That may be of an older
 // version of the board, as long as it still solves this one.
 std::string keysFor(const Options& options, const Puzzle::Definition& definition, const std::string& moves)
 {
     const std::filesystem::path path(moves);
     if (path.extension() != ".solution") return keysIn(moves);
-    std::ifstream file(path, std::ios::binary);
-    std::stringstream text;
-    if (!file || !(text << file.rdbuf())) throw std::runtime_error("cannot read " + moves);
     const auto animations = solution::loadReplayAnimationCatalog(options.campaign.parent_path() / "assets");
-    auto keys = solution::keysOf(Puzzle::loadFromDefinition(definition, "board"), solution::parse(text.str()),
+    auto keys = solution::keysOf(Puzzle::loadFromDefinition(definition, "board"), readRecording(path),
         animations ? &*animations : nullptr);
     if (!keys) throw std::runtime_error(moves + " does not solve this board");
     return *std::move(keys);
@@ -673,9 +678,16 @@ std::vector<solution::TimedFrame> framesOf(
 void record(std::ostream& out, const Options& options, const std::string& name, const std::string& moves)
 {
     const auto definition = draftStore(options).load(name);
-    const std::string keys = keysFor(options, definition, moves);
-    const auto animations = solution::loadReplayAnimationCatalog(options.campaign.parent_path() / "assets");
-    auto frames = framesOf(definition, keys, animations ? &*animations : nullptr);
+    const auto loaded = solution::loadReplayAnimationCatalog(options.campaign.parent_path() / "assets");
+    const AnimationCatalog* animations = loaded ? &*loaded : nullptr;
+    std::vector<solution::TimedFrame> frames;
+    // A recording that solves the level keeps its timing, which can matter.
+    if (const std::filesystem::path path(moves); path.extension() == ".solution") {
+        frames = readRecording(path).run.frames;
+        if (!solution::recordTimed(Puzzle::loadFromDefinition(definition, name), definition, frames, name, animations).solved)
+            frames.clear();
+    }
+    if (frames.empty()) frames = framesOf(definition, keysFor(options, definition, moves), animations);
     if (frames.empty()) throw std::runtime_error("these moves do not solve '" + name + "'");
     const auto changes = solution::reconcileStore(options.campaign, options.solutions,
         solution::SolveToStore { .name = name, .definition = definition, .frames = std::move(frames) });

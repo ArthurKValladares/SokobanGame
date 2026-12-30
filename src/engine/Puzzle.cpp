@@ -36,6 +36,7 @@ Puzzle Puzzle::loadFromDefinition(Definition definition, std::string_view source
         puzzle.readTiles(definition);
         puzzle.framedBox_ = definition.zoom ? *definition.zoom : *automaticZoom(definition);
         puzzle.fences_ = std::move(definition.fences);
+        puzzle.layGrates();
         puzzle.gates_ = std::move(definition.gates);
         puzzle.rotators_ = std::move(definition.rotators);
         puzzle.pistons_ = std::move(definition.pistons);
@@ -177,8 +178,16 @@ void Puzzle::requireRecords() const
         }
     }
     for (const ObjectLink& link : objectLinks_) {
-        if (!contains(movableTiles_, link.cell, &MovableTile::position)) {
-            fail("Object link metadata cell must contain a movable object");
+        const auto* hero = findIn(playerStarts_, link.cell, &PlayerStart::position);
+        if (!hero && !contains(movableTiles_, link.cell, &MovableTile::position)) {
+            fail("Object link metadata cell must contain a movable object or a hero");
+        }
+        for (const ObjectLink& other : objectLinks_) {
+            if (other.scope != link.scope || !linkColors::same(other.color, link.color)) continue;
+            const auto* joined = findIn(playerStarts_, other.cell, &PlayerStart::position);
+            if (!hero != !joined || (hero && hero->character != joined->character)) {
+                fail("Only heroes of one kind can move as one, and not together with objects");
+            }
         }
     }
     for (const PuzzleSelector& selector : selectors_) {
@@ -337,6 +346,7 @@ TileType Puzzle::authoredTileAt(GridPosition3 position) const
 std::optional<TileType> Puzzle::supportingTileAt(GridPosition3 position) const
 {
     --position.z;
+    if (hasGrate(position)) return TileType::GrateFloor;
     return inBounds(position) ? std::optional(tileAt(position)) : std::nullopt;
 }
 
@@ -359,6 +369,25 @@ bool Puzzle::hasFenceBetween(GridPosition3 from, GridPosition3 to) const
     if (!eastWest && !northSouth) return false;
     const std::array<int, 4> edge { from.z, std::max(from.y, to.y), std::max(from.x, to.x), eastWest };
     return std::ranges::binary_search(fences_, edge, {}, &Fence::edgeKey);
+}
+
+void Puzzle::layGrates()
+{
+    const auto lay = [this](GridPosition3 cell) {
+        if (grates_.empty()) grates_.assign(tiles_.size(), 0);
+        grates_[tileIndex(cell)] = 1;
+    };
+    forEachCell([&](GridPosition3 cell) {
+        if (tileAt(cell) == TileType::GrateFloor) lay(cell);
+    });
+    for (const Fence& fence : fences_) {
+        if (fence.tile == TileType::GrateFloor) lay(fence.cell);
+    }
+}
+
+bool Puzzle::hasGrate(GridPosition3 cell) const
+{
+    return !grates_.empty() && inBounds(cell) && grates_[tileIndex(cell)] != 0;
 }
 
 bool Puzzle::isWalkable(GridPosition3 position) const
@@ -510,6 +539,20 @@ Puzzle::PortalCrossing Puzzle::crossingInto(GridPosition3 exit, TileType tile, G
     int turns = 0;
     for (; direction != outgoing; ++turns) direction = { -direction.y, direction.x };
     return { exit, outgoing, turns };
+}
+
+std::size_t Puzzle::leadingStart(std::size_t playerIndex) const
+{
+    const auto linkOf = [&](std::size_t index) {
+        return findIn(objectLinks_, playerStarts_[index].position, &ObjectLink::cell);
+    };
+    if (const ObjectLink* own = linkOf(playerIndex)) {
+        for (std::size_t index = 0; index < playerIndex; ++index) {
+            const ObjectLink* other = linkOf(index);
+            if (other && other->scope == own->scope && linkColors::same(other->color, own->color)) return index;
+        }
+    }
+    return playerIndex;
 }
 
 std::optional<Vec3> Puzzle::movableLinkColor(std::size_t movableIndex) const

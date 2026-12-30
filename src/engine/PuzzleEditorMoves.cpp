@@ -75,6 +75,7 @@ bool PuzzleEditor::moveTile(const MoveObject& move, GridPosition3 destination)
     // Units and mirrors may move onto plates; minecart gates onto rails.
     const TileType there = authoredTileAt(destination);
     const bool fits = there == TileType::Air || tileTypeCanCoverSurface(tile, there) ||
+        (there == TileType::GrateFloor && tileTypeFitsUnderGrate(tile)) ||
         (stream && tileTypeIsWater(there));
     if (!fence && (!fits || editorParts::recordAt(document_.selectors, destination))) {
         return refuse(tile == TileType::MinecartGate ? "Move destination must be empty or an unoccupied rail."
@@ -152,7 +153,7 @@ void PuzzleEditor::restoreMovedRecords(
             document_.groundPaint.push_back({ .cell = destination, .splat = paint->splat, .rock = paint->rock });
         }
     }
-    if (tileTypeIsMovableObject(tile)) {
+    if (tileTypeCanSyncMoves(tile)) {
         if (const auto* link = editorParts::recordAt(before.objectLinks, source)) {
             Puzzle::ObjectLink moved = *link;
             moved.cell = destination;

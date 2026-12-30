@@ -20,8 +20,8 @@ bool hasFence(const std::vector<Puzzle::Fence>& fences, const Puzzle::Fence& fen
 // Everything in a cell, in the order that the inspector goes through it.
 FrameArray<TileType> stackAt(const PuzzleEditor& editor, GridPosition3 cell, FrameArena* arena)
 {
-    // At most a selector, a plate, the tile, four fences and water.
-    FrameArray<TileType> stack(arena, 8);
+    // At most a selector, a plate, the tile, four fences, a grate and water.
+    FrameArray<TileType> stack(arena, 9);
     if (editorParts::recordAt(editor.selectors(), cell)) stack.push_back(TileType::Air);
 
     // Keep the existing device controls first on covered locks and lifts.
@@ -37,6 +37,7 @@ FrameArray<TileType> stackAt(const PuzzleEditor& editor, GridPosition3 cell, Fra
         // An edge that the next cell owns is inspected there.
         if (contains(editor.fences(), Puzzle::Fence { cell, side })) stack.push_back(side);
     }
+    if (contains(editor.fences(), Puzzle::Fence { cell, TileType::GrateFloor })) stack.push_back(TileType::GrateFloor);
     // Keep water in the same slot when a stream replaces implicit water
     // underneath a fence.
     if (tileTypeIsWater(top)) stack.push_back(top);

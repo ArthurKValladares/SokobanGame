@@ -20,8 +20,9 @@ namespace sokoban::rules {
 // beam changes it in the same step and undo needs no record of it.
 //
 // What a beam meets decides what it does:
-//   - terrain (ground, grates, intact crumbling floors, walls, cliffs) and organic
-//     units (heroes, enemies, crystals, turrets) do not stop it;
+//   - terrain (ground, intact crumbling floors, walls, cliffs, and grates on the
+//     way up or down) and organic units (heroes, enemies, crystals, turrets) do
+//     not stop it;
 //   - a mirror, plain or magic, turns a beam that enters one of its two
 //     faces a quarter turn, out through the other, and stops one that hits
 //     its back. One face of a vertical mirror looks up or down;
@@ -180,7 +181,7 @@ void traceBeams(const Puzzle& puzzle, const GameState& state, BeamTrace& trace);
     GridPosition3 from, MoveDirection direction);
 
 // Solid terrain as beams and their powers see it includes intact crumbling
-// floors, grates, ground, walls and cliffs. Moving platforms, gates and furniture
+// floors, ground, walls and cliffs. The cell of a grate is open. Moving platforms, gates and furniture
 // are separate mechanisms.
 [[nodiscard]] bool cellIsBeamTerrain(
     const Puzzle& puzzle, const GameState& state, GridPosition3 cell);

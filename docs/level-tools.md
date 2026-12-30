@@ -72,7 +72,9 @@ The lines before the board:
     `pink`, `white`, or one like `#20c0ff`. **Everything of one color is linked:**
     plates, levers and buttons drive the gates, pistons and other devices of
     their color, two portals of a color are a pair, and movable things of a
-    color move together. Plates and gates are yellow unless they say otherwise,
+    color move together. **Heroes of one kind and one color move as one** from the
+    start, with one key: `key a  paladin blue`, and then `a` twice on the board.
+    Plates and gates are yellow unless they say otherwise,
     and portals are purple. A gate of the color `red` also opens in red light;
   - `open` for a gate that starts open, `lifting` for one that raises what is in it
     when it closes, `enabled` for a lock plate;
@@ -84,6 +86,8 @@ The lines before the board:
   `minecart on rail stop east-west`. The last can also be what is below:
   `rock on water`, `gate on crumbling floor`, `plate on nothing`. Otherwise
   that is ground. `gate cyan on end` is a goal behind its own gate.
+- `key X  THING under grate` lays a grate over it in the same cell, such as
+  `rock on plate under grate`. A grate over an empty cell is `:`.
 - `fence COLUMN,ROW SIDE` puts a fence on one side of a cell. Columns and rows
   start at 0.
 - A line that starts with `@` goes into the board file as it is. That is the way
@@ -117,7 +121,7 @@ send a finished level through one.
 | `list` | The levels in the Maker. |
 | `export NAME FILE` | Copies one out, as a board or as a drawing. |
 | `save NAME BOARD` | Adds a level to the Maker. |
-| `record NAME MOVES` | Keeps moves that solve a level of the Maker as its solution. |
+| `record NAME MOVES` | Keeps moves that solve a level of the Maker as its solution. A `.solution` file keeps its timing if it solves the level as it is. |
 
 `make` and `check` end with exit code 1 when something is wrong, and every
 command does when a file is. 2 means the words make no sense.

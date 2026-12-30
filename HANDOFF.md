@@ -2590,6 +2590,19 @@ local edits to the bundled campaign under the save directory.
 - A Witch and what she changes places with round a mirror or through a portal
   travel along her line of sight (`rules::witchSight`, `findSwaps` in the
   timeline), not straight across the board.
+- Heroes that move as one from the start share a color in `@objectlink`, on their
+  start cells. `Puzzle::leadingStart` gives the first of a group, and
+  `rules::initialState` makes that one the `controller` of all, as for mirror
+  copies. A group never mixes kinds of heroes, nor heroes with objects: the
+  Maker refuses it, and so does loading.
+- A slide is one action of many legs. A Thief who catches something in it ends that action
+  at the end of the leg under way (`GameplaySession::waitsToCatch`,
+  `ActionScheduler::endAfterLegs`), and the key goes first. What still has
+  momentum goes on as its own action in the causal group of the push, so
+  a key stays one undo. Only a pressed key does this. A restored checkpoint
+  replays such an entry by holding what was caught where the entry leaves it
+  (`replayMatches`). Do not make every hop an action of its own: that changes
+  how existing recordings and undo behave.
 - Time in play has three keys. Run (`playerRunning` of an action plan) makes the
   steps that a hero takes itself shorter and nothing else, so an action keeps
   the speed it started with. Fast and slow time scale the clock of the whole
@@ -2728,15 +2741,27 @@ local edits to the bundled campaign under the save directory.
   `mirrorVerticalFace` tell them apart. `rules::mirrorFaces` gives offsets in
   three dimensions, and `ReflectionRay` and `rules::LightDirection` go up and
   down as well as to the sides. Portals are only asked about on level steps.
-  Light passes every terrain, up and down too. A magic reflection passes only
-  `GrateFloor` cells (`ReflectionBoard::letsThrough`) and cannot end in one;
+  Light passes every terrain, up and down too. A magic reflection passes a
+  grate, whose cell is as open as air, and can end below its bars;
   `rules::platformClosesWay` is what an elevator platform stops of both. A
   reflection can end above the board's top layer and then falls to what is
   below, and cannot end under the bottom one. They are drawn without
   `mirrorModelRotationOffsetRadians`: use `config::mirrorModelRotationOffset`.
-- `GrateFloor` is a solid block to units, and does not bank water
-  (`tileTypeBanksWater`), since it is open below its bars. Files keep it as
-  `@grate` over a plain ground symbol, as `@crumble` is.
+- A grate is a sheet at the top of its cell, and `Puzzle::hasGrate(cell)` is the
+  question to ask. It is a floor for what is in the cell above (`isFloor`) and lets
+  no unit through, up or down, except in green light. `tileTypeIsSolidBlock` is true
+  for `GrateFloor` for the same reason, but its cell admits units
+  (`cellAllowsEntity`). Code that goes up a stack must stop at a grate
+  (`stackAbove`, `stackOnLift`), or units under one get a load they do not carry.
+  It does not bank water (`tileTypeBanksWater`).
+- A grate alone in its cell is that cell's tile, and files keep it as `@grate` over a
+  plain ground symbol, as `@crumble` is. Over a unit, a plate or a conveyor
+  (`tileTypeFitsUnderGrate`) it is a `Puzzle::Fence` with the tile `GrateFloor`
+  and side 2 in its `edgeKey`, written as the same `@grate`.
+  `puzzleRecords::settleGrates` turns one form into the other whenever what is
+  below comes or goes, so no board has two forms and old digests stay.
+- What stands on a mirror that turns pink light up or down goes along that light
+  (`FallingLight::shinesThrough` in `fallTarget`), unless something is at its end.
 - Completion requires every living hero on an End and every End occupied by a
   hero. An End authored one cell above a movable binds to that original
   movable's stable index. `rules::endCell` derives its current cell; an End

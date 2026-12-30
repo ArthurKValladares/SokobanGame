@@ -813,6 +813,12 @@ inline constexpr auto wardrobeCharactersByTile = [] {
     return tileTypeIsStone(type) || type == TileType::Gem || type == TileType::Ice || type == TileType::LilyPad ||
         type == TileType::Tree || tileTypeIsTurret(type) || tileTypeIsMirror(type) || tileTypeIsRobot(type) || tileTypeIsBeamEmitter(type);
 }
+// What an object link can join: movable objects with each other, and heroes that
+// move as one.
+[[nodiscard]] constexpr bool tileTypeCanSyncMoves(TileType type)
+{
+    return tileTypeIsMovableObject(type) || tileTypeIsPlayerStart(type);
+}
 [[nodiscard]] constexpr bool tileTypeOccupiesBoardCell(TileType type)
 {
     return tileTypeIsPlayerStart(type) || type == TileType::Enemy || tileTypeIsMovableObject(type);
@@ -851,7 +857,7 @@ inline constexpr auto wardrobeCharactersByTile = [] {
 }
 [[nodiscard]] constexpr bool tileTypeAllowsEntity(TileType type)
 {
-    return type == TileType::Air || type == TileType::Ladder || tileTypeIsWardrobe(type) ||
+    return type == TileType::Air || type == TileType::GrateFloor || type == TileType::Ladder || tileTypeIsWardrobe(type) ||
         tileTypeIsConveyor(type) || tileTypeIsPlate(type) || tileTypeIsRail(type);
 }
 // Thin floor-level tiles drawn as flat slabs.
@@ -881,6 +887,13 @@ inline constexpr TileRun fenceTiles { TileType::FenceNorth, TileType::FenceWest 
 inline constexpr TileRun portalTiles { TileType::PortalNorth, TileType::PortalWest };
 
 [[nodiscard]] constexpr bool tileTypeIsFence(TileType type) { return fenceTiles.contains(type); }
+
+// What a grate can lie over, in the same cell (Puzzle::Fence). Over nothing at
+// all, the grate is the tile of the cell.
+[[nodiscard]] constexpr bool tileTypeFitsUnderGrate(TileType type)
+{
+    return tileTypeOccupiesBoardCell(type) || tileTypeIsPlate(type) || tileTypeIsConveyor(type);
+}
 [[nodiscard]] constexpr bool tileTypeIsPortal(TileType type) { return portalTiles.contains(type); }
 
 [[nodiscard]] constexpr GridPosition fenceEdgeOffset(TileType type)

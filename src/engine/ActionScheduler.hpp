@@ -115,6 +115,8 @@ public:
             return elapsedSeconds >= 0.0f && elapsedSeconds >= plan.durationSeconds;
         }
 
+        // How many legs it has done. The next one, if there is any, is under way.
+        [[nodiscard]] std::size_t completedLegs() const;
         // State after the last mechanical leg boundary this action crossed.
         // Deferred and not-yet-one-leg actions still report `plan.before`.
         [[nodiscard]] const GameState& stateAtCurrentProgress() const;
@@ -232,6 +234,11 @@ public:
     // Delay only consequences that have not begun, keeping their paths held
     // until they commit instead of expiring on the earlier mechanical clock.
     void delayDeferredConsequences(std::size_t sourceActionId, float extraSeconds);
+
+    // Ends a running action once it has done that many legs, so that somebody can
+    // take over what it moves. Whatever still has momentum then is for the caller
+    // to plan again. Returns when, on the action's own clock.
+    float endAfterLegs(std::size_t actionId, std::size_t legs);
 
     void setStepDurationSeconds(float seconds);
 

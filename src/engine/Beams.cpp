@@ -12,8 +12,7 @@ enum class Meeting : uint8_t { Lit, LitTerrain, Turned, Stopped };
 
 bool isBeamTerrain(TileType tile)
 {
-    return tileTypeIsGround(tile) || tileTypeIsWall(tile) || tile == TileType::CrumblingFloor ||
-        tile == TileType::GrateFloor;
+    return tileTypeIsGround(tile) || tileTypeIsWall(tile) || tile == TileType::CrumblingFloor;
 }
 
 struct MeetingResult {
@@ -48,7 +47,7 @@ MeetingResult meet(
         return {};
     }
     const TileType tile = liveTileAt(puzzle, state, cell);
-    if (isBeamTerrain(tile)) {
+    if (isBeamTerrain(tile) || (direction.vertical() && puzzle.hasGrate(cell))) {
         return { Meeting::LitTerrain };
     }
     if (tileTypeIsGate(tile)) {

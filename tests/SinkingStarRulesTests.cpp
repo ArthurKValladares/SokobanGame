@@ -526,6 +526,83 @@ void testAnEnemyStrikesWhoStandsOnIt()
     CHECK(!after(grate, "R").players[0].dead);
 }
 
+void testUnitsStandUnderAGrate()
+{
+    TEST("a grate is a sheet of bars with room for a unit below it");
+    // Under it and out on the other side, while the rock on it stays.
+    const Puzzle way = boardOf("hero knight\nboard\nC....\nabove\n..:..\nabove\n..R..\n");
+    GameState state = after(way, "RR");
+    CHECK(state.players[0].cell == cell(2, 0, 1));
+    CHECK(rules::settled(way, state).movables[0].cell == cell(2, 0, 3));
+
+    // What stands on the bars is not on the unit below them: it is no load, it
+    // does not go along, and it stays there.
+    const Puzzle stacked = boardOf(
+        "hero knight\nkey r  rock under grate\nboard\nC....\nabove\nr....\nabove\nR....\n");
+    state = after(stacked, "R");
+    CHECK(state.players[0].cell == cell(1, 0, 1));
+    CHECK(!state.players[0].dead);
+    CHECK(state.movables[0].cell == cell(1, 0, 2));
+    CHECK(state.movables[1].cell == cell(0, 0, 3));
+    for (const bool barred : { false, true }) {
+        const Puzzle heavy = boardOf("hero paladin\nkey c  thief" + std::string(barred ? " under grate" : "") +
+            "\nboard\nC.c..\nabove\n..R..\nabove\n..R..\n");
+        CHECK(rules::anyPlayerDead(after(heavy, "R")) != barred);
+    }
+
+    // A push in goes, and a fall ends on the bars.
+    const Puzzle push = boardOf("hero knight\nboard\nCR:..\n");
+    CHECK(after(push, "R").movables[0].cell == cell(2, 0, 1));
+    const Puzzle drop = boardOf("hero knight\nkey r  rock under grate\nboard\n%r.\nabove\n%..\nabove\nC..\n");
+    CHECK(after(drop, "R").players[0].cell == cell(1, 0, 2));
+
+    // Orange light makes the fall longer, and the bars still end it.
+    const Puzzle lit = loadWithBeamPower(boardSketch::parse("hero paladin\nkey o  orange beam emitter west\n"
+        "board\n%.%%\nabove\n%:%%\nabove\n%.%o\nabove\nC...\n"), "orange fall");
+    CHECK(after(lit, "R").players[0].cell == cell(1, 0, 3));
+
+    // No blow lands through the bars, and one does below them.
+    const Puzzle over = boardOf("hero knight\nkey n  enemy under grate\nboard\n%n%\nabove\nC..\n");
+    CHECK(!after(over, "R").players[0].dead);
+    const Puzzle beside = boardOf("hero knight\nkey n  enemy under grate\nboard\nC.n\n");
+    CHECK(after(beside, "R").players[0].dead);
+}
+
+void testNothingRisesThroughAGrate()
+{
+    TEST("a gate that lifts cannot take anything up through a grate");
+    const auto drawing = [](std::string_view middle) {
+        return "hero knight\nkey g  gate open lifting\nkey " + std::string(middle) +
+            "\nboard\nCP...\n..g..\nabove\n.....\n..r..\nabove\n.....\n.....\n";
+    };
+    for (const bool barred : { false, true }) {
+        const Puzzle puzzle = boardOf(drawing(barred ? "r  crystal under grate" : "r  crystal"));
+        GameState state = rules::initialState(puzzle);
+        // One in the gate, and the other on it.
+        state.movables.push_back({ .id = 99, .type = TileType::Rock, .cell = cell(2, 1) });
+        state = rules::settled(puzzle, rules::step(puzzle, state, Right));
+        const auto& inGate = *std::ranges::find(state.movables, 99u, &GameState::Movable::id);
+        CHECK(inGate.dead == barred);
+        CHECK(state.movables[0].cell == cell(2, 1, barred ? 2 : 3));
+    }
+}
+
+void testPinkLightTakesWhatStandsOnAMirror()
+{
+    TEST("pink light that a mirror turns up takes what lands on the mirror");
+    // The hero comes out over the mirror, and goes down the light to the lamp.
+    const std::string_view room =
+        "hero paladin\nkey m  magic mirror up east\nkey p  pink beam emitter west\nboard\n.mC...p\nabove\n.......\n";
+    const auto lit = [](std::string_view drawing) {
+        return loadWithBeamPower(boardSketch::parse(drawing), "lit mirror");
+    };
+    CHECK(after(lit(room), "A").players[0].cell == cell(5, 0, 1));
+    // With something at the other end, the mirror holds them.
+    std::string full(room);
+    full.replace(full.find(".p\nabove"), 2, "Rp");
+    CHECK(after(lit(full), "A").players[0].cell == cell(1, 0, 2));
+}
+
 void testRootsEncloseWhatIsUnderATree()
 {
     TEST("the roots of a tree over a grate enclose the cells below it");
@@ -864,6 +941,163 @@ C.m...
     });
 }
 
+void testHeroesThatMoveAsOne()
+{
+    TEST("two heroes of a kind that are linked take every step together, and become one on one tile");
+    const Puzzle puzzle = boardOf("hero paladin\nkey a  paladin blue\nboard\na...\n....\na.#E\n");
+    const GameState start = rules::initialState(puzzle);
+    CHECK(start.players.size() == 2 && start.players[0].id != start.players[1].id);
+    CHECK(rules::playerControllerId(start, 0) == rules::playerControllerId(start, 1));
+
+    Game game(boardOf("hero paladin\nkey a  paladin blue\nkey b  thief\nboard\na...b\n.....\na.#E.\n"));
+    const EntityId first = game.session.activeHeroController();
+    game.run({ .right = { .pressed = true } }, 0.25f);
+    CHECK(game.session.state().players[0].cell == cell(1, 0));
+    CHECK(game.session.state().players[2].cell == cell(1, 2));
+    // One presses on, and the wall holds the other.
+    game.run({ .right = { .pressed = true } }, 0.25f);
+    CHECK(game.session.state().players[0].cell == cell(2, 0));
+    CHECK(game.session.state().players[2].cell == cell(1, 2));
+    // The two are one stop on the way round the heroes.
+    game.session.cycleActiveHero();
+    CHECK(game.session.activeHeroController() != first);
+    game.session.cycleActiveHero();
+    CHECK(game.session.activeHeroController() == first);
+    GameplaySession restored;
+    CHECK(restored.restore(game.puzzle, game.session.snapshot()));
+    game.run({ .undoPressed = true }, 0.6f);
+    CHECK(game.session.state().players[0].cell == cell(1, 0));
+
+    // Without the link each has its own key presses.
+    const GameState apart = rules::initialState(boardOf("board\nC..\nC..\n"));
+    CHECK(rules::playerControllerId(apart, 0) != rules::playerControllerId(apart, 1));
+    // Only heroes of one kind, and no objects among them.
+    for (const std::string_view wrong : { "key a  paladin blue\nkey b  thief blue\nboard\na.b\n",
+             "key a  paladin blue\nkey b  rock blue\nboard\na.b\n" }) {
+        bool refused = false;
+        try { (void)boardOf(wrong); } catch (const std::exception&) { refused = true; }
+        CHECK(refused);
+    }
+}
+
+void testAPushFailsWhenAHeroStepsOffInTheSameMoment()
+{
+    TEST("what one of two heroes walks off is not pushed by the other in the same moment");
+    // One Paladin stands on the rock, the other beside it, and both go right.
+    const Puzzle puzzle = boardOf("hero paladin\nkey a  paladin blue\nboard\naR..\nabove\n.a..\n");
+    GameState state = rules::initialState(puzzle);
+    state = rules::scopedStep(puzzle, state, Right, {},
+        { .actors = { state.players[0].id, state.players[1].id } });
+    CHECK(state.movables[0].cell == cell(1, 0));
+    CHECK(rules::liveUnitAt(state, cell(0, 0)).has_value());
+}
+
+void testAThiefCatchesWhatSlidesPast()
+{
+    TEST("a Thief drags a stone out of its slide when the key is pressed as it comes");
+    enum class Key { None, Pressed, Held };
+    // Presses the Thief's key when the stone is this far along its row.
+    const auto play = [](Key key, float pressAt, float frame, const auto& finish) {
+        Game game(boardOf("hero knight\nkey r  round rock\nkey t  thief\nboard\n"
+            "Cr=====.#\n===t=====\n===.=====\n===.=====\n"));
+        const auto thief = [&] { return heroIn(game.puzzle, game.session.state(), CharacterType::Thief); };
+        game.run({ .right = { true, true } }, frame);
+        while (rules::playerControllerId(game.session.state(), 0) != thief().controller &&
+            game.session.activeHeroController() != thief().controller) game.session.cycleActiveHero();
+        bool pressed = false;
+        float last = 1.0f;
+        for (int step = 0; step < 4000; ++step) {
+            const float x = game.presentation.movables()[0].renderPosition.x;
+            // Never back, and never a jump.
+            CHECK(x >= last - 0.001f);
+            CHECK(x - last <= 0.35f);
+            last = std::max(last, x);
+            GameplayLoop::InputFrame input;
+            if (key != Key::None && !pressed && x >= pressAt) {
+                input.down = { key == Key::Pressed, true };
+                pressed = true;
+            }
+            game.run(input, frame);
+            if (pressed && !game.session.moving()) break;
+            if (key == Key::None && step > 0 && !game.session.moving()) break;
+        }
+        finish(game);
+    };
+    const auto cells = [](const Game& game) {
+        const auto& state = game.session.state();
+        return std::pair { heroIn(game.puzzle, state, CharacterType::Thief).cell, state.movables[0].cell };
+    };
+    const auto left = std::pair { cell(3, 1), cell(7, 0) };
+    const auto alone = std::pair { cell(3, 2), cell(7, 0) };
+    const auto caught = std::pair { cell(3, 2), cell(3, 1) };
+    play(Key::None, 0.0f, 0.004f, [&](const Game& game) { CHECK(cells(game) == left); });
+    for (const float frame : { 0.004f, 0.001f }) {
+        // On its way into the tile behind the Thief.
+        for (const float at : { 2.1f, 2.5f, 2.9f }) {
+            play(Key::Pressed, at, frame, [&](Game& game) {
+                CHECK(cells(game) == caught);
+                CHECK(!game.session.state().movables[0].sliding);
+                GameplaySession restored;
+                CHECK(restored.restore(game.puzzle, game.session.snapshot()));
+                // One undo for each key.
+                game.run({ .undoPressed = true }, 0.6f);
+                CHECK(heroIn(game.puzzle, game.session.state(), CharacterType::Thief).cell == cell(3, 1));
+                CHECK(game.session.state().movables[0].cell == cell(3, 0));
+                CHECK(restored.restore(game.puzzle, game.session.snapshot()));
+                game.run({ .undoPressed = true }, 0.6f);
+                CHECK(game.session.state() == rules::initialState(game.puzzle));
+            });
+        }
+        // Too early, too late, and only held.
+        play(Key::Pressed, 1.6f, frame, [&](const Game& game) { CHECK(cells(game) == alone); });
+        play(Key::Pressed, 3.4f, frame, [&](const Game& game) { CHECK(cells(game) == alone); });
+        play(Key::Held, 2.5f, frame, [&](const Game& game) { CHECK(cells(game) == alone); });
+    }
+    // The undone catch goes on when somebody acts.
+    play(Key::Pressed, 2.5f, 0.004f, [&](Game& game) {
+        game.run({ .undoPressed = true }, 0.6f);
+        CHECK(!game.session.moving());
+        (void)game.secondsFor({ .left = { true, true } });
+        (void)game.secondsFor({ .down = { true, true } });
+        CHECK(game.session.state().movables[0].cell == cell(3, 1) ||
+            game.session.state().movables[0].cell == cell(7, 0));
+    });
+}
+
+void testWhatIsLeftOfACaughtSlideGoesOn()
+{
+    TEST("the other stones of a slide go on without a stop when one of them is caught");
+    Game game(boardOf("hero knight\nkey k  knight blue\nkey r  round rock\nkey t  thief\nboard\n"
+        "kr=====.#\n===t=====\n===.=====\nkr=====.#\n"));
+    const auto thief = heroIn(game.puzzle, game.session.state(), CharacterType::Thief).controller;
+    game.run({ .right = { true, true } }, 0.002f);
+    while (game.session.activeHeroController() != thief) game.session.cycleActiveHero();
+    bool pressed = false;
+    float last = 1.0f;
+    int still = 0;
+    for (int step = 0; step < 3000; ++step) {
+        const float x = game.presentation.movables()[1].renderPosition.x;
+        still = x > last + 0.0001f || x >= 6.99f ? 0 : still + 1;
+        // Two frames at most, where a leg ends inside one.
+        CHECK(still <= 2);
+        last = x;
+        GameplayLoop::InputFrame input;
+        if (!pressed && game.presentation.movables()[0].renderPosition.x >= 2.5f) {
+            input.down.pressed = input.down.down = pressed = true;
+        }
+        game.run(input, 0.002f);
+        if (pressed && !game.session.moving()) break;
+    }
+    const auto& state = game.session.state();
+    CHECK(state.movables[0].cell == cell(3, 1));
+    CHECK(state.movables[1].cell == cell(7, 3));
+    GameplaySession restored;
+    CHECK(restored.restore(game.puzzle, game.session.snapshot()));
+    game.run({ .undoPressed = true }, 0.6f);
+    game.run({ .undoPressed = true }, 1.5f);
+    CHECK(game.session.state() == rules::initialState(game.puzzle));
+}
+
 } // namespace
 
 int main()
@@ -885,6 +1119,9 @@ int main()
     testTheFirstLayerDoesNotWaitForAKey();
     testNobodyCarriesOnOverAGap();
     testAnEnemyStrikesWhoStandsOnIt();
+    testUnitsStandUnderAGrate();
+    testNothingRisesThroughAGrate();
+    testPinkLightTakesWhatStandsOnAMirror();
     testRootsEncloseWhatIsUnderATree();
     testATurretTurnsWithTheBard();
     testWhatFallsTogetherStaysLevelInASwap();
@@ -896,6 +1133,10 @@ int main()
     testAnEnemyInTheAirDoesNotStrike();
     testWhoStartsUnderFireStartsDead();
     testASwapGoesTheWayTheWitchLooks();
+    testHeroesThatMoveAsOne();
+    testAPushFailsWhenAHeroStepsOffInTheSameMoment();
+    testAThiefCatchesWhatSlidesPast();
+    testWhatIsLeftOfACaughtSlideGoesOn();
 
     if (failures != 0) {
         std::cerr << failures << " of " << checks << " checks failed\n";

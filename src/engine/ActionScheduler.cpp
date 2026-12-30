@@ -1,5 +1,6 @@
 #include "engine/ActionScheduler.hpp"
 
+#include "engine/PresentationTransactionBuilder.hpp"
 #include "engine/StateDelta.hpp"
 
 #include <algorithm>
@@ -87,11 +88,43 @@ void ActionScheduler::delayDeferredConsequences(std::size_t sourceActionId, floa
     if (changed) ++stateRevision_;
 }
 
+float ActionScheduler::endAfterLegs(std::size_t actionId, std::size_t legs)
+{
+    InFlight* action = find(actionId);
+    if (!action || legs == 0 || legs >= action->legs.size()) return 0.0f;
+    const float mechanical = action->legBoundarySeconds(legs);
+    // Platforms can make a leg end later for the eye than for the rules.
+    const float seconds = legs <= action->presentationLegEnds.size()
+        ? action->presentationLegEnds[legs - 1] : mechanical;
+    action->legs.resize(legs);
+    if (action->legDurationsSeconds.size() > legs) action->legDurationsSeconds.resize(legs);
+    if (action->presentationLegEnds.size() > legs) action->presentationLegEnds.resize(legs);
+    action->plan.after = action->legs.back();
+    action->mechanicalDurationSeconds = mechanical;
+    action->plan.durationSeconds = seconds;
+    endTimelineAt(action->plan.presentation, seconds);
+    const auto ofLaterLeg = [&](const auto& cue) { return cue.legIndex >= legs; };
+    std::erase_if(action->turretShots, ofLaterLeg);
+    std::erase_if(action->portalTransits, ofLaterLeg);
+    std::erase_if(action->pistonChanges, ofLaterLeg);
+    std::erase_if(action->lightMoves, ofLaterLeg);
+    // What happens as the last leg ends is still part of it.
+    const auto later = [&](const auto& cue) { return cue.triggerSeconds > seconds + timelineEpsilon; };
+    std::erase_if(action->soundCues, later);
+    std::erase_if(action->feedbackCues, later);
+    ++stateRevision_;
+    return seconds;
+}
+
 const GameState& ActionScheduler::InFlight::stateAtCurrentProgress() const
 {
-    if (elapsedSeconds < 0.0f || legs.empty()) {
-        return plan.before;
-    }
+    const std::size_t done = completedLegs();
+    return done == 0 ? plan.before : legs[done - 1];
+}
+
+std::size_t ActionScheduler::InFlight::completedLegs() const
+{
+    if (elapsedSeconds < 0.0f || legs.empty()) return 0;
 
     std::size_t completedLegs = 0;
     if (mechanicalDurationSeconds <= 0.0f ||
@@ -112,7 +145,7 @@ const GameState& ActionScheduler::InFlight::stateAtCurrentProgress() const
                 std::floor(elapsedSeconds / legDuration)),
             legs.size());
     }
-    return completedLegs == 0 ? plan.before : legs[completedLegs - 1];
+    return completedLegs;
 }
 
 float ActionScheduler::InFlight::legBoundarySeconds(std::size_t completedLegs) const

@@ -659,6 +659,10 @@ void readFence(const Json& record, BoardFile& file)
 void writeFences(const Board& board, Lines& lines)
 {
     for (const Puzzle::Fence& fence : board.fences) {
+        if (fence.tile == TileType::GrateFloor) {
+            lines.push_back(line("grate", { { "cell", json(fence.cell) } }));
+            continue;
+        }
         lines.push_back(line("fence",
             { { "cell", json(fence.cell) }, { "edge", directionNames[fenceTiles.indexOf(fence.tile)] } }));
     }

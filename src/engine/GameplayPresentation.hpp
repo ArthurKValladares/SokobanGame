@@ -150,6 +150,8 @@ public:
     void scheduleRoundRockSkips(
         const Puzzle& puzzle, const GameplaySession::Action& action,
         float elapsedSeconds = 0.0f);
+    // Takes back the ripples that a slide would have made after somebody caught it.
+    void forgetRipplesAfter(const Puzzle& puzzle, const GameplaySession::Action& planned, float seconds);
     void clearWaterRipples();
     void appendWaterRippleRenderData(RenderFrameData& frame) const;
     // Physical horizontal tracks are clipped to supporting ground cells. Each

@@ -474,7 +474,8 @@ struct MirrorFaces {
 [[nodiscard]] std::optional<GridPosition3> treeRootedIn(
     const Puzzle& puzzle, const GameState& state, GridPosition3 cell);
 // Whether an enemy in one cell can hit a hero in the other: beside it with no
-// fence or roots in between, or right above or below it.
+// fence or roots in between, or right above or below it with no
+// grate between.
 [[nodiscard]] bool enemyReaches(
     const Puzzle& puzzle, const GameState& state, GridPosition3 enemy, GridPosition3 hero);
 

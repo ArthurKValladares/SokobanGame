@@ -624,6 +624,24 @@ void testVerticalMirrorsAndGratesRoundTrip()
     CHECK(has(R"(@mirror {"cell":[12,0,1],"facing":"down","kind":"plain"})"));
     CHECK(has(R"(@grate {"cell":[3,0,0]})"));
     CHECK(Puzzle::parseDefinition(lines, "vertical mirrors") == definition);
+
+    // One over a crystal on a plate, and one over an empty cell given as if
+    // something were there.
+    Puzzle::Definition under { .layers = { { "..." }, { "C " + std::string(1, tileTypeToChar(TileType::Crystal)) } } };
+    under.plates = { { .cell = { 2, 0, 1 }, .tile = TileType::PressurePlate } };
+    under.fences = { { .cell = { 1, 0, 1 }, .tile = TileType::GrateFloor },
+        { .cell = { 2, 0, 1 }, .tile = TileType::GrateFloor } };
+    const auto parsed = Puzzle::parseDefinition(Puzzle::serializeDefinition(under), "under a grate");
+    CHECK(parsed.fences == std::vector<Puzzle::Fence>({ { { 2, 0, 1 }, TileType::GrateFloor } }));
+    CHECK(Puzzle::authoredTile(parsed.layers, { 1, 0, 1 }) == TileType::GrateFloor);
+    CHECK(Puzzle::authoredTile(parsed.layers, { 2, 0, 1 }) == TileType::Crystal);
+    CHECK(parsed.plates == under.plates);
+    CHECK(Puzzle::parseDefinition(Puzzle::serializeDefinition(parsed), "again") == parsed);
+    const Puzzle puzzle = Puzzle::loadFromDefinition(parsed, "under a grate");
+    CHECK(!puzzle.hasGrate({ 0, 0, 1 }) && puzzle.hasGrate({ 1, 0, 1 }) && puzzle.hasGrate({ 2, 0, 1 }));
+    checkThrowsContaining([&] {
+        (void)Puzzle::parseDefinition({ R"(@grate {"cell":[1,0,0]})", "@layer 0", "C#" }, "bad grate");
+    }, "needs one of these");
     checkThrowsContaining([&] {
         (void)Puzzle::parseDefinition({ R"(@mirror {"cell":[0,0,0],"kind":"magic","facing":"in"})",
             "@layer 0", "1" }, "bad mirror");

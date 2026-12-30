@@ -261,15 +261,26 @@ bool replayMatches(
         GameState checkpoint = current;
         std::size_t power = 1;
         std::size_t distance = 0;
+        rules::StepScope sliding = scope;
         // The input-driven first step already consumed one unit. Bound work
         // even when a long joint cycle has not repeated within this budget.
         for (std::size_t steps = 1;
              steps < GameplaySession::maxCheckpointReplaySteps &&
                  (plans::anySlideMomentum(current) || falls(current));
              ++steps) {
+            // What was caught out of the slide stays where that was, for the
+            // next entry, while the rest goes on.
+            if (sliding.actors.size() > 1) {
+                std::erase_if(sliding.actors, [&](EntityId id) {
+                    const auto* caught = rules::findUnit(action.after.movables, id);
+                    const auto* now = rules::findUnit(current.movables, id);
+                    return caught && now && caught->sliding && *caught == *now;
+                });
+                if (sliding.actors.empty()) return false;
+            }
             GameState next = falls(current)
                 ? rules::fallWithEvents(puzzle, current).state
-                : rules::scopedStep(puzzle, current, std::nullopt, rates, scope);
+                : rules::scopedStep(puzzle, current, std::nullopt, rates, sliding);
             if (action.after == next) {
                 return true;
             }
@@ -447,6 +458,8 @@ void GameplaySession::clearTransientState()
     failedAmbientAttempt_.valid = false;
     failedFallAttempt_.valid = false;
     midAirSwap_.reset();
+    caughtSlide_.reset();
+    caughtSlides_.clear();
     fallenLayer_.clear();
     pendingCommands_.clear();
     blockedSteps_.clear();
@@ -886,8 +899,67 @@ GameplaySession::StartOutcome GameplaySession::runCommand(
             command.direction == MoveDirection::Down
         ? controls.horizontalMove
         : controls.verticalMove;
-    return tryStartHeldDirection(
+    tryingPressedKey_ = true;
+    const StartOutcome outcome = tryStartHeldDirection(
         puzzle, command.direction, perpendicular, command.controller);
+    tryingPressedKey_ = false;
+    return outcome;
+}
+
+bool GameplaySession::waitsToCatch(const Puzzle& puzzle, MoveDirection input, EntityId controller)
+{
+    const GameState& current = planningState();
+    std::vector<EntityId> pullers;
+    for (std::size_t index = 0; index < current.players.size(); ++index) {
+        const auto& hero = current.players[index];
+        if (!hero.dead && rules::playerControllerId(current, index) == controller &&
+            hero.abilities(puzzle.character()).has(CharacterAbility::Pull)) {
+            pullers.push_back(rules::idAt(current.players, index));
+        }
+    }
+    // One that is still walking is not yet where it would pull from.
+    if (withoutEntitiesInFlight(std::move(pullers)).empty()) return false;
+    for (const ActionScheduler::InFlight& action : scheduler_.inFlight()) {
+        const std::size_t done = action.completedLegs();
+        if (action.elapsedSeconds < 0.0f || action.plan.reversed || done >= action.legs.size()) continue;
+        const GameState& from = stateBeforeLeg(action.plan, action.legs, done);
+        const GameState& to = action.legs[done];
+        const auto arrives = [&](const auto& unit) {
+            const auto* before = rules::findUnit(from.movables, unit.id);
+            return before && before->sliding && rules::isLive(unit) && before->cell != unit.cell;
+        };
+        if (std::ranges::none_of(to.movables, arrives)) continue;
+        GameState arrived = current;
+        StateDelta::between(from, to).applyTo(arrived);
+        const auto step = plans::planPlayerStep(
+            puzzle, arrived, input, stepRates_, stepDurationSeconds_, controller);
+        if (!step || !step->action.playerPulling) continue;
+        const bool catches = std::ranges::any_of(to.movables, [&](const auto& unit) {
+            if (!arrives(unit)) return false;
+            const auto* dragged = rules::findUnit(step->action.after.movables, unit.id);
+            return dragged && dragged->cell != unit.cell;
+        });
+        if (!catches) continue;
+        if (done + 1 < action.legs.size()) {
+            CaughtSlide caught { .planned = action.plan };
+            caughtSlide_ = action.id;
+            caught.endSeconds = scheduler_.endAfterLegs(action.id, done + 1);
+            caughtSlides_.push_back(std::move(caught));
+        }
+        return true;
+    }
+    return false;
+}
+
+bool GameplaySession::resumeCaughtSlide(const Puzzle& puzzle)
+{
+    if (!caughtSlide_ || findInFlight(*caughtSlide_)) return false;
+    caughtSlide_.reset();
+    auto slide = plans::planSlides(puzzle, planningState(),
+        withoutEntitiesInFlight(plans::slidingEntities(planningState())), stepRates_, stepDurationSeconds_);
+    if (!slide) return false;
+    const std::size_t group = continuationCausalGroup(slide->action);
+    return beginUncountedAction(puzzle, std::move(*slide), group) == StartOutcome::Started;
 }
 
 bool GameplaySession::tryStartDuringFall(const Puzzle& puzzle, const Controls& controls)
@@ -981,7 +1053,7 @@ bool GameplaySession::tryStartNextAction(const Puzzle& puzzle, const Controls& c
             // stop draining - the commands behind it are the player's later
             // intentions and must not overtake it.
             pendingCommands_.push_front(command);
-            return false;
+            return resumeCaughtSlide(puzzle);
         }
     }
 
@@ -1309,6 +1381,9 @@ GameplaySession::StartOutcome GameplaySession::tryStartPlayerStep(
             }
         }
     }
+    if (tryingPressedKey_ && moving() && waitsToCatch(puzzle, input, controller)) {
+        return StartOutcome::Refused;
+    }
     const PlanningStamp stamp = planningStamp(puzzle);
     auto& failed = failedPlayerAttempts_[static_cast<std::size_t>(input)];
     if (failed.valid && failed.stamp == stamp && failed.controller == controller) {
@@ -1392,10 +1467,16 @@ GameplaySession::StartOutcome GameplaySession::planPlayerStep(
     // action: two planned separately would each treat the other as scenery
     // standing still, and could be routed through the same cell at the same
     // instant.
+    auto sliders = withoutEntitiesInFlight(plans::slidingEntities(step->action.after));
+    if (caughtSlide_) {
+        // The rest of a slide that was caught does not wait for this step.
+        const auto changed = StateDelta::changedEntityIds(step->action.before, step->action.after);
+        std::erase_if(sliders, [&](EntityId id) { return !contains(changed, id); });
+    }
     std::optional<plans::PlannedAction> slide = plans::planSlides(
         puzzle,
         step->action.after,
-        withoutEntitiesInFlight(plans::slidingEntities(step->action.after)),
+        std::move(sliders),
         stepRates_,
         stepDurationSeconds_);
     const ActionDeferral afterStep {

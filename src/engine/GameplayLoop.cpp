@@ -355,6 +355,10 @@ GameplayLoop::UpdateResult GameplayLoop::update(
                 presentation,
                 presentedThrough, result);
         }
+        for (const auto& caught : session.caughtSlides()) {
+            presentation.forgetRipplesAfter(puzzle, caught.planned, caught.endSeconds);
+        }
+        session.clearCaughtSlides();
         appendReadyTurretShots(session, result.turretShots, result.sounds);
         appendReadySounds(session, result);
         appendReadyFeedback(puzzle, session, presentation, result);

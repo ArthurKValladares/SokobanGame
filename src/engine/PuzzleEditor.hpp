@@ -504,6 +504,11 @@ public:
     [[nodiscard]] const std::vector<Puzzle::LinkColor>& pressurePlateColors() const { return document_.linkColors; }
     [[nodiscard]] std::optional<Vec3> objectLinkColorAt(
         GridPosition3 cell) const;
+    // Whether what is in the cell can be in the object group of that color.
+    // Heroes only go with heroes of their kind, and objects with objects.
+    [[nodiscard]] bool canSyncWith(GridPosition3 cell, Vec3 color) const;
+    // The hero that starts in the cell.
+    [[nodiscard]] std::optional<CharacterType> heroStartingAt(GridPosition3 cell) const;
     // The link color of the pressure plate, device, or linked movable object
     // at `cell`; empty for an unlinked movable object.
     [[nodiscard]] std::optional<Vec3> linkColorAt(GridPosition3 cell) const;
@@ -767,6 +772,7 @@ private:
 
     bool setCellWithRotation(GridPosition3 position, TileType tile, uint32_t quarterTurns);
     bool addFence(Puzzle::Fence fence);
+    void insertFence(Puzzle::Fence fence);
     bool relinkPainted(GridPosition3 cell, TileType tile);
     void updateRecords(GridPosition3 cell, TileChange top, TileChange plate);
     void addElevator(GridPosition3 cell);

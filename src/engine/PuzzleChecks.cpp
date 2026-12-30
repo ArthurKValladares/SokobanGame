@@ -168,10 +168,16 @@ void sortLinkNames(std::vector<Puzzle::LinkGroupName>& groups)
 void sortFences(Puzzle::Definition& board)
 {
     for (const Puzzle::Fence& fence : board.fences) {
-        if (!tileTypeIsFence(fence.tile) || !symbolAt(board.layers, fence.cell)) {
+        const bool grate = fence.tile == TileType::GrateFloor;
+        if ((!tileTypeIsFence(fence.tile) && !grate) || !symbolAt(board.layers, fence.cell)) {
             fail("Fence requires a valid edge and cell inside the board");
         }
+        const TileType below = Puzzle::authoredTile(board.layers, fence.cell);
+        if (grate && below != TileType::Air && !tileTypeFitsUnderGrate(below)) {
+            fail("A grate cannot lie over '", tileTypeName(below), "' in its own cell");
+        }
     }
+    settleGrates(board);
     std::ranges::sort(board.fences, {}, &Puzzle::Fence::edgeKey);
     if (std::ranges::adjacent_find(board.fences, {}, &Puzzle::Fence::edgeKey) != board.fences.end()) {
         fail("Duplicate fence edge");
@@ -215,6 +221,17 @@ void requireGround(const Puzzle::Definition& board)
 }
 
 } // namespace
+
+void settleGrates(Puzzle::Definition& board)
+{
+    std::erase_if(board.fences, [&](const Puzzle::Fence& fence) {
+        if (fence.tile != TileType::GrateFloor) return false;
+        char* symbol = symbolAt(board.layers, fence.cell);
+        const TileType below = symbol ? charToTileType(*symbol).value_or(TileType::Air) : TileType::GrateFloor;
+        if (below == TileType::Air) *symbol = tileTypeToChar(TileType::GrateFloor);
+        return !tileTypeFitsUnderGrate(below);
+    });
+}
 
 void canonicalize(Puzzle::Definition& board)
 {

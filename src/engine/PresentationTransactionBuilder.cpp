@@ -153,6 +153,34 @@ ActionPresentationTimeline PresentationTransactionBuilder::build() const
     return result;
 }
 
+void endTimelineAt(ActionPresentationTimeline& timeline, float seconds)
+{
+    const auto starts = [&](const auto& track) { return track.startSeconds >= seconds - timelineEpsilon; };
+    std::erase_if(timeline.motions, starts);
+    std::erase_if(timeline.controls, starts);
+    const auto partBefore = [&](const auto& track) {
+        const float end = track.startSeconds + track.durationSeconds;
+        return end <= seconds + timelineEpsilon ? 1.0f : (seconds - track.startSeconds) / track.durationSeconds;
+    };
+    for (ActionMotionTrack& motion : timeline.motions) {
+        const float part = partBefore(motion);
+        if (part >= 1.0f) continue;
+        if (!motion.teleport) motion.to = motion.from + (motion.to - motion.from) * part;
+        motion.durationSeconds *= part;
+    }
+    for (ActionControlTrack& control : timeline.controls) {
+        const float part = partBefore(control);
+        if (part >= 1.0f) continue;
+        control.to = control.from + (control.to - control.from) * part;
+        control.durationSeconds *= part;
+    }
+    for (ActionAnimationTrack& track : timeline.animations) {
+        std::erase_if(track.segments, starts);
+        for (ActionAnimationSegment& segment : track.segments) segment.durationSeconds *= partBefore(segment);
+    }
+    timeline.durationSeconds = std::min(timeline.durationSeconds, seconds);
+}
+
 ActionPresentationTimeline concatenateTimelines(
     ActionPresentationTimeline earlier,
     const ActionPresentationTimeline& later,

@@ -38,6 +38,7 @@ bool removePlayer(Puzzle::Definition& definition)
     authored::forEachCell(definition.layers, [&](GridPosition3 cell, char& symbol) {
         if (symbol != tileTypeToChar(TileType::Player)) return;
         eraseAt(definition.tileRotations, cell);
+        eraseAt(definition.objectLinks, cell);
         const auto* covered = recordAt(definition.plates, cell);
         symbol = tileTypeToChar(covered ? covered->tile : TileType::Air);
         eraseAt(definition.plates, cell);

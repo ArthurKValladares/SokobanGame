@@ -130,7 +130,7 @@ SOKOBAN_TEXT(InConnectClickARegularGate, "In Connect, click a regular gate and a
 SOKOBAN_TEXT(PairPortals, "Pair portals")
 SOKOBAN_TEXT(InConnectClickTwoUnpairedPortals, "In Connect, click two unpaired portals. In an overworld, the other portal can be on any visible screen.")
 SOKOBAN_TEXT(SynchronizeObjects, "Synchronize objects")
-SOKOBAN_TEXT(InConnectClickTwoMovableObjects, "In Connect, click two movable objects, such as stones, to put them in one sync group.")
+SOKOBAN_TEXT(InConnectClickTwoMovableObjects, "In Connect, click two movable objects, such as stones, to put them in one sync group. Two heroes of one kind move as one when they are linked.")
 SOKOBAN_TEXT(InspectLinks, "Inspect links")
 SOKOBAN_TEXT(SelectAConnectedTileToHighlight, "Select a connected tile to highlight its links and manage the group from the inspector.")
 SOKOBAN_TEXT(GroupColors, "Group colors")

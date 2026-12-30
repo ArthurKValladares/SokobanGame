@@ -5,6 +5,7 @@
 #include "engine/MotionTracks.hpp"
 #include "engine/ParticleConfig.hpp"
 #include "engine/PhysicalAudio.hpp"
+#include "engine/PresentationTransactionBuilder.hpp"
 #include "engine/RockScratchConfig.hpp"
 #include "engine/StateUnits.hpp"
 #include "engine/TileTypes.hpp"
@@ -111,6 +112,22 @@ void GameplayPresentation::scheduleRoundRockSkips(
             .intensity = 0.75f,
         });
     }
+}
+
+void GameplayPresentation::forgetRipplesAfter(
+    const Puzzle& puzzle, const GameplaySession::Action& planned, float seconds)
+{
+    const auto forget = [&](const std::vector<WaterContact>& contacts) {
+        for (const auto& contact : contacts) {
+            if (contact.triggerSeconds <= seconds + timelineEpsilon) continue;
+            // Only that of this contact is still to come there.
+            const auto pending = std::ranges::find_if(waterRipples_, [&](const auto& ripple) {
+                return ripple.ageSeconds < 0.0f && length(ripple.position - contact.position) < trackEpsilon;
+            });
+            if (pending != waterRipples_.end()) waterRipples_.erase(pending);
+        }
+    };
+    forget(waterSkipContacts(puzzle, planned));
 }
 
 void GameplayPresentation::advanceWaterRipples(float dt)

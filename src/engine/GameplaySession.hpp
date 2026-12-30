@@ -172,6 +172,14 @@ public:
     {
         return scheduler_.inFlight();
     }
+    // A slide that somebody caught before its end: the action as it was planned,
+    // and when it ends now. Effects planned for later than that do not happen.
+    struct CaughtSlide {
+        Action planned;
+        float endSeconds = 0.0f;
+    };
+    [[nodiscard]] const std::vector<CaughtSlide>& caughtSlides() const { return caughtSlides_; }
+    void clearCaughtSlides() { caughtSlides_.clear(); }
     // One action in flight, by the id `tryStart` gave it. Null once it has
     // committed.
     [[nodiscard]] const ActionScheduler::InFlight* findInFlight(
@@ -374,6 +382,12 @@ private:
     // Rules planning sees entities at the last world-step boundary they have
     // reached, while persistence and commits continue to use `state()`.
     [[nodiscard]] const GameState& planningState() const;
+    // Whether a key that was just pressed waits for something to slide the last bit
+    // into reach, as a Thief does who drags a stone that is skipping past. The slide
+    // then ends there, and the key goes before what is left of it.
+    [[nodiscard]] bool waitsToCatch(const Puzzle& puzzle, MoveDirection input, EntityId controller);
+    // What a caught slide leaves moving goes on when the key turns out to have to wait.
+    [[nodiscard]] bool resumeCaughtSlide(const Puzzle& puzzle);
     struct PlanningStamp {
         const Puzzle* puzzle = nullptr;
         uint64_t state = 0;
@@ -409,6 +423,11 @@ private:
     FailedPlanningAttempt failedFallAttempt_;
     // The swap in the air that the falls wait for.
     std::optional<std::size_t> midAirSwap_;
+    // The slide that was last ended early.
+    std::optional<std::size_t> caughtSlide_;
+    std::vector<CaughtSlide> caughtSlides_;
+    // The command that is being tried was pressed, and is not only held.
+    bool tryingPressedKey_ = false;
     // What has fallen a layer or more and has not come down yet. The first layer
     // does not wait for a key.
     std::vector<EntityId> fallenLayer_;

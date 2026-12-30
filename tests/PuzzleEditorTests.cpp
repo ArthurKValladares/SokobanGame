@@ -656,6 +656,51 @@ void testMovableObjectsJoinColorGroupsAndKeepLinksWhenMoved()
     CHECK(loaded.objectLinks().size() == 1);
 }
 
+void testHeroesOfOneKindJoinAGroup()
+{
+    TEST("heroesOfOneKindJoinAGroup");
+    using Kind = PuzzleEditor::LinkEndpointKind;
+    TemporaryProject project;
+    PuzzleEditor editor;
+    editor.enableExplicitLinkEditing();
+    editor.initialize(project.source, project.runtime, {});
+    editor.newDocument(6, 3, false);
+    const GridPosition3 first { 1, 0, 1 }, second { 3, 0, 1 }, thief { 4, 0, 1 }, rock { 5, 0, 1 };
+    const GridPosition3 plate { 1, 2, 1 };
+    CHECK(editor.setCell(first, TileType::Rogue));
+    CHECK(editor.setCell(second, TileType::Rogue));
+    CHECK(editor.setCell(thief, TileType::Thief));
+    CHECK(editor.setCell(rock, TileType::Rock));
+    CHECK(!editor.connectLinkEndpoints({ first, Kind::Object }, { thief, Kind::Object }));
+    CHECK(!editor.connectLinkEndpoints({ first, Kind::Object }, { rock, Kind::Object }));
+    CHECK(editor.objectLinks().empty());
+    CHECK(editor.connectLinkEndpoints({ first, Kind::Object }, { second, Kind::Object }));
+    CHECK(editor.objectLinks().size() == 2);
+    const Vec3 group = editor.objectLinkColorAt(first).value_or(Vec3 {});
+    CHECK(!editor.assignLinkEndpoint({ rock, Kind::Object }, group));
+
+    const auto path = project.source / "puzzles/puzzle0.scr";
+    CHECK_MESSAGE(editor.saveDocument(path), editor.status().c_str());
+    PuzzleEditor loaded = makeEditor(project);
+    CHECK(loaded.loadDocument(path, false));
+    CHECK(loaded.objectLinks() == editor.objectLinks());
+
+    // A move and a resize take the link along; another hero in its place ends it.
+    CHECK(editor.beginMove(second));
+    CHECK(editor.moveObject({ 3, 1, 1 }));
+    CHECK(editor.objectLinkColorAt({ 3, 1, 1 }) == std::optional<Vec3>(group));
+    CHECK(editor.tryUndoEdit());
+    // The plate under a hero is what a click links first.
+    CHECK(editor.setCell(plate, TileType::PressurePlate));
+    CHECK(editor.setCell(plate, TileType::Rogue));
+    CHECK(editor.linkEndpointAt(plate) == PuzzleEditor::LinkEndpoint({ plate, Kind::Source }));
+    CHECK(editor.linkEndpointAt(first) == PuzzleEditor::LinkEndpoint({ first, Kind::Object }));
+    CHECK(editor.setCell(first, TileType::Thief));
+    CHECK(!editor.objectLinkColorAt(first));
+    CHECK(editor.setCell(second, TileType::Air));
+    CHECK(editor.objectLinks().empty());
+}
+
 void testUnitsAndMirrorsStackOnPlates()
 {
     TEST("unitsAndMirrorsStackOnPlates");
@@ -758,6 +803,63 @@ void testUnitsAndMirrorsStackOnPlates()
     // Plates cannot be moved on top of anything.
     CHECK(mover.beginMove({ 3, 1, 1 }));
     CHECK(!mover.moveObject({ 4, 1, 1 }));
+}
+
+void testUnitsGoUnderGrates()
+{
+    TEST("unitsGoUnderGrates");
+    TemporaryProject project;
+    PuzzleEditor editor = makeEditor(project);
+    editor.newDocument(6, 3, false);
+    const GridPosition3 cell { 2, 1, 1 }, other { 4, 1, 1 };
+    const auto top = [&](GridPosition3 at) { return Puzzle::authoredTile(editor.documentLayers(), at); };
+    const auto barred = [&](GridPosition3 at) {
+        return top(at) == TileType::GrateFloor ||
+            contains(editor.fences(), Puzzle::Fence { at, TileType::GrateFloor });
+    };
+    // In either order, and with a plate below the unit.
+    CHECK(editor.setCell(cell, TileType::GrateFloor));
+    CHECK(top(cell) == TileType::GrateFloor && editor.fences().empty());
+    CHECK(editor.setCell(cell, TileType::Rock));
+    CHECK(top(cell) == TileType::Rock && barred(cell));
+    CHECK(editor.setCell(cell, TileType::PressurePlate));
+    CHECK(top(cell) == TileType::Rock && barred(cell) && editor.documentPlateAt(cell) == TileType::PressurePlate);
+    CHECK(editor.setCell(other, TileType::Crystal));
+    CHECK(editor.setCell(other, TileType::GrateFloor));
+    CHECK(top(other) == TileType::Crystal && barred(other));
+    CHECK(!editor.setCell(other, TileType::GrateFloor));
+    CHECK(editor.documentToPuzzle().hasGrate(cell));
+
+    // Saving keeps them, and undo takes one step at a time.
+    const std::filesystem::path path = project.source / "puzzles/puzzle0.scr";
+    CHECK(editor.saveDocument(path));
+    PuzzleEditor loaded = makeEditor(project);
+    CHECK(loaded.loadDocument(path, false));
+    CHECK(loaded.fences() == editor.fences() && loaded.coveredPlates() == editor.coveredPlates());
+    CHECK(editor.tryUndoEdit());
+    CHECK(top(other) == TileType::Crystal && !barred(other));
+    CHECK(editor.tryRedoEdit());
+
+    // A unit moves out from under one and in under another.
+    CHECK(editor.setCell({ 1, 1, 1 }, TileType::GrateFloor));
+    CHECK(editor.beginMove(other));
+    CHECK(editor.moveObject({ 1, 1, 1 }));
+    CHECK(top(other) == TileType::GrateFloor);
+    CHECK(top({ 1, 1, 1 }) == TileType::Crystal && barred({ 1, 1, 1 }));
+
+    // Erasing takes the unit, then the plate, and the grate last. The grate
+    // brush takes only the grate.
+    editor.setSelectedTile(TileType::Rock);
+    CHECK(editor.eraseCell(cell) && top(cell) == TileType::PressurePlate && barred(cell));
+    CHECK(editor.eraseCell(cell) && top(cell) == TileType::GrateFloor && editor.fences().size() == 1);
+    CHECK(editor.eraseCell(cell) && top(cell) == TileType::Air);
+    editor.setSelectedTile(TileType::GrateFloor);
+    CHECK(editor.eraseCell({ 1, 1, 1 }));
+    CHECK(top({ 1, 1, 1 }) == TileType::Crystal && !barred({ 1, 1, 1 }));
+    // Ground takes the whole cell.
+    CHECK(editor.setCell({ 1, 1, 1 }, TileType::GrateFloor));
+    CHECK(editor.setCell({ 1, 1, 1 }, TileType::Ground));
+    CHECK(editor.fences().empty() && top({ 1, 1, 1 }) == TileType::Ground);
 }
 
 void testGemsAndReceiversKeepStacksThroughEditingAndSaving()
@@ -6618,12 +6720,14 @@ int main()
     testColorGroupsBecomeExplicitLinks();
     testExplicitLinksBecomeColorGroupsOnLoad();
     testMovableObjectsJoinColorGroupsAndKeepLinksWhenMoved();
+    testHeroesOfOneKindJoinAGroup();
     testElevatorStopsPersistAndFollowEditorCommands();
     testGateStartOpenIsAnUndoableGateSetting();
     testRedEmitterColorsGateWithoutChangingSignalWires();
     testMinecartRequiresStopAndPersistsRouteDirection();
     testMinecartGateStacksOnRailsAndSurvivesEditing();
     testUnitsAndMirrorsStackOnPlates();
+    testUnitsGoUnderGrates();
     testGemsAndReceiversKeepStacksThroughEditingAndSaving();
     testPowerupsKeepFloorPlacementThroughEditingAndSaving();
     testCrumblingFloorBrushReplacesGroundAndKeepsRotation();

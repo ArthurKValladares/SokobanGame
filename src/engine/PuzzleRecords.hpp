@@ -115,5 +115,8 @@ void upgradeOldBoard(BoardFile& file);
 // written in, so that reading, saving and playing a board agree on one. Fences
 // among the rows become records.
 void canonicalize(Puzzle::Definition& board);
+// Makes each grate that has nothing left below it in its cell the tile of that
+// cell, and drops those over what now fills the cell.
+void settleGrates(Puzzle::Definition& board);
 
 } // namespace sokoban::puzzleRecords

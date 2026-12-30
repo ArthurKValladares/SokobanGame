@@ -28,6 +28,9 @@ bool canHaveGroup(Endpoint endpoint)
     return endpoint.kind != Kind::Portal && endpoint.kind != Kind::GateColor;
 }
 
+constexpr std::string_view heroesStayApart =
+    "Only heroes of one kind can move as one, and not together with objects.";
+
 GroupKind groupKind(Endpoint endpoint)
 {
     return endpoint.kind == Kind::Object ? GroupKind::Object : GroupKind::Device;
@@ -60,6 +63,21 @@ std::optional<Vec3> PuzzleEditor::objectLinkColorAt(GridPosition3 cell) const
     return object ? std::optional(object->color) : std::nullopt;
 }
 
+bool PuzzleEditor::canSyncWith(GridPosition3 cell, Vec3 color) const
+{
+    return std::ranges::all_of(document_.objectLinks, [&](const Puzzle::ObjectLink& link) {
+        return link.cell == cell || !same(link.color, color) ||
+            heroStartingAt(link.cell) == heroStartingAt(cell);
+    });
+}
+
+std::optional<CharacterType> PuzzleEditor::heroStartingAt(GridPosition3 cell) const
+{
+    const TileType tile = authoredTileAt(cell);
+    if (!tileTypeIsPlayerStart(tile)) return std::nullopt;
+    return characterForStartTile(tile, document_.character.value_or(CharacterType::Rogue));
+}
+
 std::optional<Vec3> PuzzleEditor::linkColorAt(GridPosition3 cell) const
 {
     std::optional<Vec3> color = objectLinkColorAt(cell);
@@ -85,11 +103,12 @@ bool PuzzleEditor::setLinkColor(GridPosition3 cell, Vec3 color)
     // targets the visible object, so do not silently recolor what is
     // underneath it.
     const TileType tile = authoredTileAt(cell);
-    const bool movable = tileTypeIsMovableObject(tile);
+    const bool movable = tileTypeCanSyncMoves(tile);
     const auto current = movable ? objectLinkColorAt(cell) : linkColorAt(cell);
     if (!current && !movable && !tileTypeIsPortal(tile)) {
-        return refuse("Only signal sources, devices and movable objects have link colors.");
+        return refuse("Only signal sources, devices, movable objects and heroes have link colors.");
     }
+    if (movable && !canSyncWith(cell, color)) return refuse(heroesStayApart);
     if (current && same(*current, color)) return false;
     return edit([&] {
         const auto recolor = [&](auto& record) {
@@ -118,11 +137,11 @@ bool PuzzleEditor::paintLinkColorAt(GridPosition3 pickedCell)
 {
     if (!overBoard({ pickedCell.x, pickedCell.y, 0 })) return false;
     const auto target = topCell(pickedCell);
-    if (!target || (!linkColorAt(*target) && !tileTypeIsMovableObject(authoredTileAt(*target)) &&
+    if (!target || (!linkColorAt(*target) && !tileTypeCanSyncMoves(authoredTileAt(*target)) &&
             !tileTypeIsPortal(documentPlateAt(*target).value_or(TileType::Air)))) {
         return refuse(
             "The link-color brush paints pressure plates, buttons, levers, gates, rotators, lock plates, pistons, "
-            "minecarts, portals and movable objects.");
+            "minecarts, portals, movable objects and heroes.");
     }
     return setLinkColor(*target, activeLinkColor_);
 }
@@ -245,8 +264,11 @@ std::optional<Endpoint> PuzzleEditor::linkEndpointAt(GridPosition3 cell) const
 {
     if (tileTypeIsMinecart(authoredTileAt(cell))) return LinkEndpoint { cell, Kind::Device };
     for (const auto kind : { Kind::GateColor, Kind::Object, Kind::Source, Kind::Device, Kind::Portal }) {
+        // The plate under a hero is linked more often than the hero is.
+        if (kind == Kind::Object && tileTypeIsPlayerStart(authoredTileAt(cell))) continue;
         if (hasLinkEndpoint({ cell, kind })) return LinkEndpoint { cell, kind };
     }
+    if (hasLinkEndpoint({ cell, Kind::Object })) return LinkEndpoint { cell, Kind::Object };
     return std::nullopt;
 }
 
@@ -260,7 +282,7 @@ bool PuzzleEditor::hasLinkEndpoint(LinkEndpoint endpoint) const
         return top == TileType::Gate || tileTypeIsPiston(top) || tileTypeIsMinecart(top) ||
             tileTypeIsRotator(plate) || tileTypeIsLockPlate(plate);
     case Kind::Portal: return tileTypeIsPortal(plate);
-    case Kind::Object: return tileTypeIsMovableObject(top);
+    case Kind::Object: return tileTypeCanSyncMoves(top);
     case Kind::GateColor: return tileTypeIsBeamEmitter(top) && beamColorForTile(top) == BeamColor::Red;
     }
     return false;
@@ -411,7 +433,8 @@ bool PuzzleEditor::connectLinkEndpoints(LinkEndpoint first, LinkEndpoint second)
     if (are(Kind::Source, Kind::Device)) return wireDevice(first, second);
     if (are(Kind::Device, Kind::Source)) return wireDevice(second, first);
     return refuse(
-        "Connect a source to a device, two portals, two movable objects, or a red beam emitter to a gate.");
+        "Connect a source to a device, two portals, two movable objects, two heroes of one kind, "
+        "or a red beam emitter to a gate.");
 }
 
 bool PuzzleEditor::colorGateRed(LinkEndpoint endpoint)
@@ -448,8 +471,13 @@ bool PuzzleEditor::linkObjects(LinkEndpoint first, LinkEndpoint second)
     if (firstColor && secondColor && same(*firstColor, *secondColor)) {
         return refuse("These objects already share a sync group.");
     }
-    return edit("Linked objects.", [&] {
-        const Vec3 shared = secondColor ? *secondColor : firstColor ? *firstColor : unusedLinkColor();
+    const auto hero = heroStartingAt(first.cell);
+    const Vec3 shared = secondColor ? *secondColor : firstColor ? *firstColor : unusedLinkColor();
+    if (hero != heroStartingAt(second.cell) || !canSyncWith(first.cell, shared) ||
+        !canSyncWith(second.cell, shared)) {
+        return refuse(heroesStayApart);
+    }
+    return edit(hero ? "These heroes move as one." : "Linked objects.", [&] {
         updateLinkEndpoint(first, shared);
         updateLinkEndpoint(second, shared);
         nameNewLinkGroup(GroupKind::Object, shared);
@@ -503,6 +531,7 @@ bool PuzzleEditor::assignLinkEndpoint(LinkEndpoint endpoint, Vec3 color)
     if (!explicitLinkEditing_ || !hasLinkEndpoint(endpoint) || !canHaveGroup(endpoint) ||
         !linkColors::valid(color)) return false;
     if (!hasLinkGroup(groupKind(endpoint), color)) return refuse("Choose an existing group.");
+    if (endpoint.kind == Kind::Object && !canSyncWith(endpoint.cell, color)) return refuse(heroesStayApart);
     const auto current = linkEndpointColor(endpoint);
     return !(current && same(*current, color)) &&
         edit("Assigned to group.", [&] { updateLinkEndpoint(endpoint, color); });

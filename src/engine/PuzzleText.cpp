@@ -114,6 +114,8 @@ void place(const Piece& piece, Puzzle::Definition& board)
     const TileType here = charToTileType(*symbol).value_or(TileType::Air);
     if (tileTypeIsPowerup(piece.tile) && tileTypeCanCoverSurface(here, piece.tile)) {
         board.plates.push_back({ piece.cell, piece.tile });
+    } else if (piece.tile == TileType::GrateFloor && tileTypeFitsUnderGrate(here)) {
+        board.fences.push_back({ piece.cell, piece.tile });
     } else if (here == piece.tile) {
         refuse("has more than one record");
     } else {
@@ -128,6 +130,8 @@ BoardFile readBoard(const Lines& lines)
     if (std::ranges::any_of(file.board.layers, &Lines::empty)) {
         fail("Every layer must contain at least one row");
     }
+    // What is below a grate in its cell has to be there before it.
+    std::ranges::stable_partition(file.pieces, [](const Piece& piece) { return piece.tile != TileType::GrateFloor; });
     for (const Piece& piece : file.pieces) place(piece, file.board);
     upgradeOldBoard(file);
     canonicalize(file.board);
