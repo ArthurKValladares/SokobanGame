@@ -492,7 +492,8 @@ void appendGates(RenderFrameData& frame, const Input& input)
     for (const Puzzle::Gate& gate : input.puzzle.gates()) {
         if (!cellVisible(input, gate.cell)) continue;
         appendGateEffect(frame, gate, input.manifest, 1.0f - gateOpenness(input, gate),
-            input.presentation.worldAnimationTimeSeconds());
+            input.presentation.worldAnimationTimeSeconds(), std::nullopt,
+            rules::isGateGoneForGood(input.puzzle, input.state, gate) ? 0.0f : config::gateOpenFrameOpacity);
     }
 }
 

@@ -45,6 +45,10 @@ inline constexpr float gateEnergyEdgeAlpha = 0.88f;
 inline constexpr float gateEnergyInset = 0.002f;
 inline constexpr float gateEnergyEdgeThickness = 0.075f;
 inline constexpr uint32_t gateEnergyTileCount = 14;
+// The frame alone stays, this strong, where an open gate can close again.
+inline constexpr uint32_t gateOpenFrameTileCount = 12;
+inline constexpr float gateOpenFrameOpacity = 0.45f;
+inline constexpr float gateOpenFrameThickness = 0.035f;
 // Editor opacity of a gate that starts open (closes when its plates are
 // pressed), so it reads as the empty space it is during play.
 inline constexpr float gateStartOpenEditorOpacity = 0.35f;

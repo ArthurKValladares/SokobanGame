@@ -28,9 +28,10 @@ SOKOBAN_TUNABLE_FLOAT(
 SOKOBAN_TUNABLE_FLOAT(
     gameplayTimeTuning, runSpeedMultiplier, 2.0f, 1.0f, 4.0f);
 // How fast time goes while its keys are held.
+inline constexpr float fastTimeScaleMaximum = 8.0f;
 SOKOBAN_TUNABLE_FLOAT(
-    gameplayTimeTuning, fastTimeScale, 3.0f, 1.0f, 8.0f);
+    gameplayTimeTuning, fastTimeScale, 3.0f, 1.0f, fastTimeScaleMaximum);
 SOKOBAN_TUNABLE_FLOAT(
-    gameplayTimeTuning, slowTimeScale, 0.333f, 0.05f, 1.0f);
+    gameplayTimeTuning, slowTimeScale, 0.125f, 0.05f, 1.0f);
 
 } // namespace sokoban::config

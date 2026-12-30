@@ -179,7 +179,7 @@ void testRunningAndTheSpeedOfTime()
     const float drop = fall({});
     CHECK(near(fall({ .runDown = true }), drop));
     CHECK(near(fall({ .fastTimeDown = true }), drop / config::fastTimeScale));
-    CHECK(near(fall({ .runSlowTimeDown = true }), drop / config::slowTimeScale));
+    CHECK(near(fall({ .runSlowTimeDown = true }) * config::slowTimeScale, drop));
 }
 
 void testHeroesMoveHeroes()
@@ -344,6 +344,67 @@ void testTheDruidReachesAlongPinkLight()
     CHECK(game.session.state().players[0].cell == cell(2, 0));
     CHECK(game.session.state().movables[1].type == TileType::Tree ||
         game.session.state().movables[0].type == TileType::Tree);
+}
+
+void testTheDruidDoesNotReachUp()
+{
+    TEST("the Druid changes only what is in front, on the same level");
+    // A crystal that lies still over the cell in front.
+    const Puzzle still = boardOf(R"(hero druid
+key c  crystal
+board
+C..
+above
+.:.
+above
+.c.
+)");
+    const auto stepped = after(still, "R");
+    CHECK(stepped.movables[0].type == TileType::Crystal);
+    CHECK(stepped.players[0].cell == cell(1, 0));
+
+    // The level Test-Fall-Tree. A key that is pressed early waits until the crystal has
+    // come down to the Druid, who does not walk under it into the shaft meanwhile.
+    for (const int early : { 0, 5, 12, 20 }) {
+        Game game(boardOf(R"(hero knight
+key d  druid
+key c  crystal
+board
+%%%%_%%%
+%%%%%%%%
+above
+%%%%.%%%
+...Ed...
+above
+%%%%...E
+........
+above
+C.c.....
+........
+)"));
+        const auto& state = game.session.state();
+        const auto press = [&](GameplayLoop::InputFrame input, int frames) {
+            game.run(input);
+            for (int frame = 1; frame < frames; ++frame) game.run();
+        };
+        // The Druid is lower down and comes first.
+        press({ .cycleHeroPressed = true }, 5);
+        press({ .right = { true, true } }, 40);
+        press({ .right = { true, true } }, 40);
+        CHECK(state.movables[0].cell == cell(3, 0, 4));
+        press({ .right = { true, true } }, 1 + early);
+        game.run({ .cycleHeroPressed = true });
+        press({ .up = { true, true } }, 150);
+        CHECK(state.movables[0].type == TileType::Tree);
+        CHECK(state.movables[0].cell == cell(4, 0, 2));
+        CHECK(heroIn(game.puzzle, state, CharacterType::Druid).cell == cell(4, 1, 2));
+
+        press({ .left = { true, true } }, 60);
+        press({ .cycleHeroPressed = true }, 5);
+        for (int step = 0; step < 4; ++step) press({ .right = { true, true } }, 80);
+        CHECK(!rules::anyPlayerDead(state));
+        CHECK(rules::isAtUnlockedEnd(game.puzzle, state));
+    }
 }
 
 void testAPressedKeyActsDuringAFall()
@@ -723,6 +784,86 @@ CN...
     CHECK(landed.enemies[0].cell == cell(2, 0, 1));
 }
 
+void testWhoStartsUnderFireStartsDead()
+{
+    TEST("a hero who starts in the line of a turret starts dead, and one beside an enemy does not");
+    const auto deadHeroes = [](std::string_view drawing) {
+        const auto state = rules::initialState(boardOf(drawing));
+        return std::ranges::count(state.players, true, &GameState::Player::dead);
+    };
+    CHECK(deadHeroes("hero bard\nkey t  turret east\nboard\nt..C.\n") == 1);
+    // Looking elsewhere, or with a rock or a closed gate in between.
+    CHECK(deadHeroes("hero bard\nkey t  turret west\nboard\nt..C.\n") == 0);
+    CHECK(deadHeroes("hero bard\nkey t  turret east\nboard\nt.RC.\n") == 0);
+    CHECK(deadHeroes("hero bard\nkey t  turret east\nkey g  gate cyan\nkey p  plate cyan\n"
+        "board\nt.gC.\n....p\n") == 0);
+    // The line turns at a mirror.
+    CHECK(deadHeroes("hero bard\nkey t  turret east\nkey m  mirror south-west\n"
+        "board\nt..m\n....\n...C\n") == 1);
+    // Fire does not hurt a Cleric, nor whoever stands beside one.
+    CHECK(deadHeroes("hero cleric\nkey t  turret east\nboard\nt..C.\n") == 0);
+    CHECK(deadHeroes("hero bard\nkey t  turret east\nkey h  cleric\nboard\nt..C.\n...h.\n") == 0);
+    CHECK(deadHeroes("hero bard\nboard\n.NC.\n") == 0);
+    // An enemy in the line is hit as well.
+    CHECK(rules::initialState(boardOf("hero bard\nkey t  turret east\nboard\nt..N.\nC....\n")).enemies[0].dead);
+
+    Game game(boardOf("hero bard\nkey t  turret east\nboard\nt..C.\n"));
+    game.run({ .right = { true, true } }, 0.2f);
+    CHECK(game.session.state().players[0].cell == cell(3, 0));
+}
+
+void testASwapGoesTheWayTheWitchLooks()
+{
+    TEST("a Witch and what she sees in a mirror go round by the mirror, and back on undo");
+    const auto play = [](std::string_view drawing, auto&& onTheWay) {
+        Game game(boardOf(drawing));
+        const auto witchStart = game.session.state().players[0].cell;
+        const auto seen = game.session.state().movables.back().cell;
+        for (const bool undo : { false, true }) {
+            GameplayLoop::InputFrame input;
+            (undo ? input.undoPressed : input.right.pressed) = true;
+            int frames = 0;
+            do {
+                game.run(input, 0.004f);
+                input = {};
+                const Vec3 witch = game.presentation.players()[0].motion.renderPosition;
+                const Vec3 other = game.presentation.movables().back().renderPosition;
+                CHECK_MESSAGE(onTheWay(witch), "the Witch leaves the line of sight");
+                CHECK_MESSAGE(onTheWay(other), "what she sees leaves the line of sight");
+                ++frames;
+            } while (game.session.moving() && frames < 1000);
+            CHECK(frames > 10);
+            CHECK(game.session.state().players[0].cell == (undo ? witchStart : seen));
+            CHECK(game.session.state().movables.back().cell == (undo ? seen : witchStart));
+        }
+    };
+    const auto at = [](float a, float b) { return std::abs(a - b) < 0.01f; };
+    // Test-Witch-Mirror.
+    play(R"(hero witch
+key m  mirror south-west
+key c  crystal
+board
+C.__m
+____.
+____.
+____c
+___E.
+)", [&](Vec3 p) { return at(p.z, 1.0f) && (at(p.y, 0.0f) || at(p.x, 4.0f)); });
+    // Two mirrors.
+    play(R"(hero witch
+key m  mirror south-west
+key n  mirror north-east
+key c  crystal
+board
+C.m...
+......
+..n..c
+)", [&](Vec3 p) {
+        return at(p.z, 1.0f) && ((at(p.y, 0.0f) && p.x < 2.01f) || at(p.x, 2.0f) ||
+            (at(p.y, 2.0f) && p.x > 1.99f));
+    });
+}
+
 } // namespace
 
 int main()
@@ -738,6 +879,7 @@ int main()
     testGatesThatLiftAndGatesOverAGoal();
     testAGateLiftsIntoPinkLight();
     testTheDruidReachesAlongPinkLight();
+    testTheDruidDoesNotReachUp();
     testAPressedKeyActsDuringAFall();
     testAKeyWaitsForWhatIsFallingPast();
     testTheFirstLayerDoesNotWaitForAKey();
@@ -752,6 +894,8 @@ int main()
     testACrystalLampIsACrystalThatShines();
     testActivateBringsSomeoneIntoTheLineOfATurret();
     testAnEnemyInTheAirDoesNotStrike();
+    testWhoStartsUnderFireStartsDead();
+    testASwapGoesTheWayTheWitchLooks();
 
     if (failures != 0) {
         std::cerr << failures << " of " << checks << " checks failed\n";

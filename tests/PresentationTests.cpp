@@ -2121,7 +2121,9 @@ void testRedUnlockShowsStationaryEffortAndAReversibleGateFade()
                 .presentation = presentation, .settings = {},
             });
             const auto energy = std::ranges::find_if(frame.tiles, [&](const auto& tile) {
-                return tile.cell == gateCell && tile.effect == RenderSurfaceEffect::GateEnergy;
+                // The body, not the frame that an open gate keeps.
+                return tile.cell == gateCell && tile.effect == RenderSurfaceEffect::GateEnergy &&
+                    tile.size.x > 0.9f && tile.size.y > 0.9f && tile.height > 0.9f;
             });
             return energy == frame.tiles.end() ? 0.0f : energy->color.w;
         };
@@ -2644,13 +2646,15 @@ void testGateEnergyCubeFadesAndPressurePlateMatchesColor()
         .presentation = openPresentation,
         .settings = {},
     });
+    // Its thin frame stays, so the player can see that there is a gate.
     CHECK(openFrame.particles.empty());
-    CHECK(std::ranges::none_of(
-        openFrame.tiles,
-        [](const RenderFrameData::Tile& tile) {
-            return tile.cell == GridPosition3 { 2, 0, 1 } &&
-                tile.effect == RenderSurfaceEffect::GateEnergy;
-        }));
+    const auto isEnergy = [](const RenderFrameData::Tile& tile) {
+        return tile.cell == GridPosition3 { 2, 0, 1 } && tile.effect == RenderSurfaceEffect::GateEnergy;
+    };
+    CHECK(std::ranges::count_if(openFrame.tiles, isEnergy) == config::gateOpenFrameTileCount);
+    CHECK(std::ranges::none_of(openFrame.tiles, [&](const RenderFrameData::Tile& tile) {
+        return isEnergy(tile) && std::min({ tile.size.x, tile.size.y, tile.height }) > 0.1f;
+    }));
     const auto openPlate = std::ranges::find_if(
         openFrame.tiles,
         [](const RenderFrameData::Tile& tile) {
@@ -2718,7 +2722,8 @@ void testGateWaitsForSlidingRockToPressPlate()
                 .presentation = presentation, .settings = {},
             });
             const auto shell = std::ranges::find_if(frame.tiles, [&](const auto& tile) {
-                return tile.cell == gate && tile.effect == RenderSurfaceEffect::GateEnergy;
+                return tile.cell == gate && tile.effect == RenderSurfaceEffect::GateEnergy &&
+                    tile.size.x > 0.9f && tile.size.y > 0.9f && tile.height > 0.9f;
             });
             const float opacity = shell == frame.tiles.end() ? 0.0f
                 : shell->color.w / config::gateEnergyShellAlpha;
@@ -4674,7 +4679,9 @@ void testTurretMovablesUseTheirModelAndOrientation()
         { "....." },
         { "Cnesw" },
     }, "turret presentation frame");
-    const GameState state = rules::initialState(puzzleBoard);
+    GameState state = rules::initialState(puzzleBoard);
+    // They stand in each other's line.
+    for (auto& turret : state.movables) turret.dead = false;
     GameplayPresentation presentation;
     presentation.resetEntities(state);
 

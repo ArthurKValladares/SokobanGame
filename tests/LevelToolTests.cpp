@@ -291,6 +291,10 @@ void testHiddenPieces()
     CHECK(problems.size() == 1 && problems[0].kind == MakerSession::ProblemKind::HiddenPiece &&
         problems[0].cell == GridPosition3({ 2, 0, 1 }));
     CHECK(MakerSession::problemsOf(boardSketch::parse("board\nC.P.E\n..G..\n")).empty());
+    const auto attacked = MakerSession::problemsOf(
+        boardSketch::parse("hero bard\nkey t  turret east\nboard\nt..C.E\n"));
+    CHECK(attacked.size() == 1 && attacked[0].kind == MakerSession::ProblemKind::StartsDead &&
+        attacked[0].cell == (GridPosition3 { 3, 0, 1 }));
 }
 
 struct Answer {

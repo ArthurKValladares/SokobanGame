@@ -126,6 +126,10 @@ A default enemy gate stays closed while any enemy or turret on the board is aliv
 and opens when all are defeated. Start Open reverses this behavior. Water deaths,
 enemy attacks, and crystallization count as defeat; restoring an enemy from a
 crystal makes it count as alive again. A board with no enemies is already cleared.
+A gate that is open but can shut again keeps a thin frame in its color, so
+that its place can be seen. A gate that stays open for good, such as one
+unlocked by red light, leaves nothing.
+
 Enemy gates use the regular gates' support, obstruction and crushing rules and
 do not use pressure-plate links. Undo and restart restore their state automatically.
 
@@ -187,7 +191,7 @@ the locked gate at the end opens under the hero's feet.
 
 **Run** makes the hero take their own steps in half the time and leaves everything
 else at its usual speed. **Speed up time** makes the whole simulation go three
-times as fast. **Run in slow time** slows it to a third and lets the hero keep
+times as fast. **Run in slow time** slows it to an eighth and lets the hero keep
 running in it, which gives them time to act before something that is falling
 has landed. The factors are under **Tuning > Falling and time**. While a puzzle is
 being played, Ctrl, Shift and Alt no longer turn a movement key into an editor
@@ -1130,7 +1134,8 @@ fences do: nobody and nothing gets in or out there, no blow lands across them, a
 still pass. Up and down stay open. They are there for as long as the tree is. A Druid
 who walks against roots, from inside or outside, turns the tree above into a crystal. A
 Druid turns a tree into a crystal, and a crystal that was never a unit into a
-tree. One made while the crystal is falling stays in the air as a step. The board has a `D` in its
+tree. The Druid changes only what is right in front, on the same level, so a crystal
+that is falling can be changed as it comes past, and the tree stays there in the air as a step. The board has a `D` in its
 cell and a record `@tree {"cell":[x,y,z]}`.
 
 A crystal that fills water is a raft for a Bard: when the Bard moves, it floats on
@@ -1559,7 +1564,8 @@ react as they do to a step. The first layer never waits. After it a key that is 
 goes before the next layer, so it can act on what is passing by; a direction that is
 only held waits for the fall. A pressed direction that can do nothing yet waits too and is
 tried again on every layer, so a Witch who looks at an empty cell swaps with what falls into
-it. Nothing that is in the air is shoved, pulled or walked any
+it. Nobody reaches up or down: what is falling can be used only while it is on the hero's
+own level. Nothing that is in the air is shoved, pulled or walked any
 further before it has come down.
 A hero in the air cannot walk, but can still use its power: a Witch swaps and a Druid
 crystallizes. Everything else that falls waits for a swap in the air, so what falls
@@ -1586,7 +1592,10 @@ come to stand beside each other both die. A turret beside an enemy is destroyed.
 If it points at the enemy, it fires in the same moment and both die. From further
 away a turret shoots first, and an enemy that dies like this strikes nothing.
 An enemy strikes at once, but not while it is falling.
-Units that start a level beside each other fight before the first move.
+Enemies and turrets that start a level beside each other fight before the first move.
+A hero, enemy or turret that starts in the line of a turret starts dead, unless something
+protects it, and the Maker lists such a hero as a problem. A hero that starts beside an
+enemy is safe until one of the two moves.
 
 ### Heroes
 
@@ -1611,8 +1620,7 @@ A Druid has zero push power. Bumping a living hero, enemy or turret transforms i
 place into a crystal rock. A Ranger becomes a round crystal rock that skips
 across water when pushed. Bumping that crystal again restores the original
 unit where the crystal is now. Any other crystal becomes a tree, and a tree a crystal. The Druid
-stays on the original tile. With nothing in the cell ahead, the Druid reaches
-straight up from it to the first unit above.
+stays on the original tile, and changes only what is right in front on the same level.
 
 A Bard is surrounded by a musical aura of 5x5 tiles that reaches two layers
 above and below. Whenever the Bard moves, every hero, enemy and block in that area
@@ -2539,7 +2547,8 @@ The `solution_replay` audit is read-only and runs in the required CI test
 configurations. It fails for missing, stale, malformed, or failing recordings.
 Format 6 records the draft or campaign mode, the controls and elapsed
 simulation time for each frame, and the input count and full mechanical state on
-the first winning frame. The verifier plays the frames through the gameplay loop
+the first winning frame. The time is what passed in the simulation, so fast and slow time
+are already in it, and `q` marks a frame in which the hero runs. The verifier plays the frames through the gameplay loop
 and checks the winner's state, active hero controller and automatic-motion setting.
 
 Each recording has a gameplay digest covering the puzzle layout, characters,

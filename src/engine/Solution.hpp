@@ -22,6 +22,8 @@
 // stores recordings by puzzle ID. Their gameplay digest verifies the content.
 namespace sokoban::solution {
 
+// In a recording `elapsedSeconds` is the time that passed in the simulation, with
+// fast and slow time already in it, and of the keys for time only `runDown` is set.
 struct TimedFrame {
     GameplayLoop::InputFrame input;
     float elapsedSeconds = 0.0f;

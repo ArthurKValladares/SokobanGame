@@ -100,6 +100,8 @@ public:
         UnusedSignalSource,
         // Next to nothing of it shows from the game's own camera.
         HiddenPiece,
+        // A turret shoots it where it starts.
+        StartsDead,
     };
 
     struct Problem {

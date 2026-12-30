@@ -16,6 +16,7 @@
 #include <charconv>
 #include <cmath>
 #include <cstdio>
+#include <iterator>
 #include <sstream>
 #include <stdexcept>
 #include <utility>
@@ -24,7 +25,7 @@ namespace sokoban::solution {
 namespace {
 
 constexpr float maximumTimedFrameSeconds = SimulationTiming::maximumDeltaSeconds *
-    config::simulationSpeedSliderMaximum;
+    config::simulationSpeedSliderMaximum * config::fastTimeScaleMaximum;
 
 bool validFrameDuration(float elapsedSeconds)
 {
@@ -44,7 +45,7 @@ auto frameControls(Frame& input)
         std::pair { 'Z', &input.undoPressed }, std::pair { 'z', &input.undoDown },
         std::pair { 'S', &input.restartPressed }, std::pair { 'C', &input.cycleHeroPressed },
         std::pair { 'I', &input.interactPressed }, std::pair { 'X', &input.dismissPressed },
-        std::pair { 'G', &input.handleGemPressed },
+        std::pair { 'G', &input.handleGemPressed }, std::pair { 'q', &input.runDown },
     };
 }
 
@@ -431,6 +432,16 @@ TimedResult playTimed(const Puzzle& puzzle, std::span<const TimedFrame> frames,
     return { .error = "the timed inputs do not solve the puzzle" };
 }
 
+// What the frame did, so a recording does not depend on how fast the keys for time
+// are when it is played.
+TimedFrame asRecorded(TimedFrame frame)
+{
+    frame.elapsedSeconds *= GameplayLoop::timeScale(frame.input);
+    frame.input.runDown |= frame.input.runSlowTimeDown;
+    frame.input.fastTimeDown = frame.input.runSlowTimeDown = false;
+    return frame;
+}
+
 std::string describeStateMismatch(const TimedRun& expectedRun, const TimedRun& actualRun)
 {
     const auto stateOf = [](const TimedRun& run) {
@@ -463,7 +474,8 @@ Recording recordTimed(
     auto result = playTimed(puzzle, frames, animations, playingDraft);
     if (!result.error.empty()) return { .error = std::move(result.error) };
     const auto usedFrames = frames.first(result.winningFrame);
-    result.run.frames.assign(usedFrames.begin(), usedFrames.end());
+    result.run.frames.reserve(usedFrames.size());
+    std::ranges::transform(usedFrames, std::back_inserter(result.run.frames), asRecorded);
     return {
         .solved = true,
         .solution = {

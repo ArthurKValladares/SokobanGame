@@ -234,6 +234,8 @@ void collectGates(
             continue;
         }
         previous = tile.cell;
+        // An open gate has a frame and no shell, and lights nothing.
+        if (std::min({ tile.size.x, tile.size.y, tile.height }) < 0.5f) continue;
         const float shellAlpha = enemy
             ? config::enemyGateEnergyShellAlpha
             : config::gateEnergyShellAlpha;

@@ -1,8 +1,10 @@
 #include "engine/MakerSession.hpp"
 
 #include "engine/AuthoredRecords.hpp"
+#include "engine/Character.hpp"
 #include "engine/LinkColors.hpp"
 #include "engine/PieceVisibility.hpp"
+#include "engine/Rules.hpp"
 #include "engine/TileTypes.hpp"
 #include "engine/text/MakerText.hpp"
 
@@ -86,6 +88,7 @@ public:
         reportLoose(devices_, ProblemKind::UnwiredDevice, MakerText::NoConnectedSignalSource);
         reportSelectors(nameExists, idExists);
         reportUnlockLinks();
+        reportStartsUnderFire();
         reportHidden();
         return std::move(problems_);
     }
@@ -235,6 +238,24 @@ private:
                                                   : MakerText::AnUnlockLinkDependsOnA));
                     break;
                 }
+            }
+        }
+    }
+
+    void reportStartsUnderFire()
+    {
+        for (const Screen& screen : screens_) {
+            std::optional<Puzzle> puzzle;
+            try {
+                puzzle = Puzzle::loadFromDefinition(screen.definition, "draft");
+            } catch (const std::exception&) {
+                // Play says why it does not load.
+                continue;
+            }
+            for (const auto& hero : rules::initialState(*puzzle).players) {
+                if (!hero.dead) continue;
+                report(ProblemKind::StartsDead, screen.id, hero.cell, trf(MakerText::StartsDead,
+                    { { "hero", characterLocalizedName(hero.character.value_or(puzzle->character())) } }));
             }
         }
     }

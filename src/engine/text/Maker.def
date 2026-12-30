@@ -758,6 +758,7 @@ SOKOBAN_TEXT(BoardWidthHeightLimits, "Board width must be between {minWidth} and
 SOKOBAN_TEXT(DrivesNoDevices, "{tile} drives no devices.")
 SOKOBAN_TEXT(NoConnectedSignalSource, "{tile} has no connected signal source.")
 SOKOBAN_TEXT(HiddenFromTheCamera, "{tile} is hidden from the game's camera.")
+SOKOBAN_TEXT(StartsDead, "{hero} starts in the line of a turret, and starts dead.")
 SOKOBAN_TEXT(NamedPuzzleMissing, "\"{name}\" is missing or cannot be played.")
 SOKOBAN_TEXT(CreatedOverworldScreen, "Created overworld screen {screen}")
 SOKOBAN_TEXT(LayerNumberStart, "Layer {number}  Start")

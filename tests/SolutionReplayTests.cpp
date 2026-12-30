@@ -6,6 +6,8 @@
 #include "TestHarness.hpp"
 
 #include "engine/AtomicFile.hpp"
+#include "engine/BoardSketch.hpp"
+#include "engine/GameplayConfig.hpp"
 #include "engine/GameplayLoop.hpp"
 #include "engine/GameplayRoute.hpp"
 #include "engine/Puzzle.hpp"
@@ -16,12 +18,15 @@
 #include "engine/SolutionPlayback.hpp"
 #include "engine/SolutionStore.hpp"
 #include "engine/TileTypes.hpp"
+#include "engine/Time.hpp"
+#include "engine/UserSettingsConfig.hpp"
 
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -32,6 +37,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 #ifndef SOKOBAN_TEST_SOURCE_DIR
@@ -1092,6 +1098,82 @@ void testCampaignTimedSolveStopsOnWinningCommit()
     CHECK(solution::auditCoverage(campaignRoot, solutions).passed());
 }
 
+void testRecordingsKeepTheTimeThatPassed()
+{
+    TEST("a solve with run, fast time or slow time held plays back, also when they are tuned");
+    // The Witch changes places with the rock while it falls past.
+    const auto definition = boardSketch::parse(R"(hero knight
+key w  witch
+@fence {"cell":[3,0,2],"edge":"east"}
+board
+%%%%..E.E
+above
+%%%w.....
+above
+%%%:.....
+above
+C.R......
+)");
+    const auto board = Puzzle::loadFromDefinition(definition, "falling rock");
+    using Keys = GameplayLoop::InputFrame;
+    constexpr std::array held {
+        &Keys::runDown, &Keys::fastTimeDown, &Keys::runSlowTimeDown };
+    for (const auto key : held) {
+        std::vector<solution::TimedFrame> frames;
+        const auto press = [&](PlayerInput input, float seconds) {
+            auto frame = timedMoves(std::array { input }, 1.0f / 60.0f).front();
+            frame.input.*key = true;
+            // As long in the simulation, whichever key is held.
+            const auto count = static_cast<int>(
+                std::ceil(seconds * 60.0f / GameplayLoop::timeScale(frame.input)));
+            for (int index = 0; index < count; ++index) {
+                frames.push_back(frame);
+                frame.input = {};
+                frame.input.*key = true;
+            }
+        };
+        press(PlayerInput::CycleHero, 0.1f);
+        press(PlayerInput::Right, 0.5f);
+        press(PlayerInput::Right, 0.5f);
+        press(PlayerInput::Right, 0.01f);
+        press(PlayerInput::CycleHero, 0.01f);
+        press(PlayerInput::Right, 1.5f);
+        for (int step = 0; step < 4; ++step) press(PlayerInput::Right, 0.5f);
+        press(PlayerInput::CycleHero, 0.1f);
+        for (int step = 0; step < 6; ++step) press(PlayerInput::Right, 0.8f);
+
+        const auto recording = solution::recordTimed(board, definition, frames, "falling rock");
+        CHECK_MESSAGE(recording.solved, recording.error.c_str());
+        if (!recording.solved) continue;
+        const auto parsed = solution::parse(solution::serialize(recording.solution));
+        CHECK(parsed == recording.solution);
+        for (const auto& frame : parsed.run.frames) {
+            CHECK(!frame.input.fastTimeDown && !frame.input.runSlowTimeDown);
+            CHECK(frame.input.runDown == (key != &Keys::fastTimeDown));
+        }
+        const auto report = solution::replay(board, parsed);
+        CHECK_MESSAGE(report.passed, report.message.c_str());
+#if SOKOBAN_ENABLE_DEBUG_UI
+        const float slow = std::exchange(config::slowTimeScale, 0.1f);
+        const float fast = std::exchange(config::fastTimeScale, 7.0f);
+        CHECK(solution::replay(board, parsed).passed);
+        config::slowTimeScale = slow;
+        config::fastTimeScale = fast;
+#endif
+    }
+
+    // The longest frame there is, with the fastest speed of the game and of the key.
+    solution::TimedFrame longest {
+        .elapsedSeconds = SimulationTiming::maximumDeltaSeconds *
+            config::simulationSpeedSliderMaximum * config::fastTimeScaleMaximum };
+    longest.input.right.pressed = true;
+    const auto walk = Puzzle::loadFromDefinition(coverageWalkDefinition, "coverage walk");
+    const auto recording = solution::recordTimed(
+        walk, coverageWalkDefinition, std::array { longest, longest }, "long frames");
+    CHECK_MESSAGE(recording.solved, recording.error.c_str());
+    CHECK(solution::parse(solution::serialize(recording.solution)) == recording.solution);
+}
+
 void testStoreRejectsIncompleteTimedCapture()
 {
     TEST("the store only publishes a complete timed capture");
@@ -1508,6 +1590,7 @@ int main()
         testPlaybackStepsThroughTheMoves();
         testPlaybackStepsThroughTheCampaign();
         testRecordingsOfAPuzzleAreFound();
+        testRecordingsKeepTheTimeThatPassed();
         testStoreRejectsIncompleteTimedCapture();
         testStoreKeepsOneShortestRecordingPerPuzzle();
         testStorePrefersPassingRecordingsOverShorterInvalidOnes();

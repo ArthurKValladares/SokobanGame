@@ -232,6 +232,7 @@ public:
             forced_ = rules::previewActivation(*puzzle, before_);
         }
         findTeleports();
+        findSwaps();
     }
 
     [[nodiscard]] ActionPresentationTimeline build(std::span<const GridPosition3> pulsedButtons)
@@ -532,11 +533,62 @@ private:
         fall(to);
     }
 
+    // The way of a Witch who changes places with what she sees round a corner,
+    // two points for each stretch and without the jumps through portals.
+    struct Swap {
+        GridPosition3 from {};
+        GridPosition3 to {};
+        std::vector<Vec3> points;
+    };
+
+    void findSwaps()
+    {
+        if (!puzzle_ || !walks_) return;
+        rules::forEachPair(before_.players, after_.players, [&](std::size_t index, const auto& before, const auto&) {
+            const GridPosition3 to = heroWalkedTo(index);
+            if (before.dead || to == before.cell || teleports_[index] ||
+                !before.abilities(puzzle_->character()).has(CharacterAbility::Swap)) return;
+            const auto sight = rules::witchSight(*puzzle_, before_, index, *action_.facingDirection);
+            if (!sight || sight->turns.empty() || sight->cell != to) return;
+            Swap swap { before.cell, to, { toVec3(before.cell) } };
+            const auto mouth = [&](GridPosition3 cell) {
+                return portalMouth(cell, portalEdgeOffset(*puzzle_->plateAt(cell)));
+            };
+            for (const auto& turn : sight->turns) {
+                const bool portal = turn.from != turn.to;
+                swap.points.push_back(portal ? mouth(turn.from) : toVec3(turn.from));
+                swap.points.push_back(portal ? mouth(turn.to) : toVec3(turn.to));
+            }
+            swap.points.push_back(toVec3(to));
+            swaps_.push_back(std::move(swap));
+        });
+    }
+
+    // Both of them go that way, one in each direction, with what they carry.
+    template <rules::Unit T>
+    [[nodiscard]] std::vector<Vec3> swappedStretches(const UnitStep<T>& step) const
+    {
+        for (const Swap& swap : swaps_) {
+            const bool witch = xy(step.before.cell) == xy(swap.from) && xy(step.walkedTo) == xy(swap.to) &&
+                step.before.cell.z >= swap.from.z;
+            if (!witch && (step.before.cell != swap.to || xy(step.walkedTo) != xy(swap.from))) continue;
+            std::vector<Vec3> points = swap.points;
+            if (!witch) std::ranges::reverse(points);
+            const Vec3 offset = toVec3(step.before.cell) - points.front();
+            for (Vec3& point : points) point = point + offset;
+            points.front() = step.from;
+            points.back() = step.to;
+            return points;
+        }
+        return {};
+    }
+
     // The points a unit walks between, two for each stretch, without its jumps
     // through portals.
     template <rules::Unit T>
     [[nodiscard]] std::vector<Vec3> walkedStretches(const UnitStep<T>& step) const
     {
+        if (auto swapped = swappedStretches(step); !swapped.empty()) return swapped;
         std::vector<Vec3> points { step.from };
         if (puzzle_ && transits_) {
             for (const auto& transit : *transits_) {
@@ -890,6 +942,7 @@ private:
     PresentationTransactionBuilder builder_;
     std::optional<rules::MirrorActivationPreview> forced_;
     std::vector<std::optional<BeamColor>> teleports_;
+    std::vector<Swap> swaps_;
     std::vector<Attack> attacks_;
     std::optional<std::vector<char>> clericProtection_;
 };

@@ -2568,6 +2568,10 @@ local edits to the bundled campaign under the save directory.
     for the fall. Two units that change places are the exception. While they
     do, no layer starts (`midAirSwap_`), or what falls together would get out of
     step and lose the cover of what falls beside it.
+  - Heroes act on what is falling only while it is on their own level and in
+    reach (owner, 2026-12-29). For some hours the Druid also reached straight up
+    through any number of layers, which was read out of the saved solutions of
+    that other game; that is gone, and `testTheDruidDoesNotReachUp` keeps it so.
   - A hero in the air cannot walk but can swap and crystallize. A gate that a
     button opened is open for the pulse only, so what falls through it comes all
     the way down in it.
@@ -2576,12 +2580,23 @@ local edits to the bundled campaign under the save directory.
     those `staying_` who would have died. Only the hero's own walk is judged
     like this. A shove, a pull, a Bard, a slide or a belt can still kill one,
     and so can fire and blows.
+- Whoever starts in the line of a turret is dead from the start
+  (`killThoseUnderFire` in `initialState`; owner, 2026-12-30). A hero that starts
+  beside an enemy is not: it still has the first move. Enemies and turrets that
+  fight each other do that as an action. The Maker reports such a hero
+  (`ProblemKind::StartsDead`).
+- An open gate keeps a thin frame (`gateOpenFrameOpacity`), unless it can never
+  close again (`rules::isGateGoneForGood`).
+- A Witch and what she changes places with round a mirror or through a portal
+  travel along her line of sight (`rules::witchSight`, `findSwaps` in the
+  timeline), not straight across the board.
 - Time in play has three keys. Run (`playerRunning` of an action plan) makes the
   steps that a hero takes itself shorter and nothing else, so an action keeps
   the speed it started with. Fast and slow time scale the clock of the whole
   simulation in `GameplayLoop`. The factors are in `GameplayConfig.hpp`. A
-  recorded solution holds the steps of time it was played with, so it needs none
-  of this. While a puzzle is played, `InputState::actionDownInPlay` leaves out
+  recorded solution holds the steps of time that passed in the simulation, with
+  fast and slow time already in them (`asRecorded` in `Solution.cpp`), and of these
+  keys only `q` for running. So tuning the factors breaks no recording. While a puzzle is played, `InputState::actionDownInPlay` leaves out
   what only the editors bind; otherwise Ctrl+S would hide the key that walks
   down.
 - `StateDelta` owns canonical player, movable, and enemy entity order, append,

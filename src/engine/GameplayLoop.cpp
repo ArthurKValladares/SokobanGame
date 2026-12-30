@@ -229,6 +229,12 @@ void seekAllInFlight(
 
 } // namespace
 
+float GameplayLoop::timeScale(const InputFrame& input)
+{
+    return input.runSlowTimeDown ? config::slowTimeScale
+        : input.fastTimeDown ? config::fastTimeScale : 1.0f;
+}
+
 GameplayLoop::UpdateResult GameplayLoop::update(
     const Puzzle& puzzle,
     GameplaySession& session,
@@ -238,8 +244,7 @@ GameplayLoop::UpdateResult GameplayLoop::update(
     bool playingDraft)
 {
     session.setRunning(input.runDown || input.runSlowTimeDown);
-    dt *= input.runSlowTimeDown ? config::slowTimeScale
-        : input.fastTimeDown ? config::fastTimeScale : 1.0f;
+    dt *= timeScale(input);
     UpdateResult result;
     const auto readingAtStart = session.readingLectern();
     const auto appendLecternSounds = [&]() {

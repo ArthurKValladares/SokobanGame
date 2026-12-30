@@ -79,6 +79,9 @@ public:
         float dt,
         bool playingDraft);
 
+    // How much of a second passes in the simulation while one goes by.
+    [[nodiscard]] static float timeScale(const InputFrame& input);
+
     [[nodiscard]] static std::optional<MoveDirection> pressedVertical(
         const InputFrame& input);
     [[nodiscard]] static std::optional<MoveDirection> pressedHorizontal(

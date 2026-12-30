@@ -308,6 +308,7 @@ struct StepResult {
     bool operator==(const StepResult&) const = default;
 };
 
+// Whoever a turret attacks where it starts is dead already.
 [[nodiscard]] GameState initialState(const Puzzle& puzzle);
 // Grant a floor item's power to the living hero occupying it and mark that
 // item collected. Returns whether any item was collected.
@@ -395,6 +396,19 @@ struct HeroMovementTarget {
 // beam asks.
 [[nodiscard]] std::optional<TileType> mirrorTileAt(
     const Puzzle& puzzle, const GameState& state, GridPosition3 cell);
+// A corner in a line of sight, where both cells are that of the mirror, or a
+// portal that it goes through.
+struct SightTurn {
+    GridPosition3 from {};
+    GridPosition3 to {};
+};
+// What a Witch who looks `facing` sees and changes places with, and the way there.
+struct WitchSight {
+    GridPosition3 cell {};
+    std::vector<SightTurn> turns;
+};
+[[nodiscard]] std::optional<WitchSight> witchSight(const Puzzle& puzzle,
+    const GameState& state, std::size_t playerIndex, MoveDirection facing);
 // The same for magic mirrors only, which is what Activate asks. To a
 // reflection a plain mirror is one more solid unit: it reflects nothing,
 // passes nothing on, and blocks a sightline as a rock does.
@@ -540,6 +554,9 @@ struct MirrorFaces {
     const Puzzle& puzzle,
     const GameState& state,
     const Puzzle::Gate& gate);
+// Whether an open gate can never close again.
+[[nodiscard]] bool isGateGoneForGood(
+    const Puzzle& puzzle, const GameState& state, const Puzzle::Gate& gate);
 [[nodiscard]] bool isLockPlateEnabled(
     const Puzzle& puzzle, const GameState& state, const Puzzle::LockPlate& plate);
 // Whether what stands in `cell` is held in place, by an enabled lock plate or

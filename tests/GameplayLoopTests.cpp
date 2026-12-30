@@ -936,8 +936,8 @@ void testTurretShotCueWaitsForMovementToFinish()
 {
     TEST("turretShotCueWaitsForMovementToFinish");
     const Puzzle puzzle = makePuzzle({
-        { "...." },
-        { "e  C" },
+        { "....", "...." },
+        { "e   ", "  C " },
     });
     GameplaySession session;
     session.reset(puzzle);
@@ -949,7 +949,7 @@ void testTurretShotCueWaitsForMovementToFinish()
         puzzle,
         session,
         presentation,
-        { .left = { .pressed = true, .down = true } },
+        { .up = { .pressed = true, .down = true } },
         0.01f,
         false);
     CHECK(moving.turretShots.empty());

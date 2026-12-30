@@ -436,6 +436,7 @@ std::optional<Vec2> MakerController::projectProblem(const WorkspaceFrame& frame)
         case ProblemKind::MissingPlayerStart:
         case ProblemKind::BrokenPuzzleSelector:
         case ProblemKind::HiddenPiece:
+        case ProblemKind::StartsDead:
             break;
         }
         return std::nullopt;

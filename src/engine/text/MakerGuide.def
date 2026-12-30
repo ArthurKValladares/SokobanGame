@@ -57,7 +57,7 @@ SOKOBAN_TEXT(ClericDescription, "A hero immune to attacks who also protects adja
 SOKOBAN_TEXT(ClericPlacement, "Keep allies beside the Cleric on the same layer.")
 SOKOBAN_TEXT(RangerDescription, "A hero who pushes one obstacle and becomes a skipping crystal when crystallized.")
 SOKOBAN_TEXT(DruidDescription, "Bumps heroes, enemies and turrets into crystal form, and bumps those crystals to restore them. Any other crystal becomes a tree, and a tree a crystal.")
-SOKOBAN_TEXT(DruidPlacement, "Leave space for the Druid to approach. The Druid also reaches straight up.")
+SOKOBAN_TEXT(DruidPlacement, "Leave space for the Druid to approach. The Druid only changes what is right in front, on the same level.")
 SOKOBAN_TEXT(EngineerDescription, "Walks through gems and carries several at once, but cannot push or turn without walking.")
 SOKOBAN_TEXT(EngineerPlacement, "Use Pick up / place gem while standing on a gem or an empty gem receiver.")
 SOKOBAN_TEXT(RockDescription, "A pushable block that can hold a pressure plate down.")

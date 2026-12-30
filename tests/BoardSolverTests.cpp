@@ -82,8 +82,8 @@ std::vector<NamedBoard> manyBoards()
     boards.push_back({ "wardrobes", boardOf(
         "key t  wardrobe thief\nkey v  wardrobe bard vertical\nboard\n.....\n.CtR.\n..v..\n.R...\n....E\n") });
     boards.push_back({ "fights", boardOf(
-        "hero bard\nkey n  turret north\nkey w  turret west\nkey g  enemy gate\nboard\n#######\n#N..n.#\n#..#..#\n"
-        "#.N..N#\n#.C.w.#\n###g###\n___E___\n") });
+        "hero bard\nkey t  turret east\nkey g  enemy gate on goal\nboard\n#######\n##N.N.#\n#..#.t#\n"
+        "#.#.C.#\n#N#.t##\n###g###\n_______\n") });
     boards.push_back({ "linked", boardOf("key a  rock red\nboard\n.....\n.Ca..\n..Ra.\n....E\n") });
     std::erase_if(boards, [](const NamedBoard& board) {
         return std::ranges::any_of(board.puzzle.movableTiles(), [](const auto& thing) { return tileTypeIsRobot(thing.type); });

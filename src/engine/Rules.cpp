@@ -894,6 +894,109 @@ bool leadsThroughWardrobe(
     return vertical == (puzzle.tileRotationQuarterTurns(cell) % 2 != 0);
 }
 
+namespace {
+
+// At the start everything has just come into the line of a turret, so whoever
+// stands there starts dead. An enemy strikes only once it or the hero moves, and
+// enemies and turrets that fight each other do that by themselves, as an action
+// (see unitsAtStandoff).
+void killThoseUnderFire(const Puzzle& puzzle, GameState& state)
+{
+    const auto shot = [&](GridPosition3 cell) {
+        return std::ranges::any_of(state.movables, [&](const auto& turret) {
+            const auto direction = turretDirection(turret);
+            return direction && isLive(turret) &&
+                turretHasLineOfSight(puzzle, state, turret.cell, *direction, cell);
+        });
+    };
+    const auto standoff = unitsAtStandoff(puzzle, state);
+    const auto protectedPlayers = clericAttackProtection(puzzle, state);
+    std::vector<UnitAt> victims;
+    for (std::size_t i = 0; i < state.players.size(); ++i) {
+        const auto& hero = state.players[i];
+        if (protectedPlayers[i] || hasAbility(puzzle, hero, CharacterAbility::AttackImmunity)) continue;
+        if (shot(hero.cell)) victims.push_back({ EntityKind::Player, i });
+    }
+    for (std::size_t i = 0; i < state.enemies.size(); ++i) {
+        if (!contains(standoff, idAt(state.enemies, i)) && shot(state.enemies[i].cell)) {
+            victims.push_back({ EntityKind::Enemy, i });
+        }
+    }
+    for (std::size_t i = 0; i < state.movables.size(); ++i) {
+        if (tileTypeIsTurret(state.movables[i].type) && !contains(standoff, idAt(state.movables, i)) &&
+            shot(state.movables[i].cell)) {
+            victims.push_back({ EntityKind::Movable, i });
+        }
+    }
+    for (const UnitAt victim : victims) killUnit(state, victim);
+}
+
+} // namespace
+
+namespace {
+
+// The nearest unit a witch sees, past nothing but open cells. The front of a
+// mirror sends her line on round the corner, as it does light. From behind
+// it is a thing like any other.
+std::optional<UnitAt> visibleUnitForWitch(const Puzzle& puzzle, const GameState& state,
+    std::size_t playerIndex, MoveDirection facing, int stepDistance,
+    std::vector<SightTurn>* turns = nullptr)
+{
+    const UnitAt witch { EntityKind::Player, playerIndex };
+    GridPosition3 current = unitCell(state, witch);
+    LightDirection direction(facing);
+    RayBounds bounds(puzzle);
+    forEachUnit(state, [&](EntityId, const auto& unit) {
+        if (isLive(unit)) bounds.include(unit.cell);
+    });
+    std::vector<std::pair<GridPosition3, LightDirection>> visited;
+    for (;;) {
+        const auto key = std::pair { current, direction };
+        if (contains(visited, key)) {
+            return std::nullopt;
+        }
+        visited.push_back(key);
+        const auto crossing = direction.vertical()
+            ? std::nullopt : puzzle.portalCrossing(current, xy(direction.offset));
+        if (crossing) {
+            if (turns) turns->push_back({ current, crossing->exit });
+            current = crossing->exit;
+            direction = LightDirection({ crossing->direction.x, crossing->direction.y, 0 });
+        } else {
+            current = { current.x + direction.offset.x * stepDistance,
+                current.y + direction.offset.y * stepDistance,
+                current.z + direction.offset.z * stepDistance };
+        }
+        // It goes up and down through grates, as light does.
+        if (!bounds.contains(current) || (!cellAllowsEntity(puzzle, state, current) &&
+                !(direction.vertical() &&
+                    liveTileAt(puzzle, state, current) == TileType::GrateFloor))) {
+            return std::nullopt;
+        }
+        if (const auto turned = turnedByMirror(puzzle, state, current, direction)) {
+            if (turns) turns->push_back({ current, current });
+            direction = *turned;
+            continue;
+        }
+        if (const auto unit = liveUnitAt(state, current); unit && *unit != witch) {
+            return unit;
+        }
+    }
+}
+
+} // namespace
+
+std::optional<WitchSight> witchSight(const Puzzle& puzzle, const GameState& state,
+    std::size_t playerIndex, MoveDirection facing)
+{
+    WitchSight sight;
+    const auto unit = visibleUnitForWitch(puzzle, state, playerIndex, facing,
+        heroStepDistance(puzzle, state, playerIndex), &sight.turns);
+    if (!unit) return std::nullopt;
+    sight.cell = unitCell(state, *unit);
+    return sight;
+}
+
 GameState initialState(const Puzzle& puzzle)
 {
     GameState state;
@@ -948,6 +1051,7 @@ GameState initialState(const Puzzle& puzzle)
         const GameState beforePistons = state;
         applyPistonChanges(puzzle, beforePistons, state);
     }
+    killThoseUnderFire(puzzle, state);
     return state;
 }
 
@@ -1667,6 +1771,17 @@ bool isGateOpen(
     return activated != gate.startOpen;
 }
 
+bool isGateGoneForGood(const Puzzle& puzzle, const GameState& state, const Puzzle::Gate& gate)
+{
+    if (redBeamCanUnlockGate(gate) && contains(state.unlockedGates, gate.cell)) return true;
+    if (!gate.enemyGate || gate.startOpen || !isGateOpen(puzzle, state, gate)) return false;
+    // Who is outside its part of the board can come in, and a crystal can turn back.
+    return std::ranges::none_of(state.enemies, [](const auto& enemy) { return isLive(enemy); }) &&
+        std::ranges::none_of(state.movables, [](const auto& movable) {
+            return isLive(movable) && (tileTypeIsTurret(movable.type) || movable.crystalOrigin);
+        });
+}
+
 bool isLockPlateEnabled(
     const Puzzle& puzzle, const GameState& state, const Puzzle::LockPlate& plate)
 {
@@ -1997,7 +2112,8 @@ UnitSet dropUnsupported(const Puzzle& puzzle, GameState& state, FallImpacts& imp
     return moved;
 }
 
-// The highest hero that carries more than it can push.
+// The highest hero that carries more than it can push. What is above a unit in
+// the air comes down with it and is no load before they land.
 std::optional<UnitAt> overloadedUnit(const Puzzle& puzzle, const GameState& state)
 {
     std::optional<std::size_t> overloaded;
@@ -2008,7 +2124,7 @@ std::optional<UnitAt> overloadedUnit(const Puzzle& puzzle, const GameState& stat
             continue;
         }
         GridPosition3 cell { hero.cell.x, hero.cell.y, hero.cell.z + 1 };
-        if (!liveUnitAt(state, cell)) {
+        if (!liveUnitAt(state, cell) || isFalling(puzzle, state, UnitAt { EntityKind::Player, i })) {
             continue;
         }
         const int capacity = heroAbilities(puzzle, state, i).pushPower;
@@ -2030,7 +2146,8 @@ std::optional<UnitAt> overloadedUnit(const Puzzle& puzzle, const GameState& stat
         const GridPosition3 above { cell.x, cell.y, cell.z + 1 };
         if (isLive(state.enemies[i]) && liveUnitAt(state, above) &&
             liveUnitAt(state, { cell.x, cell.y, cell.z + 2 }) &&
-            !elevatorPlatformAt(puzzle, state, above)) {
+            !elevatorPlatformAt(puzzle, state, above) &&
+            !isFalling(puzzle, state, UnitAt { EntityKind::Enemy, i })) {
             return UnitAt { EntityKind::Enemy, i };
         }
     }
@@ -4712,7 +4829,7 @@ private:
             const auto boarding = lilyPadBoardTarget(playerIndex, direction, status.stepDistance);
             if (!boarding && hasAbility(board_, after_.players[playerIndex], CharacterAbility::Swap)) {
                 status.witchSwapTarget =
-                    visibleUnitForWitch(playerIndex, direction, status.stepDistance);
+                    visibleUnitForWitch(board_, after_, playerIndex, direction, status.stepDistance);
             }
             if (boarding) {
                 status.target = boarding;
@@ -4764,55 +4881,6 @@ private:
         if (edgeBlocksStep(board_, after_, cell, *status.target, unit) &&
             !board_.portalCrossing(cell, directionOffset(*status.intent))) {
             status.target.reset();
-        }
-    }
-
-    // The nearest unit a witch sees, past nothing but open cells. The front of a
-    // mirror sends her line on round the corner, as it does light. From behind
-    // it is a thing like any other.
-    [[nodiscard]] std::optional<UnitAt> visibleUnitForWitch(
-        std::size_t playerIndex,
-        MoveDirection facing,
-        int stepDistance) const
-    {
-        const UnitAt witch { EntityKind::Player, playerIndex };
-        GridPosition3 current = unitCell(after_, witch);
-        LightDirection direction(facing);
-        RayBounds bounds(board_);
-        for (std::size_t i = 0; i < status_.size(); ++i) {
-            const UnitAt unit = unitAt(i);
-            if (isLive(after_, unit)) bounds.include(unitCell(after_, unit));
-        }
-        std::vector<std::pair<GridPosition3, LightDirection>> visited;
-        for (;;) {
-            const auto key = std::pair { current, direction };
-            if (contains(visited, key)) {
-                return std::nullopt;
-            }
-            visited.push_back(key);
-            const auto crossing = direction.vertical()
-                ? std::nullopt : board_.portalCrossing(current, xy(direction.offset));
-            if (crossing) {
-                current = crossing->exit;
-                direction = LightDirection({ crossing->direction.x, crossing->direction.y, 0 });
-            } else {
-                current = { current.x + direction.offset.x * stepDistance,
-                    current.y + direction.offset.y * stepDistance,
-                    current.z + direction.offset.z * stepDistance };
-            }
-            // It goes up and down through grates, as light does.
-            if (!bounds.contains(current) || (!cellAllowsEntity(board_, after_, current) &&
-                    !(direction.vertical() &&
-                        liveTileAt(board_, after_, current) == TileType::GrateFloor))) {
-                return std::nullopt;
-            }
-            if (const auto turned = turnedByMirror(board_, after_, current, direction)) {
-                direction = *turned;
-                continue;
-            }
-            if (const auto unit = liveUnitAt(after_, current); unit && *unit != witch) {
-                return unit;
-            }
         }
     }
 
@@ -5631,8 +5699,7 @@ private:
         }
         if (status.inputDriven && originalMovableCount_ != movableCount_ &&
             abilities.has(CharacterAbility::Crystallize)) {
-            if (const auto attempt =
-                    resolveCrystallize(playerIndex, direction, firstUnitUpFrom(target))) {
+            if (const auto attempt = resolveCrystallize(playerIndex, direction, target)) {
                 return *attempt;
             }
         }
@@ -5872,16 +5939,6 @@ private:
         status.inputDirection = direction;
         applyRiderMoves(riders, origin, target, facePlayer(playerIndex, direction));
         return Attempt::Acted;
-    }
-
-    // A Druid reaches straight up, however far, as long as nothing is between.
-    [[nodiscard]] GridPosition3 firstUnitUpFrom(GridPosition3 cell) const
-    {
-        for (GridPosition3 above = cell; above.z <= static_cast<int>(board_.depth()) &&
-             cellAllowsEntity(board_, after_, above); ++above.z) {
-            if (liveUnitAt(after_, above)) return above;
-        }
-        return cell;
     }
 
     // Turns the unit ahead to crystal, or a crystal back. A crystal that never

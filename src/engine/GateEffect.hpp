@@ -19,18 +19,24 @@ inline void appendGateEffect(
     const AssetManifest& manifest,
     float opacity,
     float animationTimeSeconds,
-    std::optional<Vec3> previewColor = std::nullopt)
+    std::optional<Vec3> previewColor = std::nullopt,
+    // How much of the frame stays when the gate is open, to show where it is.
+    float openFrame = 0.0f)
 {
     opacity = std::clamp(opacity, 0.0f, 1.0f);
-    if (opacity <= 0.001f) {
+    const bool open = opacity <= 0.001f;
+    if (open && openFrame <= 0.0f) {
         return;
     }
+    const float frameOpacity = openFrame + (1.0f - openFrame) * opacity;
 
     const float x = static_cast<float>(gate.cell.x);
     const float y = static_cast<float>(gate.cell.y);
     const float z = static_cast<float>(gate.cell.z);
     const Vec3 tint = gate.enemyGate ? enemyGateColor : previewColor.value_or(gate.color);
     bool drawingFrame = false;
+    // The dark frame of an enemy gate shows against its body only.
+    const bool darkFrame = gate.enemyGate && !open;
     const auto appendEnergyBox = [&](
                                      Vec2 position,
                                      Vec2 size,
@@ -42,17 +48,17 @@ inline void appendGateEffect(
             .position = position,
             .size = size,
             .color = {
-                gate.enemyGate && drawingFrame ? 0.055f : tint.x,
-                gate.enemyGate && drawingFrame ? 0.012f : tint.y,
-                gate.enemyGate && drawingFrame ? 0.075f : tint.z,
-                (gate.enemyGate && drawingFrame ? 1.0f : alpha) * opacity,
+                darkFrame && drawingFrame ? 0.055f : tint.x,
+                darkFrame && drawingFrame ? 0.012f : tint.y,
+                darkFrame && drawingFrame ? 0.075f : tint.z,
+                (darkFrame && drawingFrame ? 1.0f : alpha) * (drawingFrame ? frameOpacity : opacity),
             },
             .baseElevation = baseElevation,
             .height = height,
             .pickable = false,
             .showGrid = false,
             .affectsCameraFit = false,
-            .effect = gate.enemyGate
+            .effect = darkFrame
                 ? (drawingFrame ? RenderSurfaceEffect::Standard : RenderSurfaceEffect::EnemyGateEnergy)
                 : RenderSurfaceEffect::GateEnergy,
         });
@@ -63,7 +69,7 @@ inline void appendGateEffect(
     // The shell fills the cell: a closed gate is a solid block that units
     // stand on, so its top is flush with the layer's other blocks.
     const float shellInset = config::gateEnergyInset;
-    appendEnergyBox(
+    if (!open) appendEnergyBox(
         { x + shellInset, y + shellInset },
         { 1.0f - shellInset * 2.0f, 1.0f - shellInset * 2.0f },
         z + shellInset,
@@ -71,7 +77,7 @@ inline void appendGateEffect(
         gate.enemyGate
             ? config::enemyGateEnergyShellAlpha
             : config::gateEnergyShellAlpha);
-    appendEnergyBox(
+    if (!open) appendEnergyBox(
         { x + 0.12f, y + 0.12f },
         { 0.76f, 0.76f },
         z + 0.12f,
@@ -82,11 +88,13 @@ inline void appendGateEffect(
     // same strongly framed silhouette as the reference energy barriers.
     constexpr float one = 1.0f;
     const float inset = config::gateEnergyInset;
-    const float thickness = config::gateEnergyEdgeThickness;
+    // An open gate's frame is thinner, so it does not look like a shut one.
+    const float thickness = std::lerp(openFrame > 0.0f ? config::gateOpenFrameThickness
+        : config::gateEnergyEdgeThickness, config::gateEnergyEdgeThickness, opacity);
     const float length = one - inset * 2.0f;
     const float farEdge = one - inset - thickness;
     const float upperEdge = z + one - inset - thickness;
-    drawingFrame = gate.enemyGate;
+    drawingFrame = true;
     for (float edgeY : std::array { y + inset, y + farEdge }) {
         appendEnergyBox(
             { x + inset, edgeY },
@@ -123,6 +131,8 @@ inline void appendGateEffect(
                 config::gateEnergyEdgeAlpha);
         }
     }
+
+    if (open) return;
 
     // The texture is now an accent rather than the body of the gate: one
     // softly pulsing bloom per corner, behind the crisp shader-built rails.

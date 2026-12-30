@@ -50,7 +50,7 @@ rules as settled and the findings as the best guess so far.
 | New 14 | two pistons on one plate | 70 | 9 | 40 | 11 | 22 | 49% | none yet |
 | New 15 | linked rocks and portals | 116 | 15 | 49 | 15 | 26 | 83% | great |
 | New 16 | the Bard, a green lamp in crystal and a rock | 110 | 12 | 46 | 29 | 18 | 12% | none yet; its lamp was a plain one before 2026-12-29 |
-| New 17 | the Bard, enemies and turrets that fight each other | 162 | 23 | 36 | 31 | 14 | 62% | made again twice for new rules, [last](#our-levels-under-the-new-rules) for turrets that turn; none yet |
+| New 17 | the Bard, enemies and turrets that fight each other | 145 | 23 | 35 | 22 | 15 | 28% | made again three times for new rules, [last](#our-levels-under-the-new-rules) for turrets that turn; none yet |
 | New 18 | ice, a lever, two lock plates that take turns | 106 | 19 | 65 | 18 | 34 | 62% | none yet |
 | New 19 | linked rocks, a lock plate and its switch | 118 | 16 | 65 | 26 | 34 | 31% | none yet |
 | New 20 | a wardrobe that leads one way (Paladin or Thief) | 99 | 17 | 76 | 24 | 34 | 54% | made again for new rules, none yet |
@@ -204,7 +204,7 @@ used. Four of the test boards did not finish either.
 | --- | --- |
 | New 12 | Had no solution: the Bard's reach is now measured before the step, so the step into the gate takes a rock off its plate. Two loose walls stand elsewhere now, and it works again as hard as before. |
 | New 16 | Had no solution: the Bard has to carry the lamp, and plain lamps do not follow the Bard. It has a Crystal Beam Emitter now, and the old solution works. |
-| New 17 | Was broken: the Bard turns the turrets now, and they shot everybody in 10 moves for 60. It has a new layout with the same pieces. |
+| New 17 | Was broken: the Bard turns the turrets now, and they shot everybody in 10 moves for 60. It has a new layout with the same pieces, and another one since 2026-12-30, because the Bard began in the line of a turret and who begins there is dead: three enemies, two turrets that face east, 35 moves. |
 | Level 4 Screen 4 (puzzle 40) | Had no solution: the Bard took a rock over a channel, and now it sinks. The rock starts on the far bank instead (21 moves, difficulty 26; it was 17 and 29). |
 | New 25 | The old solution fails near its end: the turret that the Paladin shoves over the edge still fires before it falls. Another one works, 67 moves for 65. |
 | New 27 | A way around part of the idea: the Witch can trade places with the Paladin. 31 moves for 39, 5 changes for 7. |
@@ -218,10 +218,10 @@ used. Four of the test boards did not finish either.
 New 12      New 17
 
 ######      #######
-#..RB#      #.>##N#
-##...#      #.#.B.#
-#...P#      #N...N#
-#...##      #...>.#
+#..RB#      ##N.N.#
+##...#      #..#.>#
+#...P#      #.#.B.#
+#...##      #N#.>##
 #P..R#      ###G###
 ##G###
 ```
@@ -236,7 +236,7 @@ The solutions of the levels that kept their boards but need other keys now:
 And of the two that were repaired:
 
 - New 12: `LLDDDDLUURDLRRDRLLLUDRRRLLUUDDD`
-- New 17: `LRDLDULLRDLUUDRRLDRUUDDLRLLRRULRUDDD`
+- New 17, since 2026-12-30: `RLLRRULULLDURRDDDLURDULRDLURDURLDLD`
 
 **The corridor in front of the goal is gone.** A gate can lie on the goal itself. In 27
 levels the goal was behind a gate and nothing else led there: New 10 to 15, 17 to 24, 31, 32,
@@ -609,8 +609,8 @@ New here, and none of our levels uses any of it yet:
   Endpoints 12).
 - **Time during a fall.** A layer takes a moment. The first one never waits, and after it a key
   that is pressed goes before the next (Depth 7, 9, 18, 19, 20 and 22, Endpoints 2). So the
-  Witch can swap with what falls, or in her own fall, the Druid can stop a crystal halfway as a
-  tree, and a hero can use the light of a lamp while it goes by. A key that can do nothing
+  Witch can swap with what falls, or in her own fall, the Druid can stop a crystal as a
+  tree when it comes past on the Druid's own level, and a hero can use the light of a lamp while it goes by. A key that can do nothing
   yet is tried again on every layer. Slow time is the player's tool for it. `solve` does not see such solutions, so play by hand whatever has a
   deeper fall.
 - **A turret that turns.** The Bard aims it by walking (Water 13).
@@ -626,7 +626,7 @@ Changed here, and worth knowing for everyone who knew the old rules:
 | --- | --- | --- |
 | Turret fire, the Witch's sight, magic images | Turn at the front of a mirror, as light does | Stopped by mirrors |
 | Thief, Witch and Bard | Move other heroes too | Moved objects and enemies only |
-| Druid | Turns turrets to crystal too, reaches straight up, and along pink light to where it would take them | Heroes and enemies on the same level |
+| Druid | Turns turrets to crystal too, and reaches along pink light to where it would take them | Heroes and enemies on the same level |
 | Bard | Reaches two layers up and down, pushes nothing, leaves mirrors, gems and lamps (not the Crystal Beam Emitter) | Reached one layer, pushed one block, moved all |
 | What the Bard moves over a gap or water | Falls | Floated |
 | Turret that the Bard moves | Turns to face the way it goes | Kept its direction |

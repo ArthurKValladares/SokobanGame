@@ -39,6 +39,17 @@ GridPosition3 cell(int x, int y, int z)
     return { x, y, z };
 }
 
+// The start with everybody alive, also who stands in the line of a turret and
+// would be dead there.
+GameState startUnharmed(const Puzzle& puzzle)
+{
+    auto state = rules::initialState(puzzle);
+    for (auto& hero : state.players) hero.dead = false;
+    for (auto& enemy : state.enemies) enemy.dead = false;
+    for (auto& movable : state.movables) movable.dead = false;
+    return state;
+}
+
 GameState forcePushState(const Puzzle& puzzle)
 {
     auto state = rules::initialState(puzzle);
@@ -2370,7 +2381,7 @@ void testUnitsFallWhenTheirSupportLeaves()
         // Druid makes of the Knight falls, and the load of the Knight with it.
         const Puzzle puzzle = makePuzzle({ { "....", "...." }, { "....", ". .." },
             { "    ", "e C " }, { "    ", " R  " } }, CharacterType::Druid);
-        auto before = rules::initialState(puzzle);
+        auto before = startUnharmed(puzzle);
         before.players.push_back({ .id = 50, .cell = cell(1, 1, 2),
             .character = CharacterType::Knight, .controller = 50 });
         before.players.push_back({ .id = 51, .cell = cell(1, 0, 2),
@@ -6028,7 +6039,7 @@ void testTurretKillsAPlayerWhoMovesIntoLineOfSight()
         { "...." },
         { "e  C" },
     });
-    const GameState initial = rules::initialState(puzzle);
+    const GameState initial = startUnharmed(puzzle);
 
     // Occupancy alone does not trigger a shot.
     CHECK(rules::step(puzzle, initial) == initial);
@@ -6214,7 +6225,7 @@ void testTurretsReactWhenBlockersLeaveTheirSightlines()
                               std::string(conveyor ? "e v " : "e I ") + target,
                               "     " } },
             }, "exposed turret targets");
-            GameState state = rules::initialState(puzzle);
+            GameState state = startUnharmed(puzzle);
             if (conveyor) {
                 state.movables.push_back({
                     .id = 99, .type = TileType::Ice, .cell = { 2, 1, 1 },
@@ -6253,7 +6264,7 @@ void testTurretsReactWhenBlockersLeaveTheirSightlines()
     const Puzzle unrelated = makePuzzle({
         { ".....", "....." }, { " I   ", "e   C" },
     });
-    GameState state = rules::initialState(unrelated);
+    GameState state = startUnharmed(unrelated);
     state.movables[0].sliding = MoveDirection::Right;
     const auto result = rules::scopedStepWithEvents(
         unrelated, state, std::nullopt, {},
@@ -6301,7 +6312,7 @@ void testTurretDeathsCanOpenAnotherTurretsSightline()
         { ".....", ".....", ".....", "....." },
         { "     ", "e N C", "  I  ", "  n  " },
     });
-    GameState state = rules::initialState(puzzle);
+    GameState state = startUnharmed(puzzle);
     state.movables[1].sliding = MoveDirection::Right;
     const auto result = rules::scopedStepWithEvents(
         puzzle, state, std::nullopt, {},
@@ -6465,7 +6476,7 @@ void testPushedEnemiesFightAsTheyArrive()
     for (const char turret : { 'e', 'w' }) {
         const Puzzle puzzle = makePuzzle({ { "......" },
             { std::string("C") + turret + " N  " } }, CharacterType::Knight);
-        state = rules::initialState(puzzle);
+        state = startUnharmed(puzzle);
         // Turned the other way it would shoot at once.
         if (turret == 'e') state.enemies[0].cell = cell(3, 0, 1);
         after = rules::scopedStep(

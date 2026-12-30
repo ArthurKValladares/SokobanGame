@@ -2197,6 +2197,8 @@ void testWitchInLitTerrainLeavesObjectsStuckInIt()
             GameState before = rules::initialState(puzzle);
             before.players[0].character = CharacterType::Witch;
             before.players[0].cell = cell(2, 2);
+            // It would be in the line of a turret that faces west.
+            before.players[0].dead = false;
             const auto subject = movableAt(before, cell(5, 2));
             const auto witch = before.players[0].id;
             const GameState after = rules::scopedStep(puzzle, before, MoveDirection::Right, {},
