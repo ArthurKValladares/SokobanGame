@@ -1299,10 +1299,11 @@ units when a hero activates it. The plain **Mirror** has a wooden frame around f
 Activate does nothing to it. The back of a mirror of either kind is in the way
 like a rock. A mirror that sinks still turns the light that shines through the water,
 and a Magic Mirror there still reflects what lies in the water with it. A mirror only takes what
-it sees: whoever stands on top of that stays behind and falls. A mirror never holds a hero: it
-breaks under them, and they come down in its place. In water they drown there, which is the one death that
-a hero can walk to, and anything else that comes onto the mirror breaks it too. On land crystals, rocks
-and enemies do stand on a mirror.
+it sees: whoever stands on top of that stays behind and falls. A level mirror, one that
+looks to two sides, never holds a hero: it breaks under them, and they come down in its place. In water
+they drown there, which is the one death that a hero can walk to, and an enemy breaks it there too. On land
+enemies stand on it. A vertical mirror, see below, holds heroes and enemies, on land and in water. Crystals
+and rocks stand on any mirror on land, and break any that lies in water.
 
 The **Crystal Magic Mirror** has a frame of orange crystal and is a magic mirror
 that is organic as well. Other magic mirrors reflect it when they see its back, and turn
@@ -1318,7 +1319,7 @@ else it is a mirror of its kind. Rotate chooses the side. A magic reflection up
 or down needs a way through the floors between, which only a **Grate Floor**
 or a hole gives: ground, crumbling floor and elevator platforms stop it. A unit that
 arrives where there is no floor falls to whatever is below. That can be the
-top of the mirror, which breaks if the unit is a hero.
+top of the mirror, which holds them.
 What stands on a unit that a mirror takes away stays behind and falls. The ghost shows
 where the mirror puts a unit and how it lies there, before it falls. The unit comes out the
 same way, on its side, and then gets up. It can be told to walk meanwhile.

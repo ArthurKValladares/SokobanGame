@@ -3806,17 +3806,17 @@ void testVerticalMirrorsReflectThroughGrates()
         CHECK(!landing(boardWith(up, below, TileType::Ground, hero)));
     for (const auto hero : { cell(0, 1, 3), below })
         CHECK(!landing(boardWith(down, above, TileType::Ground, hero)));
-    // Right under the bars there is room too, but the mirror there breaks under the hero.
-    CHECK(landing(boardWith(up, below, grate, cell(1, 1, 1))) == below);
-    // With no floor there, the hero comes down onto the mirror, which breaks.
-    CHECK(landing(boardWith(up, below, TileType::Air, cell(0, 1, 1))) == below);
+    // Right under the bars there is room too.
+    CHECK(landing(boardWith(up, below, grate, cell(1, 1, 1))) == cell(2, 1, 2));
+    // With no floor there, the hero comes down onto the mirror.
+    CHECK(landing(boardWith(up, below, TileType::Air, cell(0, 1, 1))) == cell(2, 1, 2));
     // The other sides are its back, and a plain mirror reflects light only.
     CHECK(!landing(boardWith(TileType::MagicMirrorUpEast, below, grate, cell(0, 1, 1))));
     CHECK(!landing(boardWith(TileType::PlainMirrorUpWest, below, grate, cell(0, 1, 1))));
     // Past the top of the board, and back from there.
     const auto low = makePuzzle({ { "....." }, { std::string("C ") +
         tileTypeToChar(TileType::MagicMirrorUpWest) + "  " } });
-    CHECK(landing(low) == cell(2, 0, 1));
+    CHECK(landing(low) == cell(2, 0, 2));
     // A grate carries a unit as ground does, and lets a level reflection by.
     const auto walk = makePuzzle({ { std::string(".") + tileTypeToChar(grate) + "." }, { "C  " } });
     CHECK(rules::step(walk, rules::initialState(walk), MoveDirection::Right).players[0].cell == cell(1, 0, 1));

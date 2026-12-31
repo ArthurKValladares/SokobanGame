@@ -178,12 +178,20 @@ void rotateUnit(GameState& state, UnitAt unit, int turns)
     });
 }
 
-// Whether a mirror lies in the water under `cell`. It holds nothing: it breaks, and what
-// came onto it sinks in its place. A mirror on land holds all but heroes.
-bool breaksMirrorIn(const GameState& state, GridPosition3 cell)
+// Whether a mirror lies in the water under `cell` that a unit of that kind breaks: it sinks
+// in the mirror's place. A thing breaks any mirror there. A vertical one holds a hero or an
+// enemy.
+bool breaksMirrorIn(const GameState& state, GridPosition3 cell, EntityKind kind)
 {
     const auto* sunk = fallenMovableAt(state, cell);
-    return sunk != nullptr && tileTypeIsMirror(sunk->type);
+    return sunk != nullptr && tileTypeIsMirror(sunk->type) &&
+        (kind == EntityKind::Movable || !tileTypeIsVerticalMirror(sunk->type));
+}
+
+// On land only heroes break a mirror, and only a level one.
+bool heroBreaks(const GameState::Movable& unit)
+{
+    return tileTypeIsMirror(unit.type) && !tileTypeIsVerticalMirror(unit.type);
 }
 
 void killUnit(GameState& state, UnitAt unit);
@@ -199,7 +207,7 @@ void landUnit(GameState& state, UnitAt unit, const FallResult& fall)
     // A hero comes down into the place of the mirror that broke underfoot.
     if (unit.kind == EntityKind::Player) {
         const auto broken = liveIndexAt(state.movables, fall.cell);
-        if (broken && tileTypeIsMirror(state.movables[*broken].type)) {
+        if (broken && heroBreaks(state.movables[*broken])) {
             killUnit(state, { EntityKind::Movable, *broken });
         }
     }
@@ -541,8 +549,8 @@ private:
 // a fall of two layers has nowhere to end. Only live units occupy a cell: what sank fills
 // the water below its own cell, so a fall ends in that cell and not above it.
 //
-// Nothing about a mirror holds a unit that `breaksMirrors`: it falls on into the
-// mirror's place. The bars of a grate over the mirror do hold it.
+// A level mirror does not hold a hero, who falls on into its place. The bars of a grate
+// over the mirror do. `kind` is what falls.
 //
 // `layers` is how far to follow it. A jump by light counts as one layer.
 template <typename OccupiedBelow>
@@ -553,8 +561,8 @@ FallResult fallTarget(
     OccupiedBelow occupiedBelow,
     FallingLight light,
     int layers,
-    bool floats = false,
-    bool breaksMirrors = false)
+    EntityKind kind,
+    bool floats = false)
 {
     GridPosition3 current = position;
     // Where this drop began: at `position`, or at the end of a pink beam.
@@ -568,8 +576,8 @@ FallResult fallTarget(
             (cellAllowsEntity(puzzle, state, target) || light.admits(current, target));
     };
     const auto breaksUnderfoot = [&](GridPosition3 below) {
-        const auto mirror = breaksMirrors ? liveIndexAt(state.movables, below) : std::nullopt;
-        return mirror && tileTypeIsMirror(state.movables[*mirror].type);
+        const auto mirror = kind == EntityKind::Player ? liveIndexAt(state.movables, below) : std::nullopt;
+        return mirror && heroBreaks(state.movables[*mirror]);
     };
     const auto occupiedFloor = [&](GridPosition3 below) {
         return occupiedBelow(below) && !breaksUnderfoot(below);
@@ -645,7 +653,7 @@ FallResult fallTarget(
             return {
                 .cell = current,
                 .fallen = !floats && light.stepDistance(current) <= 1 &&
-                    (isUnfilledWater(puzzle, state, current) || breaksMirrorIn(state, current)),
+                    (isUnfilledWater(puzzle, state, current) || breaksMirrorIn(state, current, kind)),
                 .jumps = std::move(jumps),
             };
         }
@@ -653,8 +661,8 @@ FallResult fallTarget(
             if (goesOverSupport()) continue;
             return { .cell = current, .jumps = std::move(jumps) };
         }
-        // Nothing holds it, so it falls from here. A mirror that breaks underfoot takes
-        // its light with it, unless that mirror has just put the unit there.
+        // Nothing holds it, so it falls from here. Light does not take a hero who walks
+        // onto a mirror that breaks, only one whom a mirror has just put there.
         const auto end = breaksUnderfoot(below) && !light.tumblesIn(current) ? std::nullopt : pinkEnd();
         if (end && !end->lethal && !open(end->cell)) {
             return { .cell = current, .jumps = std::move(jumps), .held = true };
@@ -697,7 +705,7 @@ FallResult unprotectedPlayerFallTarget(
     return fallTarget(puzzle, state, position, [&](GridPosition3 below) {
         return liveIndexAt(state.movables, below) || liveIndexAt(state.enemies, below) ||
             liveIndexAt(state.players, below, playerIndex);
-    }, FallingLight(puzzle, state, { EntityKind::Player, playerIndex }), layers, false, true);
+    }, FallingLight(puzzle, state, { EntityKind::Player, playerIndex }), layers, EntityKind::Player);
 }
 
 FallResult playerFallTarget(
@@ -737,7 +745,7 @@ FallResult movableFallTarget(const Puzzle& puzzle, const GameState& state,
     return fallTarget(puzzle, state, position, [&](GridPosition3 below) {
         return liveIndexAt(state.movables, below, movableIndex) ||
             liveIndexAt(state.players, below) || liveIndexAt(state.enemies, below);
-    }, FallingLight(puzzle, state, { EntityKind::Movable, movableIndex }), layers, floats);
+    }, FallingLight(puzzle, state, { EntityKind::Movable, movableIndex }), layers, EntityKind::Movable, floats);
 }
 
 FallResult enemyFallTarget(
@@ -750,7 +758,7 @@ FallResult enemyFallTarget(
     return fallTarget(puzzle, state, position, [&](GridPosition3 below) {
         return liveIndexAt(state.enemies, below, enemyIndex) ||
             liveIndexAt(state.movables, below) || liveIndexAt(state.players, below);
-    }, FallingLight(puzzle, state, { EntityKind::Enemy, enemyIndex }), layers);
+    }, FallingLight(puzzle, state, { EntityKind::Enemy, enemyIndex }), layers, EntityKind::Enemy);
 }
 
 FallResult unitFallTarget(const Puzzle& puzzle, const GameState& state, UnitAt unit,
@@ -7394,7 +7402,7 @@ bool walkedToDeath(const Puzzle& puzzle, const GameState& state, EntityId hero)
         if (!falling) return false;
         const FallResult fall = nextFall(puzzle, later, *falling);
         // They do step onto a mirror that will not hold them.
-        if (!fall.supported || fall.fallen) return !fall.fallen || !breaksMirrorIn(later, fall.cell);
+        if (!fall.supported || fall.fallen) return !fall.fallen || !breaksMirrorIn(later, fall.cell, EntityKind::Player);
         if (fall.restsAt(unitCell(later, *falling))) return false;
         const GameState before = later;
         dropOneLayer(puzzle, before, later, {});

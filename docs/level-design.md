@@ -255,7 +255,7 @@ there.
 
 All of this is from making New 31 to 39, which have no verdict yet.
 
-- **A mirror is a step.** Whoever stands next to it without bars above comes out on top of
+- **An upward mirror is a step.** Whoever stands next to it without bars above comes out on top of
   it, one layer higher, and can walk from there over anything one tile high. So a gate on the way out is
   two tiles high wherever a hero could get beside it with a mirror.
 - **Two layers of ground make an upstairs that needs the bars, one makes a ledge that needs
@@ -362,8 +362,8 @@ Their saved solutions have 94 moves and 32 changes in the middle, against 67 and
   this.
 - **The idea is needed.** Forbid it and solve again. No solution may be left.
   `needs` does this for pieces, floors and what heroes can do. In a level with a magic mirror near
-  water, look at the mirror itself: pushed in, it goes on throwing what lies in the water, though nobody can
-  stand on it.
+  water, look at the mirror itself: pushed in, it goes on throwing what lies in the water.
+  No hero can stand on a level one, and one that looks up is a floor there.
 - **Timing is not a way around it.** Where something falls more than one layer, or slides past a Thief,
   a key at the right moment can do more than `solve` knows. The same goes for a magic mirror and
   a stone that skips past it, and for a lily pad that drifts by. Play such a level by hand with slow
@@ -427,8 +427,8 @@ mechanics in the levels here". [sinking-star-checks.md](sinking-star-checks.md) 
   pushes nothing. An enemy that is turned back does not strike before the next move.
 - Linked things each move if they can. When one is blocked the others still
   move, which is how the distance between them changes.
-- A hero does not walk over an edge or into water, except onto a mirror that has sunk. Anything else can take
-  them there.
+- A hero does not walk over an edge or into water, except onto a level mirror that has sunk. Anything else can
+  take them there.
 - A thing that falls onto a hero, an enemy or a turret kills it.
 
 **Enemies and turrets**
@@ -457,8 +457,10 @@ mechanics in the levels here". [sinking-star-checks.md](sinking-star-checks.md) 
   arrive on top of them. Beams go the same way as the heroes.
 - What such a mirror moves comes out lying down and falls to its feet, even on a floor. Pink light that
   goes up or down there takes it along. Whoever walks into the same light on a mirror stays.
-- A magic mirror that is pushed into water goes on working for what lies in the water with it. It is no floor:
-  whoever steps onto it and whatever is pushed onto it breaks it and sinks. A mirror on land holds.
+- A level mirror, plain, magic or crystal, breaks under a hero, on land and in water. On land the hero comes
+  down in its place, in water they are lost. A mirror that looks up or down holds a hero. (the owner, 2026-12-31)
+- A magic mirror that is pushed into water goes on working for what lies in the water with it. Something
+  pushed onto it breaks it and sinks.
 - A mirror throws only what it sees. Who stands on top of that stays behind and falls, into the water if a
   crystal in the water was thrown, unless a second mirror one layer up throws them too.
 - A mirror takes a skipping stone in the middle of its skip, and the stone skips on the way the glass turned

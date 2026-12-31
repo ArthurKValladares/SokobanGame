@@ -2787,11 +2787,11 @@ local edits to the bundled campaign under the save directory.
   came out, that is a fall for vertical pink light even with a floor below
   (`FallingLight::tumblesIn` in `fallTarget`), if the end of the light is free. The next layer of falling ends
   it, and `standUpAtRest` ends it at once for whatever no light takes along. It is saved, as a
-  checkpoint can be made in between. A thing or an enemy that comes into such light on a standing
-  mirror stays. A hero who walks there breaks the mirror, and its light with it. Over a mirror sunk in
-  water, light takes them (`shinesThrough`).
-- A mirror breaks under a hero, on land too (`breaksMirrors` in `fallTarget`, `landUnit`), since 2026-12-31, at
-  the owner's word: the hero comes down in its place. Things and enemies stand on a mirror on land.
+  checkpoint can be made in between. Whoever walks into such light on a standing mirror stays;
+  over a mirror sunk in water, light takes them (`shinesThrough`).
+- A level mirror breaks under a hero, on land and in water (`heroBreaks` and `breaksMirrorIn`), since 2026-12-31,
+  at the owner's word: the hero comes down in its place. A vertical mirror holds heroes and enemies. Things
+  stand on any mirror on land, and break any in water.
 - `MirrorEntityPreview::destination` is the cell of the image, at the end of the beam. Where the unit
   ends after a fall is in `after`. `axes` are the images of x, y and up. The ghost and the unit are drawn
   with the heading and the head of the image (`overturnedBy` in RenderFrameBuilder.cpp), turned about the
