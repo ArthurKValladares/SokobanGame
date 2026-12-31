@@ -1685,10 +1685,10 @@ void appendInvalidMirrorPreview(RenderFrameData& frame, const Input& input,
 
 void appendMirrorPreview(RenderFrameData& frame, const Input& input, FrameArena* arena)
 {
-    if (rules::anyPlayerDead(input.state)) {
+    if (rules::allPlayersDead(input.state)) {
         return;
     }
-    const bool hasAfter = input.moving && !rules::anyPlayerDead(input.projectedState);
+    const bool hasAfter = input.moving && !rules::allPlayersDead(input.projectedState);
     const auto append = [&](const rules::MirrorActivationPreview* activation,
                             const rules::MirrorActivationPreview* activationAfter,
                             const InvalidMirrors& refused, const InvalidMirrors& refusedAfter) {

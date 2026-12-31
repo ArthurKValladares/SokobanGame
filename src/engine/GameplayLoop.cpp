@@ -266,7 +266,18 @@ GameplayLoop::UpdateResult GameplayLoop::update(
     float dt,
     bool playingDraft)
 {
-    return advance(puzzle, session, presentation, input, dt, playingDraft ? After::NoteWin : After::StopAtWin);
+    const EntityId before = session.activeHeroController();
+    const bool hadLeftDeadHero = session.leftDeadHero();
+    UpdateResult result = advance(
+        puzzle, session, presentation, input, dt, playingDraft ? After::NoteWin : After::StopAtWin);
+    if (session.activeHeroController() != before && !result.activeHeroChanged) {
+        result.activeHeroChanged = true;
+        // Undo has its own sound when it gives the dead hero back.
+        if (session.leftDeadHero() && !hadLeftDeadHero) {
+            result.sounds.push_back({ .sound = GameplaySound::HeroSelect });
+        }
+    }
+    return result;
 }
 
 GameplayLoop::UpdateResult GameplayLoop::advance(

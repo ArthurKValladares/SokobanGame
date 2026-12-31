@@ -189,6 +189,11 @@ the locked gate at the end opens under the hero's feet.
 | Run in slow time (hold) | `Ctrl` | Left stick click |
 | Menu back/options | `Escape` | Start button |
 
+While **Confirm** would do something, its key stands above the active hero. In a level
+with several heroes a small key above one of them shows who is next when you cycle.
+When the active hero dies, the next one takes over at once. The others can go on, and
+Undo and Restart always work, but the level needs all of its heroes alive to be solved.
+
 **Run** makes the hero take their own steps in half the time and leaves everything
 else at its usual speed. **Speed up time** makes the whole simulation go three
 times as fast. **Run in slow time** slows it to an eighth and lets the hero keep
@@ -1506,9 +1511,10 @@ An invalid destination, or an endpoint the hero already occupies, blocks the
 move without a shorter fallback. Walking perpendicular to the beam is an
 ordinary step out of it. The way back ends beside the emitter even when a mirror
 stands there, which then blocks it.
-An open end beyond the board leads into the void. A hero does not walk there, and
-anything else that is moved toward it is lost, a shoved hero and a protected Cleric
-too. Pink takes priority over orange step
+An open end beyond the board, up and down as well, leads into the void. A hero who walks
+along the light toward it dies, a protected Cleric too, and so does anything else that is
+moved toward it. A floor or a ceiling on the way does not help, as light goes through both.
+Something has to stop the light. Pink takes priority over orange step
 distance and the Witch's swap; green can still admit a lit terrain endpoint.
 The destination must be empty: a teleport cannot push, swap or
 pull another unit, regardless of the hero's powers. A unit already at the
@@ -1543,9 +1549,9 @@ of a board always holds, since nothing is under it.
   usual.
 - **Pink-purple:** what a vertical magic mirror moves comes out lying down and falls to its
   feet, even on a floor. That short fall counts: a beam that goes up or down there takes it
-  along to its end, if there is room. Whoever walks into the same light on a mirror stays. A beam that leaves the board through floors or ceilings ends
-  at the last of them, and the teleport arrives standing on top of it. With no
-  floor or ceiling on that last stretch the end is open, and deadly. An
+  along to its end, if there is room. Whoever walks into the same light on a mirror stays. A fall down a beam that leaves the
+  board ends on the lowest floor that the beam goes through. In any other case an end off the
+  board is open, and deadly. An
   elevator or a piston that raises a unit in a beam that goes up or down sends
   it to the end that lies that way, and a fall in one sends it to the other. It
   falls on from there. In a beam that goes up, a fall ends where the beam
@@ -1732,8 +1738,10 @@ progress across campaigns and restarts the Official Campaign in slot 1.
    name. **Puzzle 60** is `campaign/puzzles/puzzle60.scr`.
    In **Load**, double-click a puzzle to open it or select it and choose **Load**.
    In **Load** or **Choose Puzzle**, open **Filter by tiles**, select one or
-   more tiles, and choose **Apply**. Both tabs show puzzles that use every
-   selected tile, and you can still search by puzzle name. Rotations and
+   more tiles, and choose **Apply**. **All tiles (And)** finds puzzles that use every
+   selected tile, and **Any tile (Or)** those that use at least one. You can
+   still search by puzzle name. **Load** keeps its search, tile filter and scroll
+   position until the game closes. Rotations and
    terrain styles count together. Beam colors are separate. To remove the
    filter, open it again and choose **Clear** then **Apply**.
    Several selectors or campaigns can use the same draft. Choose **Detach puzzle**

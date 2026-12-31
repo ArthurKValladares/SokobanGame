@@ -342,6 +342,8 @@ private:
     [[nodiscard]] std::optional<GridPosition3> pickCellOnPlane(Vec2 position, UiRect scene, int layer) override;
     [[nodiscard]] std::optional<Vec2> projectToScene(Vec3 worldPoint, UiRect scene) override;
     [[nodiscard]] std::optional<UiRect> primaryPlayerBounds() override;
+    void drawHeroPrompts(const Puzzle& puzzle, const GameplaySession& session,
+        UiRect scene, Vec2 viewport) override;
     [[nodiscard]] bool boardAssetsLoading() override;
     [[nodiscard]] RenderTexture tileThumbnail(TileType tile) override;
     [[nodiscard]] RenderTexture rockThumbnail(GroundBodySet rock) override;

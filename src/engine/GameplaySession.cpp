@@ -335,7 +335,7 @@ bool matchesForwardTransition(
     const Puzzle& puzzle, const GameState& initial,
     const GameplaySession::Action& action, const rules::StepRates& rates)
 {
-    if (!rules::anyPlayerDead(action.before) && !(action.before == initial) &&
+    if (!(action.before == initial) &&
         action.after == initial && action.playerMoveCountAfter == 0) {
         return true;
     }
@@ -488,6 +488,8 @@ void GameplaySession::clearTransientState()
     readingLectern_.reset();
     readingHero_ = invalidEntityId;
     waitingForMoveRelease_ = false;
+    deadHeroController_ = invalidEntityId;
+    keysOfDeadHero_ = {};
     undoHistory_.clear();
     undoGroups_.clear();
     completedActionCount_ = 0;
@@ -568,9 +570,9 @@ GameplaySession::activationPreview(const Puzzle& puzzle, bool projected) const
     const std::size_t index = projected ? 1 : 0;
     if (previewRevisions_[index] != scheduler_.stateRevision()) {
         const GameState& source = projected ? projectedStateView() : state();
-        activationPreviews_[index] = rules::anyPlayerDead(source)
+        activationPreviews_[index] = rules::allPlayersDead(source)
             ? std::nullopt : rules::previewActivation(puzzle, source);
-        invalidMirrorPreviews_[index] = rules::anyPlayerDead(source)
+        invalidMirrorPreviews_[index] = rules::allPlayersDead(source)
             ? rules::InvalidMirrorPreview {}
             : rules::previewInvalidMirrors(puzzle, source);
         previewRevisions_[index] = scheduler_.stateRevision();
@@ -629,7 +631,7 @@ float GameplaySession::timeToNextCompletion() const
 std::optional<float> GameplaySession::timeToNextRobotPatrol() const
 {
     if (autoMotionPaused_ || readingLectern_ || stepRates_.robot <= 0 ||
-        rules::anyPlayerDead(state())) return std::nullopt;
+        rules::allPlayersDead(state())) return std::nullopt;
     std::optional<float> soonest;
     for (const auto& pause : robotPatrolPauses_) {
         if (pause.remainingSeconds <= 0.0f || !liveMovable(state(), pause.robot)) continue;
@@ -888,38 +890,109 @@ std::optional<CharacterType> GameplaySession::activeHeroCharacter() const
     return std::nullopt;
 }
 
+namespace {
+
+// One of the heroes that this controller moves and that still live.
+std::optional<std::size_t> livingHeroOf(const GameState& state, EntityId controller)
+{
+    for (std::size_t index = 0; index < state.players.size(); ++index) {
+        if (!state.players[index].dead && rules::playerControllerId(state, index) == controller) {
+            return index;
+        }
+    }
+    return std::nullopt;
+}
+
+// The hero after those of `controller`, in the order of the board. Copies count
+// where the first of them stands in that order, and the dead are passed over.
+std::optional<std::size_t> livingHeroAfter(const GameState& state, EntityId controller)
+{
+    const std::size_t count = state.players.size();
+    const auto leader = [&](EntityId wanted) {
+        std::size_t index = 0;
+        while (index < count && rules::playerControllerId(state, index) != wanted) ++index;
+        return index;
+    };
+    const std::size_t current = leader(controller);
+    const std::size_t first = current == count ? 0 : current + 1;
+    for (std::size_t step = 0; step < count; ++step) {
+        const std::size_t index = (first + step) % count;
+        const EntityId candidate = rules::playerControllerId(state, index);
+        if (candidate == controller || leader(candidate) != index) continue;
+        if (const auto living = livingHeroOf(state, candidate)) return living;
+    }
+    return std::nullopt;
+}
+
+} // namespace
+
+EntityId GameplaySession::nextHero() const
+{
+    if (readingLectern_) return invalidEntityId;
+    const GameState& progress = planningState();
+    const auto next = livingHeroAfter(progress, activeHeroController_);
+    return next ? rules::idAt(progress.players, *next) : invalidEntityId;
+}
+
 void GameplaySession::cycleActiveHero()
+{
+    const GameState& progress = planningState();
+    if (readingLectern_ || progress.players.empty()) return;
+    if (const auto next = livingHeroAfter(progress, activeHeroController_)) {
+        activeHeroController_ = rules::playerControllerId(progress, *next);
+        deadHeroController_ = invalidEntityId;
+    }
+    inputLog_.push_back(PlayerInput::CycleHero);
+}
+
+void GameplaySession::leaveDeadHero(const Controls& controls)
 {
     if (readingLectern_) return;
     const GameState& progress = planningState();
-    std::vector<EntityId> controllers;
-    for (std::size_t i = 0; i < progress.players.size(); ++i) {
-        const EntityId controller = rules::playerControllerId(progress, i);
-        if (!contains(controllers, controller)) {
-            controllers.push_back(controller);
-        }
-    }
-    if (controllers.empty()) {
+    if (deadHeroController_ != invalidEntityId && livingHeroOf(progress, deadHeroController_)) {
+        activeHeroController_ = std::exchange(deadHeroController_, invalidEntityId);
         return;
     }
-    const auto current = std::ranges::find(
-        controllers, activeHeroController_);
-    activeHeroController_ = current == controllers.end() ||
-            std::next(current) == controllers.end()
-        ? controllers.front()
-        : *std::next(current);
-    inputLog_.push_back(PlayerInput::CycleHero);
+    // One that has turned into a crystal is gone rather than dead, and
+    // `completeActiveAction` hands over then.
+    bool died = false;
+    for (std::size_t index = 0; index < progress.players.size(); ++index) {
+        if (rules::playerControllerId(progress, index) != activeHeroController_) continue;
+        if (!progress.players[index].dead) return;
+        died = true;
+    }
+    const auto next = died ? livingHeroAfter(progress, activeHeroController_) : std::nullopt;
+    if (!next) return;
+    deadHeroController_ = activeHeroController_;
+    activeHeroController_ = rules::playerControllerId(progress, *next);
+    keysOfDeadHero_ = controls;
+}
+
+GameplaySession::Controls GameplaySession::withoutKeysOfDeadHero(Controls controls)
+{
+    const auto drop = [](std::optional<MoveDirection>& held, std::optional<MoveDirection>& old) {
+        if (held != old) old.reset();
+        else held.reset();
+    };
+    drop(controls.verticalMove, keysOfDeadHero_.verticalMove);
+    drop(controls.horizontalMove, keysOfDeadHero_.horizontalMove);
+    return controls;
+}
+
+bool GameplaySession::offersActivate(const Puzzle& puzzle) const
+{
+    return !readingLectern_ && activeHeroCharacter() && activationPreview(puzzle) &&
+        (!moving() || activationPreview(puzzle, true));
 }
 
 GameplaySession::StartOutcome GameplaySession::runCommand(
     const Puzzle& puzzle, const Command& command, const Controls& controls)
 {
-    // Anything but undo is ignored while a player is dead, and dropped rather
-    // than held: the world cannot move again until the death is taken back.
-    if (rules::anyPlayerDead(planningState())) {
-        return command.type == CommandType::Undo
-            ? tryStartUndoMove(puzzle)
-            : StartOutcome::Impossible;
+    // With nobody left to play with, only what takes a death back counts. The
+    // rest is dropped rather than held, since the world cannot move before that.
+    if (command.type != CommandType::Undo && command.type != CommandType::Restart &&
+        rules::allPlayersDead(planningState())) {
+        return StartOutcome::Impossible;
     }
 
     switch (command.type) {
@@ -1111,8 +1184,10 @@ bool GameplaySession::tryStartDuringFall(const Puzzle& puzzle, const Controls& c
     return false;
 }
 
-bool GameplaySession::tryStartNextAction(const Puzzle& puzzle, const Controls& controls)
+bool GameplaySession::tryStartNextAction(const Puzzle& puzzle, const Controls& held)
 {
+    leaveDeadHero(held);
+    const Controls controls = withoutKeysOfDeadHero(held);
     if (readingLectern_ && moving()) return false;
     // After the first layer of a fall a key that was pressed goes first, so it can act
     // on what passes by. A direction that is only held waits, and so does all that
@@ -1186,7 +1261,7 @@ bool GameplaySession::tryStartNextAction(const Puzzle& puzzle, const Controls& c
     }
 
     const GameState& current = planningState();
-    if (rules::anyPlayerDead(current)) {
+    if (rules::allPlayersDead(current)) {
         return !readingLectern_ && controls.undoHeld &&
             tryStartUndoMove(puzzle) == StartOutcome::Started;
     }

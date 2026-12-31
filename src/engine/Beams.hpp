@@ -171,9 +171,9 @@ void traceBeams(const Puzzle& puzzle, const GameState& state, BeamTrace& trace);
 // switches paths. Multiple aligned paths choose the endpoint nearest along
 // the recorded light path, rather than by straight-line distance.
 //
-// A run that leaves the board going up or down through terrain ends at that
-// terrain instead of in the open: at the lowest floor, or the highest ceiling,
-// that it goes through. A unit arrives standing on it.
+// Light that leaves the board is open at that end, up and down as well, also
+// after it went through terrain. Only a fall is different: the lowest floor
+// that the light goes down through holds it.
 [[nodiscard]] std::optional<HeroMovementTarget> beamTeleportTarget(
     const BeamTrace& trace, GridPosition3 from, LightDirection direction);
 [[nodiscard]] std::optional<HeroMovementTarget> beamTeleportTarget(

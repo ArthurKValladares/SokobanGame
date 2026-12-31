@@ -12,10 +12,11 @@
 namespace sokoban {
 
 class UiContext;
+struct GamepadPresentation;
 struct UiRect;
 
-// Compact, wordless contextual prompt: a key/button cap above a geometric
-// down arrow. The arrow tip is the world-projected point above the actor.
+// Compact, wordless contextual prompt: a key/button cap beside a sign for what
+// it does. The arrow tip is the world-projected point above the actor.
 class SelectorPrompt {
 public:
     // Borrows the saved binding until the bindings are edited.
@@ -49,6 +50,14 @@ public:
         const SvgIcon& enterBinding,
         const SvgIcon* previewBinding = nullptr,
         float uiScale = 1.0f);
+
+    // The same prompt with Activate as its only choice.
+    static void drawActivate(UiContext& ui, Vec2 arrowTip, const InputBindings& bindings,
+        BindingDeviceClass activeDevice, const GamepadPresentation& gamepad, float uiScale = 1.0f);
+    // The key alone, small and faint: it is there for as long as a level is
+    // played whose heroes take turns.
+    static void drawSwap(UiContext& ui, Vec2 arrowTip, const InputBindings& bindings,
+        BindingDeviceClass activeDevice, const GamepadPresentation& gamepad, float uiScale = 1.0f);
 };
 
 // The preview scene itself is rendered by Vulkan. This UI layer supplies the

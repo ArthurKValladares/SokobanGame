@@ -101,6 +101,9 @@ public:
         Vec3 worldPoint,
         UiRect scene) = 0;
     [[nodiscard]] virtual std::optional<UiRect> primaryPlayerBounds() = 0;
+    // The keys for what the heroes of a played board can do, above their heads.
+    virtual void drawHeroPrompts(const Puzzle& puzzle, const GameplaySession& session,
+        UiRect scene, Vec2 viewport) = 0;
     [[nodiscard]] virtual bool boardAssetsLoading() = 0;
     [[nodiscard]] virtual RenderTexture tileThumbnail(TileType tile) = 0;
     [[nodiscard]] virtual RenderTexture rockThumbnail(GroundBodySet rock) = 0;
@@ -655,6 +658,7 @@ private:
     void handleDraftDialogAction(const MakerDraftDialogAction& action);
     void applyDraftDialogAction(const MakerDraftDialogAction& action);
     void beginPuzzleTileFilter();
+    void readPuzzleTiles(DraftDialog& dialog);
     void cancelDraftDialog();
     void submitDraftDialog(const MakerDraftDialogAction& action);
     void boardReplaced();

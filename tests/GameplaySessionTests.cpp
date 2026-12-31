@@ -1417,16 +1417,12 @@ void testReflectedPinkEndpointPersistsAndUndoes()
         const GameState before = session.state();
         session.queueMove(MoveDirection::Right);
         const bool started = session.tryStartNextAction(puzzle, {});
-        // Where nothing stops the light it would carry the hero off the board.
-        CHECK(started == !open);
-        if (open) {
-            CHECK(session.state() == before);
-            CHECK(session.playerMoveCount() == 0);
-            continue;
-        }
+        CHECK(started);
+        if (!started) continue;
         finishAction(session);
-        CHECK(session.state().players[0].cell == cell(3, 3, 1));
-        CHECK(!session.state().players[0].dead);
+        // Where nothing stops the light it carries the hero off the board.
+        CHECK(session.state().players[0].cell == cell(3, open ? -1 : 3, open ? 0 : 1));
+        CHECK(session.state().players[0].dead == open);
         CHECK(session.playerMoveCount() == 1);
         PlayerProfile profile;
         profile.overworldCheckpoint = PlayerProfile::OverworldCheckpoint {
@@ -1479,21 +1475,44 @@ void testReflectedPinkRejectionReportsTheFinalEndpoint()
     }
 }
 
-void testNobodyWalksIntoLightThatCarriesThemOffTheBoard()
+void testPinkOpenEndpointDeathPersistsAndUndoesOutsideTheScreen()
 {
-    TEST("nobodyWalksIntoLightThatCarriesThemOffTheBoard");
+    TEST("pinkOpenEndpointDeathPersistsAndUndoesOutsideTheScreen");
     for (const bool left : { false, true }) {
         std::vector<std::vector<std::string>> layers { { "......." }, { "  C    " } };
         layers[1][0][left ? 6 : 0] = tileTypeToChar(
             left ? TileType::BeamEmitterPinkWest : TileType::BeamEmitterPinkEast);
-        const Puzzle puzzle = loadWithBeamPower({ .layers = layers }, "pink open endpoint");
+        const Puzzle puzzle = loadWithBeamPower({ .layers = layers }, "pink open endpoint save");
         GameplaySession session;
         session.reset(puzzle);
         const GameState before = session.state();
         session.queueMove(left ? MoveDirection::Left : MoveDirection::Right);
-        CHECK(!session.tryStartNextAction(puzzle, {}));
-        CHECK(session.state() == before);
-        CHECK(session.playerMoveCount() == 0);
+        const bool started = session.tryStartNextAction(puzzle, {});
+        CHECK(started);
+        if (!started) continue;
+        finishAction(session);
+        CHECK(session.playerMoveCount() == 1);
+        CHECK(session.state().players[0].cell == cell(left ? -1 : 7, 0, 0));
+        CHECK(session.state().players[0].dead);
+        CHECK(!session.state().players[0].drowned);
+        PlayerProfile profile;
+        profile.overworldCheckpoint = PlayerProfile::OverworldCheckpoint {
+            .activeScreen = 1,
+            .session = session.snapshot(),
+        };
+        const auto decoded = decodePlayerProfile(profile.serialize(ProfileSections::ProgressOnly));
+        CHECK(decoded.overworldCheckpoint.has_value());
+        if (!decoded.overworldCheckpoint) continue;
+        GameplaySession restored;
+        CHECK(restored.restore(puzzle, decoded.overworldCheckpoint->session));
+        CHECK(restored.state() == session.state());
+        restored.queueUndo();
+        const bool undoStarted = restored.tryStartNextAction(puzzle, {});
+        CHECK(undoStarted);
+        if (!undoStarted) continue;
+        finishAction(restored);
+        CHECK(restored.state() == before);
+        CHECK(restored.playerMoveCount() == 0);
     }
 }
 
@@ -3566,7 +3585,7 @@ int main()
     testRedGateUnlockSurvivesLeavingLightRestoreUndoAndRestart();
     testStationaryYellowBreakCompletesBeforeTheNextMoveAndRestores();
     testPinkBlockedReportsIdentifyTheHeroAndAttemptedEndpoint();
-    testNobodyWalksIntoLightThatCarriesThemOffTheBoard();
+    testPinkOpenEndpointDeathPersistsAndUndoesOutsideTheScreen();
     testReflectedPinkEndpointPersistsAndUndoes();
     testReflectedPinkRejectionReportsTheFinalEndpoint();
     testPinkEndpointDoesNotReadTheLecternBeyondIt();

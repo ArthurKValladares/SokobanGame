@@ -161,6 +161,8 @@ struct FakeHost final : MakerHost {
     {
         return std::nullopt;
     }
+    void drawHeroPrompts(const Puzzle&, const GameplaySession&, UiRect, Vec2) override { ++heroPromptsDrawn; }
+    int heroPromptsDrawn = 0;
     bool boardAssetsLoading() override { return false; }
     RenderTexture tileThumbnail(TileType) override { return {}; }
     RenderTexture rockThumbnail(GroundBodySet) override { return {}; }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/EntityId.hpp"
 #include "engine/FrameArena.hpp"
 #include "engine/Math.hpp"
 #include "engine/PresentationPolicy.hpp"
@@ -262,6 +263,9 @@ public:
     // frame, including its presentation position, scale and current camera.
     [[nodiscard]] std::optional<UiRect> primaryPlayerBoundsToPixels(
         const PreparedFrame& frame) const;
+    // The same for any hero. Nothing when the frame does not draw it.
+    [[nodiscard]] std::optional<UiRect> heroBoundsToPixels(
+        const PreparedFrame& frame, EntityId hero) const;
     void waitIdle() const;
     [[nodiscard]] bool hasFatalFailure() const {
         return fatalFailure_.has_value();

@@ -1,3 +1,4 @@
+#pragma warning(disable:4996) // EXPERIMENT
 #include "engine/Rules.hpp"
 
 #include "engine/Beams.hpp"
@@ -637,7 +638,16 @@ FallResult fallTarget(
         const auto taken = [&] {
             const auto end = light.tumblesIn(current) || light.shinesThrough(below)
                 ? pinkEnd() : std::nullopt;
-            if (!end || (end->lethal && xy(end->cell) == xy(current))) return false;
+            static const bool X2 = std::getenv("SOK_X2") != nullptr;
+            if (X2 && !light.tumblesIn(current)) return false;
+            static const bool X1 = std::getenv("SOK_X1") != nullptr;
+            static const bool X3 = std::getenv("SOK_X3") != nullptr;
+            static const char* const logTo = std::getenv("SOK_LOG");
+            if (logTo && end && end->lethal) if (FILE* f = std::fopen(logTo, "a")) {
+                std::fprintf(f, "%d,%d,%d kind %d low %d occ %d\n", current.x, current.y, current.z, int(kind), int(below.z), int(occupiedFloor(below)));
+                std::fclose(f);
+            }
+            if (!end || (end->lethal && xy(end->cell) == xy(current) && !(X3 || (X1 && light.tumblesIn(current))))) return false;
             // What stands there holds it when nothing fits at the other end.
             return !occupiedFloor(below) || end->lethal || open(end->cell);
         };
@@ -671,7 +681,7 @@ FallResult fallTarget(
             return { .cell = current, .jumps = std::move(jumps), .falling = true };
         }
         if (end) {
-            if (end->lethal && xy(end->cell) != xy(current)) {
+            if (end->lethal && (std::getenv("SOK_X1") || xy(end->cell) != xy(current))) {
                 jumps.push_back({ current, end->cell, BeamColor::Pink });
                 return { .cell = { end->cell.x, end->cell.y, 0 }, .supported = false,
                     .jumps = std::move(jumps) };
@@ -1149,6 +1159,11 @@ bool collectPowerups(const Puzzle& puzzle, GameState& state)
 bool anyPlayerDead(const GameState& state)
 {
     return std::ranges::any_of(state.players, &GameState::Player::dead);
+}
+
+bool allPlayersDead(const GameState& state)
+{
+    return !state.players.empty() && std::ranges::all_of(state.players, &GameState::Player::dead);
 }
 
 EntityId playerControllerId(const GameState& state, std::size_t playerIndex)
@@ -4050,7 +4065,7 @@ std::optional<MirrorActivationPreview> previewActivation(
 InvalidMirrorPreview previewInvalidMirrors(
     const Puzzle& puzzle, const GameState& state)
 {
-    if (anyPlayerDead(state)) {
+    if (allPlayersDead(state)) {
         return {};
     }
     const ActivationSignals signals = activationSignals(puzzle, state);
@@ -4135,12 +4150,11 @@ std::optional<GameState> handleGem(
     std::vector<PistonChange>* pistonChanges, std::vector<LightMove>* lightMoves,
     bool leavesFalling)
 {
-    if (anyPlayerDead(state)) return std::nullopt;
     GameState after = state;
     bool changed = false;
     for (std::size_t index = 0; index < after.players.size(); ++index) {
         auto& player = after.players[index];
-        if (characterOf(puzzle, player) != CharacterType::Engineer ||
+        if (player.dead || characterOf(puzzle, player) != CharacterType::Engineer ||
             (controller && playerControllerId(state, index) != *controller) ||
             isUnitLocked(puzzle, state, player.cell)) {
             continue;
@@ -5966,10 +5980,10 @@ private:
     [[nodiscard]] Attempt resolveHero(std::size_t playerIndex)
     {
         Status& status = playerStatus(playerIndex);
-        // Nobody walks to their death by falling or by water.
-        if (status.inputDriven &&
-            ((status.beamJump && status.beamJump->lethal) ||
-                contains(staying_, unitId(after_, { EntityKind::Player, playerIndex })))) {
+        // Nobody walks to their death by falling or by water. Pink light that
+        // leaves the board does take whoever walks along it.
+        if (status.inputDriven && !(status.beamJump && status.beamJump->lethal) &&
+            contains(staying_, unitId(after_, { EntityKind::Player, playerIndex }))) {
             stopForThisStep(indexOf({ EntityKind::Player, playerIndex }));
             return Attempt::Settled;
         }

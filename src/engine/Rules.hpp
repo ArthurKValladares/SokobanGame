@@ -323,6 +323,9 @@ struct StepResult {
 bool collectPowerups(const Puzzle& puzzle, GameState& state);
 
 [[nodiscard]] bool anyPlayerDead(const GameState& state);
+// Nobody is left to play with. A board without heroes, as when all of them are
+// crystals, is not one of these.
+[[nodiscard]] bool allPlayersDead(const GameState& state);
 
 // A living Cleric always shares attack immunity with its four same-layer
 // neighbours. An attack on the Cleric or a protected neighbour activates

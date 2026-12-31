@@ -281,7 +281,8 @@ void Application::drawGameplayOverlays(Vec2 viewport)
     } else if (previewActive_) {
         PuzzlePreviewOverlay::draw(ui_, viewport);
     } else if (!shellMenuOpen()) {
-        drawSelectorPrompt();
+        if (enterableSelector()) drawSelectorPrompt();
+        else drawHeroPrompts(played_.puzzle, played_.session, { {}, viewport }, viewport);
     }
 #if SOKOBAN_ENABLE_DEBUG_UI
     if (gameplayRouteMode()) return;
@@ -322,7 +323,7 @@ void Application::drawOptionsMenu(
 // its selector.
 void Application::drawSelectorPrompt()
 {
-    if (!preparedRenderFrame_ || !enterableSelector() || played_.presentation.players().empty()) {
+    if (!preparedRenderFrame_ || played_.presentation.players().empty()) {
         return;
     }
     const std::optional<UiRect> player =
@@ -355,6 +356,33 @@ void Application::drawSelectorPrompt()
         input_.bindings(), InputAction::PreviewPuzzle, device, ui_.frameArena());
     if (!enterLabel.empty() && !previewLabel.empty()) {
         SelectorPrompt::draw(ui_, arrowTip, enterLabel, previewLabel, scale);
+    }
+}
+
+// Activate above the hero that is played, and the key that swaps heroes above
+// the one whose turn is next.
+void Application::drawHeroPrompts(
+    const Puzzle& puzzle, const GameplaySession& session, UiRect scene, Vec2 viewport)
+{
+    if (!preparedRenderFrame_ || worldTransition_.active()) return;
+    const BindingDeviceClass device = activeBindingDevice();
+    const GamepadPresentation gamepad = input_.activeGamepadPresentation();
+    const float scale = settingsCoordinator_.userSettings().video.uiScale();
+    const auto above = [&](UiRect hero, float down, float gap) {
+        const Vec2 head = scene.position +
+            scaleUiPosition(hero.position + Vec2 { hero.size.x * 0.5f, hero.size.y * down }, viewport, scene.size);
+        return head - Vec2 { 0.0f, gap * scale };
+    };
+    if (const EntityId next = session.nextHero(); next != invalidEntityId) {
+        if (const auto hero = renderer_.heroBoundsToPixels(*preparedRenderFrame_, next)) {
+            // The bounds leave room over the head, and this small key stays close.
+            SelectorPrompt::drawSwap(ui_, above(*hero, 0.25f, 4.0f), input_.bindings(), device, gamepad, scale);
+        }
+    }
+    if (session.offersActivate(puzzle)) {
+        if (const auto hero = renderer_.primaryPlayerBoundsToPixels(*preparedRenderFrame_)) {
+            SelectorPrompt::drawActivate(ui_, above(*hero, 0.0f, 10.0f), input_.bindings(), device, gamepad, scale);
+        }
     }
 }
 

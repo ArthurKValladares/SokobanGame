@@ -44,8 +44,9 @@ said apart from what we concluded.
 7. **Introduce what is not intuitive.** A mechanic nobody would guess, like the raft of New 46, needs an easy
    level of its own first. And a level that only introduces one, like New 41 and 44, needs a sequence
    after it that goes deeper each time. For the demo this is a strict rule: "every single mechanic we see in
-   it will need a pretty easy introductory level for it". Its first list was "much too hard", and its hardest
-   level is New 46 now, which "currently has no build up to it so its too hard in this context".
+   it will need a pretty easy introductory level for it". Its first list was "much too hard": New 46 had
+   "no build up to it so its too hard in this context". New 47 and 48 are its hardest levels now, and New 73 and 67
+   lead up to them.
 8. **Keep the way out short.** A gate can lie on the goal itself, so a level needs no
    corridor in front of the goal. The owner had 27 levels changed for that.
 
@@ -74,7 +75,7 @@ said apart from what we concluded.
 - **Obvious:** New 6, 7, 8 and 10. New 1 to 5 were "an okay start", with ideas not explored enough.
 - **Too tight:** "a lot of them feel a bit cramped", after the first twenty.
 
-New 14, 16 to 20, 26 to 39, 42 and 52 to 63 have no verdict yet, so they are no examples to copy.
+New 14, 16 to 20, 26 to 39, 42 and 52 to 84 have no verdict yet, so they are no examples to copy.
 [level-sets.md](level-sets.md) has the numbers for all of them.
 
 ## How hard is it
@@ -534,6 +535,10 @@ a pretty sight, but the way through was always plain; the Witch upstairs; two he
 floors; an orange lamp together with rocks that fill the gap, which then did not need the
 light. Not tried yet: downward mirrors as the main thing, upward pistons, and the pink beam on a
 fall.
+
+Tried for the eleventh set: a Paladin with a crystal, a plate and pink light that goes up. Hardly any board could be
+solved, since the first one in the light takes the only place at its end. The Bard can, because the crystal
+moves out of the way with every step. A hero who starts under the upper floor cannot be seen: start in the open.
 
 Tried for the eighth set: trees above a Paladin and a Druid in a room with plates, where the levels ended in
 four ways; two magic mirrors for two crystals, the same; a switch thrown on and off from far away with gates

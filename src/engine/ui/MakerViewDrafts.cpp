@@ -343,13 +343,14 @@ std::string_view questionMessage(
 std::string_view puzzleTileSummary(
     UiContext& ui,
     const UiDialogLayout& layout,
-    const MakerPuzzleTiles& filter)
+    const MakerPuzzleTileFilter& filter)
 {
     std::string_view summary;
-    auto remaining = filter.count();
+    const std::string_view separator = filter.any ? tr(MakerText::TileFilterOr) : ", ";
+    auto remaining = filter.tiles.count();
     for (const auto& tile : tileTypeDefinitions()) {
         if (remaining == 0) break;
-        if (!filter.test(static_cast<std::size_t>(tile.type))) continue;
+        if (!filter.tiles.test(static_cast<std::size_t>(tile.type))) continue;
         const auto label = makerTileGuide::familyName(tile.type);
         if (!summary.empty()) {
             const auto width = ui.measureText(summary, 15.0f * layout.scale).x +
@@ -358,7 +359,7 @@ std::string_view puzzleTileSummary(
                 return joinText(ui.frameArena(), { summary, " +", remaining });
             }
         }
-        summary = joinText(ui.frameArena(), { summary, summary.empty() ? "" : ", ", label });
+        summary = joinText(ui.frameArena(), { summary, summary.empty() ? "" : separator, label });
         --remaining;
     }
     return summary;
@@ -537,14 +538,19 @@ void LengthControls::draw(UiContext& ui, const UiInteraction& interaction)
 
 void MakerView::beginDraftDialog(
     MakerDraftDialogMode mode,
-    std::string_view initialName)
+    std::string_view initialName,
+    bool resumeSearch)
 {
     search_.blur();
     draftPicker_.blurSearch();
+    if (std::exchange(keepsPuzzleSearch_, resumeSearch)) {
+        (void)closePuzzleTileFilter();
+        lastPuzzleSearch_ = { std::move(draftPicker_), puzzleTileFilter_ };
+    }
     // Only the dialogs that ask for a name draw the field again.
     draftName_.hide();
     savedPuzzlePicker_.reset();
-    puzzleTileFilter_.reset();
+    puzzleTileFilter_ = {};
     draftDialogFocus_ = 0;
     draftMode_ = mode;
     const auto kind = dialogInfo(mode).kind;
@@ -560,6 +566,11 @@ void MakerView::beginDraftDialog(
             draftWidth_ = { CampaignLibrary::defaultScreenWidth };
             draftHeight_ = { CampaignLibrary::defaultScreenHeight };
         }
+    } else if (kind == DialogKind::Picker && resumeSearch && lastPuzzleSearch_) {
+        draftPicker_ = std::move(lastPuzzleSearch_->picker);
+        puzzleTileFilter_ = lastPuzzleSearch_->filter;
+        lastPuzzleSearch_.reset();
+        draftPicker_.resume(initialName);
     } else if (kind == DialogKind::Picker) {
         draftPicker_.open(initialName);
     } else if (mode == Mode::ConfirmPurgePuzzle ||
@@ -581,6 +592,7 @@ void MakerView::beginPuzzleTileFilter()
     savedPuzzlePicker_ = std::move(draftPicker_);
     pendingTileFilter_ = puzzleTileFilter_;
     draftPicker_.open();
+    draftPicker_.chooseTab(pendingTileFilter_.any ? 1 : 0);
 }
 
 bool MakerView::closePuzzleTileFilter()
@@ -604,11 +616,15 @@ void MakerView::drawPuzzleTileFilter(
     for (const auto& puzzle : puzzles)
         available |= puzzle.tiles;
     ArenaArray<UiSearchPickerEntry> entries(ui.frameArena(), available.count());
+    // The tabs choose between all of the tiles and any of them, and both list
+    // the same tiles.
+    pendingTileFilter_.any = draftPicker_.tab() == 1;
     for (const auto& tile : tileTypeDefinitions()) {
         if (available.test(static_cast<std::size_t>(tile.type)))
             entries.push_back(
                 { .label = makerTileGuide::familyName(tile.type),
-                  .key = tile.name });
+                  .key = tile.name,
+                  .tab = draftPicker_.tab() });
     }
     std::ranges::sort(entries, { }, &UiSearchPickerEntry::label);
     const float scale = layout.scale;
@@ -619,7 +635,7 @@ void MakerView::drawPuzzleTileFilter(
         const auto tile = tileTypeFromName(entry.key);
         if (!tile) return;
         const auto index = static_cast<std::size_t>(*tile);
-        bool checked = pendingTileFilter_.test(index);
+        bool checked = pendingTileFilter_.tiles.test(index);
         const UiRect icon { row.position + Vec2 { 4.0f, 4.0f } * scale,
                             Vec2 { 28.0f, 28.0f } * scale };
         drawTileThumbnail(ui, icon, *tile, 16.0f * scale, input);
@@ -634,7 +650,7 @@ void MakerView::drawPuzzleTileFilter(
                 activated,
                 0.74f * scale,
                 input.interactive))
-            pendingTileFilter_.set(index, checked);
+            pendingTileFilter_.tiles.set(index, checked);
     };
     const auto summary = puzzleTileSummary(ui, layout, pendingTileFilter_);
     const auto result = draftPicker_.draw(
@@ -644,10 +660,11 @@ void MakerView::drawPuzzleTileFilter(
             .scope = "maker.puzzle.tiles",
             .title = tr(MakerText::FilterByTiles),
             .submitLabel = tr(CommonText::Apply),
-            .description = tr(MakerText::MatchAllTiles),
+            .description = tr(pendingTileFilter_.any ? MakerText::MatchAnyTile : MakerText::MatchAllTiles),
             .placeholder = tr(MakerText::SearchTiles),
             .emptyMessage = tr(MakerText::NoTilesUsed),
             .noMatchesMessage = tr(MakerText::NoMatchingTiles),
+            .tabs = { tr(MakerText::AllTilesTab), tr(MakerText::AnyTileTab) },
             .entries = entries,
             .secondaryLabel = tr(MakerText::Clear),
             .filterSummary = summary,
@@ -656,7 +673,7 @@ void MakerView::drawPuzzleTileFilter(
         pickerInput);
     using Result = UiSearchPickerResult::Command;
     if (result.command == Result::Secondary) {
-        pendingTileFilter_.reset();
+        pendingTileFilter_.tiles.reset();
     } else if (
         result.command == Result::Cancel || result.command == Result::Apply) {
         (void)closePuzzleTileFilter();
@@ -931,7 +948,7 @@ MakerDraftDialogAction MakerView::drawPickerDialog(
     ArenaArray<UiSearchPickerEntry> entries(
         ui.frameArena(), state.puzzles.size() + state.archivedPuzzles.size());
     for (const auto& puzzle : state.puzzles) {
-        if ((puzzle.tiles & puzzleTileFilter_) != puzzleTileFilter_) continue;
+        if (!puzzleTileFilter_.matches(puzzle.tiles)) continue;
         const std::string_view number = puzzle.number
             ? trf(ui.frameArena(), MakerText::PuzzleNumber, { { "number", puzzle.number->value } })
             : std::string_view {};

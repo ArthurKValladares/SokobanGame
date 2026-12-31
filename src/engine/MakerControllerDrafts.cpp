@@ -115,7 +115,9 @@ void MakerController::openDraftDialog(
         view_.beginResizeBoardDialog(
             editor.documentWidth(), editor.documentHeight());
     } else {
-        view_.beginDraftDialog(mode, dialog.pendingName);
+        const bool puzzles = mode == Mode::Load && !session_->overworld();
+        view_.beginDraftDialog(mode, dialog.pendingName, puzzles);
+        if (view_.filtersPuzzleTiles()) readPuzzleTiles(dialog);
     }
     draftDialog_ = std::move(dialog);
     if (!handlingDraftAction_) {
@@ -433,23 +435,25 @@ void MakerController::applyDraftDialogAction(
     }
 }
 
-void MakerController::beginPuzzleTileFilter()
+// Reads each saved board at most once per picker, and only on demand.
+void MakerController::readPuzzleTiles(DraftDialog& dialog)
 {
-    auto& dialog = *draftDialog_;
-    // Read each saved board at most once per picker, and only on demand.
-    if (!std::exchange(dialog.puzzleTilesLoaded, true)) {
-        for (auto& puzzle : dialog.puzzles) {
-            try {
-                puzzle.tiles =
-                    makerPuzzleTiles(draftStore_.loadById(puzzle.id));
-            } catch (const std::exception& error) {
-                // Keep damaged drafts accessible in the unfiltered list.
-                log::warning(log::Category::Persistence)
-                    << "Could not read tiles for Maker puzzle " << puzzle.id
-                    << ": " << error.what();
-            }
+    if (std::exchange(dialog.puzzleTilesLoaded, true)) return;
+    for (auto& puzzle : dialog.puzzles) {
+        try {
+            puzzle.tiles = makerPuzzleTiles(draftStore_.loadById(puzzle.id));
+        } catch (const std::exception& error) {
+            // Keep damaged drafts accessible in the unfiltered list.
+            log::warning(log::Category::Persistence)
+                << "Could not read tiles for Maker puzzle " << puzzle.id
+                << ": " << error.what();
         }
     }
+}
+
+void MakerController::beginPuzzleTileFilter()
+{
+    readPuzzleTiles(*draftDialog_);
     view_.beginPuzzleTileFilter();
     ui_.cancelPointerInteraction();
     queueSound(UiSound::Navigate);

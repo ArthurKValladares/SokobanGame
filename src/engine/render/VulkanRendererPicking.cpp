@@ -249,30 +249,53 @@ std::optional<Vec2> VulkanRenderer::projectToPixels(
     return viewport.position + clipToPixels(clip, viewport.size);
 }
 
-std::optional<UiRect> VulkanRenderer::primaryPlayerBoundsToPixels(
-    const PreparedFrame& frame) const
+namespace {
+
+// Pixel bounds of the first tile that `isActor` accepts.
+template <typename Predicate>
+std::optional<UiRect> actorBounds(
+    const RenderFrameData& frameData, const PreparedRenderScene& scene, Vec2 extent, Predicate isActor)
 {
-    const PreparedFrameScratch& prepared = resolvePreparedFrame(frame);
     // SelectorPrompt is part of UiDrawData, which is composited into the
     // game image before that image is displayed in the Debug viewport.
     // Its coordinates therefore belong to the game UI's full output
     // extent. Mapping them to gameViewportDisplay_ here would apply the
     // viewport translation and scale twice and make the prompt drift as
     // the player moves across the board.
-    const Vec2 extent = toVec2(activeResources_.swapchain->extent());
-    if (prepared.frameData.viewMode != RenderViewMode::Isometric3D ||
+    if (frameData.viewMode != RenderViewMode::Isometric3D ||
         extent.x == 0.0f || extent.y == 0.0f) {
         return std::nullopt;
     }
-    const std::span<const RenderFrameData::Tile> tiles = prepared.frameData.tiles;
-    const auto player = std::ranges::find_if(tiles, &RenderFrameData::Tile::isPrimaryPlayer);
-    if (player == tiles.end()) {
+    const std::span<const RenderFrameData::Tile> tiles = frameData.tiles;
+    const auto actor = std::ranges::find_if(tiles, isActor);
+    if (actor == tiles.end()) {
         return std::nullopt;
     }
-    // The player's retained unit transform, not its mesh bounds - see the
+    // The actor's retained unit transform, not its mesh bounds - see the
     // handoff note about model-backed tiles failing open here.
-    const ProjectedBox box(prepared.scene, *player, unitBox, extent);
+    const ProjectedBox box(scene, *actor, unitBox, extent);
     return UiRect { .position = box.minimum, .size = box.maximum - box.minimum };
+}
+
+} // namespace
+
+std::optional<UiRect> VulkanRenderer::primaryPlayerBoundsToPixels(
+    const PreparedFrame& frame) const
+{
+    const PreparedFrameScratch& prepared = resolvePreparedFrame(frame);
+    return actorBounds(prepared.frameData, prepared.scene,
+        toVec2(activeResources_.swapchain->extent()), &RenderFrameData::Tile::isPrimaryPlayer);
+}
+
+std::optional<UiRect> VulkanRenderer::heroBoundsToPixels(
+    const PreparedFrame& frame, EntityId hero) const
+{
+    const PreparedFrameScratch& prepared = resolvePreparedFrame(frame);
+    return actorBounds(prepared.frameData, prepared.scene,
+        toVec2(activeResources_.swapchain->extent()), [hero](const RenderFrameData::Tile& tile) {
+            // Effects that go with a hero can carry its id as well.
+            return tile.renderableId == hero && tile.animationInstanceId == hero && tile.interactionOutline;
+        });
 }
 
 } // namespace sokoban

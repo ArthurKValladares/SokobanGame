@@ -1,7 +1,7 @@
 {
   "format": 1,
   "title": "Sokoban 3D Demo",
-  "nextNumber": 1039,
+  "nextNumber": 1065,
   "build": "",
   "groups": [
     {
@@ -77,6 +77,12 @@
           "puzzle": "1a1c51b147ac17f799ec34dafa56c824",
           "originalName": "New 43 - Clear the Row",
           "name": "Clear the Row"
+        },
+        {
+          "number": 1039,
+          "puzzle": "94f71251240ee589b60c3ca219cf551d",
+          "originalName": "New 79 - Quick Change",
+          "name": "Quick Change"
         }
       ]
     },
@@ -90,10 +96,10 @@
           "name": "Something to Stop At"
         },
         {
-          "number": 1025,
-          "puzzle": "00000000000000004f8a7306d6b168fb",
-          "originalName": "Level 3 Screen 4",
-          "name": "Mind the Cannons"
+          "number": 1040,
+          "puzzle": "96baa8c33a5ee832ceedf06d7d1ba69b",
+          "originalName": "New 64 - Take Cover",
+          "name": "Take Cover"
         },
         {
           "number": 1026,
@@ -106,6 +112,71 @@
           "puzzle": "a37dd02922b2944f13ecc5b0426cbc19",
           "originalName": "New 63 - Passing Place",
           "name": "Passing Place"
+        },
+        {
+          "number": 1041,
+          "puzzle": "cfddb1ac06c86918ae952a7b67e3b551",
+          "originalName": "New 74 - Cold Shuffle",
+          "name": "Cold Shuffle"
+        }
+      ]
+    },
+    {
+      "name": "Strange Machines",
+      "levels": [
+        {
+          "number": 1042,
+          "puzzle": "2259144a31a8c35acb056ce21fe87682",
+          "originalName": "New 70 - Special Delivery",
+          "name": "Special Delivery"
+        },
+        {
+          "number": 1043,
+          "puzzle": "6ef29cba092490b6151eca5f8ba5892d",
+          "originalName": "New 71 - Green Light",
+          "name": "Green Light"
+        },
+        {
+          "number": 1044,
+          "puzzle": "d823c389028be6ed9bbcffc3c820beb3",
+          "originalName": "New 67 - Let Go",
+          "name": "Let Go"
+        },
+        {
+          "number": 1045,
+          "puzzle": "0264e6c5f87c1b9cf1e2b2f828e21a65",
+          "originalName": "New 68 - Watch Your Step",
+          "name": "Watch Your Step"
+        },
+        {
+          "number": 1046,
+          "puzzle": "fcc8ee7cc48f1d2c6a2fc7a7b71e8d07",
+          "originalName": "New 72 - Long Strides",
+          "name": "Long Strides"
+        },
+        {
+          "number": 1055,
+          "puzzle": "1ca668562113e5b33ea0e6c817327425",
+          "originalName": "New 81 - Pink Light",
+          "name": "Pink Light"
+        },
+        {
+          "number": 1047,
+          "puzzle": "89c6964ba6563ff2ae6384d31cc5f72e",
+          "originalName": "New 69 - Tied Together",
+          "name": "Tied Together"
+        },
+        {
+          "number": 1048,
+          "puzzle": "4c631ec1794fd05cc9e2298c2edea809",
+          "originalName": "New 77 - Long Distance",
+          "name": "Long Distance"
+        },
+        {
+          "number": 1049,
+          "puzzle": "18375f5dd239155b282f5dc3e0f41db0",
+          "originalName": "New 76 - Breaking Ground",
+          "name": "Breaking Ground"
         }
       ]
     },
@@ -131,10 +202,22 @@
           "name": "Around the Edge"
         },
         {
+          "number": 1050,
+          "puzzle": "86a2f0d67753ad49c23d07b742d9c184",
+          "originalName": "New 75 - Friendly Fire",
+          "name": "Friendly Fire"
+        },
+        {
           "number": 1031,
           "puzzle": "bf1847dabc59319e45d1927299347c1c",
           "originalName": "New 60 - Catch and Release",
           "name": "Catch and Release"
+        },
+        {
+          "number": 1051,
+          "puzzle": "196e7ddbe9966eebcceb18f6226934ae",
+          "originalName": "New 73 - Thrown Across",
+          "name": "Thrown Across"
         },
         {
           "number": 1005,
@@ -158,6 +241,12 @@
           "puzzle": "3de8b832073f6570e83f2af3dd2a1bd5",
           "originalName": "New 58 - Two at Once",
           "name": "Two at Once"
+        },
+        {
+          "number": 1052,
+          "puzzle": "5181fdeb8f63fca5f80aab8b362c8475",
+          "originalName": "New 78 - Cannon Bridge",
+          "name": "Cannon Bridge"
         },
         {
           "number": 1034,
@@ -189,6 +278,18 @@
           "name": "Follow Me"
         },
         {
+          "number": 1053,
+          "puzzle": "4e02d77c0818470ec2b02c7ffd8daac7",
+          "originalName": "New 65 - Short Hop",
+          "name": "Short Hop"
+        },
+        {
+          "number": 1054,
+          "puzzle": "fee722f9a9fec4bc5395c27dd8c3140b",
+          "originalName": "New 66 - Ready to Sail",
+          "name": "Ready to Sail"
+        },
+        {
           "number": 1037,
           "puzzle": "325334ea63be765e477875ae4239a7dc",
           "originalName": "New 57 - All Aboard",
@@ -205,6 +306,82 @@
           "puzzle": "08b6476116329eca5fe0861ab5ab3a76",
           "originalName": "New 46 - The Raft",
           "name": "The Raft"
+        }
+      ]
+    },
+    {
+      "name": "Up and Down",
+      "levels": [
+        {
+          "number": 1056,
+          "puzzle": "a3de85de3ebffe1c3c9aa6e6ecabbf74",
+          "originalName": "New 80 - A Leg Up",
+          "name": "A Leg Up"
+        },
+        {
+          "number": 1057,
+          "puzzle": "617cb70d7884e01dd83a9731914772fb",
+          "originalName": "New 31 - Send It Down",
+          "name": "Send It Down"
+        },
+        {
+          "number": 1058,
+          "puzzle": "6811c87b27c9128d03d1491830d7d6ad",
+          "originalName": "New 32 - After You",
+          "name": "After You"
+        },
+        {
+          "number": 1059,
+          "puzzle": "8dfcd603ff1cff0e98c4312a02298f81",
+          "originalName": "New 82 - Going Up",
+          "name": "Going Up"
+        },
+        {
+          "number": 1060,
+          "puzzle": "2bb94e760ab8ebea33d9eb1c932c0a08",
+          "originalName": "New 33 - Step Up",
+          "name": "Step Up"
+        },
+        {
+          "number": 1061,
+          "puzzle": "b40ce67c5fbe8754fa72580bb44cd57b",
+          "originalName": "New 83 - Soft Floor",
+          "name": "Soft Floor"
+        },
+        {
+          "number": 1062,
+          "puzzle": "90c6e3c60747b862b58d52275ee8ebdc",
+          "originalName": "New 34 - Light Upstairs",
+          "name": "Light Upstairs"
+        },
+        {
+          "number": 1063,
+          "puzzle": "8cea16591069a33152f18d0cb0ae2928",
+          "originalName": "New 84 - Take It Upstairs",
+          "name": "Take It Upstairs"
+        }
+      ]
+    },
+    {
+      "name": "The Hardest Ones",
+      "levels": [
+        {
+          "number": 1009,
+          "puzzle": "2119ac5a4ea7508bd85e504276d2500d",
+          "originalName": "New 47 - Fifteen Tiles",
+          "name": "Fifteen Tiles"
+        },
+        {
+          "number": 1010,
+          "puzzle": "a4dc5ddabb2686aff370bc1b35c0d464",
+          "originalName": "New 48 - Freight Lift",
+          "name": "Freight Lift"
+        },
+        {
+          "number": 1064,
+          "puzzle": "ee14d65002acfc2d8640a6bd7f896631",
+          "originalName": "New 36 - Cat Burglar",
+          "name": "Cat Burglar"
         }
       ]
     }

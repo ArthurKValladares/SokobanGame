@@ -1473,6 +1473,56 @@ void testLoadFiltersPuzzlesByTile(const FontAtlas& font)
     CHECK(!maker.dialogOpen());
     CHECK(maker.session().draftId() == target.id);
     CHECK(tileAt(maker.session(), { 1, 0, 1 }) == TileType::ConveyorLeft);
+
+    // Another puzzle that matches the name only. The tile filter has to hide
+    // it when Load opens again.
+    store.save("A Workshop", { .layers = { { "..." }, { "C E" } } });
+    fixture.clickUi({ viewportSize.x - 306.0f, 31.0f });
+    search = maker.activeTextEdit();
+    CHECK(search && search->text() == "workshop");
+    fixture.clickUi(row);
+    fixture.clickUi(row, 2);
+    CHECK(!maker.dialogOpen());
+    CHECK(maker.session().draftId() == target.id);
+}
+
+void testLoadKeepsItsScrollOffset(const FontAtlas& font)
+{
+    TEST("Load opens where it was scrolled to, and other lists do not disturb it");
+    Fixture fixture(font);
+    auto& maker = fixture.maker;
+    const MakerDraftStore store(fixture.directory.root / "maker-drafts");
+    std::vector<std::string> ids;
+    for (int i = 10; i < 50; ++i)
+        ids.push_back(store.save("Room " + std::to_string(i), { .layers = { { ".." }, { "EC" } } }).id);
+    const Vec2 load { viewportSize.x - 306.0f, 31.0f };
+    const auto dialog = UiDialogLayout::centered(viewportSize, 1.0f, { 510, 472 }, 502);
+    const auto row = dialog.content.position + Vec2 { 100, 150 } * dialog.scale;
+    fixture.clickUi(load);
+    InputRouter::Frame wheel;
+    wheel.pointer.wheel = { 0.0f, -10.0f };
+    fixture.frame(wheel, { .position = row }, row);
+    fixture.clickUi(row);
+    fixture.clickUi(row, 2);
+    CHECK(!maker.dialogOpen());
+    const auto first = maker.session().draftId();
+    CHECK(first && *first != ids[0] && *first != ids[1] && *first != ids[2]);
+
+    fixture.clickUi(load);
+    const auto archived = dialog.footerButton(150, 242);
+    fixture.clickUi(archived.position + archived.size * 0.5f);
+    CHECK(maker.handleBack());
+    fixture.frame({ });
+    CHECK(maker.dialogOpen());
+    // One row further down in the same place on the screen.
+    const auto next = row + Vec2 { 0, 41 } * dialog.scale;
+    fixture.clickUi(next);
+    fixture.clickUi(next, 2);
+    CHECK(!maker.dialogOpen());
+    const auto position = [&](const std::optional<std::string>& id) {
+        return std::ranges::find(ids, id.value_or("")) - ids.begin();
+    };
+    CHECK(position(maker.session().draftId()) == position(first) + 1);
 }
 
 void testTileUsageLoadsAPuzzle(const FontAtlas& font)
@@ -3255,6 +3305,7 @@ int main()
     testEditSoundsCommitOncePerStroke(font);
     testSaveLoadAndFailureSounds(font);
     testLoadFiltersPuzzlesByTile(font);
+    testLoadKeepsItsScrollOffset(font);
     testDoubleClickLoadConfirmsUnsavedEdits(font);
     testTileUsageLoadsAPuzzle(font);
     testOfficialSourcePublishConfirmation(font);

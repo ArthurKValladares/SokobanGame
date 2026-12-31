@@ -1,3 +1,4 @@
+#pragma warning(disable:4996) // EXPERIMENT
 #include "engine/Beams.hpp"
 #include "engine/TileTypes.hpp"
 
@@ -334,14 +335,14 @@ std::optional<HeroMovementTarget> unitTeleportTarget(
 
 namespace {
 
-// Where a run that leaves the board upwards or downwards ends when it goes
-// through terrain on the way: the lit cell on top of the last terrain. Terrain
+// Where a fall down a run that leaves the board ends when the run goes through
+// terrain on the way: the lit cell on top of the last terrain. Terrain
 // without one, such as the shelf under a mirror that looks down, is no end.
-std::optional<std::size_t> verticalTerrainEnd(
+std::optional<std::size_t> lastFloorOf(
     const BeamTrace& trace, std::size_t run, std::size_t lastCell)
 {
     const BeamSegment& terminal = trace.segments[run];
-    if (!terminal.direction.vertical() || terminal.end != BeamEnd::Open) return std::nullopt;
+    if (terminal.direction.offset.z >= 0 || terminal.end != BeamEnd::Open) return std::nullopt;
     const auto inRun = [&](std::size_t cell) {
         return cell < trace.cells.size() && trace.cells[cell].segment == run;
     };
@@ -349,7 +350,6 @@ std::optional<std::size_t> verticalTerrainEnd(
     while (inRun(last) && !trace.cells[last].terrain) --last;
     if (!inRun(last)) return std::nullopt;
     std::size_t top = last;
-    if (terminal.direction.offset.z > 0) ++top;
     while (inRun(top) && trace.cells[top].terrain) --top;
     return inRun(top) ? std::optional(top) : std::nullopt;
 }
@@ -394,7 +394,8 @@ std::optional<HeroMovementTarget> beamTeleportTarget(
         if (forward && terminal.loops) {
             // A cyclic continuation has no endpoint to arrive at.
             distance = std::numeric_limits<std::size_t>::max();
-        } else if (const auto end = forward ? verticalTerrainEnd(trace, lastRun, lastCell) : std::nullopt) {
+        } else if (const auto end = forward && !std::getenv("SOK_X1") && direction.offset.z < 0
+                ? lastFloorOf(trace, lastRun, lastCell) : std::nullopt) {
             candidate.cell = trace.cells[*end].cell;
             distance = *end > index ? *end - index : 0;
         } else if (forward && terminal.end == BeamEnd::Open) {

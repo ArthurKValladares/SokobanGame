@@ -492,6 +492,10 @@ void testGameplayFrameAllocations()
     session.queueMove(MoveDirection::Down);
     (void)GameplayLoop::update(puzzle, session, presentation, {}, 0.0001f, false);
     CHECK(session.moving());
+    checkNoFrameAllocations("prompts_of_a_moving_board", [&] {
+        (void)session.nextHero();
+        (void)session.offersActivate(puzzle);
+    });
     checkNoFrameAllocations("moving_gameplay_update", [&] {
         (void)GameplayLoop::update(puzzle, session, presentation, {}, 0.0001f, false);
         (void)session.projectedStateView();
@@ -1026,6 +1030,15 @@ void testMenuFrameAllocations()
         CHECK(enter == expectedEnter);
         ui.endFrame();
     });
+    // With an icon for the key, and with a key that has none.
+    for (const InputBindings& shown : { defaultInputBindings(), bindings }) {
+        checkNoFrameAllocations("hero_prompts", [&] {
+            ui.beginFrame({ 1280.0f, 720.0f }, {}, false, false);
+            SelectorPrompt::drawSwap(ui, { 300.0f, 400.0f }, shown, BindingDeviceClass::Keyboard, {});
+            SelectorPrompt::drawActivate(ui, { 400.0f, 400.0f }, shown, BindingDeviceClass::Keyboard, {});
+            ui.endFrame();
+        });
+    }
 
     TitleScreen title;
     title.setSaveSlots({ { .state = SaveSlotState::Ready, .completedPuzzles = 12 },

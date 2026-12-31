@@ -1989,7 +1989,7 @@ void testDoubleClickLoadsOnlyTheSamePuzzle(const FontAtlas& font)
 
 void testPuzzleTileFilter(const FontAtlas& font)
 {
-    TEST("Maker filters both puzzle tabs by all selected tiles");
+    TEST("Maker filters both puzzle tabs by all or any of the selected tiles");
     using Command = MakerDraftDialogAction::Command;
     constexpr auto mode = MakerDraftDialogMode::SelectorTarget;
     constexpr Vec2 viewport { 360, 280 };
@@ -2029,7 +2029,7 @@ void testPuzzleTileFilter(const FontAtlas& font)
     if (!edit) return;
     edit->setText("ice");
     (void)draw();
-    const auto firstTile = layout.content.position + Vec2 { 120, 112 } * layout.scale;
+    const auto firstTile = layout.content.position + Vec2 { 120, 152 } * layout.scale;
     CHECK(click(firstTile).command == Command::None);
     CHECK(view.focusDraftSearch());
     edit->setText("rock");
@@ -2041,6 +2041,21 @@ void testPuzzleTileFilter(const FontAtlas& font)
     CHECK(click(apply).command == Command::None);
     (void)click(defaults);
     CHECK(draw({ .activate = true }).puzzleId == "both");
+
+    // Any one of the tiles brings back the puzzles with only one of them.
+    CHECK(click(filter).command == Command::FilterPuzzleTiles);
+    view.beginPuzzleTileFilter();
+    (void)click(defaults);
+    (void)click(apply);
+    CHECK(view.filtersPuzzleTiles());
+    (void)click(saved);
+    CHECK(draw({ .activate = true }).puzzleId == "ice");
+    (void)click(defaults);
+    CHECK(draw({ .activate = true }).puzzleId == "both");
+    CHECK(click(filter).command == Command::FilterPuzzleTiles);
+    view.beginPuzzleTileFilter();
+    (void)click(saved); // All of the tiles again.
+    (void)click(apply);
 
     CHECK(click(filter).command == Command::FilterPuzzleTiles);
     view.beginPuzzleTileFilter();

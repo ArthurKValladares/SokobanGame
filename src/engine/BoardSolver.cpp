@@ -384,7 +384,7 @@ private:
         if (stepPlainly(part, move, found)) return true;
         auto state = mover_.after(part.state, move);
         if (!state) restless_ = true;
-        // A dead hero can only be undone.
+        // The others may play on, but nobody finishes a level with a dead hero.
         if (!state || *state == part.state || rules::anyPlayerDead(*state)) return false;
         if (record_ == Record::Moves) {
             found.shoves = !directionOf(move) || movesHeroesApart(part.state, *state, move.hero);

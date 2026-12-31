@@ -453,6 +453,10 @@ void MakerController::drawPlaytestWorkspace(
         playtestSelectorStatus(*selector) !=
             PuzzleSelectorStatus::Unavailable) {
         drawPlaytestSelectorPrompt(scene, viewport, userScale);
+    } else if (!playtest.solution) {
+        ui_.pushClip(scene);
+        host_.drawHeroPrompts(board.puzzle, board.session, scene, viewport);
+        ui_.popClip();
     }
 }
 

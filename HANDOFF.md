@@ -2551,8 +2551,9 @@ local edits to the bundled campaign under the save directory.
   mid-air, and nothing in the state says so. Pink light also takes a unit off
   terrain that it goes through, up or down. `unlockGatesUnderfoot` is red light
   on what stands on a gate. Nothing passes the terrain of layer 0.
-  `verticalTerrainEnd` says where a pink run ends that leaves the board through
-  terrain. A unit in terrain that no green light shines on is stuck and lives
+  A pink run that leaves the board kills whoever moves along it to that end, heroes who
+  walk included, up and down as well (2026-12-31). Only a fall down it ends on the
+  lowest floor it goes through (`lastFloorOf`). A unit in terrain that no green light shines on is stuck and lives
   (`isStuckWithoutLight`, 2026-12-30; before, it died). `isUnitLocked` answers for it as
   for a lock plate, so whatever moves units leaves it alone. The resolver asks at the start
   of each micro-step (`findStuck`) and not in the middle, because a hero in
@@ -2611,6 +2612,21 @@ local edits to the bundled campaign under the save directory.
   beside an enemy is not: it still has the first move. Enemies and turrets that
   fight each other do that as an action. The Maker reports such a hero
   (`ProblemKind::StartsDead`).
+- A dead hero does not stop the level (owner, 2026-12-31). Undo and Restart always
+  work, and while anybody lives the board goes on and the living play. It cannot be
+  won, though: every hero has to stand on an End. Only when all are dead
+  (`rules::allPlayersDead`) is every other key dropped and the board still.
+  `GameplaySession::leaveDeadHero` hands over to the next one as soon as the rules
+  say that the active hero died, before the death is over on screen. A direction
+  that is still held then does nothing until it is let go, so that the next hero
+  does not walk after the first. Undoing the death gives the dead one back, unless
+  the player has changed heroes since. The change is not an input, so it is not in
+  the `inputLog`.
+- Two prompts stand above the heroes (`Application::drawHeroPrompts`, in the game and
+  in Test Play): Activate above the active hero while it would do something
+  (`offersActivate`, wherever on the board that is), and a small faint
+  key above the one `nextHero` names. `cycleActiveHero` picks by the same rule, so
+  they cannot disagree. On a selector its own prompt takes their place.
 - An open gate keeps a thin frame (`gateOpenFrameOpacity`), unless it can never
   close again (`rules::isGateGoneForGood`).
 - A Witch and what she changes places with round a mirror or through a portal

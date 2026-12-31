@@ -81,6 +81,11 @@ struct UiSearchPickerResult {
 class UiSearchPicker {
 public:
     void open(std::string_view initialChoice = {});
+    // Shows a picker again as it was left: its search, tab and scroll offset.
+    // The search is selected, so that typing starts a new one.
+    void resume(std::string_view initialChoice = {});
+    [[nodiscard]] std::size_t tab() const { return tab_; }
+    void chooseTab(std::size_t tab) { tab_ = tab; }
     void resetResults();
     void focusSearch();
     void blurSearch() { search_.blur(); }
@@ -119,6 +124,7 @@ private:
     std::string initialChoice_;
     std::string lastClickedChoice_;
     bool initializeSelection_ = true;
+    bool resumed_ = false;
 };
 
 } // namespace sokoban

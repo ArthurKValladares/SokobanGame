@@ -679,12 +679,16 @@ public:
 
     // The dialogs that list things to choose from under a search field.
     [[nodiscard]] static bool isPicker(MakerDraftDialogMode mode);
+    // With `resumeSearch` a list of puzzles opens with the search, tile filter
+    // and scroll offset that it was last closed with.
     void beginDraftDialog(
         MakerDraftDialogMode mode,
-        std::string_view initialName = {});
+        std::string_view initialName = {},
+        bool resumeSearch = false);
     void beginResizeBoardDialog(uint32_t width, uint32_t height);
     void beginPuzzleTileFilter();
     [[nodiscard]] bool closePuzzleTileFilter();
+    [[nodiscard]] bool filtersPuzzleTiles() const { return puzzleTileFilter_.tiles.any(); }
     // The bounds chosen in the Resize Board panel.
     [[nodiscard]] BoardResize boardResize() const;
     void resumeBoardSizeDialog();
@@ -843,8 +847,16 @@ private:
     UiSearchPicker draftPicker_;
     // Save the puzzle list's query, tab and scroll position while editing its filter.
     std::optional<UiSearchPicker> savedPuzzlePicker_;
-    MakerPuzzleTiles puzzleTileFilter_;
-    MakerPuzzleTiles pendingTileFilter_;
+    MakerPuzzleTileFilter puzzleTileFilter_;
+    MakerPuzzleTileFilter pendingTileFilter_;
+    // What resumeSearch goes back to, and whether the open dialog is to be kept
+    // there.
+    struct PuzzleSearch {
+        UiSearchPicker picker;
+        MakerPuzzleTileFilter filter;
+    };
+    std::optional<PuzzleSearch> lastPuzzleSearch_;
+    bool keepsPuzzleSearch_ = false;
 };
 
 } // namespace sokoban

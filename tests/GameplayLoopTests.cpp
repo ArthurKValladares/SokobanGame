@@ -2189,8 +2189,154 @@ void testAGateThatShutsOnTheHeroIsNoWin()
     }
 }
 
+// A board played frame by frame, with keys that can be held.
+struct DeathBoard {
+    explicit DeathBoard(const std::string& drawing)
+        : puzzle(Puzzle::loadFromDefinition(boardSketch::parse(drawing), "deaths"))
+    {
+        session.reset(puzzle);
+        presentation.resetEntities(session.state());
+    }
+
+    GameplayLoop::UpdateResult update(const GameplayLoop::InputFrame& input)
+    {
+        return GameplayLoop::update(puzzle, session, presentation, input, 1.0f / 60.0f, true);
+    }
+    // The key goes down in the first frame and stays down for all of them.
+    void hold(GameplayLoop::ButtonState GameplayLoop::InputFrame::* key, int frames)
+    {
+        for (int frame = 0; frame < frames; ++frame) {
+            GameplayLoop::InputFrame input;
+            input.*key = { frame == 0, true };
+            const auto result = update(input);
+            swapped += result.activeHeroChanged;
+        }
+    }
+    void press(bool GameplayLoop::InputFrame::* key)
+    {
+        GameplayLoop::InputFrame input;
+        input.*key = true;
+        swapped += update(input).activeHeroChanged;
+        rest();
+    }
+    void rest(int frames = 240)
+    {
+        for (int frame = 0; frame < frames; ++frame) swapped += update({}).activeHeroChanged;
+    }
+    [[nodiscard]] std::size_t active() const
+    {
+        for (std::size_t index = 0; index < session.state().players.size(); ++index) {
+            if (rules::playerControllerId(session.state(), index) == session.activeHeroController()) return index;
+        }
+        return session.state().players.size();
+    }
+    [[nodiscard]] const GameState::Player& hero(std::size_t index) const { return session.state().players[index]; }
+
+    Puzzle puzzle;
+    GameplaySession session;
+    GameplayPresentation presentation;
+    int swapped = 0;
+};
+
+// The first hero dies two steps to the right, beside the enemy.
+const std::string besideAnEnemy = "hero thief\nkey d  druid\nkey b  bard\nboard\n"
+    "########\n#C..N..#\n#......#\n#......#\n#d.....#\n#......#\n#b.....#\n########\n";
+
+void testAnotherHeroTakesOverFromADeadOne()
+{
+    TEST("another hero takes over from a dead one at once, and undo gives it back");
+    using Input = GameplayLoop::InputFrame;
+    DeathBoard board(besideAnEnemy);
+    CHECK(board.session.state().players.size() == 3);
+    CHECK(board.session.nextHero() == board.hero(1).id);
+    // The key is still down when the druid takes over, who must not walk with it.
+    board.hold(&Input::right, 240);
+    CHECK(board.hero(0).dead);
+    CHECK(board.active() == 1 && board.swapped == 1);
+    CHECK(board.session.nextHero() == board.hero(2).id);
+    CHECK(board.hero(1).cell.x == 1);
+    board.rest(1);
+    board.hold(&Input::right, 5);
+    board.rest();
+    CHECK(board.hero(1).cell.x == 2);
+
+    // The dead are passed over.
+    board.press(&Input::cycleHeroPressed);
+    CHECK(board.active() == 2 && board.session.nextHero() == board.hero(1).id);
+    board.press(&Input::cycleHeroPressed);
+    CHECK(board.active() == 1);
+
+    // Whoever plays on can be saved and loaded.
+    GameplaySession restored;
+    CHECK(restored.restore(board.puzzle, board.session.snapshot()));
+    CHECK(restored.state() == board.session.state());
+
+    // The player has chosen the druid, and undo leaves that alone.
+    board.press(&Input::undoPressed);
+    board.press(&Input::undoPressed);
+    CHECK(!board.hero(0).dead && board.active() == 1);
+
+    DeathBoard undone(besideAnEnemy);
+    undone.hold(&Input::right, 240);
+    undone.rest(1);
+    undone.press(&Input::undoPressed);
+    CHECK(!undone.hero(0).dead && undone.active() == 0);
+}
+
+void testALevelRestartsWithDeadHeroes()
+{
+    TEST("a level restarts with one hero dead and with all of them");
+    using Input = GameplayLoop::InputFrame;
+    DeathBoard some(besideAnEnemy);
+    const GameState start = some.session.state();
+    some.hold(&Input::right, 240);
+    CHECK(some.hero(0).dead);
+    some.press(&Input::restartPressed);
+    CHECK(some.session.state() == start && some.active() == 0);
+    // The restart can be undone, and all of it is a history that loads.
+    GameplaySession restored;
+    CHECK(restored.restore(some.puzzle, some.session.snapshot()));
+    some.press(&Input::undoPressed);
+    CHECK(some.hero(0).dead && some.active() == 1);
+
+    DeathBoard all("hero thief\nboard\n######\n#C..N#\n######\n");
+    all.hold(&Input::right, 240);
+    CHECK(rules::allPlayersDead(all.session.state()));
+    CHECK(all.session.nextHero() == invalidEntityId && all.swapped == 0);
+    const GameState dead = all.session.state();
+    all.hold(&Input::left, 60);
+    CHECK(all.session.state() == dead);
+    all.press(&Input::restartPressed);
+    CHECK(!all.hero(0).dead && all.hero(0).cell.x == 1);
+}
+
+void testActivateIsOfferedWhileItWouldDoSomething()
+{
+    TEST("Activate is offered while it would do something");
+    using Input = GameplayLoop::InputFrame;
+    // The hero is in line with the glass from its second cell on.
+    DeathBoard board("hero thief\nkey m  magic mirror north-west\nboard\n"
+        "########\n#......#\n#.C....#\n#......#\n#....m.#\n#......#\n########\n");
+    CHECK(!board.session.offersActivate(board.puzzle));
+    int steps = 0;
+    for (; steps < 2; ++steps) {
+        board.hold(&Input::down, 5);
+        board.rest();
+    }
+    CHECK(board.hero(0).cell.y == 4);
+    CHECK(board.session.offersActivate(board.puzzle));
+    // On its way out of the line it is not.
+    board.hold(&Input::up, 2);
+    CHECK(board.session.moving() && !board.session.offersActivate(board.puzzle));
+    board.rest();
+    CHECK(!board.session.offersActivate(board.puzzle));
+}
+
 int main()
 {
+    testAnotherHeroTakesOverFromADeadOne();
+    testALevelRestartsWithDeadHeroes();
+    testActivateIsOfferedWhileItWouldDoSomething();
     testAGateThatShutsOnTheHeroIsNoWin();
     testEngineerGemInputIsSeparateFromActivate();
     testHeldPinkTeleportRejectsOnlyAfterTheSuccessfulJumpCommits();

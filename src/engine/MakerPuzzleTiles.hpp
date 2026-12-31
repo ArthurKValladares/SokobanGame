@@ -12,6 +12,20 @@ namespace sokoban {
 
 using MakerPuzzleTiles = std::bitset<tileTypeCount>;
 
+// Which puzzles to list by the tiles they use. No tiles lists them all.
+struct MakerPuzzleTileFilter {
+    MakerPuzzleTiles tiles;
+    // One of the tiles is enough, and not only all of them together.
+    bool any = false;
+
+    [[nodiscard]] bool matches(const MakerPuzzleTiles& used) const
+    {
+        const auto shared = used & tiles;
+        return any && tiles.any() ? shared.any() : shared == tiles;
+    }
+    [[nodiscard]] bool operator==(const MakerPuzzleTileFilter&) const = default;
+};
+
 // Read the editor definition so unfinished puzzles can be filtered too.
 [[nodiscard]] inline MakerPuzzleTiles makerPuzzleTiles(
     const Puzzle::Definition& definition)

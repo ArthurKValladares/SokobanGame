@@ -1,5 +1,6 @@
 #include "engine/ui/SelectorPrompt.hpp"
 
+#include "engine/ui/InputPrompts.hpp"
 #include "engine/ui/Ui.hpp"
 #include "engine/ui/UiTheme.hpp"
 
@@ -150,6 +151,30 @@ const InputBinding* SelectorPrompt::bindingView(
 
 namespace {
 
+// What the first key of a marker does.
+enum class MarkerSign : uint8_t { Enter, Activate };
+
+void drawEnterSign(UiContext& ui, Vec2 center, float scale, float stroke)
+{
+    ui.line(center + Vec2 { 0, -8 } * scale, center + Vec2 { 0, 5 } * scale, uiTheme::onAccent, stroke);
+    for (float side : { -1.0f, 1.0f }) {
+        ui.line(center + Vec2 { side * 5, 0 } * scale, center + Vec2 { 0, 5 } * scale,
+            uiTheme::onAccent, stroke);
+    }
+}
+
+// A spark: four long rays and four short ones around an empty middle.
+void drawActivateSign(UiContext& ui, Vec2 center, float scale, float stroke)
+{
+    center.y -= scale;
+    for (const Vec2 ray : { Vec2 { 1, 0 }, Vec2 { 0, 1 }, Vec2 { -1, 0 }, Vec2 { 0, -1 } }) {
+        ui.line(center + ray * (3.0f * scale), center + ray * (8.0f * scale), uiTheme::onAccent, stroke);
+        const Vec2 between { ray.x - ray.y, ray.x + ray.y };
+        ui.line(center + between * (2.8f * scale), center + between * (4.6f * scale),
+            uiTheme::onAccent, stroke);
+    }
+}
+
 // Both the vector icon and text fallback use one marker. Its tail points at the
 // selector even when the label has to shift away from a viewport edge.
 void drawSelectorMarker(
@@ -159,7 +184,8 @@ void drawSelectorMarker(
     std::string_view previewLabel,
     const SvgIcon* enterGlyph,
     const SvgIcon* previewGlyph,
-    float uiScale)
+    float uiScale,
+    MarkerSign sign = MarkerSign::Enter)
 {
     const UiRect clip = ui.currentClip();
     if (clip.size.x <= 0.0f || clip.size.y <= 0.0f) return;
@@ -213,17 +239,8 @@ void drawSelectorMarker(
     const Vec2 arrow =
         badge.position + Vec2 { 19.0f * scale + enterWidth, 21.0f * scale };
     const float stroke = 1.8f * scale;
-    ui.line(
-        arrow + Vec2 { 0, -8 } * scale,
-        arrow + Vec2 { 0, 5 } * scale,
-        uiTheme::onAccent,
-        stroke);
-    for (float side : { -1.0f, 1.0f })
-        ui.line(
-            arrow + Vec2 { side * 5, 0 } * scale,
-            arrow + Vec2 { 0, 5 } * scale,
-            uiTheme::onAccent,
-            stroke);
+    if (sign == MarkerSign::Enter) drawEnterSign(ui, arrow, scale, stroke);
+    else drawActivateSign(ui, arrow, scale, stroke);
 
     if (hasPreview) {
         ui.rect(
@@ -290,6 +307,44 @@ void SelectorPrompt::draw(
     float uiScale)
 {
     drawSelectorMarker(ui, arrowTip, {}, {}, &enterBinding, previewBinding, uiScale);
+}
+
+void SelectorPrompt::drawActivate(UiContext& ui, Vec2 arrowTip, const InputBindings& bindings,
+    BindingDeviceClass activeDevice, const GamepadPresentation& gamepad, float uiScale)
+{
+    const InputBinding* key = bindingView(bindings, InputAction::MenuConfirm, activeDevice);
+    if (!key) return;
+    const SvgIcon* glyph = InputPromptCatalog {}.glyphForBinding(*key, gamepad);
+    const std::string_view label = glyph ? std::string_view {}
+        : bindingLabel(bindings, InputAction::MenuConfirm, activeDevice, ui.frameArena());
+    if (glyph || !label.empty()) {
+        drawSelectorMarker(ui, arrowTip, label, {}, glyph, nullptr, uiScale, MarkerSign::Activate);
+    }
+}
+
+void SelectorPrompt::drawSwap(UiContext& ui, Vec2 arrowTip, const InputBindings& bindings,
+    BindingDeviceClass activeDevice, const GamepadPresentation& gamepad, float uiScale)
+{
+    constexpr float opacity = 0.4f;
+    const InputBinding* key = bindingView(bindings, InputAction::CycleHero, activeDevice);
+    if (!key) return;
+    const float size = 20.0f * uiScale;
+    if (const SvgIcon* glyph = InputPromptCatalog {}.glyphForBinding(*key, gamepad)) {
+        ui.svgIcon({ arrowTip - Vec2 { size * 0.5f, size }, { size, size } }, *glyph,
+            { 1.0f, 1.0f, 1.0f, opacity });
+        return;
+    }
+    const std::string_view label =
+        bindingLabel(bindings, InputAction::CycleHero, activeDevice, ui.frameArena());
+    if (label.empty()) return;
+    const float textSize = 12.0f * uiScale;
+    const float width = std::max(size, ui.measureText(label, textSize).x + 7.0f * uiScale);
+    const UiRect cap { arrowTip - Vec2 { width * 0.5f, size }, { width, size } };
+    Vec4 paper = uiTheme::paper;
+    Vec4 ink = uiTheme::ink;
+    paper.w = ink.w = opacity;
+    ui.rect(cap, paper, 3.5f * uiScale);
+    ui.centeredText(cap, label, ink, textSize);
 }
 
 UiRect PuzzlePreviewOverlay::previewRect(Vec2 viewport)

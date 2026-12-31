@@ -1,7 +1,7 @@
 # Our levels, set by set
 
 The record next to [level-design.md](level-design.md), which says what makes a level good.
-Here is every level that was made for the owner to judge, New 1 to New 63: how hard it is, what
+Here is every level that was made for the owner to judge, New 1 to New 84: how hard it is, what
 the owner said, how it looks and how it is solved. For anyone, agent or person, who wants an
 example, or who makes the next set and does not want to repeat an idea.
 
@@ -71,6 +71,27 @@ the rules. The solutions are shortest ones, for New 25 only as far as its search
 | New 61 | the Witch and the Thief on two islands | 58 | 7 | 20 | 3 | 2 | 3% | none yet |
 | New 62 | the Bard and the Paladin, one rock, a wall between | 50 | 7 | 21 | 5 | 1 | 0% | none yet |
 | New 63 | the Cleric and the Paladin, a turret and a rock | 43 | 8 | 32 | 4 | 5 | 80% | none yet |
+| New 64 | turrets, two rocks as shields | 29 | 3 | 18 | 9 | 2 | 43% | none yet |
+| New 65 | the Bard, one crystal in the water | 28 | 4 | 13 | 4 | 2 | 0% | none yet |
+| New 66 | the Bard, a raft of three crystals | 36 | 3 | 10 | 7 | 8 | 67% | none yet |
+| New 67 | a gate that lifts, the Thief | 34 | 5 | 16 | 5 | 0 | 0% | none yet |
+| New 68 | crumbling floor | 36 | 5 | 19 | 7 | 11 | 88% | none yet |
+| New 69 | two linked rocks | 40 | 4 | 17 | 5 | 7 | 41% | none yet |
+| New 70 | a conveyor | 32 | 4 | 18 | 3 | 1 | 17% | none yet |
+| New 71 | green light | 33 | 4 | 16 | 4 | 4 | 73% | none yet |
+| New 72 | orange light | 38 | 5 | 26 | 5 | 9 | 82% | none yet |
+| New 73 | a magic mirror and two crystals | 56 | 8 | 17 | 5 | 5 | 73% | none yet |
+| New 74 | the Witch and two blocks of ice | 57 | 7 | 25 | 6 | 5 | 0% | none yet |
+| New 75 | a turret against an enemy, one rock | 52 | 7 | 26 | 8 | 8 | 83% | none yet |
+| New 76 | the Witch on crumbling floor | 55 | 9 | 26 | 9 | 8 | 67% | none yet |
+| New 77 | linked rocks on two islands | 55 | 6 | 26 | 6 | 10 | 78% | none yet |
+| New 78 | the Druid and the Paladin, a turret | 45 | 8 | 24 | 6 | 11 | 63% | none yet |
+| New 79 | a wardrobe, the Paladin and the Thief | 40 | 6 | 21 | 5 | 2 | 12% | none yet |
+| New 80 | an upward magic mirror as a step | 29 | 4 | 23 | 2 | 4 | 26% | none yet |
+| New 81 | pink light on one floor, over a gap | 21 | 2 | 17 | 1 | 1 | 57% | none yet |
+| New 82 | pink light through two plain mirrors, up and along | 25 | 3 | 10 | 1 | 4 | 100% | none yet |
+| New 83 | green light from below, one crystal | 43 | 7 | 15 | 2 | 7 | 31% | none yet |
+| New 84 | the Bard, pink light going up, one crystal | 44 | 4 | 20 | 1 | 13 | 100% | none yet |
 
 - **Difficulty** is the measure of [How hard is it](level-design.md#how-hard-is-it). 100 is as hard
   as levels should be.
@@ -420,7 +441,7 @@ moves (difficulty 32) and a Thief in 24 (55).
 
 Made for [the demo](demo.md) on 2026-12-31, after the owner found its first list "much too hard for a demo
 right now". Eight levels introduce one mechanic each, which had no easy level of its own, and four join two that
-the demo has introduced by then. The hardest level of the demo is New 46, and New 56, 57 and 62 lead up to it. None is judged yet.
+the demo has introduced by then. The hardest level of the demo was New 46 then, and New 56, 57 and 62 lead up to it. None is judged yet.
 
 The `m` in New 52 and 60 is a magic mirror to the south-east, `<`, `>`, `^` and `v` are turrets, `T` a tree in New 55, `c` a
 crystal, `p` a portal on the far edge of its cell and `q` one on the left edge. `D` is the Druid, `K` the
@@ -491,6 +512,194 @@ New 61     New 62    New 63
 - New 62: the Bard moves the rock from behind the wall, and the Paladin cannot pull it out alone. `LDRURRDCDCRCLUCLCLCLLCDCLURRD`
 - New 63: the Paladin places the turret for the Cleric. Both have to cross in one line of fire, so the rock goes into
   the water as a place to pass. `DLLURRDCLUUCLDDRULCRCUCRCURCDCRCRCDRRRUCLCDD`
+
+
+## The tenth set
+
+
+
+Made for [the demo](demo.md) on 2026-12-31, right after the ninth. The owner asked for New 47 and 48 in the demo,
+
+a new level for the first turret, two more levels before the raft of New 46, and more levels where the demo had gaps.
+
+New 64 is the one for the turret. New 65 to 72 and 79 introduce one mechanic each, and New 73 to 78 join
+
+what the demo has introduced by then. The hardest levels of the demo are New 47 and 48 now: New 52 and 73 lead up to the
+
+first, New 67 to the second. None is judged yet.
+
+
+
+`t` is a turret, `c` a crystal, in the water in New 65 and 66, `g` the gate that lifts in New 67 and `G` a gate on the goal.
+
+`r` is a linked rock, `q` or `P` a plate, `~` crumbling floor, `l` the lamp, `g` the gem and `r` its receiver in New 71 and 72,
+
+`m` a magic mirror to the south-east, `X` an enemy gate on the goal, `N` an enemy, `w` a wardrobe of the Thief and `p` the Paladin
+
+in New 78. `C` is the Bard in New 65 and 66, the Thief in 67, the Witch in 74 and 76, the Druid in 78 and the Paladin in the
+
+others. The turrets shoot to the east in New 64, to the south in 75 and to the west in 78. In New 67 `%%%` is a
+
+floor one step up, and the goal is on it, in the corner behind.
+
+
+
+```text
+
+New 64      New 65     New 66
+
+#########   ########   ############
+t.E.....#   #C.==..#   #C.=====#..#
+t.......#   #..=#..#   #..ccc===E.#
+#.....R.#   #..=c..#   #..======..#
+#R......#   #..==.E#   #..======..#
+#.C.....#   ########   ############
+#########
+
+New 67      New 68     New 69
+
+#########   ________   ########
+%%%.....#   _P~.._._   #...r.##
+%%%g.P#R#   _C_._.G_   #......#
+%%%...C.#   _R~.__~_   #..rPGC#
+%%%.....#   _..~..~_   #.....P#
+#########   ________   ########
+
+New 70      New 71       New 72
+
+#########   ##########   __________
+#.......#   #C...##..#   _C._._..._
+#.C.....#   #.l.r##..#   _..g.__.._
+#>>>>>>v#   #.g..##E.#   _.l.._..._
+#.R..#..#   #....##..#   _.r.._.E._
+#..G...P#   ##########   __________
+#########
+
+New 73      New 74     New 75
+
+#########   ########   ########
+#.mc==..#   #.#.CP.#   #..#...#
+#...==..#   #...I..#   #.CR.t.#
+#c..==E.#   #.I#...#   #....X.#
+#C.#==..#   #.GP...#   #.#..N.#
+#########   ########   ########
+
+New 76     New 77       New 78
+
+________   __________   ########
+_..~_~P_   _.P.._..._   #...==E#
+_...._~_   _...G_P.._   #.t.==.#
+__PR~~~_   _Cr.._..#_   #pCR==E#
+_._RC.G_   _#..._.r._   ########
+________   __________
+
+New 79
+
+########
+#.w.#..#
+#.P....#
+#..CG..#
+#R.#...#
+########
+```
+
+- New 64: a rock in front of a turret makes its line safe, and the hero can walk behind the rock as well.
+  `LUUDRRRRRUURULLLLL`
+- New 65: the crystal follows her until a wall stops it. Then she can step on it, and one crystal is just enough for a
+  gap of two. `DDRLURRURDDDR`
+- New 66: three crystals in a row cross a gap of six. In a line with her they float away as she comes, so she first
+  moves them down and up again. `DDDUURRRRR`
+- New 67: the Thief pulls the rock off the plate and ends in the gate, which then takes him up to the goal.
+  `RDLULLURULDLLULL`
+- New 68: every cracked tile holds for one crossing, so the order of the way is the puzzle. `URRDDLDLUUDDRRRRRUU`
+- New 69: both rocks go wherever one is pushed, unless a wall stops one of them. That sets how far apart they are.
+  `ULLLDUURDLDLDRRRU`
+- New 70: the belt takes the rock where the hero cannot push it. `DDLLLULLDLUUDLDLLL`
+- New 71: with the gem on the receiver the beam is lit, and a hero who starts and ends in it walks through rock.
+  `DDRDRULURURRRRDD`
+- New 72: the same with orange light, in which a step is two tiles long. That is enough for the gap.
+  `DDRDRRUULDLLUURDDRRDRRUDLD`
+- New 73: the mirror throws a crystal into the river. It takes New 52 to see it, and it leads to New 47.
+  `RUULUARDLDRARARDD`
+- New 74: the Witch trades places with the ice from afar, and ice that is pushed slides on. It takes New 41 and Level
+  4 Screen 3. `DLLDLURDLDURRRRULDDDLLURD`
+- New 75: the turret has to look down the column of the enemy, and the enemy comes nearer all the while.
+  `DRRURLDLLURRURRDLULDDLDRUR`
+- New 76: trading places crosses the cracked tiles without breaking them. `UULLDRUULDRDRRURUULDDRDRRR`
+- New 77: the other rock is on an island nobody gets to, with a plate and a wall of its own.
+  `URRDDLULURURDLDDRRULDLUURR`
+- New 78: the Druid makes a crystal of the turret, and the rock and the crystal fill the river for the Paladin.
+  `CUCURCLCDRLUURDLDRRRRUUCRRRRR`
+- New 79: only the Thief gets the rock out of its corner, and only the Paladin can push it onto the plate.
+  `UULLDDURDRUULLDDDRURR`
+
+## The eleventh set
+
+Made for [the demo](demo.md) on 2026-12-31. The owner asked for the levels with two floors in it (New 32, 34 and 36
+by name) and "a couple more using vertical beams (like a pink beam)", with easy ones and medium ones. New 31 and 33 came
+along as well. New 80 to 82 introduce one thing each, New 83 and 84 are the medium ones. None is judged yet.
+
+The layers are drawn as for the seventh set. `m` is a magic mirror that looks up and to the west in New 80, and a plain
+one in New 82 and 84, where `d` upstairs is a plain mirror that looks down and to the north. `l` is a lamp: pink to the east, and green and shining up in New 83. `g` is the gem on its receiver,
+`c` a crystal, `G` a gate on the goal and `P` its plate. `C` is the Bard in New 84.
+
+```text
+New 80
+
+%%%%%%%  E......
+....#.%  .......
+#m....%  .......
+......%  .......
+...C..%  .......
+
+New 81
+
+_________
+_.C._..._
+_..._.R._
+_l_._._._
+_..._..E_
+_______g_
+
+New 82
+
+%%%%%%  %%%%%%  ...R.E
+%%%%%%  %%%%%%  ......
+l.....  ..%%%%  ...d..
+.Cm...  ......  ......
+g.....  ......  ......
+
+New 83
+
+%%%%%_  %%%%%.  ......
+%...l.  %%%%%.  ....c.
+%.....  %%%%%.  ...#C.
+P.....  ......  ......
+_G___g  ......  ......
+
+New 84
+
+%%%%%%  %%%%%%  ..GP..
+%%%%%%  %%%%%%  ......
+l.m...  ..%%%%  ..d...
+......  ......  ......
+g...cC  ......  ......
+
+```
+
+- New 80: whoever is in front of the mirror comes out on top of it, so it is a step to put where the way up is.
+  `UUULLDRDDLLURDRUULUAULL`
+- New 81: along pink light a step goes to the last lit tile. The rock on the other side is where the light has to end.
+  `DRDDLLUDRRUURDDRR`
+- New 82: the same light, turned up by one mirror and along the upper floor by another, where a rock ends it. With the
+  first mirror anywhere else the light goes off the board, and so does the hero. `RDRULURRUR`
+- New 83: in green light a floor holds nobody, and a push goes through it. The crystal has to come down where
+  it can still be pushed to the plate. `URLRDDLURDLLLLD`
+- New 84: the closed gate is what ends the light, so nobody may ride it once the gate is open. The crystal goes
+  up first and has to be moved on with the Bard, onto the plate. `ULLUDLLURLULRDLRRRUL`
+
+Both had another board for an hour, in which the light ended on the upper floor by itself. On the same day the owner
+wanted the void to be deadly again for whoever walks along pink light toward it, up and down as well.
 
 ## What new rules changed
 

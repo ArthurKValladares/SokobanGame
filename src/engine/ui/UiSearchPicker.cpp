@@ -216,6 +216,15 @@ void UiSearchPicker::open(std::string_view initialChoice)
     focusSearch();
 }
 
+void UiSearchPicker::resume(std::string_view initialChoice)
+{
+    initialChoice_ = initialChoice;
+    lastClickedChoice_.clear();
+    resumed_ = true;
+    focusSearch();
+    search_.edit().selectAll();
+}
+
 void UiSearchPicker::resetResults()
 {
     lastClickedChoice_.clear();
@@ -270,7 +279,14 @@ void UiSearchPicker::updateSelection(Frame& frame, std::string_view initial)
         selection_ == 0 && matches.size() > 1) {
         selection_ = 1;
     }
+    const bool resumed = std::exchange(resumed_, false);
+    if (resumed && !initial.empty()) {
+        const auto selected = std::ranges::find(matches, initial, &UiSearchPickerEntry::label);
+        if (selected != matches.end()) selection_ = static_cast<std::size_t>(selected - matches.begin());
+    }
     selection_ = matches.empty() ? 0 : std::min(selection_, matches.size() - 1);
+    // A row that has the focus is not scrolled to.
+    if (resumed && !matches.empty()) focus_ = rowControl(selection_);
 }
 
 void UiSearchPicker::revealSelection()
@@ -472,6 +488,8 @@ UiSearchPickerResult UiSearchPicker::activate(const Frame& frame, bool doubleCli
     const UiControlId activated = frame.interaction.activated;
     if (isTab(activated)) {
         tab_ = static_cast<std::size_t>(activated - firstTabId);
+        // The tabs of a checklist are choices about the whole list.
+        if (frame.options.drawToggle) return {};
         // Prefer the first result to the detach action. The next draw clamps
         // this to zero when detaching is the only choice in the new tab.
         resetResults();

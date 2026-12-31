@@ -84,6 +84,15 @@ public:
     void queueUndo();
     void queueRestart();
     void cycleActiveHero();
+    // One of the heroes that `cycleActiveHero` would hand over to, or
+    // `invalidEntityId` when nobody else is there and alive.
+    [[nodiscard]] EntityId nextHero() const;
+    // The player's hero died, and another took over by itself. Undoing the death
+    // gives the first one back, unless the player has chosen since.
+    [[nodiscard]] bool leftDeadHero() const { return deadHeroController_ != invalidEntityId; }
+    // Whether Activate would do something now, and still once everything in
+    // flight has landed. Allocates only when the board has changed.
+    [[nodiscard]] bool offersActivate(const Puzzle& puzzle) const;
     [[nodiscard]] std::optional<GridPosition3> readingLectern() const { return readingLectern_; }
     void dismissLectern();
     void dropQueuedCommands() { pendingCommands_.clear(); }
@@ -379,11 +388,16 @@ private:
         std::optional<MoveDirection> queuedDirection,
         EntityId controller);
     // Runs one queued command. `Impossible` also covers a command this context
-    // ignores entirely, such as anything but undo while a player is dead.
+    // ignores entirely, such as a step while every hero is dead.
     [[nodiscard]] StartOutcome runCommand(
         const Puzzle& puzzle, const Command& command, const Controls& controls);
     [[nodiscard]] bool hasPendingMove(
         MoveDirection direction, EntityId controller) const;
+    // Hands over when the active hero has died, and back once that is undone.
+    void leaveDeadHero(const Controls& controls);
+    // A key that is still down from walking the last hero to its death does not
+    // move the next one. It counts again once it was let go.
+    [[nodiscard]] Controls withoutKeysOfDeadHero(Controls controls);
     // Rules planning sees entities at the last world-step boundary they have
     // reached, while persistence and commits continue to use `state()`.
     [[nodiscard]] const GameState& planningState() const;
@@ -575,6 +589,8 @@ private:
     float stepDurationSeconds_ = config::stepDurationSeconds;
     int playerMoveCount_ = 0;
     EntityId activeHeroController_ = invalidEntityId;
+    EntityId deadHeroController_ = invalidEntityId;
+    Controls keysOfDeadHero_;
     // Transient event sequence; intentionally excluded from save snapshots.
     std::size_t mirrorActivationSequence_ = 0;
     std::vector<GridPosition3> lastMirrorSwapDestinations_;

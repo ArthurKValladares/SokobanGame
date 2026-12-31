@@ -216,7 +216,7 @@ out/dev-fast/tools/RelWithDebInfo/sokoban_level_tool.exe solve corner.scr
   changes that are needed.
 - **Dead ends** is the share of the boards that can be reached and not solved
   any more. A thing that is lost is lost, wherever it fell. Positions with a dead
-  hero are left out, as the player can only undo.
+  hero are left out, as such a level cannot be finished without undoing.
 
 **Look for ways around the idea** in the last part of `solve`. It lists each way
 for the board to be when the level is solved, with what had to be moved for it and

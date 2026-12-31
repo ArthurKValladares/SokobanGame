@@ -1578,6 +1578,33 @@ void testSelectorPromptShowsInteractAndPreviewBindings()
     CHECK(badge.position.x >= 0.0f && badge.position.y >= 0.0f);
 }
 
+void testHeroPromptsShowOneKeyEach()
+{
+    TEST("the Activate prompt has the one key, and the swap prompt is smaller and faint");
+    using namespace sokoban;
+    const InputBindings bindings = defaultInputBindings();
+    const FontAtlas font = FontAtlas::load(fontPath);
+    UiContext ui(font);
+    const auto height = [&] {
+        float top = 1000.0f;
+        for (const auto& command : ui.drawData().commands) top = std::min(top, command.rect.position.y);
+        return 160.0f - top;
+    };
+    for (const auto device : { BindingDeviceClass::Keyboard, BindingDeviceClass::Gamepad }) {
+        ui.beginFrame({ 400.0f, 240.0f }, {}, false, false);
+        SelectorPrompt::drawActivate(ui, { 200.0f, 160.0f }, bindings, device, {});
+        ui.endFrame();
+        CHECK(!ui.drawData().commands.empty());
+        const float activate = height();
+        ui.beginFrame({ 400.0f, 240.0f }, {}, false, false);
+        SelectorPrompt::drawSwap(ui, { 200.0f, 160.0f }, bindings, device, {});
+        ui.endFrame();
+        CHECK(!ui.drawData().commands.empty());
+        CHECK(height() < activate * 0.7f);
+        CHECK(std::ranges::all_of(ui.drawData().commands, [](const auto& command) { return command.color.w < 0.7f; }));
+    }
+}
+
 void testCompiledSvgIcons()
 {
     TEST("compiledSvgIconsKeepLayersAndShareOutlinesAcrossSizes");
@@ -2998,6 +3025,7 @@ int main()
     testWrappingMeasuresOnlyBreakOpportunities();
     testWrappedTextIsCachedAndLayoutsEvictGradually();
     testSelectorPromptShowsInteractAndPreviewBindings();
+    testHeroPromptsShowOneKeyEach();
     testInputPromptCatalogUsesKeyboardAndControllerSpecificGlyphs();
     testCompiledSvgIcons();
     testUnicodeMandatoryLines();

@@ -546,10 +546,11 @@ void testRestartPlan()
         CHECK(plan->after == initial);
     }
 
-    // A dead player has to stay dead until undone; restart must not rescue it.
+    // Starting over takes back a death, as undoing it does.
     GameState dead = initial;
     dead.players[0].dead = true;
-    CHECK(!plans::restart(puzzle, dead, 0.25f));
+    const auto rescued = plans::restart(puzzle, dead, 0.25f);
+    CHECK(rescued && rescued->after == initial);
 }
 
 void testInvertedSwapsEndpointsAndCounts()

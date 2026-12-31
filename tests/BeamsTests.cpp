@@ -2470,9 +2470,9 @@ void testPinkTeleportLeavesTheThiefsAdjacentRockBehind()
     CHECK(after.movables == before.movables);
 }
 
-void testHeroesRefuseThePinkOpenEndAtTheScreenEdge()
+void testPinkOpenEndsKillAtTheScreenEdge()
 {
-    TEST("heroesRefuseThePinkOpenEndAtTheScreenEdge");
+    TEST("pinkOpenEndsKillAtTheScreenEdge");
     for (const MoveDirection direction : directions) {
         Layers layers(2, std::vector<std::string>(7, std::string(7, ' ')));
         layers[0] = std::vector<std::string>(7, std::string(7, '.'));
@@ -2484,8 +2484,10 @@ void testHeroesRefuseThePinkOpenEndAtTheScreenEdge()
         const auto target = rules::heroMovementTarget(puzzle, before, 0, direction);
         CHECK(target.lethal);
         CHECK(!puzzle.inBounds(target.cell));
-        // The light would take the hero off the board, so the hero stays.
-        CHECK(rules::step(puzzle, before, direction) == before);
+        const GameState after = rules::step(puzzle, before, direction);
+        CHECK(after.players[0].dead);
+        CHECK(!after.players[0].drowned);
+        CHECK(after.movables == before.movables);
     }
 
     // An attacked Cleric's gravity immunity cannot make the outside-screen
@@ -3319,7 +3321,10 @@ void testPinkOpenTerminalUsesTheFinalMirrorsDirection()
     const auto target = rules::heroMovementTarget(puzzle, before, 0, MoveDirection::Right);
     CHECK(target.cell == cell(3, 9));
     CHECK(target.lethal);
-    CHECK(rules::step(puzzle, before, MoveDirection::Right) == before);
+    const GameState after = rules::step(puzzle, before, MoveDirection::Right);
+    CHECK((after.players[0].cell == GridPosition3 { 3, 9, 0 }));
+    CHECK(after.players[0].dead && !after.players[0].drowned);
+    CHECK(after.movables == before.movables);
 }
 
 void testPinkBackwardEndpointIsBesideTheEmitterEvenWhereAMirrorStands()
@@ -3982,45 +3987,41 @@ void testALiftComesDownOnNothingAndLightMovesWholeStacks()
     }
 }
 
-void testPinkEndsAtTheLastFloorOrCeilingOfAVerticalRun()
+void testPinkOpenEndsKillUpAndDownAsWell()
 {
-    TEST("pinkEndsAtTheLastFloorOrCeilingOfAVerticalRun");
-    // Down, through a floor on the way, to the lowest one.
+    TEST("pinkOpenEndsKillUpAndDownAsWell");
+    const auto walksOff = [](const Layers& layers) {
+        const Puzzle puzzle = makePuzzle(layers);
+        const GameState before = rules::initialState(puzzle);
+        CHECK(rules::heroMovementTarget(puzzle, before, 0, MoveDirection::Right).lethal);
+        const GameState after = rules::step(puzzle, before, MoveDirection::Right);
+        CHECK(after.players[0].dead);
+        CHECK(!after.players[0].drowned);
+    };
+    // Down, through the floors.
     Layers down = litShaft(BeamColor::Pink);
     place(down, cell(1, 1, 8), TileType::Player);
+    walksOff(down);
     place(down, cell(2, 1, 4), TileType::Ground);
-    CHECK(heroAfter(down, MoveDirection::Right) == cell(2, 1, 1));
-    // Onto the top of terrain that is thicker, and onto a rock.
-    place(down, cell(2, 1, 1), TileType::Ground);
-    CHECK(heroAfter(down, MoveDirection::Right) == cell(2, 1, 2));
+    walksOff(down);
+    // On a rock the light ends.
     place(down, cell(2, 1, 5), TileType::Rock);
     CHECK(heroAfter(down, MoveDirection::Right) == cell(2, 1, 6));
 
-    // Up, onto the highest ceiling.
+    // Up, into the sky, and through a ceiling into the sky.
     Layers up = verticalBoard(TileType::PlainMirrorUpWest, 1, 6);
     up[1][0][0] = ' ';
     place(up, cell(0, 1), emitter(MoveDirection::Right, BeamColor::Pink));
     place(up, cell(1, 1), TileType::Player);
+    walksOff(up);
     place(up, cell(2, 1, 3), TileType::Ground);
-    // The light goes on through that ceiling, and takes the hero back down it.
-    const Puzzle ceiling = makePuzzle(up);
-    CHECK(rules::heroMovementTarget(ceiling, rules::initialState(ceiling), 0, MoveDirection::Right).cell == cell(2, 1, 4));
-    CHECK(heroAfter(up, MoveDirection::Right) == cell(1, 1));
-    // Under what stops the light, there is nothing to stand on.
+    walksOff(up);
+    // Something over it ends the light.
     place(up, cell(2, 1, 3), TileType::Air);
     place(up, cell(2, 1, 4), TileType::Rock);
-    Puzzle puzzle = makePuzzle(up);
-    CHECK(rules::heroMovementTarget(puzzle, rules::initialState(puzzle), 0, MoveDirection::Right).cell.z <= 3);
-    // The open sky and an open pit are open ends.
-    place(up, cell(2, 1, 4), TileType::Air);
-    place(down, cell(2, 1, 5), TileType::Air);
-    for (const int z : { 0, 1, 4 }) place(down, cell(2, 1, z), TileType::Air);
-    for (const Layers& open : { up, down }) {
-        puzzle = makePuzzle(open);
-        const GameState before = rules::initialState(puzzle);
-        CHECK(rules::heroMovementTarget(puzzle, before, 0, MoveDirection::Right).lethal);
-        CHECK(rules::step(puzzle, before, MoveDirection::Right) == before);
-    }
+    const Puzzle puzzle = makePuzzle(up);
+    const auto target = rules::heroMovementTarget(puzzle, rules::initialState(puzzle), 0, MoveDirection::Right);
+    CHECK(!target.lethal && target.cell.z <= 3);
 }
 
 } // namespace
@@ -4099,7 +4100,7 @@ int main()
     testPinkTeleportCannotDisplaceAnEndpointOccupant();
     testOccupiedPinkEndpointStillBlocksWhenItsHeroVacates();
     testPinkTeleportLeavesTheThiefsAdjacentRockBehind();
-    testHeroesRefuseThePinkOpenEndAtTheScreenEdge();
+    testPinkOpenEndsKillAtTheScreenEdge();
     testPinkActsOnSlidesAndBeltsAsOnWalks();
     testUnitsKnowWhetherTheyAreOrganic();
     testGreenLetsEveryPushedOrganicUnitIntoTerrain();
@@ -4127,7 +4128,7 @@ int main()
     testRedUnlocksTheGateUnderfoot();
     testVerticalLightActsOnWhatALiftRaises();
     testALiftComesDownOnNothingAndLightMovesWholeStacks();
-    testPinkEndsAtTheLastFloorOrCeilingOfAVerticalRun();
+    testPinkOpenEndsKillUpAndDownAsWell();
 
     if (failures != 0) {
         std::cerr << failures << " of " << checks << " checks failed\n";

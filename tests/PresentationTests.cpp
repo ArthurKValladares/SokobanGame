@@ -8620,6 +8620,7 @@ void testOrangeFallsAndLiftsAreShownAsJumps()
     layers = litShaft(BeamColor::Pink);
     layers[8][1][1] = 'C';
     layers[7][1][2] = '.';
+    layers[1][1][2] = tileTypeToChar(TileType::Rock);
     const Puzzle puzzle = loadWithBeamPower({ .layers = layers }, "pink down");
     const GameState before = rules::initialState(puzzle);
     const auto planned = plans::planPlayerStep(
@@ -8631,7 +8632,7 @@ void testOrangeFallsAndLiftsAreShownAsJumps()
     CHECK(pink.motions.size() == 1);
     if (pink.motions.size() == 1) {
         CHECK(pink.motions[0].teleport && pink.motions[0].teleportBeam == BeamColor::Pink);
-        CHECK(near(pink.motions[0].from.z, 8.0f) && near(pink.motions[0].to.z, 1.0f));
+        CHECK(near(pink.motions[0].from.z, 8.0f) && near(pink.motions[0].to.z, 2.0f));
     }
 }
 

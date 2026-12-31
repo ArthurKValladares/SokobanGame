@@ -837,9 +837,6 @@ std::optional<ActionPlan> restart(
     const GameState& state,
     float durationSeconds)
 {
-    if (rules::anyPlayerDead(state)) {
-        return std::nullopt;
-    }
     GameState restarted = rules::initialState(puzzle);
     if (state == restarted) {
         return std::nullopt;

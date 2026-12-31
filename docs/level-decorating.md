@@ -182,18 +182,18 @@ into its `.solution` file: `solution_replay` prints it.
 
 | Biome | New levels |
 | --- | --- |
-| Meadow, farm, garden | 1, 29, 41, 45, 58 · 5, 31 · 8, 20 |
-| Forest, forest at night, autumn | 24, 51, 55 · 16, 34 · 18, 36, 61 |
-| Bog, jungle, temple | 26, 39 · 9, 21, 44 · 4, 27, 49, 60 |
-| Marble, highland, steppe | 12, 32, 47, 56 · 3, 22, 40, 52 · 10, 30, 53 |
-| Canyon, desert, desert at dusk, volcano | 2, 59 · 14, 38 · 17, 50, 54 · 25 |
-| Beach, coast in the mist | 6, 33, 42, 57 · 15, 46, 63 |
-| Snow, polar night, alpine, frost | 11, 19, 62 · 23, 37 · 13, 35, 48 · 7, 28, 43 |
+| Meadow, farm, garden | 1, 29, 41, 45, 58, 66 · 5, 31, 70 · 8, 20, 79, 80 |
+| Forest, forest at night, autumn | 24, 51, 55 · 16, 34, 71 · 18, 36, 61, 69, 84 |
+| Bog, jungle, temple | 26, 39 · 9, 21, 44, 73, 83 · 4, 27, 49, 60, 67 |
+| Marble, highland, steppe | 12, 32, 47, 56 · 3, 22, 40, 52, 64 · 10, 30, 53, 77 |
+| Canyon, desert, desert at dusk, volcano | 2, 59, 68 · 14, 38, 75, 81 · 17, 50, 54 · 25, 76 |
+| Beach, coast in the mist | 6, 33, 42, 57 · 15, 46, 63, 65, 78 |
+| Snow, polar night, alpine, frost | 11, 19, 62 · 23, 37, 72, 82 · 13, 35, 48, 74 · 7, 28, 43 |
 
 Fireflies are in 16 and 34, the polar lights in 23 and 37, light ash in 25, snowfall in
-11 and 48, leaves in 18, 36 and 61, petals in 20 and 45, rain in 46, gusts in 10 and sun
+11, 48, 72 and 74, leaves in 18, 36, 61 and 69, petals in 20 and 45, rain in 46 and 73, gusts in 10 and sun
 breaks in 2. New 45 is a meadow in evening light. New 53, 54, 56, 57, 60, 62
-and 63 have a steeper camera, so that their front walls do not hide what lies behind them.
+to 84 have a steeper camera, so that their front walls do not hide what lies behind them.
 
 ## What went wrong before
 
