@@ -244,7 +244,6 @@ void SceneRecordingSession::drawFaces(const ScenePass& pass)
             run.flush();
             bindPipeline(pipeline);
         }
-        run.setVertexCount(vertexCount);
         ++stats_.visibleFaces;
         countGeometry(vertexCount);
         if (paint.textures) {

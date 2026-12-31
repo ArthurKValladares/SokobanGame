@@ -79,10 +79,27 @@ inline constexpr float edge = 0.20f;
 
 namespace detail {
 
-[[nodiscard]] inline float mix(float from, float to, float amount)
+[[nodiscard]] constexpr float mix(float from, float to, float amount)
 {
     return from + (to - from) * amount;
 }
+
+// A puff's radius depends on one byte of its lattice hash. Use the
+// shader's arithmetic once for each possible byte.
+[[nodiscard]] constexpr auto puffRadiusSquares(float minRadius, float maxRadius, float smallBias)
+{
+    std::array<float, 256> squares {};
+    for (std::size_t i = 0; i < squares.size(); ++i) {
+        float size = static_cast<float>(i) * (1.0f / 255.0f);
+        size *= mix(1.0f, size, smallBias);
+        const float radius = mix(minRadius, maxRadius, size);
+        squares[i] = radius * radius;
+    }
+    return squares;
+}
+
+inline constexpr auto clumpRadii = puffRadiusSquares(0.5f, 1.0f, 0.5f);
+inline constexpr auto detailRadii = puffRadiusSquares(0.6f, 0.95f, 0.0f);
 
 // A turn by the angle whose cosine and sine these are, as the shader's
 // mat2(0.8, 0.6, -0.6, 0.8) turns one octave against the last.
@@ -105,22 +122,17 @@ namespace detail {
     return h;
 }
 
-[[nodiscard]] inline float hash(int32_t x, int32_t y)
-{
-    return static_cast<float>(hashBits(x, y) >> 8) * (1.0f / 16777216.0f);
-}
-
 [[nodiscard]] inline float simplexCorner(int32_t x, int32_t y, Vec2 offset)
 {
     constexpr float diagonal = 0.7071067812f;
-    constexpr std::array<Vec2, 8> gradients { {
+    static constexpr std::array<Vec2, 8> gradients { {
         { 1.0f, 0.0f }, { -1.0f, 0.0f },
         { 0.0f, 1.0f }, { 0.0f, -1.0f },
         { diagonal, diagonal }, { -diagonal, diagonal },
         { diagonal, -diagonal }, { -diagonal, -diagonal },
     } };
-    const Vec2 gradient =
-        gradients[static_cast<std::size_t>(hash(x, y) * 8.0f)];
+    // The integer part of the shader's unit hash times eight is its top three bits.
+    const Vec2 gradient = gradients[hashBits(x, y) >> 29];
     const float radius = std::max(
         0.5f - (offset.x * offset.x + offset.y * offset.y), 0.0f);
     const float radius2 = radius * radius;
@@ -158,7 +170,7 @@ namespace detail {
 
 // skyCloudPuffs' height.
 [[nodiscard]] inline float puffs(
-    Vec2 p, float presence, float minRadius, float maxRadius, float smallBias)
+    Vec2 p, float presence, const std::array<float, 256>& radiusSquares)
 {
     const float floorX = std::floor(p.x);
     const float floorY = std::floor(p.y);
@@ -176,23 +188,20 @@ namespace detail {
                 static_cast<float>(bits & 255u) * (1.0f / 256.0f),
                 static_cast<float>((bits >> 8) & 255u) * (1.0f / 256.0f),
             };
-            float size =
-                static_cast<float>((bits >> 16) & 255u) * (1.0f / 255.0f);
-            size *= detail::mix(1.0f, size, smallBias);
-            const float radius = detail::mix(minRadius, maxRadius, size);
+            const float radius2 = radiusSquares[(bits >> 16) & 255u];
             const Vec2 toCenter {
                 static_cast<float>(x) + jitter.x - local.x,
                 static_cast<float>(y) + jitter.y - local.y,
             };
             const float t = std::max(
                 1.0f - (toCenter.x * toCenter.x + toCenter.y * toCenter.y) /
-                    (radius * radius),
+                    radius2,
                 0.0f);
             const float t2 = t * t;
             sum += t2 * t2 * t2;
         }
     }
-    return std::cbrt(sum);
+    return sum == 0.0f ? 0.0f : std::cbrt(sum);
 }
 
 // skyCloudField's value.
@@ -246,7 +255,7 @@ namespace detail {
     };
     const float clumps = puffs(
         { q.x * clumpFrequency + 3.7f, q.y * clumpFrequency - 1.3f },
-        0.42f, 0.5f, 1.0f, 0.5f);
+        0.42f, detail::clumpRadii);
     const float erosionReach =
         0.5f * erosionAmount * smoothstep(0.0f, 0.3f, clumps);
     constexpr float detailReach =
@@ -257,14 +266,17 @@ namespace detail {
     const float lobes = puffs(
         { q.x * lobeFrequency - 11.9f + time * 0.006f,
             q.y * lobeFrequency + 6.2f + time * -0.004f },
-        1.0f, 0.6f, 0.95f, 0.0f);
+        1.0f, detail::detailRadii);
+    const float shaped = clumps + lobeAmount * (std::min(lobes, 1.0f) - 0.5f);
+    // If even the largest crumb fails the next test, leave it unsampled.
+    if (shaped + 0.5f * crumbAmount + 0.5f * textureAmount + erosionReach <= coverage) {
+        return 0.0f;
+    }
     const float crumbs = puffs(
         { q.x * crumbFrequency + 21.4f + time * -0.009f,
             q.y * crumbFrequency + 15.8f + time * 0.007f },
-        1.0f, 0.6f, 0.95f, 0.0f);
-    const float shape = clumps +
-        lobeAmount * (std::min(lobes, 1.0f) - 0.5f) +
-        crumbAmount * (std::min(crumbs, 1.0f) - 0.5f);
+        1.0f, detail::detailRadii);
+    const float shape = shaped + crumbAmount * (std::min(crumbs, 1.0f) - 0.5f);
     if (shape + 0.5f * textureAmount + erosionReach <= coverage) {
         return 0.0f;
     }
@@ -281,16 +293,20 @@ namespace detail {
         p.x * erosionFrequency + 61.3f + time * 0.010f,
         p.y * erosionFrequency - 47.9f + time * -0.006f,
     });
-    const Vec2 turned = detail::turn(p, 0.8f, 0.6f);
-    const float fineErosion = billowNoise({
-        turned.x * (erosionFrequency * 2.17f) - 18.6f + time * -0.016f,
-        turned.y * (erosionFrequency * 2.17f) + 73.2f + time * 0.012f,
-    });
-    const float erosion = coarseErosion * 0.62f +
-        detail::mix(0.5f, fineErosion, fineDetail) * 0.38f;
+    float fine = 0.5f;
+    if (fineDetail != 0.0f) {
+        const Vec2 turned = detail::turn(p, 0.8f, 0.6f);
+        const float fineErosion = billowNoise({
+            turned.x * (erosionFrequency * 2.17f) - 18.6f + time * -0.016f,
+            turned.y * (erosionFrequency * 2.17f) + 73.2f + time * 0.012f,
+        });
+        fine = detail::mix(0.5f, fineErosion, fineDetail);
+    }
+    const float erosion = coarseErosion * 0.62f + fine * 0.38f;
     const float density = shape + textureAmount * (texture - 0.5f) +
         erosionReach * (1.0f - 2.0f * erosion);
     const float body = smoothstep(coverage, coverage + edge, density);
+    if (body == 0.0f) return 0.0f;
     const float thicknessNoise =
         billowNoise({ p.x * 0.8f - 27.3f, p.y * 0.8f + 41.9f });
     const float thickness = detail::mix(0.40f, 1.15f, smoothstep(

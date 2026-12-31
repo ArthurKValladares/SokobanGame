@@ -53,6 +53,19 @@ inline constexpr std::array<uint8_t, 6> tileModuleCanonicalMasks { 15, 11, 5, 3,
     return left.z != right.z ? left.z < right.z : left.y != right.y ? left.y < right.y : left.x < right.x;
 }
 
+[[nodiscard]] inline std::size_t tileModuleCellHash(GridPosition3 cell) noexcept
+{
+    // Unsigned arithmetic makes negative overworld origins as ordinary as
+    // positive cells, and incorporates the layer before the final avalanche.
+    uint64_t hash = static_cast<uint32_t>(cell.x) * 0x9e3779b185ebca87ULL;
+    hash ^= static_cast<uint32_t>(cell.y) * 0xc2b2ae3d27d4eb4fULL;
+    hash ^= static_cast<uint32_t>(cell.z) * 0x165667b19e3779f9ULL;
+    hash ^= hash >> 33;
+    hash *= 0xff51afd7ed558ccdULL;
+    hash ^= hash >> 33;
+    return static_cast<std::size_t>(hash);
+}
+
 // The cell that far from one, or none past the end of the grid's numbers.
 [[nodiscard]] constexpr std::optional<GridPosition3> offsetCell(GridPosition3 cell, GridPosition offset, int layers = 0)
 {

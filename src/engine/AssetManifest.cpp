@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
 #include <fstream>
 #include <numeric>
 #include <initializer_list>
@@ -18,6 +19,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 namespace sokoban {
 namespace {
@@ -590,6 +592,24 @@ std::optional<uint32_t> positionOf(
         ? std::optional { *found } : std::nullopt;
 }
 
+// Old drafts can draw a renamed decoration or mask every frame. Compare the
+// new prefix and the original suffix separately, so no joined name is needed.
+template <typename Item>
+std::optional<uint32_t> renamedPosition(
+    const std::vector<Item>& items, const std::vector<uint32_t>& byName,
+    std::string_view prefix, std::string_view suffix)
+{
+    const auto parts = [&](uint32_t position) {
+        const std::string_view full = items[position].name;
+        const auto split = std::min(full.size(), prefix.size());
+        return std::pair { full.substr(0, split), full.substr(split) };
+    };
+    const std::pair key { prefix, suffix };
+    const auto found = std::ranges::lower_bound(byName, key, {}, parts);
+    return found != byName.end() && parts(*found) == key
+        ? std::optional { *found } : std::nullopt;
+}
+
 template <typename Item>
 void appendNamed(std::vector<Item>& items, std::vector<uint32_t>& byName, Item item)
 {
@@ -843,18 +863,18 @@ RenderTexture AssetManifest::textureIdByName(std::string_view name) const
 
 std::optional<RenderModel> AssetManifest::findModelIdByName(std::string_view name) const
 {
-    const auto find = [&](std::string_view key) -> std::optional<RenderModel> {
-        const auto position = positionOf(models_, modelsByName_, key);
-        return position ? std::optional { RenderModel { *position + 1 } } : std::nullopt;
-    };
-    if (const auto model = find(name)) return model;
+    if (const auto position = positionOf(models_, modelsByName_, name)) {
+        return RenderModel { *position + 1 };
+    }
     // Older decorations and asset manifests use the previous selector model names.
     constexpr std::string_view oldPrefix = "ScreenSelector";
     constexpr std::string_view newPrefix = "PuzzleSelector";
+    std::optional<uint32_t> alias;
     if (name.starts_with(oldPrefix))
-        return find(std::string(newPrefix) + std::string(name.substr(oldPrefix.size())));
-    if (name.starts_with(newPrefix))
-        return find(std::string(oldPrefix) + std::string(name.substr(newPrefix.size())));
+        alias = renamedPosition(models_, modelsByName_, newPrefix, name.substr(oldPrefix.size()));
+    else if (name.starts_with(newPrefix))
+        alias = renamedPosition(models_, modelsByName_, oldPrefix, name.substr(newPrefix.size()));
+    if (alias) return RenderModel { *alias + 1 };
     return std::nullopt;
 }
 
@@ -875,9 +895,12 @@ RenderTexture AssetManifest::findTextureIdByName(std::string_view name) const
             if (indexResult.ec == std::errc{} && index >= 0 &&
                 (indexResult.ptr == end || *indexResult.ptr == '_')) {
                 if (const auto puzzle = tryLegacyPuzzleId(group, index)) {
-                    const auto canonical = groundSplatMapTextureNameForPuzzle(*puzzle)
-                        + std::string(indexResult.ptr, end);
-                    return findTextureIdByName(canonical);
+                    char prefix[64] {};
+                    std::snprintf(prefix, sizeof(prefix), "GroundSplatMapPuzzle%d", puzzle->value);
+                    if (const auto alias = renamedPosition(textures_, texturesByName_, prefix,
+                            std::string_view(indexResult.ptr, end))) {
+                        return RenderTexture { *alias + 1 };
+                    }
                 }
             }
         }

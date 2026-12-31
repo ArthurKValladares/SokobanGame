@@ -1,11 +1,13 @@
 #include "engine/render/SceneRecordingSession.hpp"
 
+#include "engine/GroundBody.hpp"
 #include "engine/Profiler.hpp"
 #include "engine/render/DrawInstanceBudget.hpp"
 #include "engine/render/FrameTimeTelemetry.hpp"
 #include "engine/render/IsoScenePreparer.hpp"
 #include "engine/render/SceneDrawLanes.hpp"
 #include "engine/render/VulkanDebugUtils.hpp"
+#include "engine/render/VulkanGroundChunkCache.hpp"
 #include "engine/render/VulkanResourceUtils.hpp"
 #include "engine/render/VulkanSceneDescriptors.hpp"
 #include "engine/render/VulkanUiResources.hpp"
@@ -113,7 +115,20 @@ void SceneRecordingSession::QuadRun::add(uint32_t instance)
 void SceneRecordingSession::QuadRun::flush()
 {
     if (count_ != 0) {
-        vkCmdDraw(session_.commandBuffer_, vertexCount_, count_, 0, first_);
+        const RenderPipeline pipeline = session_.boundPipeline_;
+        if (pipeline == RenderPipeline::GroundBody || pipeline == RenderPipeline::GroundBodyOpaque) {
+            // Within drawFaces only the displaced grids use indices. Plain
+            // quads between grids leave this binding intact. Each later
+            // mesh draw binds its own 32-bit indices through bindMesh.
+            if (!gridBound_) {
+                vkCmdBindIndexBuffer(session_.commandBuffer_, session_.groundChunks_.bodyGridIndices(),
+                    0, VK_INDEX_TYPE_UINT16);
+                gridBound_ = true;
+            }
+            vkCmdDrawIndexed(session_.commandBuffer_, groundBodyVertexCount, count_, 0, 0, first_);
+        } else {
+            vkCmdDraw(session_.commandBuffer_, 6, count_, 0, first_);
+        }
         ++session_.stats_.drawCalls;
         count_ = 0;
     }

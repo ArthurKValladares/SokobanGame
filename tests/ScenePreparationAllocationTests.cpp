@@ -455,6 +455,36 @@ void testGameplayFrameAllocations()
         CHECK(!arena.exhausted());
     };
     checkNoFrameAllocations("gameplay_render", draw);
+    // A draft from before the selector and numbered mask renames.
+    const auto island = Puzzle::loadFromDefinition({
+        .layers = { { " ... ", ".....", " ... " }, { "  C  ", "     ", "     " } },
+        .waterLayer = 0,
+        .decorations = { { .model = "ScreenSelectorAPlayable", .position = { 1, 1, 1 } } },
+        .groundSplats = { { .name = "Ground", .base = "GroundGrass", .detail = "GroundRock",
+            .mask = "GroundSplatMap0_0", .body = GroundBodySet::Ledges } },
+    }, "painted island");
+    GameplaySession islandSession;
+    islandSession.reset(island);
+    GameplayPresentation islandPresentation;
+    islandPresentation.resetEntities(islandSession.state());
+    const auto selectorModel = manifest.modelIdByName("PuzzleSelectorAPlayable");
+    const auto islandMask = manifest.textureIdByName("GroundSplatMapPuzzle0");
+    checkNoFrameAllocations("painted_island_with_water_and_motes", [&] {
+        arena.reset();
+        islandPresentation.advanceClocks(0.016f, false);
+        const auto frame = RenderFrameBuilder::buildGameplay({
+            .manifest = manifest, .puzzle = island, .state = islandSession.state(),
+            .projectedState = islandSession.state(), .presentation = islandPresentation,
+            .settings = settings, .ambientLife = true, .cachedActivationPreviews = true,
+        }, arena);
+        CHECK(std::ranges::any_of(frame.tiles, [&](const auto& tile) {
+            return tile.groundBody && tile.groundSplat && tile.groundSplat->splatMap == islandMask;
+        }));
+        CHECK(std::ranges::find(frame.tiles, selectorModel, &RenderFrameData::Tile::model) != frame.tiles.end());
+        CHECK(!frame.waterSurfaces.empty());
+        CHECK(!frame.particles.empty());
+        CHECK(!arena.exhausted());
+    });
     checkNoFrameAllocations("idle_gameplay_update", [&] {
         (void)GameplayLoop::update(puzzle, session, presentation, {}, 0.0001f, false);
     }, [] { emptyGameplayResultBookkeeping(1); });

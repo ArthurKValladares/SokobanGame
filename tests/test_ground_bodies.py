@@ -108,6 +108,8 @@ class GroundBodyTests(unittest.TestCase):
         self.assertEqual(constant(header, "groundBodyInset"), bodies.INSET)
         self.assertEqual(constant(glsl, "GROUND_BODY_MEAN"), bodies.MEAN)
         self.assertEqual(constant(glsl, "GROUND_BODY_GRID"), constant(header, "groundBodyGrid"))
+        # Only the nearest corner can contribute to vertex displacement.
+        self.assertLess(constant(glsl, "BODY_FALLOFF"), 0.5)
         self.assertEqual(constant(glsl, "GROUND_BODY_FRINGE"), constant(header, "groundBodyFringeDepth"))
 
 

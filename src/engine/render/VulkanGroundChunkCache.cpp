@@ -1,4 +1,5 @@
 #include "engine/render/VulkanGroundChunkCache.hpp"
+#include "engine/GroundBodyGeometry.hpp"
 #include "engine/render/VulkanResourceUtils.hpp"
 #include <cstring>
 
@@ -18,6 +19,11 @@ void VulkanGroundChunkCache::create(
     device_ = device;
     pool_ = pool;
     queue_ = queue;
+    // Written once before any frames are submitted. HostSequentialWrite
+    // gives us coherent memory, and every view draws from the same buffer.
+    bodyGridIndices_.create(allocator, sizeof(groundBodyGridIndices),
+        VK_BUFFER_USAGE_INDEX_BUFFER_BIT, "Ground body grid");
+    std::memcpy(bodyGridIndices_.mapped(), groundBodyGridIndices.data(), sizeof(groundBodyGridIndices));
 }
 
 void VulkanGroundChunkCache::release(Entry& entry) noexcept
@@ -48,6 +54,7 @@ void VulkanGroundChunkCache::destroy() noexcept
     }
     current_.reset();
     retired_.clear();
+    bodyGridIndices_.destroy(allocator_);
     allocator_ = nullptr;
 }
 

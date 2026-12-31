@@ -729,10 +729,11 @@ void exerciseGroundChunkCacheLifecycle(sokoban::VulkanDeviceContext& deviceConte
     };
 
     VulkanMemoryAllocator& allocator = deviceContext.memoryAllocator();
-    const auto baseline = allocator.statistics();
+    const auto beforeGrid = allocator.statistics();
     VulkanGroundChunkCache cache;
     cache.create(allocator, deviceContext.device(), deviceContext.commandPool(),
         deviceContext.graphicsQueue());
+    const auto baseline = allocator.statistics();
     std::array<VkCommandBuffer, 2> referencingFrames {};
     std::array<VkFence, 2> referencingFences {};
     const auto cleanup = [&] {
@@ -751,6 +752,9 @@ void exerciseGroundChunkCacheLifecycle(sokoban::VulkanDeviceContext& deviceConte
         cache.destroy();
     };
     try {
+        const VkBuffer grid = cache.bodyGridIndices();
+        require(grid != VK_NULL_HANDLE && baseline.bufferCount == beforeGrid.bufferCount + 1,
+            "Ground body grid must be available before the first chunk upload");
         const auto first = geometryAt(0);
         const auto second = geometryAt(-16);
         require(first->chunks.size() == 2, "Chunk lifecycle fixture did not create two chunks");
@@ -850,7 +854,7 @@ void exerciseGroundChunkCacheLifecycle(sokoban::VulkanDeviceContext& deviceConte
         auto oversized = std::make_shared<GroundChunkGeometry>();
         oversized->chunks.emplace_back().vertices.resize(
             (8ULL * 1024 * 1024) / sizeof(GroundChunkVertex) + 1);
-        require(!cache.update(oversized, 0) && cache.uploadCount() == 2 &&
+        require(!cache.update(oversized, 0) && cache.uploadCount() == 2 && cache.bodyGridIndices() == grid &&
                 cache.readyFor(second.get()) && cache.residentBytes() == second->geometryBytes,
             "Rejected oversized ground geometry replaced a valid resident entry");
 
@@ -861,7 +865,8 @@ void exerciseGroundChunkCacheLifecycle(sokoban::VulkanDeviceContext& deviceConte
         cleanup();
         const auto final = allocator.statistics();
         require(cache.residentBytes() == 0 && cache.stagingBytes() == 0 && !cache.readyFor(third.get()) &&
-                final.bufferCount == baseline.bufferCount && final.bufferBytes == baseline.bufferBytes,
+                cache.bodyGridIndices() == VK_NULL_HANDLE && final.bufferCount == beforeGrid.bufferCount &&
+                final.bufferBytes == beforeGrid.bufferBytes,
             "Ground chunk destroy leaked device or staging buffers");
         cache.destroy();
         std::cout << "Ground chunk uploads publish once, retain pending-frame geometry, and release all buffers\n";
@@ -1483,6 +1488,32 @@ void exerciseAssetStreaming(SDL_Window* window)
         RenderAssetRequirements onScreen;
         onScreen.requireModel(visible);
         resources.requestAssets(onScreen);
+
+        // Before the frame fence the renderer can fill the single worker
+        // again, but it cannot publish anything, even a ready model.
+        resources.advanceAssetDecoding();
+        auto decoding = resources.loadingStats();
+        require(decoding.activeCpuJobs == 1 && decoding.queuedAssets + 1 == decoding.requestedAssets,
+            "The first batch of decodes did not respect the worker limit");
+        const auto decodeDeadline = Clock::now() + std::chrono::seconds(30);
+        const auto cpuReady = [&] {
+            return decoding.modelStages.cpuReady + decoding.textureStages.cpuReady +
+                decoding.animationStages.cpuReady;
+        };
+        while (cpuReady() == 0) {
+            require(Clock::now() < decodeDeadline && decoding.failedAssets == 0,
+                "The first asset failed to reach the publication boundary");
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            resources.advanceAssetDecoding();
+            decoding = resources.loadingStats();
+        }
+        require(decoding.activeCpuJobs == 1 && cpuReady() == 1 &&
+                decoding.preparedAssetBytes != 0 &&
+                decoding.transientAssetBytes == decoding.preparedAssetBytes &&
+                decoding.visiblePendingAssets == decoding.visibleRequestedAssets &&
+                decoding.readyRequestedAssets == 0 &&
+                decoding.modelStages.uploading == 0 && decoding.textureStages.uploading == 0,
+            "Decoding ahead of the fence must refill the worker without publishing");
         const auto prepared = prepareAll(resources);
         require(prepared.modelStages.cpuReady == 2 &&
                 prepared.visibleRequestedAssets >= 1 &&
@@ -1523,6 +1554,12 @@ void exerciseAssetStreaming(SDL_Window* window)
         }
         require(resources.modelReady(prefetched) && resources.modelReady(visible),
             "Streamed models did not become resident");
+        resources.advanceAssetDecoding();
+        const auto idle = resources.publishReadyAssets(1);
+        const auto settled = resources.loadingStats();
+        require(idle.publications == 0 && !idle.descriptorsChanged &&
+                settled.transientAssetBytes == 0 && settled.activeCpuJobs == 0,
+            "Drained assets left work for an idle frame");
     }
 
     // Enough geometry to overfill a deliberately small ring several times.
@@ -1557,6 +1594,9 @@ void exerciseAssetStreaming(SDL_Window* window)
                 flooded.modelStages.uploading != 0,
             "Fixture did not fill the upload ring; it no longer exercises "
             "staging backpressure");
+        require(flooded.transientAssetBytes == flooded.preparedAssetBytes +
+                    flooded.modelStages.uploadInFlightBytes + flooded.textureStages.uploadInFlightBytes,
+            "Transient bytes must include both postponed assets and submitted uploads");
 
         const auto deadline = Clock::now() + std::chrono::seconds(60);
         VulkanModelResources::LoadingStats stats;

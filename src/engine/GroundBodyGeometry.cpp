@@ -5,6 +5,8 @@
 
 #include <algorithm>
 #include <bit>
+#include <limits>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -13,7 +15,7 @@ namespace {
 
 // What stands in one cell: a bit for each kind.
 struct BodyCell {
-    GridPosition3 cell {};
+    uint32_t tileIndex = 0;
     uint32_t kinds = 0;
 };
 
@@ -68,32 +70,52 @@ void processGroundBodyGeometry(std::span<RenderFrameData::Tile> tiles, FrameAren
     const auto standsIn = [](const RenderFrameData::Tile& tile) {
         return (tile.groundBody && !tile.isEditorPreview) || isOtherBlock(tile);
     };
-    const auto count = static_cast<std::size_t>(std::ranges::count_if(tiles, standsIn));
-    std::optional<std::vector<BodyCell>> owned;
-    BodyCell* storage = arena && count != 0 ? arena->allocateUninitialized<BodyCell>(count) : nullptr;
-    // An exhausted arena costs an allocation, not the board's outline.
-    if (count != 0 && !storage) storage = owned.emplace(count).data();
-    std::size_t next = 0;
-    for (const auto& tile : tiles) {
-        if (!standsIn(tile)) continue;
+    const auto kindBit = [](const RenderFrameData::Tile& tile) {
         const uint32_t kind = tile.groundBody ? bodyKind(tile)
             : tile.groundModule || tile.cliffWall ? kitBlock : otherBlock;
-        storage[next++] = { tile.cell, 1U << kind };
+        return 1U << kind;
+    };
+    // Each body asks about up to fourteen neighbours. Index the emitted
+    // cells once, with an empty mask marking a free slot. At most half full,
+    // this takes 256 KiB at frame capacity, independent of the board's span.
+    const auto count = static_cast<std::size_t>(std::ranges::count_if(tiles, standsIn));
+    const std::size_t capacity = std::bit_ceil(count * 2);
+    std::optional<std::vector<BodyCell>> owned;
+    BodyCell* cells = nullptr;
+    if (count != 0 && tiles.size() <= std::numeric_limits<uint32_t>::max()) {
+        if (arena) {
+            cells = arena->allocateUninitialized<BodyCell>(capacity);
+            if (cells) std::uninitialized_fill_n(cells, capacity, BodyCell {});
+        } else {
+            cells = owned.emplace(capacity).data();
+        }
     }
-    std::span cells(storage, next);
-    std::ranges::sort(cells, tileModuleCellLess, &BodyCell::cell);
-    // Gather what shares a cell in one entry.
-    std::size_t distinct = 0;
-    for (const auto& entry : cells) {
-        if (distinct != 0 && cells[distinct - 1].cell == entry.cell) cells[distinct - 1].kinds |= entry.kinds;
-        else cells[distinct++] = entry;
+    const auto slotFor = [&](GridPosition3 cell) -> BodyCell& {
+        std::size_t slot = tileModuleCellHash(cell) & (capacity - 1);
+        while (cells[slot].kinds != 0 && tiles[cells[slot].tileIndex].cell != cell) {
+            slot = (slot + 1) & (capacity - 1);
+        }
+        return cells[slot];
+    };
+    if (cells) {
+        for (std::size_t i = 0; i < tiles.size(); ++i) {
+            const auto& tile = tiles[i];
+            if (!standsIn(tile)) continue;
+            auto& slot = slotFor(tile.cell);
+            slot.tileIndex = static_cast<uint32_t>(i);
+            slot.kinds |= kindBit(tile);
+        }
     }
-    cells = cells.first(distinct);
     const auto kindsAt = [&](GridPosition3 origin, GridPosition offset, int layers) {
         const auto cell = offsetCell(origin, offset, layers);
-        if (!cell) return 0U;
-        const auto found = std::ranges::lower_bound(cells, *cell, tileModuleCellLess, &BodyCell::cell);
-        return found != cells.end() && found->cell == *cell ? found->kinds : 0U;
+        if (!cell || count == 0) return 0U;
+        if (cells) return slotFor(*cell).kinds;
+        // Preserve the outline even if the frame has no scratch left.
+        uint32_t kinds = 0;
+        for (const auto& tile : tiles) {
+            if (tile.cell == *cell && standsIn(tile)) kinds |= kindBit(tile);
+        }
+        return kinds;
     };
     constexpr uint32_t anyBody = (1U << kitBlock) - 1U;
 

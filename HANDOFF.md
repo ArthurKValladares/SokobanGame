@@ -102,6 +102,16 @@ Small helpers that several of them share: `Math.hpp` (vectors, curves, angles,
 
 ## Current validation and limitations
 
+- Demo performance, 2026-12-31. In a Release replay of Clear the Row and
+  The Raft (three measured runs per build, alternating order, 2880 × 1800
+  with 4× MSAA on a laptop RTX 4060), the median GPU frame on The Raft fell
+  from 58.8 to 25.3 ms. Weather fell from 40.1 to 3.3 ms. The scene and
+  atmosphere took longer on that board. Clear the Row stayed within the
+  comparison threshold. Keep the weather bit masks in the uniform block and
+  index them there. Passing a mask to a shader function copied all 32
+  vectors for one bit. The overworld asset test now supplies the paint of
+  each visible screen as the game does. Only `sunken_object_shorelines`
+  still fails in Debug, with the same measurements as on December 24.
 - The mechanics of *Order of the Sinking Star*, 2026-12-29, at the owner's
   asking: what worked differently here was changed to work as there, and what
   was missing was added. The list is in
@@ -4173,10 +4183,15 @@ each list of `GroundBody.hpp`; the paint's reach is in
   the cell away from them (clears `groundModule` and `cliffWall`), so a kit
   cell beside a body closes its side against it. `RenderAssetRequirements`
   runs the same function, for the reason given above for the kits.
-- A cell's faces are instanced grids without vertex buffers.
+- A cell's faces are instanced grids without vertex buffers. All views
+  share the 16-bit index buffer made by `VulkanGroundChunkCache::create`,
+  even with ground chunks off. `groundBodyGridIndices` keeps the winding and
+  diagonal of every square. Only these grids use the binding in `drawFaces`.
   `ground_body.vert.glsl` displaces them. Every displacement is a function
   of the point's place on the undisturbed board and the cell's eight
-  neighbours, never of the face, or neighbouring faces would part. The wall
+  neighbours, never of the face, or neighbouring faces would part.
+  `BODY_FALLOFF` must stay below half a tile so at most one corner
+  contributes to a vertex. The wall
   coordinate is `x + y`, which both faces of a corner share.
 - Beside ground or cliff of another set or of the kit (`groundBodyMet`) the
   outline does not move, and it eases back to the baked shape within
@@ -4424,8 +4439,12 @@ per frame, the previous rule, made a scene's load time its asset count in
 frames. Three things make more than one safe, and the `asset_streaming`
 Vulkan regression holds each:
 
-- Every finished decode is collected each frame, whatever the publication
-  limits (`collectDecodedAssets`). A result waiting to publish must not hold
+- After the frame requests its visible assets, `advanceAssetDecoding` collects
+  finished jobs and refills worker slots before the renderer waits for the
+  frame fence. It runs again at publication, after the wait. Only the latter
+  phase can publish. An empty queue can still have CPU-ready payloads
+  awaiting admission or changed descriptors to publish.
+  A result waiting to publish must not hold
   a worker slot. Decoded payloads waiting to publish are bounded by
   `preparedAssetBytes`.
 - Assets the latest visible request named publish before anything else.

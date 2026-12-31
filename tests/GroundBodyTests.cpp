@@ -3,6 +3,7 @@
 
 #include "engine/AssetManifest.hpp"
 #include "engine/CliffWallGeometry.hpp"
+#include "engine/FrameArena.hpp"
 #include "engine/GroundBodyGeometry.hpp"
 #include "engine/GroundTileGeometry.hpp"
 #include "engine/Puzzle.hpp"
@@ -12,6 +13,7 @@
 #include "engine/render/RenderAssetRequirements.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <iostream>
 #include <set>
@@ -260,6 +262,44 @@ void testNeighboursAndSupport(const AssetManifest& manifest)
     missing.groundSplat->rock = noTexture;
     processGroundBodyGeometry({ &missing, 1 });
     CHECK(!missing.groundBody && missing.groundModule);
+
+    // Overlapping cells contribute both kinds. Preview tiles read the
+    // neighbourhood without concealing any of it, even with no scratch.
+    std::vector overlap {
+        cellTile(manifest, { -2, -1, 0 }, Set::Crags),
+        cellTile(manifest, { -1, -1, 0 }, Set::Crags),
+        cellTile(manifest, { -1, -1, 0 }, Set::Earth),
+        cellTile(manifest, { 0, -1, 0 }, Set::Earth),
+        cellTile(manifest, { -2, -2, 0 }, Set::Crags),
+    };
+    overlap.back().isEditorPreview = true;
+    auto fallback = overlap;
+    FrameArena scratch("body neighbours", 1024);
+    processGroundBodyGeometry(overlap, &scratch);
+    CHECK(!scratch.exhausted());
+    CHECK(overlap.front().groundBodyNeighbors == groundEastSide);
+    CHECK(overlap[3].groundBodyNeighbors == groundWestSide);
+    CHECK((overlap.back().groundBodyNeighbors & groundSouthSide) != 0);
+    FrameArena tiny("body neighbours without scratch", 1);
+    processGroundBodyGeometry(fallback, &tiny);
+    CHECK(tiny.exhausted());
+    CHECK(fallback == overlap);
+}
+
+void testGridDrawsTheSameTriangles()
+{
+    TEST("gridDrawsTheSameTriangles");
+    // The unindexed vertex shader visited the six corners in this order.
+    constexpr std::array<uint32_t, 6> dx { 0, 1, 1, 0, 1, 0 };
+    constexpr std::array<uint32_t, 6> dy { 0, 0, 1, 0, 1, 1 };
+    constexpr uint32_t stride = groundBodyGrid + 1;
+    CHECK(groundBodyGridIndices.size() == groundBodyGrid * groundBodyGrid * 6);
+    for (std::size_t i = 0; i < groundBodyGridIndices.size(); ++i) {
+        const auto index = groundBodyGridIndices[i];
+        const auto quad = i / 6;
+        CHECK(index % stride == quad % groundBodyGrid + dx[i % 6]);
+        CHECK(index / stride == quad / groundBodyGrid + dy[i % 6]);
+    }
 }
 
 void testPreparedFaces(const AssetManifest& manifest)
@@ -336,6 +376,7 @@ int main()
     testTilesKeepTheirOwnRock(manifest);
     testManifestSuppliesEverySet(manifest);
     testNeighboursAndSupport(manifest);
+    testGridDrawsTheSameTriangles();
     testPreparedFaces(manifest);
     testRequirements(manifest);
     if (failures != 0) {

@@ -31,6 +31,7 @@
 #include <functional>
 #include <iostream>
 #include <limits>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -917,7 +918,8 @@ void checkRequirementsCoverFrame(const RenderFrameData& frame, const RenderAsset
 
 // The frame a puzzle opens on, with `visibleCell` limiting what is drawn.
 RenderFrameData openingFrame(const Puzzle& puzzle, const AssetManifest& manifest,
-    std::function<bool(GridPosition3)> visibleCell = {})
+    std::function<bool(GridPosition3)> visibleCell = {},
+    std::span<const RenderFrameBuilder::GameplayInput::GroundSplatRegion> regions = {})
 {
     const GameState state = rules::initialState(puzzle);
     GameplayPresentation presentation;
@@ -928,6 +930,7 @@ RenderFrameData openingFrame(const Puzzle& puzzle, const AssetManifest& manifest
     return RenderFrameBuilder::buildGameplay({
         .manifest = manifest, .puzzle = puzzle, .state = state, .projectedState = state,
         .presentation = presentation, .settings = settings, .visibleCell = std::move(visibleCell),
+        .groundSplatRegions = regions,
     });
 }
 
@@ -1156,12 +1159,22 @@ void testGameplayAndEditorVisibilityPaintAndResidency()
 
 // The frame an overworld opens on while exactly `screens` are drawn.
 RenderFrameData overworldFrame(const OverworldMap& map, const AssetManifest& manifest,
-    std::vector<OverworldScreenId> screens)
+    const std::vector<OverworldScreenId>& screens)
 {
-    return openingFrame(map.board(), manifest, [&map, screens = std::move(screens)](GridPosition3 cell) {
+    // As in showOverworldView, each screen supplies its own paint. Without
+    // it the composed board asks for classic models even on baked rock.
+    using Region = RenderFrameBuilder::GameplayInput::GroundSplatRegion;
+    std::array<Region, RenderFrameData::groundSplatRegionCapacity> regions {};
+    std::size_t count = 0;
+    for (const auto& screen : map.screens()) {
+        if (std::ranges::find(screens, screen.id) == screens.end()) continue;
+        regions.at(count++) = { screen.id, screen.origin, map.layout().screenWidth,
+            map.layout().screenHeight, &screen.definition };
+    }
+    return openingFrame(map.board(), manifest, [&](GridPosition3 cell) {
         const auto owner = map.screenAt(cell);
         return owner && std::ranges::find(screens, *owner) != screens.end();
-    });
+    }, std::span(regions).first(count));
 }
 
 void testOverworldRequirementsFollowTheDrawnScreens()

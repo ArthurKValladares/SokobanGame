@@ -37,19 +37,6 @@ constexpr std::array<uint8_t, 4> cornerIncidentSides {{
     return isProcessableGroundRockModel(manifest.models()[tile.model.index()]);
 }
 
-[[nodiscard]] std::size_t cellHash(GridPosition3 cell) noexcept
-{
-    // Unsigned arithmetic makes negative overworld origins as ordinary as
-    // positive cells, and incorporates the layer before the final avalanche.
-    uint64_t hash = static_cast<uint32_t>(cell.x) * 0x9e3779b185ebca87ULL;
-    hash ^= static_cast<uint32_t>(cell.y) * 0xc2b2ae3d27d4eb4fULL;
-    hash ^= static_cast<uint32_t>(cell.z) * 0x165667b19e3779f9ULL;
-    hash ^= hash >> 33;
-    hash *= 0xff51afd7ed558ccdULL;
-    hash ^= hash >> 33;
-    return static_cast<std::size_t>(hash);
-}
-
 } // namespace
 
 std::size_t GroundGeometryCache::capacityBytes() const noexcept
@@ -74,7 +61,7 @@ void GroundGeometryCache::invalidate() noexcept
 
 std::size_t GroundGeometryCache::slotFor(GridPosition3 cell) const noexcept
 {
-    std::size_t slot = cellHash(cell) & (adjacency_.size() - 1);
+    std::size_t slot = tileModuleCellHash(cell) & (adjacency_.size() - 1);
     while (adjacency_[slot] != 0 && processed_.cells[adjacency_[slot] - 1].cell != cell) {
         slot = (slot + 1) & (adjacency_.size() - 1);
     }
@@ -235,7 +222,7 @@ void processGroundGeometry(
         table = owningTable.emplace(capacity).data();
     }
     const auto slotFor = [&](GridPosition3 cell) {
-        std::size_t slot = cellHash(cell) & (capacity - 1);
+        std::size_t slot = tileModuleCellHash(cell) & (capacity - 1);
         while (table[slot] != 0 && tiles[table[slot] - 1].cell != cell) {
             slot = (slot + 1) & (capacity - 1);
         }

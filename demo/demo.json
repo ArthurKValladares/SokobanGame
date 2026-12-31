@@ -1,24 +1,88 @@
 {
   "format": 1,
   "title": "Sokoban 3D Demo",
-  "nextNumber": 1016,
+  "nextNumber": 1039,
   "build": "",
   "groups": [
     {
-      "name": "Getting Started",
+      "name": "First Steps",
       "levels": [
-        {
-          "number": 1001,
-          "puzzle": "00000000000000006a235c06e5ee7386",
-          "originalName": "Level 0 Screen 0 - Easy Plains",
-          "name": "Easy Plains"
-        },
         {
           "number": 1002,
           "puzzle": "00000000000000006a235d06e5ee7539",
           "originalName": "Level 0 Screen 1 - Easy Plains",
-          "name": "Easy Plains Again"
+          "name": "Easy Plains"
         },
+        {
+          "number": 1016,
+          "puzzle": "0000000000000000618e4506e117c7d1",
+          "originalName": "Level 1 Screen 0",
+          "name": "Out of the Way"
+        },
+        {
+          "number": 1017,
+          "puzzle": "0000000000000000618e4406e117c61e",
+          "originalName": "Level 1 Screen 1",
+          "name": "Doorstop"
+        },
+        {
+          "number": 1018,
+          "puzzle": "0000000000000000581f8e06db881b7c",
+          "originalName": "Level 2 Screen 0",
+          "name": "Stepping Stone"
+        },
+        {
+          "number": 1019,
+          "puzzle": "0000000000000000581f8f06db881d2f",
+          "originalName": "Level 2 Screen 1",
+          "name": "Slippery"
+        },
+        {
+          "number": 1020,
+          "puzzle": "0000000000000000618e4306e117c46b",
+          "originalName": "Level 1 Screen 2",
+          "name": "Making Room"
+        }
+      ]
+    },
+    {
+      "name": "New Heroes",
+      "levels": [
+        {
+          "number": 1021,
+          "puzzle": "00000000000000008ce49806f9a5bdda",
+          "originalName": "Level 4 Screen 0",
+          "name": "Three in a Row"
+        },
+        {
+          "number": 1022,
+          "puzzle": "00000000000000008ce49906f9a5bf8d",
+          "originalName": "Level 4 Screen 1",
+          "name": "Two Heroes"
+        },
+        {
+          "number": 1023,
+          "puzzle": "00000000000000008ce49606f9a5ba74",
+          "originalName": "Level 4 Screen 2",
+          "name": "Pull"
+        },
+        {
+          "number": 1024,
+          "puzzle": "00000000000000008ce49706f9a5bc27",
+          "originalName": "Level 4 Screen 3",
+          "name": "Trading Places"
+        },
+        {
+          "number": 1004,
+          "puzzle": "1a1c51b147ac17f799ec34dafa56c824",
+          "originalName": "New 43 - Clear the Row",
+          "name": "Clear the Row"
+        }
+      ]
+    },
+    {
+      "name": "Water and Fire",
+      "levels": [
         {
           "number": 1003,
           "puzzle": "452a60b49bf02afc70048d0c7d2ba72e",
@@ -26,10 +90,51 @@
           "name": "Something to Stop At"
         },
         {
-          "number": 1004,
-          "puzzle": "1a1c51b147ac17f799ec34dafa56c824",
-          "originalName": "New 43 - Clear the Row",
-          "name": "Clear the Row"
+          "number": 1025,
+          "puzzle": "00000000000000004f8a7306d6b168fb",
+          "originalName": "Level 3 Screen 4",
+          "name": "Mind the Cannons"
+        },
+        {
+          "number": 1026,
+          "puzzle": "6f860216263e664bb8f1c0520e2847a9",
+          "originalName": "New 54 - Walking the Line",
+          "name": "Walking the Line"
+        },
+        {
+          "number": 1027,
+          "puzzle": "a37dd02922b2944f13ecc5b0426cbc19",
+          "originalName": "New 63 - Passing Place",
+          "name": "Passing Place"
+        }
+      ]
+    },
+    {
+      "name": "Mirrors, Portals and Enemies",
+      "levels": [
+        {
+          "number": 1028,
+          "puzzle": "68c5c3ac1ecf43430ac76bb431390526",
+          "originalName": "New 52 - Mind the Distance",
+          "name": "Mind the Distance"
+        },
+        {
+          "number": 1029,
+          "puzzle": "ef0e601b4e2fba1f44eeff8204f39071",
+          "originalName": "New 53 - Bad Neighbors",
+          "name": "Bad Neighbors"
+        },
+        {
+          "number": 1030,
+          "puzzle": "ec33a5a2430074bbcad06ffda07566fe",
+          "originalName": "New 59 - Around the Edge",
+          "name": "Around the Edge"
+        },
+        {
+          "number": 1031,
+          "puzzle": "bf1847dabc59319e45d1927299347c1c",
+          "originalName": "New 60 - Catch and Release",
+          "name": "Catch and Release"
         },
         {
           "number": 1005,
@@ -40,72 +145,66 @@
       ]
     },
     {
-      "name": "Getting Harder",
+      "name": "Working Together",
       "levels": [
+        {
+          "number": 1032,
+          "puzzle": "fb2b2e69c3891e56b0b8d7cf92ad163d",
+          "originalName": "New 55 - Timber",
+          "name": "Timber"
+        },
+        {
+          "number": 1033,
+          "puzzle": "3de8b832073f6570e83f2af3dd2a1bd5",
+          "originalName": "New 58 - Two at Once",
+          "name": "Two at Once"
+        },
+        {
+          "number": 1034,
+          "puzzle": "7e63657633fa1bf71b06cd08a82d3b3e",
+          "originalName": "New 44 - Three Trees",
+          "name": "Three Trees"
+        },
+        {
+          "number": 1035,
+          "puzzle": "e75d4b4ab407f1211f1c589002cab19d",
+          "originalName": "New 61 - Swap Meet",
+          "name": "Swap Meet"
+        },
         {
           "number": 1006,
           "puzzle": "40a633f89b29a63f670d27f19cccebb0",
           "originalName": "New 45 - Side by Side",
           "name": "Side by Side"
+        }
+      ]
+    },
+    {
+      "name": "The Bard",
+      "levels": [
+        {
+          "number": 1036,
+          "puzzle": "c018eeb0d2bcda8ab337bc40ab82b042",
+          "originalName": "New 56 - Follow Me",
+          "name": "Follow Me"
+        },
+        {
+          "number": 1037,
+          "puzzle": "325334ea63be765e477875ae4239a7dc",
+          "originalName": "New 57 - All Aboard",
+          "name": "All Aboard"
+        },
+        {
+          "number": 1038,
+          "puzzle": "7b1f85e4e7086ba624d0e2245f62d325",
+          "originalName": "New 62 - Through the Wall",
+          "name": "Through the Wall"
         },
         {
           "number": 1007,
           "puzzle": "08b6476116329eca5fe0861ab5ab3a76",
           "originalName": "New 46 - The Raft",
           "name": "The Raft"
-        },
-        {
-          "number": 1008,
-          "puzzle": "87d5ab1270baf5b76c23f83fcf0fa20a",
-          "originalName": "New 11 - Hard to Let Go",
-          "name": "Hard to Let Go"
-        },
-        {
-          "number": 1009,
-          "puzzle": "2119ac5a4ea7508bd85e504276d2500d",
-          "originalName": "New 47 - Fifteen Tiles",
-          "name": "Fifteen Tiles"
-        },
-        {
-          "number": 1010,
-          "puzzle": "a4dc5ddabb2686aff370bc1b35c0d464",
-          "originalName": "New 48 - Freight Lift",
-          "name": "Freight Lift"
-        }
-      ]
-    },
-    {
-      "name": "Hard Ones",
-      "levels": [
-        {
-          "number": 1011,
-          "puzzle": "f2ed8c96fd810e558914ab3a94241678",
-          "originalName": "New 21 - Strong in the Light",
-          "name": "Strong in the Light"
-        },
-        {
-          "number": 1012,
-          "puzzle": "cd1696b14795074344f4347bfba043d6",
-          "originalName": "New 22 - Changing of the Guard",
-          "name": "Changing of the Guard"
-        },
-        {
-          "number": 1013,
-          "puzzle": "445d3a657c8c500d6e70ddf8d55ec6e5",
-          "originalName": "New 12 - In Step",
-          "name": "In Step"
-        },
-        {
-          "number": 1014,
-          "puzzle": "869eca6925977875ea5042c28ed9309b",
-          "originalName": "New 15 - At a Distance",
-          "name": "At a Distance"
-        },
-        {
-          "number": 1015,
-          "puzzle": "4203e31953a2dc1fc418032a19a2a837",
-          "originalName": "New 23 - Stopping Distance",
-          "name": "Stopping Distance"
         }
       ]
     }

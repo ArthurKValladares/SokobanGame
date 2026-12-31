@@ -65,15 +65,13 @@ float insetAt(vec2 xy, float z, float hanging)
 
 void main()
 {
-    const ivec2 corners[6] = ivec2[6](
-        ivec2(0, 0), ivec2(1, 0), ivec2(1, 1), ivec2(0, 0), ivec2(1, 1), ivec2(0, 1));
     outDrawInstance = uint(gl_InstanceIndex);
     body = groundBodyOf(draw.passData[3], vec2(draw.materialOptions.x, draw.textureOptions.w));
     heightHandle = body.heightHandle;
 
-    int quad = gl_VertexIndex / 6;
-    vec2 grid = vec2(ivec2(quad % GROUND_BODY_GRID, quad / GROUND_BODY_GRID) +
-        corners[gl_VertexIndex % 6]) / float(GROUND_BODY_GRID);
+    // groundBodyGridIndices addresses the corners, including both edges.
+    const int stride = GROUND_BODY_GRID + 1;
+    vec2 grid = vec2(gl_VertexIndex % stride, gl_VertexIndex / stride) / float(GROUND_BODY_GRID);
 
     vec2 low = body.cell;
     vec2 high = body.cell + 1.0;
@@ -111,32 +109,43 @@ void main()
     float s = bodySolid(body, BODY_S), w = bodySolid(body, BODY_W);
     float nw = bodySolid(body, BODY_NW), ne = bodySolid(body, BODY_NE);
     float se = bodySolid(body, BODY_SE), sw = bodySolid(body, BODY_SW);
-    vec4 cornerInset = vec4(
-        insetAt(low, rest.z, hanging), insetAt(vec2(high.x, low.y), rest.z, hanging),
-        insetAt(high, rest.z, hanging), insetAt(vec2(low.x, high.y), rest.z, hanging));
+    // A corner term has a falloff on both axes. With BODY_FALLOFF < 0.5
+    // only the nearest corner can contribute. Of its three neighbours,
+    // exactly two must be solid: one side joins this cell and the other
+    // side differs from the diagonal. Only then sample the height maps.
+    float cornerInset = 0.0;
+    if (min(away.y, away.w) < BODY_FALLOFF && min(away.x, away.z) < BODY_FALLOFF) {
+        bool east = away.y < away.w;
+        bool south = away.z < away.x;
+        float diagonal = south ? (east ? se : sw) : (east ? ne : nw);
+        if ((east ? e : w) + (south ? s : n) + diagonal == 2.0) {
+            vec2 corner = vec2(east ? high.x : low.x, south ? high.y : low.y);
+            cornerInset = insetAt(corner, rest.z, hanging);
+        }
+    }
     if (e < 0.5) {
         if (bodyOpen(body, BODY_E) && away.y < BODY_FALLOFF) shift.x -= insetAt(vec2(high.x, rest.y), rest.z, hanging) * fall(away.y);
     } else {
         shift.x += fall(away.y) *
-            ((ne - n) * cornerInset.y * fall(away.x) + (se - s) * cornerInset.z * fall(away.z));
+            ((ne - n) * cornerInset * fall(away.x) + (se - s) * cornerInset * fall(away.z));
     }
     if (w < 0.5) {
         if (bodyOpen(body, BODY_W) && away.w < BODY_FALLOFF) shift.x += insetAt(vec2(low.x, rest.y), rest.z, hanging) * fall(away.w);
     } else {
         shift.x += fall(away.w) *
-            ((n - nw) * cornerInset.x * fall(away.x) + (s - sw) * cornerInset.w * fall(away.z));
+            ((n - nw) * cornerInset * fall(away.x) + (s - sw) * cornerInset * fall(away.z));
     }
     if (n < 0.5) {
         if (bodyOpen(body, BODY_N) && away.x < BODY_FALLOFF) shift.y += insetAt(vec2(rest.x, low.y), rest.z, hanging) * fall(away.x);
     } else {
         shift.y += fall(away.x) *
-            ((w - nw) * cornerInset.x * fall(away.w) + (e - ne) * cornerInset.y * fall(away.y));
+            ((w - nw) * cornerInset * fall(away.w) + (e - ne) * cornerInset * fall(away.y));
     }
     if (s < 0.5) {
         if (bodyOpen(body, BODY_S) && away.z < BODY_FALLOFF) shift.y -= insetAt(vec2(rest.x, high.y), rest.z, hanging) * fall(away.z);
     } else {
         shift.y += fall(away.z) *
-            ((sw - w) * cornerInset.w * fall(away.w) + (se - e) * cornerInset.z * fall(away.y));
+            ((sw - w) * cornerInset * fall(away.w) + (se - e) * cornerInset * fall(away.y));
     }
 
     // The lip rolls over instead of ending in a knife edge.

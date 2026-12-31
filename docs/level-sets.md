@@ -1,7 +1,7 @@
 # Our levels, set by set
 
 The record next to [level-design.md](level-design.md), which says what makes a level good.
-Here is every level that was made for the owner to judge, New 1 to New 51: how hard it is, what
+Here is every level that was made for the owner to judge, New 1 to New 63: how hard it is, what
 the owner said, how it looks and how it is solved. For anyone, agent or person, who wants an
 example, or who makes the next set and does not want to repeat an idea.
 
@@ -59,6 +59,18 @@ the rules. The solutions are shortest ones, for New 25 only as far as its search
 | New 49 | one magic mirror, one crystal, one plate, two rooms | 81 | 11 | 29 | 15 | 7 | 39% | good, but very similar to New 47 |
 | New 50 | the Bard and the Cleric, one turret, water | 85 | 14 | 20 | 8 | 10 | 20% | "not bad", but finicky movement |
 | New 51 | the Witch, three rocks, three plates | 87 | 13 | 49 | 12 | 11 | 0% | "too easy and obvious", bottom third of the set |
+| New 52 | a magic mirror throws as far as you stand from it | 31 | 4 | 13 | 4 | 4 | 57% | none yet |
+| New 53 | only enemies kill enemies, a rock keeps them apart | 37 | 4 | 19 | 7 | 6 | 54% | none yet |
+| New 54 | the Cleric walks where turrets shoot | 14 | 1 | 28 | 0 | 0 | 0% | none yet |
+| New 55 | the Druid turns a tree into a crystal, and the Paladin pushes it | 34 | 5 | 17 | 4 | 9 | 20% | none yet |
+| New 56 | the Bard, and what follows her through a wall | 35 | 5 | 21 | 4 | 1 | 0% | none yet |
+| New 57 | a sunk crystal is a raft for the Bard | 39 | 6 | 23 | 8 | 4 | 0% | none yet |
+| New 58 | two Paladins, one key | 36 | 5 | 10 | 0 | 0 | 0% | none yet |
+| New 59 | portals turn a push | 33 | 4 | 24 | 5 | 7 | 36% | none yet |
+| New 60 | a magic mirror, enemies on both banks | 55 | 7 | 19 | 7 | 9 | 38% | none yet |
+| New 61 | the Witch and the Thief on two islands | 58 | 7 | 20 | 3 | 2 | 3% | none yet |
+| New 62 | the Bard and the Paladin, one rock, a wall between | 50 | 7 | 21 | 5 | 1 | 0% | none yet |
+| New 63 | the Cleric and the Paladin, a turret and a rock | 43 | 8 | 32 | 4 | 5 | 80% | none yet |
 
 - **Difficulty** is the measure of [How hard is it](level-design.md#how-hard-is-it). 100 is as hard
   as levels should be.
@@ -403,6 +415,82 @@ What this set tried on purpose, from what *Sinking Star* does:
 
 Left over is a pair that is good and only less new: one storeroom with rocks, which a Knight leaves in 16
 moves (difficulty 32) and a Thief in 24 (55).
+
+## The ninth set
+
+Made for [the demo](demo.md) on 2026-12-31, after the owner found its first list "much too hard for a demo
+right now". Eight levels introduce one mechanic each, which had no easy level of its own, and four join two that
+the demo has introduced by then. The hardest level of the demo is New 46, and New 56, 57 and 62 lead up to it. None is judged yet.
+
+The `m` in New 52 and 60 is a magic mirror to the south-east, `<`, `>`, `^` and `v` are turrets, `T` a tree in New 55, `c` a
+crystal, `p` a portal on the far edge of its cell and `q` one on the left edge. `D` is the Druid, `K` the
+Cleric, `W` the Witch, `T` the Thief in New 61 and `B` the Bard. `C` is the Paladin, but the Cleric in New 54 and the
+Bard in New 56 and 57. `_` nothing, `=` water.
+
+```text
+New 52     New 53     New 54
+
+....____   ########   ###########
+.C..__.E   #...N..#   #.======<E#
+....____   #NX....#   #.=======.#
+.m..____   #..R..C#   #.====v==.#
+....____   #......#   #.==<====.#
+           ########   #.=======.#
+                      #.=====^=.#
+                      #C===>===.#
+                      ###########
+
+New 55      New 56    New 57
+
+#########   #######   ##########
+#.T.D=.E#   #.....#   #....E...#
+#.C..=..#   #..#.G#   #=#======#
+#....=.E#   #..#.C#   #========#
+#....=..#   #######   #....====#
+#########   ##.R.P#   #..Cc====#
+            #.....#   #....====#
+            #######   ##########
+
+New 58        New 59   New 60
+
+....._.E...   .R..p.   #########
+..#.._C....   P.....   #.C...=.#
+E...._.....   q..G..   #.....=N#
+..C.._.....   .....C   #.m...=.#
+              ......   #.X...=.#
+                       #...N.=.#
+                       #########
+
+New 61     New 62    New 63
+
+...W_..P   #######   ##########
+..G._...   #.B...#   #.RC===..#
+..T._...   #..G..#   #..>===..#
+.E.._..R   #######   #...===E.#
+           #PR.C.#   #..K===E.#
+           #E#...#   ##########
+           #######
+```
+
+- New 52: the mirror turns the distance too: three tiles in front of it is three tiles out over the gap. `DLDRRDRUUDDAR`
+- New 53: enemies step towards the hero after every step, and two that meet kill each other. The rock is in
+  the way of one at the right time. `DLLLLURRDRUURULLLDL`
+- New 54: a line of fire is a road for the Cleric, and where two cross there is a turn. The turret in
+  the middle of the left side is a dead end. `UUUUUURRRRRRDDDDLDDRRRUUUUUU`
+- New 55: the Druid makes a crystal of the tree, and the Paladin fills the channel with it. `LLDRCLURRRLCUCRRRCDDCR`
+- New 56: the rock goes where she goes while it is near, unless a wall stops one of the two. So the walls
+  change how far apart they are. `LUULLDDLRULDRUURRDDRU`
+- New 57: the crystal keeps following her after it has sunk. Once it can go no further she steps on it, and
+  from then on it carries her two tiles for one step. `URLLDDRULDRRULLUULURRRR`
+- New 58: one wall is all there is to change how far apart they are. `ULURRDRULL`
+- New 59: a rock on the edge of the board can only be pushed along it. A portal turns that push into another
+  direction. `UUULUUURRRDRUDDDLLLLURRR`
+- New 60: the mirror throws an enemy into the river, fetches the one from the far bank and throws that one
+  too. It takes New 52 and 53 to see it. `DLDRRDARUAULADLDDAL`
+- New 61: the plate is on the other island, where only the Witch gets to. The Thief lines things up for her. `DDDRULCDCRUUDLLRUUULDL`
+- New 62: the Bard moves the rock from behind the wall, and the Paladin cannot pull it out alone. `LDRURRDCDCRCLUCLCLCLLCDCLURRD`
+- New 63: the Paladin places the turret for the Cleric. Both have to cross in one line of fire, so the rock goes into
+  the water as a place to pass. `DLLURRDCLUUCLDDRULCRCUCRCURCDCRCRCDRRRUCLCDD`
 
 ## What new rules changed
 

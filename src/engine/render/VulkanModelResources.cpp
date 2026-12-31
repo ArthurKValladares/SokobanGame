@@ -569,6 +569,25 @@ bool VulkanModelResources::waitForAssets(const RenderAssetRequirements& requirem
     return descriptorsChanged;
 }
 
+void VulkanModelResources::advanceAssetDecoding()
+{
+    // A result waiting to publish must not also hold a worker slot.
+    if (scheduler_.activeCount() != 0) collectDecodedAssets();
+    startQueuedAssets();
+}
+
+bool VulkanModelResources::hasPreparedAssets() const
+{
+    // Admission can defer even the last decoded payload. An empty
+    // scheduler alone does not mean there is nothing left to publish.
+    const auto prepared = [](const auto& slot) {
+        return slot.publication.state() == LoadState::CpuReady;
+    };
+    return std::ranges::any_of(models_, prepared) ||
+        std::ranges::any_of(animations_, prepared) ||
+        std::ranges::any_of(textures_, prepared);
+}
+
 VulkanModelResources::PublicationResult VulkanModelResources::publishReadyAssets(
     std::size_t maxPublications,
     uint32_t pendingFrameMask)
@@ -584,11 +603,11 @@ VulkanModelResources::PublicationResult VulkanModelResources::publishReadyAssets
 {
     const auto started = std::chrono::steady_clock::now();
     retirementFrameMask_ = pendingFrameMask;
-    // Release every finished decode before choosing what to start. A result
-    // waiting for its turn to publish must not also hold a worker slot, or
-    // preparation runs no faster than publication does.
-    collectDecodedAssets();
-    startQueuedAssets();
+    advanceAssetDecoding();
+    if (scheduler_.activeCount() == 0 && !hasPreparedAssets()) {
+        // A painted ground mask can change descriptors even on an idle frame.
+        return { .descriptorsChanged = std::exchange(textureDescriptorsDirty_, false) };
+    }
 
     std::size_t publications = 0;
     bool descriptorsChanged = false;
@@ -699,6 +718,7 @@ void VulkanModelResources::collectDecodedAssets()
 void VulkanModelResources::retireCompletedUploads()
 {
     retireCompletedGeometryUploads(false);
+    if (textureUploadSubmissions_ == textureUploadCompletions_) return;
     for (TextureSlot& slot : textures_) {
         if (slot.publication.state() != LoadState::Uploading) {
             continue;
@@ -907,8 +927,13 @@ void VulkanModelResources::queueModelDependencies(
 
 void VulkanModelResources::startQueuedAssets()
 {
+    if (scheduler_.queuedCount() == 0 ||
+        scheduler_.activeCount() == scheduler_.budget().maxConcurrentCpuJobs) return;
+    // Only collection changes retained bytes here. The scheduler separately
+    // charges each new job's reservation as it starts.
+    const uint64_t retainedBytes = currentPreparedAssetBytes();
     while (const std::optional<AssetLoadKey> key =
-        scheduler_.beginNext(currentPreparedAssetBytes())) {
+        scheduler_.beginNext(retainedBytes)) {
         try {
             startAsset(*key);
         } catch (...) {
@@ -1875,6 +1900,9 @@ VulkanModelResources::LoadingStats VulkanModelResources::loadingStats() const
     const auto count = [&](const auto& slot, uint32_t& loaded, uint32_t& pending, AssetStageStats& stages) {
         const LoadState state = slot.publication.state();
         stages.cpuReadyBytes += slot.publication.preparedBytes();
+        if constexpr (requires { slot.upload; }) {
+            if (slot.upload.staging.valid()) result.transientAssetBytes += slot.upload.staging.size;
+        }
         if constexpr (requires { slot.admissionDeferral; }) {
             if (slot.admissionDeferral.since) {
                 ++stages.residencyDeferredAssets;
@@ -1953,7 +1981,8 @@ VulkanModelResources::LoadingStats VulkanModelResources::loadingStats() const
     result.queuedAssets = static_cast<uint32_t>(scheduler_.queuedCount());
     result.activeCpuJobs = static_cast<uint32_t>(scheduler_.activeCount());
     result.cancelledPrefetches = scheduler_.cancelledPrefetchCount();
-    result.preparedAssetBytes = currentPreparedAssetBytes();
+    result.preparedAssetBytes = result.modelStages.cpuReadyBytes +
+        result.animationStages.cpuReadyBytes + result.textureStages.cpuReadyBytes;
     result.activeDecodeReservationBytes =
         scheduler_.activePreparedBytes();
     result.preparedAssetBudgetBytes =
@@ -1987,7 +2016,7 @@ VulkanModelResources::LoadingStats VulkanModelResources::loadingStats() const
     result.uploadRingDeferrals = uploadRingDeferrals_;
     result.textureUploadSubmissions = textureUploadSubmissions_;
     result.textureUploadCompletions = textureUploadCompletions_;
-    result.transientAssetBytes = currentTransientAssetBytes();
+    result.transientAssetBytes += result.preparedAssetBytes;
     result.transientAssetPeakBytes = transientAssetPeakBytes_;
     return result;
 }

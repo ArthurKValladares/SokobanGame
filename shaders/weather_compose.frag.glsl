@@ -116,7 +116,11 @@ void main()
         }
     }
     vec3 place = hit ? surface.xyz : eyePosition + ray * ((groundHeight - 7.0 - eyePosition.z) / min(ray.z, -0.02));
-    vec3 normal = hit ? normalAt(uv, surface) : vec3(0.0, 0.0, 1.0);
+    // Only wetness, lava, cloud shade and the extra lights need the four
+    // neighbouring depth samples. Snow, for example, uses none of them.
+    bool needsNormal = wet.x > 0.0 || wet.z > 0.0 || wet.w > 0.0 ||
+        effects.x > 0.0 || effects.w > 0.0 || frame.weather.lightColorAndCount.w > 0.0;
+    vec3 normal = hit && needsNormal ? normalAt(uv, surface) : vec3(0.0, 0.0, 1.0);
     bool water = hit && abs(place.z - waterHeight) < 0.012 && isWater(place.xy);
 
     float luminance = dot(color, vec3(0.3, 0.6, 0.1));
@@ -142,7 +146,9 @@ void main()
         }
     }
     if (water) {
-        color += wet.y * 0.018 * (fineNoise(vec3(place.xy * 1.7, weatherTime * 0.35)) - 0.5);
+        if (wet.y > 0.0) {
+            color += wet.y * 0.018 * (fineNoise(vec3(place.xy * 1.7, weatherTime * 0.35)) - 0.5);
+        }
         if (effects.x > 0.0) {
             vec2 swell = place.xy * vec2(0.20, 0.42);
             vec3 mirror = normalize(vec3(

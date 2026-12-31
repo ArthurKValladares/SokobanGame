@@ -190,14 +190,12 @@ private:
         // the discard slot that every draw gets once the entries run out.
         void add(uint32_t instance);
         void flush();
-        // Six, but for ground bodies, which are more than a quad.
-        void setVertexCount(uint32_t count) { vertexCount_ = count; }
 
     private:
         SceneRecordingSession& session_;
-        uint32_t vertexCount_ = 6;
         uint32_t first_ = 0;
         uint32_t count_ = 0;
+        bool gridBound_ = false;
     };
 
     // ---- SceneRecordingSession.cpp: the order of a frame ----

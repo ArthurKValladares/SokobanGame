@@ -422,7 +422,7 @@ public:
 
     // From -limit up to cells + limit: the shore may lie outside the square.
     void setLand(int x, int y, bool land) { land_[landIndex(x, y)] = land; }
-    void measure();
+    void measure(int width, int height);
     // Corners run from 0 to cells.
     [[nodiscard]] float at(int x, int y) const { return distances_[index(x, y)]; }
 
@@ -477,12 +477,16 @@ void setWaterOffshoreDistances(RenderFrameData& frame, const auto& isShorelineAt
                 if (std::ranges::none_of(frame.waterSurfaces, inWindow)) continue;
                 OffshoreWindow window;
                 constexpr int limit = OffshoreWindow::limit;
-                for (int y = -limit; y < OffshoreWindow::cells + limit; ++y) {
-                    for (int x = -limit; x < OffshoreWindow::cells + limit; ++x) {
+                // Measure just the part with water, still looking a full
+                // limit beyond its last corner for land.
+                const int width = std::min(OffshoreWindow::cells, last.x - left + 1);
+                const int height = std::min(OffshoreWindow::cells, last.y - top + 1);
+                for (int y = -limit; y < height + limit; ++y) {
+                    for (int x = -limit; x < width + limit; ++x) {
                         window.setLand(x, y, isShorelineAt(GridPosition3 { left + x, top + y, layer }));
                     }
                 }
-                window.measure();
+                window.measure(width, height);
                 for (auto& water : frame.waterSurfaces) {
                     if (!inWindow(water)) continue;
                     const int x = water.cell.x - left;

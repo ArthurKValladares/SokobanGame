@@ -679,6 +679,9 @@ void appendWaterAndLadders(RenderFrameData& frame, const Input& input)
             ? rules::liveTileAt(puzzle, input.state, cell) : tile;
     };
     const auto shorelineAt = [&](GridPosition3 cell) {
+        // Most neighbours of the outer rings are open sea.
+        if (static_cast<uint32_t>(cell.x) >= puzzle.width() ||
+            static_cast<uint32_t>(cell.y) >= puzzle.height()) return false;
         return tileTypeBanksWater(boardTileAt(cell));
     };
     // Filled water still surrounds the sunken object. It blocks gameplay

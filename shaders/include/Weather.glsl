@@ -31,17 +31,22 @@ float hash1(float n)
 float softNoise(vec3 p) { return textureLod(weatherNoise, p, 0.0).r; }
 float fineNoise(vec3 p) { return textureLod(weatherNoise, p, 0.0).g; }
 
-bool cellBit(uvec4 bits[32], vec2 p)
+// Index the uniform block directly. Passing the bitset as a parameter
+// copies all 32 vectors into function storage just to read one bit.
+bool cellBit(vec2 p, bool water)
 {
     vec2 cell = floor(p - frame.weather.mapArea.xy);
     if (any(lessThan(cell, vec2(0.0))) || any(greaterThanEqual(cell, vec2(frame.weather.mapArea.z)))) {
         return false;
     }
     uint index = uint(cell.y) * 64u + uint(cell.x);
-    return (bits[index >> 7u][(index >> 5u) & 3u] >> (index & 31u) & 1u) != 0u;
+    uint block = index >> 7u;
+    uint lane = (index >> 5u) & 3u;
+    uint word = water ? frame.weather.waters[block][lane] : frame.weather.pieces[block][lane];
+    return ((word >> (index & 31u)) & 1u) != 0u;
 }
-bool isWater(vec2 p) { return cellBit(frame.weather.waters, p); }
-bool isPiece(vec2 p) { return cellBit(frame.weather.pieces, p); }
+bool isWater(vec2 p) { return cellBit(p, true); }
+bool isPiece(vec2 p) { return cellBit(p, false); }
 
 vec4 groundAt(vec2 p)
 {

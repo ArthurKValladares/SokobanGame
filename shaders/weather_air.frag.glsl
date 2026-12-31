@@ -13,7 +13,10 @@ const int steps = 30;
 
 float sunAt(vec3 p)
 {
-    return sunReaches(p) * mix(1.0, 0.35 + 0.65 * cloudGaps(p), min(1.0, frame.weather.surfaces.w * 1.4));
+    float sun = sunReaches(p);
+    float shade = min(1.0, frame.weather.surfaces.w * 1.4);
+    if (sun == 0.0 || shade == 0.0) return sun;
+    return sun * mix(1.0, 0.35 + 0.65 * cloudGaps(p), shade);
 }
 
 // `base` is the height of the ground under a place, `on` whether it is over
@@ -59,8 +62,11 @@ float sheetDensity(vec3 p, float base, float on)
         fineNoise(vec3(along * 0.10, across * 0.36 + 0.3, z * 0.6)) * 0.45;
     float sheet = mix(smoothstep(0.46, 0.66, lumps), smoothstep(0.42, 0.80, lumps) * 0.9, airy);
     // Little of it blows right behind something tall.
-    float upwind = max(topAt(p.xy - windDirection * 0.55), topAt(p.xy - windDirection * 1.2));
-    float lee = mix(1.0, 0.12, on * smoothstep(-0.1, 0.35, upwind - p.z));
+    float lee = 1.0;
+    if (on > 0.0) {
+        float upwind = max(topAt(p.xy - windDirection * 0.55), topAt(p.xy - windDirection * 1.2));
+        lee = mix(1.0, 0.12, on * smoothstep(-0.1, 0.35, upwind - p.z));
+    }
     float height = p.z - base;
     float profile = height > 0.0
         ? mix(exp(-height / 0.95),
@@ -111,15 +117,27 @@ void main()
     float phase = 0.75 + 0.55 * pow(max(dot(ray, towardSun), 0.0), 2.0);
     float dither = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
     float stepLength = (end - start) / float(steps);
+    bool dustOrSheets = media.y > 0.0 || media.z > 0.0;
     for (int i = 0; i < steps && end > start; ++i) {
         vec3 p = eyePosition + ray * (start + (float(i) + dither) * stepLength);
+        // Skip empty parts of the ray without changing the sample positions.
+        bool fog = media.x > 0.0 && p.z < groundHeight + 2.6;
+        bool shafts = media.w > 0.0 && p.z > groundHeight - 3.0;
+        bool curtains = aurora > 0.0 && p.z > groundHeight - 0.2;
+        if (!fog && !dustOrSheets && !shafts && !curtains) continue;
         float on = 1.0 - smoothstep(-0.3, 1.2, landDistance(p.xy));
-        float base = mix(groundHeight, smoothTopAt(p.xy), on);
-        float over = overBoard(p);
+        // With no low fog the other two terms vanish over solid land.
+        fog = fog && (on < 1.0 || frame.weather.hazeAndGroundFog.w != 0.0);
+        curtains = curtains && on < 1.0;
+        if (!fog && !dustOrSheets && !shafts && !curtains) continue;
+        float base = groundHeight;
+        if (on > 0.0 && (fog || dustOrSheets)) {
+            base = mix(groundHeight, smoothTopAt(p.xy), on);
+        }
         float density = 0.0;
         // How much more of it there is on the way to the sun.
         float shading = 0.0;
-        if (media.x > 0.0 && p.z < groundHeight + 2.6) {
+        if (fog) {
             density = fogDensity(p, base, on);
             if (density > 0.01) {
                 shading = fogDensity(p + towardSun * 0.45, base, on) * 0.9 +
@@ -136,6 +154,7 @@ void main()
         if (media.y > 0.0) {
             density += dustDensity(p, base, on);
         }
+        float over = weatherClear > 0.0 && (density > 0.0 || shafts) ? overBoard(p) : 0.0;
         density *= 1.0 - weatherClear * 0.8 * over;
         if (density > 0.0) {
             vec3 lit = ambient * (0.62 + 0.25 * exp(-shading)) +
@@ -153,7 +172,7 @@ void main()
             light += through * (1.0 - passes) * frame.weather.hazeAndGroundFog.rgb * lit;
             through *= passes;
         }
-        if (media.w > 0.0 && p.z > groundHeight - 3.0) {
+        if (shafts) {
             float gap = cloudGaps(p) * sunReaches(p);
             float motes = 0.7 + 0.6 * fineNoise(vec3(p.xy * 0.2, p.z * 0.2) -
                 vec3(windDrift * 0.1, weatherTime * 0.01));
@@ -162,7 +181,7 @@ void main()
                 smoothstep(groundHeight + 4.5, groundHeight + 2.5, p.z) *
                 smoothstep(groundHeight - 3.0, groundHeight, p.z);
         }
-        if (aurora > 0.0 && on < 1.0) {
+        if (curtains) {
             float hue;
             float curtain = auroraCurtain(p, hue);
             float rise = smoothstep(groundHeight - 0.2, groundHeight + 0.6, p.z) *

@@ -80,9 +80,6 @@ float marchDither(ivec2 pixel)
 
 float fogNoiseHash(vec3 position)
 {
-    // Hash lattice coordinates without trigonometry. Keeping this cheap is
-    // important because it is evaluated at every volumetric ray-march step.
-    position = fract(position * 0.1031);
     position += dot(position, position.yzx + 33.33);
     return fract((position.x + position.y) * position.z);
 }
@@ -93,18 +90,13 @@ float fogValueNoise(vec3 position)
     vec3 local = fract(position);
     vec3 blend = local * local * (3.0 - 2.0 * local);
 
-    float lower00 = mix(
-        fogNoiseHash(cell + vec3(0.0, 0.0, 0.0)),
-        fogNoiseHash(cell + vec3(1.0, 0.0, 0.0)), blend.x);
-    float lower10 = mix(
-        fogNoiseHash(cell + vec3(0.0, 1.0, 0.0)),
-        fogNoiseHash(cell + vec3(1.0, 1.0, 0.0)), blend.x);
-    float upper00 = mix(
-        fogNoiseHash(cell + vec3(0.0, 0.0, 1.0)),
-        fogNoiseHash(cell + vec3(1.0, 0.0, 1.0)), blend.x);
-    float upper10 = mix(
-        fogNoiseHash(cell + vec3(0.0, 1.0, 1.0)),
-        fogNoiseHash(cell + vec3(1.0, 1.0, 1.0)), blend.x);
+    // The eight corners share just two lattice coordinates per axis.
+    vec3 lo = fract(cell * 0.1031);
+    vec3 hi = fract((cell + 1.0) * 0.1031);
+    float lower00 = mix(fogNoiseHash(lo), fogNoiseHash(vec3(hi.x, lo.yz)), blend.x);
+    float lower10 = mix(fogNoiseHash(vec3(lo.x, hi.y, lo.z)), fogNoiseHash(vec3(hi.xy, lo.z)), blend.x);
+    float upper00 = mix(fogNoiseHash(vec3(lo.xy, hi.z)), fogNoiseHash(vec3(hi.x, lo.y, hi.z)), blend.x);
+    float upper10 = mix(fogNoiseHash(vec3(lo.x, hi.yz)), fogNoiseHash(hi), blend.x);
     float lower = mix(lower00, lower10, blend.y);
     float upper = mix(upper00, upper10, blend.y);
     return mix(lower, upper, blend.z);
@@ -422,6 +414,10 @@ void main()
         }
         float stepTransmittance = exp(-density * stepLength);
         float scatteredFraction = 1.0 - stepTransmittance;
+        // A fully transparent step leaves both accumulators unchanged.
+        if (scatteredFraction == 0.0) {
+            continue;
+        }
 
         // The sun reaches a sample past whatever the shadow map recorded
         // and past the sky's clouds, as it does a surface.

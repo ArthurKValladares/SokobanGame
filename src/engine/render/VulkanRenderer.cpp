@@ -793,6 +793,9 @@ void VulkanRenderer::requestFrameAssets(
     frameAssetRequirements_.merge(makerThumbnailRequirements_);
     makerThumbnailRequirements_.clear();
     ensureAssets(frameAssetRequirements_);
+    // Visible requests now have priority. Give their decodes the fence
+    // wait too, while keeping publication behind the fence.
+    modelResources_.advanceAssetDecoding();
 }
 
 // Asset maintenance can publish or evict what the ground caps are made of.

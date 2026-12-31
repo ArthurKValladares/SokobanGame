@@ -13,7 +13,7 @@ level, and the checks it has to pass before the owner sees it.
 | [sinking-star-checks.md](sinking-star-checks.md) | Studying more of those puzzles, and checking our rules with them |
 
 **How sure is it?** The owner's rules are settled. The rest is the best guess so far: one person has
-judged thirty of our 51 levels, and what we take from *Sinking Star* is our own reading of 225
+judged thirty of our 63 levels, and what we take from *Sinking Star* is our own reading of 225
 puzzles and their solutions. Add to this file when the owner judges a level, and keep what they
 said apart from what we concluded.
 
@@ -43,7 +43,9 @@ said apart from what we concluded.
    just feels like it needs finnicky movement", and not "about figuring out a unique mechanic".
 7. **Introduce what is not intuitive.** A mechanic nobody would guess, like the raft of New 46, needs an easy
    level of its own first. And a level that only introduces one, like New 41 and 44, needs a sequence
-   after it that goes deeper each time.
+   after it that goes deeper each time. For the demo this is a strict rule: "every single mechanic we see in
+   it will need a pretty easy introductory level for it". Its first list was "much too hard", and its hardest
+   level is New 46 now, which "currently has no build up to it so its too hard in this context".
 8. **Keep the way out short.** A gate can lie on the goal itself, so a level needs no
    corridor in front of the goal. The owner had 27 levels changed for that.
 
@@ -72,7 +74,7 @@ said apart from what we concluded.
 - **Obvious:** New 6, 7, 8 and 10. New 1 to 5 were "an okay start", with ideas not explored enough.
 - **Too tight:** "a lot of them feel a bit cramped", after the first twenty.
 
-New 14, 16 to 20, 26 to 39 and 42 have no verdict yet, so they are no examples to copy.
+New 14, 16 to 20, 26 to 39, 42 and 52 to 63 have no verdict yet, so they are no examples to copy.
 [level-sets.md](level-sets.md) has the numbers for all of them.
 
 ## How hard is it

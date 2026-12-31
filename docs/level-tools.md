@@ -32,6 +32,9 @@ out/dev/Debug/sokoban.exe --board corner.scr --play "RRU*LL*" --pictures shots
 & $tool record "New 16 - Around the Bend" "RRU LL"  # for the Play Solution button
 ```
 
+`record` reads the lengths of the animations from the `assets` folder beside the campaign. Run it from the project folder or give it
+`--campaign`. Without them the recording of a level with enemies has the wrong timing and does not solve it in the game.
+
 Everywhere a board is asked for, a drawing does as well. A file that ends in
 `.scr` is a board, and any other is a drawing.
 

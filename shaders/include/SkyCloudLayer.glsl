@@ -36,12 +36,16 @@ float skyCloudHash(ivec2 cell)
 vec3 skyCloudSimplexCorner(ivec2 cell, vec2 offset)
 {
     const float diagonal = 0.7071067812;
-    const vec2 gradients[8] = vec2[](
-        vec2(1.0, 0.0), vec2(-1.0, 0.0),
-        vec2(0.0, 1.0), vec2(0.0, -1.0),
-        vec2(diagonal, diagonal), vec2(-diagonal, diagonal),
-        vec2(diagonal, -diagonal), vec2(-diagonal, -diagonal));
-    vec2 gradient = gradients[int(skyCloudHash(cell) * 8.0)];
+    // The CPU's eight gradients in the same order. The integer part of
+    // skyCloudHash(cell) * 8 is exactly the top three bits. Decode them
+    // directly so neighbouring fragments need no indexed array reads.
+    uint index = skyCloudHashBits(cell) >> 29u;
+    bool negative = (index & 1u) != 0u;
+    bool vertical = (index & 2u) != 0u;
+    float axis = negative ? -1.0 : 1.0;
+    vec2 gradient = index >= 4u
+        ? vec2(negative ? -diagonal : diagonal, vertical ? -diagonal : diagonal)
+        : (vertical ? vec2(0.0, axis) : vec2(axis, 0.0));
     float radius = max(0.5 - dot(offset, offset), 0.0);
     float radius2 = radius * radius;
     float radius3 = radius2 * radius;
@@ -221,12 +225,17 @@ float skyCloudCover(vec2 p, float time, float coverage, float opacity,
     }
     vec3 lobes = skyCloudPuffs(q * skyCloudLobeFrequency + vec2(-11.9, 6.2)
         + time * vec2(0.006, -0.004), 1.0, 0.6, 0.95, 0.0);
+    float shaped = clumps.x + skyCloudLobeAmount * (min(lobes.x, 1.0) - 0.5);
+    // Even a full-height crumb cannot bring this place to the threshold.
+    if (shaped + 0.5 * skyCloudCrumbAmount + 0.5 * skyCloudTextureAmount
+            + erosionReach <= coverage) {
+        return 0.0;
+    }
     vec3 crumbs = skyCloudPuffs(q * skyCloudCrumbFrequency + vec2(21.4, 15.8)
         + time * vec2(-0.009, 0.007), 1.0, 0.6, 0.95, 0.0);
     // Clamp the heights so the bound above holds where domes pile up. The
     // unclamped gradients still feed the lighting, which keeps it continuous.
-    float shape = clumps.x + skyCloudLobeAmount * (min(lobes.x, 1.0) - 0.5)
-        + skyCloudCrumbAmount * (min(crumbs.x, 1.0) - 0.5);
+    float shape = shaped + skyCloudCrumbAmount * (min(crumbs.x, 1.0) - 0.5);
     if (shape + 0.5 * skyCloudTextureAmount + erosionReach <= coverage) {
         return 0.0;
     }
@@ -243,14 +252,20 @@ float skyCloudCover(vec2 p, float time, float coverage, float opacity,
     // into ragged bites and wisps without moving the outline on average.
     float coarseErosion = skyCloudBillowNoise(p * skyCloudErosionFrequency
         + vec2(61.3, -47.9) + time * vec2(0.010, -0.006)).x;
-    float fineErosion = skyCloudBillowNoise((mat2(0.8, 0.6, -0.6, 0.8) * p)
-        * (skyCloudErosionFrequency * 2.17)
-        + vec2(-18.6, 73.2) + time * vec2(-0.016, 0.012)).x;
+    float fineErosion = 0.5;
+    if (fineDetail != 0.0) {
+        fineErosion = skyCloudBillowNoise((mat2(0.8, 0.6, -0.6, 0.8) * p)
+            * (skyCloudErosionFrequency * 2.17)
+            + vec2(-18.6, 73.2) + time * vec2(-0.016, 0.012)).x;
+    }
     float erosion = coarseErosion * 0.62
         + mix(0.5, fineErosion, fineDetail) * 0.38;
     float density = shape + skyCloudTextureAmount * (field.x - 0.5)
         + erosionReach * (1.0 - 2.0 * erosion);
     float body = smoothstep(coverage, coverage + skyCloudEdge, density);
+    if (body == 0.0) {
+        return 0.0;
+    }
     // Thickness varies across each cloud: broad smooth patches, partly
     // following the billow texture, thin the cloud to 0.40 of the layer's
     // opacity or thicken it to 1.15, so some parts show the sky behind them.

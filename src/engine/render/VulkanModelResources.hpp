@@ -217,6 +217,9 @@ public:
     void requestAssets(
         const RenderAssetRequirements& requirements,
         AssetLoadPriority priority = AssetLoadPriority::Visible);
+    // Collect finished decodes and fill free worker slots without publishing.
+    // Called once the frame has requested its assets, before its fence wait.
+    void advanceAssetDecoding();
     // Drops prefetches that have not started, such as those for a screen the
     // player just left. Active filesystem work is allowed to finish safely.
     void cancelQueuedPrefetches();
@@ -483,6 +486,7 @@ private:
     void queueAnimation(RenderAnimation animation, AssetLoadPriority priority);
     void queueModelDependencies(RenderModel model, AssetLoadPriority priority);
     void startQueuedAssets();
+    [[nodiscard]] bool hasPreparedAssets() const;
     void startAsset(AssetLoadKey key);
     void startModel(RenderModel model);
     void startTexture(std::size_t textureIndex);
