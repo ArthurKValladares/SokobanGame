@@ -32,6 +32,8 @@ endif()
 option(SOKOBAN_ENABLE_VALIDATION "Enable Vulkan validation layers in debug builds" ON)
 option(SOKOBAN_SHIPPING_BUILD
     "Configure a player-facing, editor-free release package" OFF)
+option(SOKOBAN_DEMO_BUILD
+    "Configure a shipping package of the levels in demo/demo.json, to give to players" OFF)
 option(SOKOBAN_ENABLE_DEVELOPER_TOOLS
     "Compile the ImGui workspace and content-editing tools in Debug and RelWithDebInfo" ON)
 option(SOKOBAN_ENABLE_LTO
@@ -99,6 +101,11 @@ endif()
 if((SOKOBAN_BUILD_INSTALLER OR SOKOBAN_SIGN_ARTIFACTS) AND NOT WIN32)
     message(FATAL_ERROR
         "SOKOBAN_BUILD_INSTALLER and SOKOBAN_SIGN_ARTIFACTS are Windows-only")
+endif()
+
+if(SOKOBAN_DEMO_BUILD)
+    set(SOKOBAN_SHIPPING_BUILD ON CACHE BOOL
+        "Configure a player-facing, editor-free release package" FORCE)
 endif()
 
 if(SOKOBAN_SHIPPING_BUILD)
@@ -586,6 +593,7 @@ add_library(sokoban_content_pipeline STATIC
     src/engine/ContentInventory.cpp
     src/engine/ContentPackage.cpp
     src/engine/ContentStage.cpp
+    src/engine/DemoList.cpp
     src/engine/FileLock.cpp
     src/engine/FrameArena.cpp
     src/engine/GltfContent.cpp
@@ -644,6 +652,8 @@ add_library(sokoban_core STATIC
     src/engine/BoardSketch.cpp
     src/engine/CrashDiagnostics.cpp
     src/engine/DecorationAssetRegistry.cpp
+    src/engine/DemoCampaign.cpp
+    src/engine/DemoOpinions.cpp
     src/engine/DetachedCamera.cpp
     src/engine/DevSession.cpp
     src/engine/DecorationGizmo.cpp
@@ -911,6 +921,7 @@ add_library(sokoban_ui STATIC
     src/engine/ui/MakerTileGraphView.cpp
     src/engine/ui/MakerOptions.cpp
     src/engine/ShellFlow.cpp
+    src/engine/ui/DemoScreen.cpp
     src/engine/ui/FontAtlas.cpp
     src/engine/ui/TextLayout.cpp
     src/engine/ui/InputPrompts.cpp
@@ -942,6 +953,8 @@ add_library(sokoban_ui STATIC
     src/engine/ui/UiPropertyInspector.cpp
     src/engine/ui/UiScroll.cpp
     src/engine/ui/UiSearchPicker.cpp
+    src/engine/ui/UiTextArea.cpp
+    src/engine/ui/UiTextCaret.cpp
     src/engine/ui/UiTextEdit.cpp
     src/engine/ui/UiTextField.cpp
     src/engine/ui/UiTextInput.cpp
@@ -1034,6 +1047,7 @@ if(SOKOBAN_ENABLE_DEVELOPER_TOOLS)
         "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/PuzzleEditorDebugUiGround.cpp>"
         "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/PuzzleEditorDebugUiLighting.cpp>"
         "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/PuzzleEditorDebugUiTiles.cpp>"
+        "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/DemoListDebugUi.cpp>"
         "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/SolutionRouteDebugUi.cpp>"
         "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/TuningDebugUi.cpp>")
     foreach(imgui_source IN LISTS SOKOBAN_IMGUI_SOURCES)
@@ -1084,6 +1098,7 @@ set(SOKOBAN_APPLICATION_SOURCES
     src/engine/Application.cpp
     src/engine/ApplicationCampaign.cpp
     src/engine/ApplicationBoardPictures.cpp
+    src/engine/ApplicationDemo.cpp
     src/engine/ApplicationEvidence.cpp
     src/engine/ApplicationFrames.cpp
     src/engine/ApplicationMakerHost.cpp
@@ -1092,6 +1107,7 @@ set(SOKOBAN_APPLICATION_SOURCES
     src/engine/ApplicationSolutionRoute.cpp
     src/engine/ApplicationStartup.cpp
     src/engine/ApplicationUi.cpp
+    src/engine/DemoMode.cpp
 )
 if(SOKOBAN_ENABLE_DEVELOPER_TOOLS)
     list(APPEND SOKOBAN_APPLICATION_SOURCES
@@ -1183,10 +1199,26 @@ if(SOKOBAN_INCREMENTAL_CONTENT)
         --texture-cache "${CMAKE_CURRENT_BINARY_DIR}/content-cache/$<CONFIG>"
     )
 endif()
+set(SOKOBAN_STAGED_CAMPAIGN_DIR "${CAMPAIGN_SOURCE_DIR}")
+set(SOKOBAN_MAKE_CAMPAIGN_COMMAND)
+if(SOKOBAN_DEMO_BUILD)
+    # The levels are the Maker's, as they are saved on this computer now.
+    set(SOKOBAN_STAGED_CAMPAIGN_DIR "${CMAKE_CURRENT_BINARY_DIR}/demo-campaign")
+    set(SOKOBAN_MAKE_CAMPAIGN_COMMAND
+        COMMAND "$<TARGET_FILE:sokoban_level_tool>" demo
+            "${CMAKE_CURRENT_SOURCE_DIR}/demo/demo.json" "${SOKOBAN_STAGED_CAMPAIGN_DIR}")
+    # Demos are made often, so textures are kept from one to the next.
+    set(SOKOBAN_CONTENT_STAGE_OPTIONS
+        --play-only
+        --incremental
+        --texture-cache "${CMAKE_CURRENT_BINARY_DIR}/content-cache/$<CONFIG>"
+    )
+endif()
 add_custom_target(sokoban_content ALL
+    ${SOKOBAN_MAKE_CAMPAIGN_COMMAND}
     COMMAND ${SOKOBAN_CONTENT_STAGE_COMMAND}
         --assets "${CMAKE_CURRENT_SOURCE_DIR}/assets"
-        --campaign "${CAMPAIGN_SOURCE_DIR}"
+        --campaign "${SOKOBAN_STAGED_CAMPAIGN_DIR}"
         --shaders "${SHADER_OUTPUT_DIR}"
         --output "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/assets"
         --version "${PROJECT_VERSION}"
@@ -1197,6 +1229,10 @@ add_custom_target(sokoban_content ALL
     VERBATIM
 )
 add_dependencies(sokoban sokoban_content)
+if(SOKOBAN_DEMO_BUILD)
+    add_dependencies(sokoban_content sokoban_level_tool)
+    set_target_properties(sokoban PROPERTIES OUTPUT_NAME "Sokoban 3D Demo")
+endif()
 
 target_include_directories(sokoban_application PRIVATE
     src
@@ -1848,6 +1884,11 @@ if(SOKOBAN_BUILD_TESTS)
         LIBS sokoban_ui
         SOURCES tests/SdlTextInputTests.cpp
     )
+    sokoban_add_test(NAME demo_screen
+        LIBS sokoban_ui
+        ASSET_DIR
+        SOURCES tests/DemoScreenTests.cpp
+    )
     sokoban_add_test(NAME title
         LIBS sokoban_ui
         ASSET_DIR
@@ -1957,6 +1998,10 @@ if(SOKOBAN_BUILD_TESTS)
     sokoban_add_test(NAME gameplay_route
         LIBS sokoban_core sokoban_json
         SOURCES tests/GameplayRouteTests.cpp
+    )
+    sokoban_add_test(NAME demo
+        LIBS sokoban_level_tools sokoban_json
+        SOURCES tests/DemoTests.cpp
     )
     sokoban_add_test(NAME solution_route
         LIBS sokoban_core sokoban_json
@@ -2556,6 +2601,10 @@ install(
     DESTINATION assets
     COMPONENT Runtime
 )
+if(SOKOBAN_DEMO_BUILD)
+    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/packaging/DemoReadMe.txt"
+        DESTINATION . RENAME "Read me.txt" COMPONENT Runtime)
+endif()
 install(FILES
     "${CMAKE_CURRENT_SOURCE_DIR}/third_party/SDL/LICENSE.txt"
     DESTINATION licenses
@@ -2695,6 +2744,13 @@ if(SOKOBAN_INSTALL_EXTERNAL_SYMBOLS)
     set(CPACK_COMPONENT_SYMBOLS_DISPLAY_NAME "Sokoban 3D Debug Symbols")
     set(CPACK_COMPONENT_SYMBOLS_DESCRIPTION
         "PDB files for matching crash dumps to the optimized shipping build")
+endif()
+if(SOKOBAN_DEMO_BUILD)
+    # One ZIP with one folder in it. The PDB stays in the build tree.
+    set(CPACK_PACKAGE_FILE_NAME "Sokoban 3D Demo")
+    set(CPACK_COMPONENTS_ALL Runtime)
+    set(CPACK_COMPONENTS_GROUPING ALL_COMPONENTS_IN_ONE)
+    set(CPACK_COMPONENT_INCLUDE_TOPLEVEL_DIRECTORY ON)
 endif()
 include(CPack)
 endif()

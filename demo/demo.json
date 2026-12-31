@@ -1,0 +1,113 @@
+{
+  "format": 1,
+  "title": "Sokoban 3D Demo",
+  "nextNumber": 1016,
+  "build": "",
+  "groups": [
+    {
+      "name": "Getting Started",
+      "levels": [
+        {
+          "number": 1001,
+          "puzzle": "00000000000000006a235c06e5ee7386",
+          "originalName": "Level 0 Screen 0 - Easy Plains",
+          "name": "Easy Plains"
+        },
+        {
+          "number": 1002,
+          "puzzle": "00000000000000006a235d06e5ee7539",
+          "originalName": "Level 0 Screen 1 - Easy Plains",
+          "name": "Easy Plains Again"
+        },
+        {
+          "number": 1003,
+          "puzzle": "452a60b49bf02afc70048d0c7d2ba72e",
+          "originalName": "New 41 - Something to Stop At",
+          "name": "Something to Stop At"
+        },
+        {
+          "number": 1004,
+          "puzzle": "1a1c51b147ac17f799ec34dafa56c824",
+          "originalName": "New 43 - Clear the Row",
+          "name": "Clear the Row"
+        },
+        {
+          "number": 1005,
+          "puzzle": "90f360e875343af519c0ea2aa065819c",
+          "originalName": "New 13 - Around the Corner",
+          "name": "Around the Corner"
+        }
+      ]
+    },
+    {
+      "name": "Getting Harder",
+      "levels": [
+        {
+          "number": 1006,
+          "puzzle": "40a633f89b29a63f670d27f19cccebb0",
+          "originalName": "New 45 - Side by Side",
+          "name": "Side by Side"
+        },
+        {
+          "number": 1007,
+          "puzzle": "08b6476116329eca5fe0861ab5ab3a76",
+          "originalName": "New 46 - The Raft",
+          "name": "The Raft"
+        },
+        {
+          "number": 1008,
+          "puzzle": "87d5ab1270baf5b76c23f83fcf0fa20a",
+          "originalName": "New 11 - Hard to Let Go",
+          "name": "Hard to Let Go"
+        },
+        {
+          "number": 1009,
+          "puzzle": "2119ac5a4ea7508bd85e504276d2500d",
+          "originalName": "New 47 - Fifteen Tiles",
+          "name": "Fifteen Tiles"
+        },
+        {
+          "number": 1010,
+          "puzzle": "a4dc5ddabb2686aff370bc1b35c0d464",
+          "originalName": "New 48 - Freight Lift",
+          "name": "Freight Lift"
+        }
+      ]
+    },
+    {
+      "name": "Hard Ones",
+      "levels": [
+        {
+          "number": 1011,
+          "puzzle": "f2ed8c96fd810e558914ab3a94241678",
+          "originalName": "New 21 - Strong in the Light",
+          "name": "Strong in the Light"
+        },
+        {
+          "number": 1012,
+          "puzzle": "cd1696b14795074344f4347bfba043d6",
+          "originalName": "New 22 - Changing of the Guard",
+          "name": "Changing of the Guard"
+        },
+        {
+          "number": 1013,
+          "puzzle": "445d3a657c8c500d6e70ddf8d55ec6e5",
+          "originalName": "New 12 - In Step",
+          "name": "In Step"
+        },
+        {
+          "number": 1014,
+          "puzzle": "869eca6925977875ea5042c28ed9309b",
+          "originalName": "New 15 - At a Distance",
+          "name": "At a Distance"
+        },
+        {
+          "number": 1015,
+          "puzzle": "4203e31953a2dc1fc418032a19a2a837",
+          "originalName": "New 23 - Stopping Distance",
+          "name": "Stopping Distance"
+        }
+      ]
+    }
+  ]
+}

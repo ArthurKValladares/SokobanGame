@@ -1,4 +1,4 @@
-@groundsplat {"base":"GroundGrass","color":[0.25,0.75,0.3499999940395355],"detail":"GroundRock","mask":"GroundSplatMapOverworld8","name":"Ground"}
+@groundsplat {"body":"ledges","base":"GroundGrass","color":[0.25,0.75,0.3499999940395355],"detail":"GroundRock","mask":"GroundSplatMapOverworld8","name":"Ground"}
 @tilerotation {"cell":[0,0,1],"quarterTurns":1}
 @tilerotation {"cell":[1,0,1],"quarterTurns":2}
 @tilerotation {"cell":[3,0,1],"quarterTurns":3}

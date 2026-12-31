@@ -186,6 +186,18 @@
       }
     },
     {
+      "name": "demo",
+      "displayName": "Demo package (x64)",
+      "description": "A shipping build of the levels in demo/demo.json. tools/build_demo.ps1 makes the ZIP. No precompiled headers: cl cannot make them with LTO and mapped paths.",
+      "inherits": "windows-msvc-ninja",
+      "binaryDir": "${sourceDir}/out/demo",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "SOKOBAN_PRECOMPILED_HEADERS": "OFF",
+        "SOKOBAN_DEMO_BUILD": "ON"
+      }
+    },
+    {
       "name": "shipping-installer",
       "displayName": "Shipping installer (x64)",
       "description": "Editor-free Release installer. Requires Inno Setup 6.",
@@ -297,6 +309,15 @@
       "description": "Editor-free Release game with LTO; package it with cpack --preset shipping.",
       "configurePreset": "shipping",
       "configuration": "Release",
+      "targets": [
+        "sokoban"
+      ]
+    },
+    {
+      "name": "demo",
+      "displayName": "Demo: game package",
+      "description": "The demo and its content; package it with cpack --preset demo, or do both with tools/build_demo.ps1.",
+      "configurePreset": "demo",
       "targets": [
         "sokoban"
       ]
@@ -493,6 +514,13 @@
     }
   ],
   "packagePresets": [
+    {
+      "name": "demo",
+      "configurePreset": "demo",
+      "generators": [
+        "ZIP"
+      ]
+    },
     {
       "name": "shipping",
       "configurePreset": "shipping",

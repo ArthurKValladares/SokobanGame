@@ -3,6 +3,7 @@
 #include "engine/BoardGroundGeometry.hpp"
 #include "engine/CampaignMetadata.hpp"
 #include "engine/ContentPipelineParts.hpp"
+#include "engine/DemoList.hpp"
 #include "engine/Localization.hpp"
 #include "engine/LocalizationConfig.hpp"
 #include "engine/Log.hpp"
@@ -309,9 +310,24 @@ private:
         if (catalog.puzzles.empty()) {
             throw std::runtime_error("No playable puzzles were found in " + pathText(root));
         }
+        if (fs::exists(demoListPath(root))) addDemoList(catalog);
         if (fs::is_regular_file(root / "overworld" / "layout.json")) addOverworld(catalog);
         else addOldOverworld(catalog);
         for (const auto& entry : catalog.puzzles) addPuzzle(entry);
+    }
+
+    // What makes the package a demo.
+    void addDemoList(const PuzzleCatalog& catalog)
+    {
+        const fs::path file = demoListPath(roots_.campaign);
+        for (const DemoGroup& group : loadDemoList(file, true).groups) {
+            for (const DemoLevel& level : group.levels) {
+                if (!catalog.find({ level.number })) {
+                    throw std::runtime_error("the demo's level '" + level.name + "' has no board: " + pathText(file));
+                }
+            }
+        }
+        addFile(roots_.campaign, file.filename(), "campaign" / file.filename(), "demo levels");
     }
 
     // What a board of the campaign needs, whichever kind it is.

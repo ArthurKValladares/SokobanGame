@@ -1352,8 +1352,7 @@ void testRealMechanicalControlComponents(
     }));
     for (const auto& vertex : pressurePad.vertices) CHECK(vertex.position.z - .30f > .30f);
 
-    // The moving round cap owns the luminous press face and its grooves.
-    // Stationary bezel/status inlays stay separate from that face material.
+    // Only the moving rectangular cap carries the luminous link color.
     CHECK(std::ranges::none_of(buttonBase.materials, [](const auto& material) {
         return material.emissiveFactor.x > 1 && material.emissiveFactor.x < 3;
     }));
@@ -1515,7 +1514,7 @@ int main()
             if (sokoban::tileTypeIsButton(type)) {
                 CHECK(asset.path == "custom/pbr/models/PulseButton.glb");
                 CHECK(maximumHeight > 0.65f && maximumHeight < 0.75f);
-                // Height is measured at the middle of the round press face,
+                // Height is measured at the middle of the rectangular press face,
                 // not the housing's top edge or the pedestal's front lip.
                 CHECK(std::ranges::any_of(plate.vertices, [](const auto& vertex) {
                     return std::abs(vertex.position.x - .5f) < .00002f &&

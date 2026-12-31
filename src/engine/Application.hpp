@@ -124,6 +124,8 @@ struct StartupAssets {
     std::vector<LanguageCatalog> languages;
 };
 
+class DemoMode;
+
 #if SOKOBAN_ENABLE_DEBUG_UI
 class ApplicationTools;
 namespace solution { struct SolveToStore; }
@@ -318,6 +320,17 @@ private:
     void prefetchOverworldAssets();
     void prefetchUpcomingPuzzleAssets();
 
+    // --- ApplicationDemo.cpp
+    // Makes this a demo, if the package is one.
+    void startDemo();
+    void openDemoScreen();
+    void playDemoLevel(int level);
+    void finishDemoLevel(int moves);
+    void drawDemoScreen(const InputRouter::Frame& input, Vec2 viewport, std::optional<Vec2> wheelPosition);
+    [[nodiscard]] bool demoScreenOpen() const;
+    // Whether the field for the player's opinion is on screen.
+    [[nodiscard]] bool demoTextAvailable() const;
+
     // --- ApplicationMakerHost.cpp, and the text input of ApplicationUi.cpp:
     // MakerHost.
     [[nodiscard]] std::optional<MakerSceneCamera> sceneCamera() override;
@@ -500,6 +513,8 @@ private:
     UiContext ui_;
     OptionsMenu optionsMenu_;
     TitleScreen titleScreen_;
+    // Only in a demo, whose menu takes the place of the title screen.
+    std::unique_ptr<DemoMode> demo_;
     std::unique_ptr<AudioSystem> audioSystem_;
     ParticleEffectDefinition mirrorSwapParticleEffect_;
     ParticleEffectDefinition witchSwapParticleEffect_;

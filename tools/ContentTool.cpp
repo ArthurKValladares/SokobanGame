@@ -88,6 +88,8 @@ int main(int argc, char** argv)
             } else if (option == "--incremental") {
                 options.skipWhenUpToDate = true;
                 options.toolIdentity = toolIdentity(argv[0]);
+            } else if (option == "--play-only") {
+                options.playOnly = true;
             } else if (option == "--refresh") {
                 options.forceRestage = true;
             } else {

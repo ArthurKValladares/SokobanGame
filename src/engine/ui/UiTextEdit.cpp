@@ -65,7 +65,8 @@ std::size_t boundaryAtOrAfter(
     return next == boundaries.end() ? boundaries.back().end : next->end;
 }
 
-std::string singleLineText(std::string_view input, std::size_t maxBytes)
+// Printable text. Line breaks become `newline` and tabs become spaces.
+std::string cleanText(std::string_view input, std::size_t maxBytes, char newline)
 {
     if (maxBytes == 0) return {};
 
@@ -79,7 +80,7 @@ std::string singleLineText(std::string_view input, std::size_t maxBytes)
             if (character.value == U'\r' && input.starts_with('\n')) {
                 input.remove_prefix(1);
             }
-            result += ' ';
+            result += character.value == U'\t' ? ' ' : newline;
         } else if (
             character.value == replacementCharacter && character.length == 1) {
             result += "\xef\xbf\xbd";
@@ -148,14 +149,29 @@ bool matchesSearchTerms(
     return true;
 }
 
-UiTextEdit::UiTextEdit(std::size_t maxBytes)
+UiTextEdit::UiTextEdit(std::size_t maxBytes, Lines lines)
     : maxBytes_(maxBytes)
+    , lines_(lines)
 {
+}
+
+void UiTextEdit::requestLineMove(UiTextLineMovement movement, bool extend)
+{
+    if (lineMoveCount_ < lineMoves_.size()) lineMoves_[lineMoveCount_++] = { movement, extend };
+}
+
+std::optional<UiTextEdit::LineMove> UiTextEdit::takeLineMove()
+{
+    if (lineMoveCount_ == 0) return std::nullopt;
+    const LineMove first = lineMoves_.front();
+    std::shift_left(lineMoves_.begin(), lineMoves_.begin() + static_cast<std::ptrdiff_t>(lineMoveCount_), 1);
+    --lineMoveCount_;
+    return first;
 }
 
 void UiTextEdit::setText(std::string_view text)
 {
-    std::string cleaned = singleLineText(text, maxBytes_);
+    std::string cleaned = cleanText(text, maxBytes_, multiline() ? '\n' : ' ');
     const auto end = cleaned.size();
     applyText(std::move(cleaned), end);
 }
@@ -213,7 +229,7 @@ bool UiTextEdit::insert(std::string_view text)
     const UiTextRange range = selection();
     const std::size_t available =
         maxBytes_ - (text_.size() - (range.end - range.start));
-    const std::string cleaned = singleLineText(text, available);
+    const std::string cleaned = cleanText(text, available, multiline() ? '\n' : ' ');
     clearComposition();
     return !cleaned.empty() && replace(range, cleaned);
 }
@@ -247,7 +263,7 @@ void UiTextEdit::setComposition(
     UiTextOffsetUnit unit)
 {
     UiTextComposition next;
-    next.text = singleLineText(text, maxBytes_);
+    next.text = cleanText(text, maxBytes_, ' ');
     const auto startUnits = static_cast<std::size_t>(std::max(start, 0));
     const auto endUnits =
         startUnits + static_cast<std::size_t>(std::max(length, 0));

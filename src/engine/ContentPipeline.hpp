@@ -134,6 +134,11 @@ struct ContentStageOptions {
     // Generated ground artifacts must also parse and match current semantic
     // geometry fingerprints; missing or damaged package files force restaging.
     bool skipWhenUpToDate = false;
+    // Leaves out what a player who has no Maker does not need, for a smaller
+    // download: the pictures of its palette, and the source of every manifest
+    // texture, which only a GPU without BC7 would read. Vulkan 1.3 GPUs for
+    // Windows computers have it.
+    bool playOnly = false;
     // Folded into that record so a rebuilt tool restages. The content tool
     // passes its own executable's size and modification time.
     std::string toolIdentity;

@@ -280,7 +280,7 @@ activates all eligible magic mirrors together, across all characters and copies.
 A hero who stands on an elevator rides it with the same key.
 Buttons use `b`, `y`, `z`, and `~` for north, east, south, and west edge
 placements in board grids, and share the pressure plates' link colors. Each
-round button sits on a raised metal pedestal facing the center of its tile.
+rectangular button sits in an iron frame on a raised wooden pedestal facing the center of its tile.
 Choose its edge in the Button palette submenu, like other directional tiles.
 Existing `b` buttons and the `Button` plate name use the north placement.
 A pulse triggers linked rotators and minecarts once per press. Gates receive input through the next
@@ -773,6 +773,9 @@ The two ZIPs must be published together with matching version/build metadata:
 give players only the `-Runtime.zip` archive and retain the `-Symbols.zip`
 archive for crash-dump symbolication. The shipping preset is intentionally
 MSVC-only because PDB separation is part of its output contract.
+
+To give people a selection of levels to try and collect their opinions, make a
+demo instead: `tools/build_demo.ps1`. See [docs/demo.md](docs/demo.md).
 
 Windows builds embed a version resource, a per-monitor-DPI manifest, and the
 temporary navy-and-gold `S` application icon from `resources/Sokoban.ico`.

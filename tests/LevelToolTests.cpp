@@ -5,6 +5,7 @@
 #include "TestHarness.hpp"
 
 #include "engine/BoardSketch.hpp"
+#include "engine/DemoList.hpp"
 #include "engine/GameplayPresentation.hpp"
 #include "engine/GameplaySession.hpp"
 #include "engine/LevelTool.hpp"
@@ -502,6 +503,28 @@ void testTileUsage()
     CHECK(usage({ "granite" }).code == 2);
 }
 
+void testDemo()
+{
+    TEST("the campaign of a demo from its list");
+    const ScopedTestDirectory temp("level_tool_demo");
+    const auto drafts = temp.path() / "maker-drafts";
+    std::filesystem::create_directories(drafts);
+    const auto saved = MakerDraftStore(drafts).save("Ice", boardSketch::parse("board\nCIE\n"));
+    DemoList list;
+    list.groups = { { .name = "Cold", .levels = {} } };
+    list.add(0, saved.id, saved.name);
+    const auto file = temp.path() / "demo.json";
+    saveDemoList(file, list);
+    const auto out = temp.path() / "campaign";
+    const auto made = run({ "demo", file.string(), out.string(), "--drafts", drafts.string(), "--build", "now" });
+    CHECK_MESSAGE(made.code == 0 && made.has("Wrote 1 level in 1 group"), made.text.c_str());
+    CHECK(loadDemoList(demoListPath(out), true).build == "now");
+    CHECK(loadPuzzleCatalog(out).puzzles.size() == 1);
+    list.groups[0].levels[0].puzzle = "nothing";
+    saveDemoList(file, list);
+    CHECK(run({ "demo", file.string(), out.string(), "--drafts", drafts.string() }).code == 1);
+}
+
 } // namespace
 
 int main()
@@ -518,6 +541,7 @@ int main()
     testLooseWalls();
     testCommands();
     testTileUsage();
+    testDemo();
     std::cout << (checks - failures) << '/' << checks << " level tool checks passed\n";
     return failures == 0 ? 0 : 1;
 }

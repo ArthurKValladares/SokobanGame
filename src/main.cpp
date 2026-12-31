@@ -2,8 +2,8 @@
 #include "engine/AssetManifest.hpp"
 #include "engine/CommandLineOptions.hpp"
 #include "engine/CrashDiagnostics.hpp"
+#include "engine/DemoMode.hpp"
 #include "engine/Log.hpp"
-#include "engine/SaveStore.hpp"
 #include "engine/render/BackgroundIslandBake.hpp"
 #include "engine/render/VulkanDebugUtils.hpp"
 
@@ -147,7 +147,7 @@ int main(int argc, char** argv)
             }
         }
         diagnosticDirectory = options.saveDirectory.empty()
-            ? sokoban::SaveStore::preferencePath("Sokoban3D", "Sokoban3D")
+            ? sokoban::defaultSaveDirectory()
             : std::filesystem::path(options.saveDirectory);
         logPath = diagnosticDirectory / "log.txt";
         sokoban::log::addFileSink(logPath);

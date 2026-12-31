@@ -1,5 +1,5 @@
-@groundsplat {"base":"GroundGrass","color":[0.25,0.75,0.3499999940395355],"detail":"GroundRock","mask":"GroundSplatMapPuzzle1","name":"Ground"}
-@groundsplat {"base":"WallMoss","color":[0.8705882430076599,0.9647058844566345,0.8235294222831726],"detail":"WallSlateRock","mask":"GroundSplatMapPuzzle1_1","name":"Wall"}
+@groundsplat {"body":"earth","base":"GroundGrass","color":[0.25,0.75,0.3499999940395355],"detail":"GroundRock","mask":"GroundSplatMapPuzzle1","name":"Ground"}
+@groundsplat {"body":"earth","base":"WallMoss","color":[0.8705882430076599,0.9647058844566345,0.8235294222831726],"detail":"WallSlateRock","mask":"GroundSplatMapPuzzle1_1","name":"Wall"}
 @groundpaint {"cell":[6,0,1],"splat":"Wall"}
 @groundpaint {"cell":[6,1,1],"splat":"Wall"}
 @groundpaint {"cell":[6,3,1],"splat":"Wall"}

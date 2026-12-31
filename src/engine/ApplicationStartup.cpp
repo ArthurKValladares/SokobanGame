@@ -1,6 +1,7 @@
 #include "engine/Application.hpp"
 
 #include "engine/ApplicationBoardPictures.hpp"
+#include "engine/DemoMode.hpp"
 #include "engine/Log.hpp"
 #include "engine/PerformanceFixtures.hpp"
 #include "engine/Profiler.hpp"
@@ -321,7 +322,7 @@ bool SDLCALL simulationTimingEventWatch(void* userdata, SDL_Event* event)
 Application::Application(ApplicationOptions options)
     : options_(std::move(options))
     , saveDirectory_(options_.saveDirectoryOverride.empty()
-              ? SaveStore::preferencePath("Sokoban3D", "Sokoban3D")
+              ? defaultSaveDirectory()
               : options_.saveDirectoryOverride)
     , campaignLibrary_(saveDirectory_, runtimeContentRootPath() / "campaign")
     , activeCampaign_(initialCampaign(campaignLibrary_, saveDirectory_, options_))
@@ -411,6 +412,7 @@ Application::Application(ApplicationOptions options)
     log::info(log::Category::Persistence)
         << saveSlots_.progressStatus();
     loadFirstCampaign();
+    startDemo();
     SettingsEffects initialSettings = settingsCoordinator_.initialize();
     // The window was configured before renderer construction so Vulkan saw
     // the final startup extent. Reapplying it here would synchronize the OS
@@ -448,6 +450,10 @@ Application::~Application()
     // or graphics work, including exits before the run loop.
     audioSystem_.reset();
     maker_.shutdown();
+    if (demo_) {
+        demo_->screen.close();
+        demo_->keepOpinion();
+    }
     SDL_RemoveEventWatch(
         simulationTimingEventWatch, &timingEventWatchState_);
 
@@ -606,7 +612,9 @@ void Application::openFirstWorld()
         // Route initialization loads each authored start directly.
         startNewGame();
     } else if (gameplayRouteMode() ||
-        (options_.smokeFrames == 0 && options_.evidenceOutputDirectory.empty())) {
+        (options_.smokeFrames == 0 && options_.evidenceOutputDirectory.empty()) ||
+        // A demo has nothing else to show, also to a smoke run.
+        (demo_ && options_.evidencePuzzle < 0 && options_.boardFile.empty())) {
         applyLaunchRequest();
     } else if (!options_.boardFile.empty()) {
         startNewGame();
@@ -647,7 +655,8 @@ void Application::applyLaunchRequest()
                "ignoring them.";
     }
 #endif
-    handleShellEvent(ShellLaunchRequested { options_.showTitle, playerProfile_.progressEmpty() });
+    handleShellEvent(ShellLaunchRequested { options_.showTitle || demo_, playerProfile_.progressEmpty() });
+    if (demo_) return;
 #if SOKOBAN_ENABLE_DEBUG_UI
     if (options_.showTitle) return;
     if (options_.startPuzzle >= 0) {

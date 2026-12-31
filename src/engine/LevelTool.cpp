@@ -3,6 +3,8 @@
 #include "engine/AssetManifest.hpp"
 #include "engine/BoardSketch.hpp"
 #include "engine/BoardSolver.hpp"
+#include "engine/DemoCampaign.hpp"
+#include "engine/DemoList.hpp"
 #include "engine/GameplayLoop.hpp"
 #include "engine/GameplayPresentation.hpp"
 #include "engine/GameplaySession.hpp"
@@ -21,6 +23,8 @@
 #include "engine/WallDecorations.hpp"
 #include "engine/render/BackgroundIslandBake.hpp"
 
+#include <format>
+#include <chrono>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -75,12 +79,16 @@ constexpr std::string_view help = R"(A board is a .scr file of the game, or a dr
                              board and the level still is exactly that
   record NAME MOVES          keep moves that solve a level in the Maker, for
                              its Play Solution button
+  demo LIST FOLDER           write the campaign that a demo is packaged from:
+                             the levels of a list such as demo/demo.json, as
+                             they are saved in the Maker now
   usage [TILE...]            how many levels use each tile, and which tiles
                              were never used together
 
   --drafts DIR     the Maker's levels, if not those of this computer's player
   --campaign DIR   the shipped levels, if not ./campaign
   --solutions DIR  the recorded solutions, if not ./solutions
+  --build TEXT     what a demo says about when it was made, today if not given
   --limit COUNT    how many positions solve, rate, rank and needs look at before
                    they give up on a board
 )";
@@ -96,6 +104,7 @@ struct Options {
     std::filesystem::path campaign = "campaign";
     std::filesystem::path solutions = "solutions";
     std::string replaces;
+    std::string build;
     bool lastOnly = false;
     bool crossings = false;
     bool allPieces = false;
@@ -115,6 +124,7 @@ Options parseOptions(std::span<const std::string> words)
         else if (word == "--campaign") options.campaign = value();
         else if (word == "--solutions") options.solutions = value();
         else if (word == "--replaces") options.replaces = value();
+        else if (word == "--build") options.build = value();
         else if (word == "--limit") {
             const std::string number = value();
             if (number.empty() || number.size() > 9 || number.find_first_not_of("0123456789") != std::string::npos)
@@ -811,6 +821,14 @@ int run(std::span<const std::string> words, std::ostream& out)
     } else if (command == "record") {
         needs(2);
         record(out, options, arguments[0], arguments[1]);
+    } else if (command == "demo") {
+        needs(2);
+        const DemoList list = loadDemoList(arguments[0], true);
+        writeDemoCampaign(list, draftStore(options), arguments[1],
+            options.build.empty() ? std::format("{:%F}", std::chrono::floor<std::chrono::days>(
+                std::chrono::system_clock::now())) : options.build);
+        out << "Wrote " << counted(list.levelCount(), "level") << " in "
+            << counted(list.groups.size(), "group") << " to " << arguments[1] << '\n';
     } else if (command == "usage") {
         printTileUsage(out, options, arguments);
     } else {

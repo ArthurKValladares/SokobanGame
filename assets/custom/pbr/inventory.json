@@ -3516,50 +3516,56 @@
       "name": "PressurePlate",
       "source": "custom/models/pressure_plate.glb",
       "output": "custom/pbr/models/PressurePlate.glb",
-      "triangles": 1632,
-      "source_vertices": 4896,
-      "output_vertices": 4896,
+      "triangles": 1504,
+      "source_vertices": 4512,
+      "output_vertices": 4512,
       "surface_triangles": {
-        "ceramic": 288,
-        "steel": 1344
+        "brass": 896,
+        "ceramic": 160,
+        "steel": 224,
+        "wood": 224
       }
     },
     {
       "name": "PulseButton",
       "source": "custom/models/pulse_button.glb",
       "output": "custom/pbr/models/PulseButton.glb",
-      "triangles": 2436,
-      "source_vertices": 7308,
-      "output_vertices": 7308,
+      "triangles": 2704,
+      "source_vertices": 8112,
+      "output_vertices": 8112,
       "surface_triangles": {
-        "ceramic": 834,
-        "steel": 1602
+        "brass": 1728,
+        "ceramic": 256,
+        "steel": 432,
+        "wood": 288
       }
     },
     {
       "name": "LeverOff",
       "source": "custom/models/lever_off.glb",
       "output": "custom/pbr/models/LeverOff.glb",
-      "triangles": 2448,
-      "source_vertices": 7344,
-      "output_vertices": 7344,
+      "triangles": 2384,
+      "source_vertices": 7152,
+      "output_vertices": 7152,
       "surface_triangles": {
+        "brass": 768,
         "rubber": 256,
-        "steel": 1936,
-        "wood": 256
+        "steel": 194,
+        "wood": 1166
       }
     },
     {
       "name": "LeverOn",
       "source": "custom/models/lever_on.glb",
       "output": "custom/pbr/models/LeverOn.glb",
-      "triangles": 2448,
-      "source_vertices": 7344,
-      "output_vertices": 7344,
+      "triangles": 2384,
+      "source_vertices": 7152,
+      "output_vertices": 7152,
       "surface_triangles": {
+        "brass": 768,
         "rubber": 256,
-        "steel": 1936,
-        "wood": 256
+        "steel": 194,
+        "wood": 1166
       }
     },
     {
@@ -4905,11 +4911,13 @@
       "name": "LeverBase",
       "source": "custom/models/lever_base.glb",
       "output": "custom/pbr/models/LeverBase.glb",
-      "triangles": 1936,
-      "source_vertices": 5808,
-      "output_vertices": 5808,
+      "triangles": 1872,
+      "source_vertices": 5616,
+      "output_vertices": 5616,
       "surface_triangles": {
-        "steel": 1936
+        "brass": 768,
+        "steel": 194,
+        "wood": 910
       }
     },
     {
@@ -4928,47 +4936,50 @@
       "name": "PulseButtonBase",
       "source": "custom/models/pulse_button_base.glb",
       "output": "custom/pbr/models/PulseButtonBase.glb",
-      "triangles": 1854,
-      "source_vertices": 5562,
-      "output_vertices": 5562,
+      "triangles": 2400,
+      "source_vertices": 7200,
+      "output_vertices": 7200,
       "surface_triangles": {
-        "ceramic": 354,
-        "steel": 1500
+        "brass": 1728,
+        "steel": 384,
+        "wood": 288
       }
     },
     {
       "name": "PulseButtonCap",
       "source": "custom/models/pulse_button_cap.glb",
       "output": "custom/pbr/models/PulseButtonCap.glb",
-      "triangles": 966,
-      "source_vertices": 2898,
-      "output_vertices": 2898,
+      "triangles": 304,
+      "source_vertices": 912,
+      "output_vertices": 912,
       "surface_triangles": {
-        "ceramic": 768,
-        "steel": 198
+        "ceramic": 256,
+        "steel": 48
       }
     },
     {
       "name": "PressurePlateBase",
       "source": "custom/models/pressure_plate_base.glb",
       "output": "custom/pbr/models/PressurePlateBase.glb",
-      "triangles": 1408,
-      "source_vertices": 4224,
-      "output_vertices": 4224,
+      "triangles": 1280,
+      "source_vertices": 3840,
+      "output_vertices": 3840,
       "surface_triangles": {
-        "steel": 1408
+        "brass": 896,
+        "steel": 160,
+        "wood": 224
       }
     },
     {
       "name": "PressurePlatePad",
       "source": "custom/models/pressure_plate_pad.glb",
       "output": "custom/pbr/models/PressurePlatePad.glb",
-      "triangles": 800,
-      "source_vertices": 2400,
-      "output_vertices": 2400,
+      "triangles": 416,
+      "source_vertices": 1248,
+      "output_vertices": 1248,
       "surface_triangles": {
-        "ceramic": 576,
-        "steel": 224
+        "ceramic": 256,
+        "steel": 160
       }
     },
     {

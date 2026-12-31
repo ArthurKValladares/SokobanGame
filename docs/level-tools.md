@@ -122,6 +122,7 @@ send a finished level through one.
 | `list` | The levels in the Maker. |
 | `export NAME FILE` | Copies one out, as a board or as a drawing. |
 | `save NAME BOARD` | Adds a level to the Maker. |
+| `demo LIST FOLDER` | Writes the campaign of a [demo](demo.md) with the levels of a list. `tools/build_demo.ps1` does it for you. |
 | `record NAME MOVES` | Keeps moves that solve a level of the Maker as its solution. A `.solution` file keeps its timing if it solves the level as it is. |
 
 `make` and `check` end with exit code 1 when something is wrong, and every

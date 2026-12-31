@@ -29,7 +29,7 @@ local recovery files and are ignored; committed revisions remain in Git history.
 | Native cliff walls | 12 | `assets/custom/source/cliff_walls.blend`; Blender export and `tools/finalize_cliff_gltf.py` |
 | Underwater decorations | 72 | `tools/make_underwater_decorations.py` (saves `assets/custom/source/underwater_decorations.blend`); shared maps from `tools/paint_underwater_atlas.py` in `assets/custom/pbr/underwater_decorations/` |
 | Quarry-marble stone walls | 8 | `assets/custom/source/stone_walls.blend`; `tools/make_wall_marble_pbr.py` and `tools/finalize_wall_marble_gltf.py` |
-| Energy plates and activation components | 11 | Native PBR and emissive materials from `tools/make_energy_plate_models.py` |
+| Energy plates and activation components | 11 | [Energy plates and controls](#energy-plates-and-controls) in the generated PBR group |
 | Wardrobe, lectern, ladder and gameplay edge fence | 4 | [Painted props and characters](#painted-props-and-characters) |
 | Stone | 1 | Artist-painted `assets/custom/source/chunky_boulder.blend` |
 | Round Rock | 1 | Artist-painted `assets/custom/models/round_rock.glb` |
@@ -112,6 +112,22 @@ The original 64 leaf, grass, moss and pebble meshes come from
 The eight retaining fence parts come from `tools/make_fence_models.py`.
 After a geometry export run `python tools/make_pbr_art_pass.py --biomes-only`
 to fit the land and timber charts, including the original sway weights.
+
+## Energy plates and controls
+
+Run `python tools/make_energy_plate_models.py` to rebuild the source meshes,
+then `python tools/make_pbr_art_pass.py` to publish the playable models.
+The pressure plate, pulse button and lever share the conveyor's painted
+wood, iron and brass in `machinery/fittings_albedo.png`. Rebuild that atlas
+with `python tools/machinery.py` if its swatches change. The goal lens has
+its own palette.
+
+Keep UV0 in tile coordinates on the glowing surfaces for `PlateEnergy`.
+Paint the lever shaft in its local frame so the grain turns with the grip.
+The Maker uses complete models. Gameplay uses a separate base and moving
+part. Keep the button's iron frame inside the sloping wooden face. The
+rectangular cap and its darker sides travel together by 0.024 tiles along
+the face normal. Check the fit with `python tests/test_painted_devices.py`.
 
 ## Painted machinery and movable ice
 

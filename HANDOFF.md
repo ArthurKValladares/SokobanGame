@@ -23,6 +23,10 @@ shader reload, profiling and source watching.
 The Maker is the player-facing editor for puzzle and overworld drafts, opened
 with Make on the title screen. Its storage and rules are in The Maker below.
 
+The demo is a package with a list of levels instead of an overworld, which asks for an
+opinion after each. Its levels are chosen in the developer tools' Demo tab and
+`tools/build_demo.ps1` makes the ZIP. See [docs/demo.md](docs/demo.md).
+
 The player UI shapes UTF-8 with HarfBuzz and SheenBidi, uses FreeType coverage
 for small text and analytic outlines for large text, and supports inline vector
 and texture icons. See [docs/text-rendering.md](docs/text-rendering.md).
@@ -61,6 +65,7 @@ the file of its topic, not to the one with the class's name.
 | Editing a board | `PuzzleEditor*.cpp`, `AuthoredRecords.hpp`, `EditorParts` |
 | The Maker | `MakerSession*.cpp` (what a click does), `MakerController*.cpp` (drafts, playtests, viewport), `ui/MakerView*.cpp` (panels) |
 | The application | `Application*.cpp`: startup, frames, UI, campaign, Maker host, evidence, routes, performance |
+| The demo | `DemoList`, `DemoCampaign`, `DemoOpinions`, `DemoMode`, `ApplicationDemo.cpp`, `ui/DemoScreen` |
 | Developer windows | `ApplicationTools*.cpp`, `PuzzleEditorDebugUi*.cpp`, `*DebugUi.cpp`, `DebugUiWidgets.hpp` |
 | Packaged content | `ContentInventory.cpp`, `ContentStage.cpp`, `ContentPackage.cpp`, `GltfContent.cpp`, `AssetPublication.cpp` |
 

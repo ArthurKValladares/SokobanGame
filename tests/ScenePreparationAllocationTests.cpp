@@ -1,4 +1,5 @@
 #include "BeamPower.hpp"
+#include "ScopedTestDirectory.hpp"
 #include "TestHarness.hpp"
 
 #include "engine/BeamEffects.hpp"
@@ -24,6 +25,9 @@
 #include "engine/PuzzleEditor.hpp"
 #include "engine/InputRouter.hpp"
 #include "engine/render/RenderAssetRequirements.hpp"
+#include "engine/DemoList.hpp"
+#include "engine/DemoOpinions.hpp"
+#include "engine/ui/DemoScreen.hpp"
 #include "engine/ui/FontAtlas.hpp"
 #include "engine/ui/TitleScreen.hpp"
 #include "engine/ui/OptionsMenu.hpp"
@@ -1015,6 +1019,37 @@ void testMenuFrameAllocations()
     CHECK(title.page() == TitleScreen::Page::SlotDeleteConfirmation);
     checkNoFrameAllocations("delete_slot_menu", [&] { drawTitle(); });
 
+    DemoList demoList { .title = "A demo with a name longer than a small string" };
+    demoList.groups = { { .name = "A group with a name longer than a small string", .levels = {} } };
+    for (int level = 0; level < 30; ++level) demoList.add(0, std::to_string(level), "A level with a rather long name");
+    const ScopedTestDirectory demoDirectory("demo_allocations");
+    DemoOpinions demoOpinions(demoDirectory.path() / "opinions.json");
+    demoOpinions.keep({ .level = 1001, .good = 4, .text = "What someone wrote about the level.\nIn two lines." });
+    const std::vector<DemoResult> demoSolved { { 1001, 20, 90.0 } };
+    const InputBindings demoBindings = defaultInputBindings();
+    DemoScreen demoScreen(demoList, demoOpinions, demoSolved);
+    const auto drawDemo = [&](const TitleScreenInput& input = {}) {
+        ui.beginFrame({ 1280.0f, 720.0f }, {}, false, false);
+        (void)demoScreen.draw(ui, { 1280.0f, 720.0f }, { .menu = input, .bindings = &demoBindings });
+        ui.endFrame();
+        CHECK(!ui.frameArena().exhausted());
+    };
+    demoScreen.openLevels(1001);
+    checkNoFrameAllocations("demo_levels", [&] { drawDemo(); });
+    checkNoFrameAllocations("demo_levels_navigation", [&] {
+        drawDemo({ .down = true });
+        drawDemo({ .up = true });
+    });
+    demoScreen.openSolved(1001, 20, 90.0);
+    checkNoFrameAllocations("demo_opinion", [&] { drawDemo(); });
+    drawDemo({ .down = true });
+    drawDemo({ .down = true });
+    drawDemo({ .confirm = true });
+    CHECK(demoScreen.textFocused());
+    checkNoFrameAllocations("demo_opinion_being_written", [&] {
+        demoScreen.activeTextEdit()->requestLineMove(UiTextLineMovement::Up, false);
+        drawDemo();
+    });
 }
 
 void testProfilerFrameAllocations()

@@ -345,7 +345,7 @@ SessionFrame Application::describeSessionFrame(const LoopFrame& frame) const
         else session.puzzle = campaign_.currentPuzzle().value;
     }
     session.context = optionsMenu_.isOpen() ? "menu"
-        : titleScreen_.isOpen() ? "title"
+        : titleScreen_.isOpen() || demoScreenOpen() ? "title"
         : frame.developerWorkspaceVisible ? "developer_workspace"
         : overworld ? "overworld" : "gameplay";
     return session;
@@ -459,6 +459,11 @@ void Application::updateGameplayCamera(float dt, const InputRouter::Frame& input
 // still. True when one of them took this frame.
 bool Application::updateInsteadOfGameplay(float dt, const InputRouter::Frame& input)
 {
+    // The demo's menu comes up while the picture opens again.
+    if (demoScreenOpen() && worldTransition_.active()) {
+        updateWorldTransition(dt);
+        return true;
+    }
 #if SOKOBAN_ENABLE_DEBUG_UI
     const bool detached = detachedCameraActive();
     const bool dialogOpen = shellMenuOpen() || tools_->draftExitConfirmationOpen;

@@ -8,6 +8,7 @@
 #include "engine/AssetManifestEditor.hpp"
 #include "engine/DecorationGizmo.hpp"
 #include "engine/DecorationMeshCatalog.hpp"
+#include "engine/DemoListDebugUi.hpp"
 #include "engine/DetachedCamera.hpp"
 #include "engine/InputRouter.hpp"
 #include "engine/LogDebugUi.hpp"
@@ -108,6 +109,7 @@ public:
 
     ApplicationDebugUi applicationDebugUi;
     SolutionRouteDebugUi solutionRouteDebugUi { SOKOBAN_SOURCE_CAMPAIGN_DIR };
+    DemoListDebugUi demoListDebugUi { std::filesystem::path(SOKOBAN_SOURCE_CAMPAIGN_DIR).parent_path() };
     ProfilerDebugUi profilerDebugUi;
     LogDebugUi logDebugUi;
     TuningDebugUi tuningDebugUi { SOKOBAN_SOURCE_ROOT_DIR };

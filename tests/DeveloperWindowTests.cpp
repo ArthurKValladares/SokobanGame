@@ -6,6 +6,8 @@
 
 #include "engine/AllocationTracker.hpp"
 #include "engine/AnimationCatalog.hpp"
+#include "engine/DemoList.hpp"
+#include "engine/DemoListDebugUi.hpp"
 #include "engine/Log.hpp"
 #include "engine/LogDebugUi.hpp"
 #include "engine/Profiler.hpp"
@@ -321,6 +323,42 @@ void routeWindowSavesAndRunsARoute()
     CHECK(window.shows("0 selected") && window.shows("both2"));
 }
 
+void demoWindowEditsTheList()
+{
+    TEST("the demo window shows and saves the list of levels");
+    ScopedTestDirectory directory("sokoban-demo-window");
+    const auto file = directory.path() / "demo" / "demo.json";
+    DemoList list { .title = "Demo" };
+    list.groups = { { .name = "Start", .levels = {} } };
+    list.add(0, "one", "Old Name").name = "First Steps";
+    list.add(0, "gone", "Gone");
+    saveDemoList(file, list);
+    DemoListDebugUi ui(directory.path());
+    int asked = 0;
+    WindowTest window([&] {
+        ui.draw([&] {
+            ++asked;
+            return std::vector<DemoListDebugUi::Level> {
+                { "two", "Second", std::nullopt }, { "one", "Regular", 12 } };
+        });
+    });
+    CHECK(window.shows("Regular (puzzle 12)") && window.shows("Second") && window.shows("Gone (deleted)"));
+    CHECK(window.shows("The level 'Gone' is not in the Maker any more.") && asked == 1);
+    window.checkSteadyFramesTakeNoMemory("demo window");
+    CHECK(!ui.dirty());
+
+    window.click("Title of the demo", &ui);
+    window.type("2");
+    CHECK(ui.dirty() && window.shows("Unsaved changes"));
+    window.click("Revert", &ui);
+    CHECK(!ui.dirty());
+    window.click("Add group", &ui);
+    CHECK(window.shows("Group 2, 0 levels") && window.shows("The group 'Group 2' has no levels."));
+    window.checkSteadyFramesTakeNoMemory("demo window with changes");
+    window.click("Save", &ui);
+    CHECK(!ui.dirty() && loadDemoList(file).groups.size() == 2);
+}
+
 } // namespace
 #endif
 
@@ -334,6 +372,7 @@ int main()
         tuningWindowRevertsASection();
         profilerWindowShowsTheLatestFrame();
         routeWindowSavesAndRunsARoute();
+        demoWindowEditsTheList();
     } catch (const std::exception& error) {
         std::cerr << "Developer window test failed: " << error.what() << '\n';
         return 1;

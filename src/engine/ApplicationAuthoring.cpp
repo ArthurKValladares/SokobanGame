@@ -7,6 +7,7 @@
 #include "engine/DevSession.hpp"
 #include "engine/Log.hpp"
 #include "engine/Lookup.hpp"
+#include "engine/MakerDraftStore.hpp"
 #include "engine/PathText.hpp"
 #include "engine/Paths.hpp"
 #include "engine/PuzzleProjectStore.hpp"
@@ -140,7 +141,23 @@ void Application::addDeveloperTabs()
         });
         if (run != nullptr) requestedSolutionRoute_ = *run;
     });
+    DebugUi::addTab("Demo", [this] {
+        tools_->demoListDebugUi.draw([this] {
+            const auto numbers = campaignLibrary_.defaultPuzzleNumbers();
+            std::vector<DemoListDebugUi::Level> levels;
+            for (auto& puzzle : MakerDraftStore(saveDirectory_ / "maker-drafts").listPuzzles()) {
+                const auto number = numbers.find(puzzle.id);
+                levels.push_back({
+                    .puzzle = std::move(puzzle.id),
+                    .name = std::move(puzzle.name),
+                    .number = number == numbers.end() ? std::nullopt : std::optional(number->second.value),
+                });
+            }
+            return levels;
+        });
+    });
     DebugUi::addMenu("Session", [this] {
+        if (ImGui::MenuItem("Demo Levels...")) DebugUi::requestTabFocus("Demo");
         if (ImGui::MenuItem("Performance Routes...")) DebugUi::requestTabFocus("Performance Routes");
         const PuzzleEditor& editor = tools_->puzzleEditor;
         if ((editor.editingDocument() || editor.playingDraft()) &&

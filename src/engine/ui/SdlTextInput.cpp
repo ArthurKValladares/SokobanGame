@@ -17,14 +17,14 @@
 namespace sokoban {
 namespace {
 
-bool startSingleLineInput(SDL_Window* window)
+bool startInput(SDL_Window* window, bool multiline)
 {
     const SDL_PropertiesID properties = SDL_CreateProperties();
-    const bool singleLine = properties &&
+    const bool configured = properties &&
         SDL_SetBooleanProperty(properties,
                                SDL_PROP_TEXTINPUT_MULTILINE_BOOLEAN,
-                               false);
-    const bool started = singleLine
+                               multiline);
+    const bool started = configured
         ? SDL_StartTextInputWithProperties(window, properties)
         : SDL_StartTextInput(window);
     if (properties) {
@@ -119,7 +119,7 @@ void SdlTextInput::setTarget(
         caretX_ = caretX;
         (void)SDL_SetTextInputArea(window_, &area_, caretX_);
     }
-    if (!alreadyActive && !startSingleLineInput(window_) && changedTarget) {
+    if (!alreadyActive && !startInput(window_, target_->multiline()) && changedTarget) {
         log::warning(log::Category::Input)
             << "Could not start text input: " << SDL_GetError();
     }
@@ -212,6 +212,31 @@ SdlTextInputResult SdlTextInput::handleKeyDown(const SDL_KeyboardEvent& key)
     }
 
     const bool extend = (key.mod & SDL_KMOD_SHIFT) != 0;
+    if (target_->multiline()) {
+        const bool wholeText = (key.mod & SDL_KMOD_CTRL) != 0;
+        const auto move = [&](UiTextLineMovement movement) {
+            target_->requestLineMove(movement, extend);
+            return SdlTextInputResult::Consumed;
+        };
+        switch (key.key) {
+        case SDLK_UP:
+            return move(UiTextLineMovement::Up);
+        case SDLK_DOWN:
+            return move(UiTextLineMovement::Down);
+        case SDLK_HOME:
+            if (!wholeText) return move(UiTextLineMovement::Start);
+            break;
+        case SDLK_END:
+            if (!wholeText) return move(UiTextLineMovement::End);
+            break;
+        case SDLK_RETURN:
+        case SDLK_KP_ENTER:
+            (void)target_->insert("\n");
+            return SdlTextInputResult::Consumed;
+        default:
+            break;
+        }
+    }
     switch (key.key) {
     case SDLK_LEFT:
         target_->moveCaret(UiTextMovement::Previous, extend);

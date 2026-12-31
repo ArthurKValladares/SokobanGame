@@ -2,6 +2,7 @@
 
 #include "engine/AtomicFile.hpp"
 #include "engine/BoardSketch.hpp"
+#include "engine/DemoMode.hpp"
 #include "engine/Log.hpp"
 #include "engine/PathText.hpp"
 #include "engine/text/ShellText.hpp"
@@ -170,6 +171,10 @@ void Application::advanceScreen()
         return;
     }
     const int moveCount = played_.session.playerMoveCount();
+    if (demo_) {
+        finishDemoLevel(moveCount);
+        return;
+    }
     beginWorldTransition([this, moveCount] {
         refreshPuzzleCatalogIfNeeded();
         if (!campaign_.puzzleExists(campaign_.currentPuzzle())) {
@@ -330,6 +335,10 @@ void Application::ensureMenuWorld()
 
 void Application::openTitleScreen()
 {
+    if (demo_) {
+        openDemoScreen();
+        return;
+    }
     ensureMenuWorld();
     refreshCampaignList();
     refreshSaveSlots();
@@ -766,6 +775,11 @@ void Application::prefetchUpcomingPuzzleAssets()
     std::vector<PuzzleId> targets;
     if (!campaign_.gameLoaded() && !campaign_.inOverworld()) {
         targets.push_back(campaign_.currentPuzzle());
+    } else if (demo_) {
+        const auto place = demo_->list.find(campaign_.currentPuzzle().value);
+        if (const auto next = place ? demo_->list.after(*place) : std::nullopt) {
+            targets.push_back({ demo_->list.at(*next).number });
+        }
     } else {
         targets = puzzleAssetPrefetchTargets(
             campaign_, playerProfile_, overworldMap_ ? &*overworldMap_ : nullptr);

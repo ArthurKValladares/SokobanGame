@@ -1,5 +1,6 @@
 #include "engine/Application.hpp"
 
+#include "engine/DemoMode.hpp"
 #include "engine/Log.hpp"
 #include "engine/Stopwatch.hpp"
 #include "engine/ui/SelectorPrompt.hpp"
@@ -37,6 +38,7 @@ bool Application::textInputFocused() const
 {
     if (maker_.editing() && !optionsMenu_.isOpen()) return maker_.textFocused();
     if (titleCampaignRenameOpen()) return titleScreen_.textFocused();
+    if (demoTextAvailable()) return demo_->screen.textFocused();
     return optionsMenuView_.controlsSearchFocused(optionsMenu_.state());
 }
 
@@ -44,6 +46,7 @@ void Application::blurTextInput()
 {
     maker_.blurTextFields();
     titleScreen_.blurTextField();
+    if (demo_) demo_->screen.blurTextField();
     optionsMenuView_.blurControlsSearch();
     nativeTextInput_.setTarget(nullptr, nullptr);
 }
@@ -60,6 +63,9 @@ void Application::refreshTextInput()
     } else if (titleCampaignRenameOpen()) {
         target = titleScreen_.activeTextEdit();
         caret = titleScreen_.textInputArea();
+    } else if (demoTextAvailable()) {
+        target = demo_->screen.activeTextEdit();
+        caret = demo_->screen.textCaret();
     } else {
         target = optionsMenuView_.activeTextEdit(optionsMenu_.state());
         caret = optionsMenuView_.textCaret();
@@ -87,8 +93,9 @@ bool Application::handleNativeTextInputEvent(const SDL_Event& event)
     const auto& options = optionsMenu_.state();
     const bool makerInteractive = maker_.editing() && !options.open;
     const bool titleRename = titleCampaignRenameOpen();
+    const bool demoText = demoTextAvailable();
     if (makerInteractive && (!maker_.textFieldsAvailable() || maker_.toolbarOverflowOpen())) return false;
-    if ((options.open || makerInteractive || titleRename) && event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+    if ((options.open || makerInteractive || titleRename || demoText) && event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
         event.button.button == SDL_BUTTON_LEFT &&
         event.button.windowID == SDL_GetWindowID(window_.nativeHandle())) {
         const Vec2 position = scaleUiPosition({ event.button.x, event.button.y },
@@ -97,6 +104,7 @@ bool Application::handleNativeTextInputEvent(const SDL_Event& event)
         bool focusChanged;
         if (makerInteractive) focusChanged = maker_.handleTextPress(position, extend);
         else if (titleRename) focusChanged = titleScreen_.handleTextPress(ui_, position, extend);
+        else if (demoText) focusChanged = demo_->screen.handleTextPress(ui_, position, extend);
         else focusChanged = optionsMenuView_.handleControlsSearchPress(ui_, options, position, extend);
         if (focusChanged) {
             refreshTextInput();
@@ -125,6 +133,10 @@ bool Application::handleNativeTextInputEvent(const SDL_Event& event)
     }
     if (titleRename && (result == SdlTextInputResult::Submit || result == SdlTextInputResult::Blur)) {
         titleScreen_.handleTextResult(event, result);
+        return true;
+    }
+    if (demoText && result == SdlTextInputResult::Blur) {
+        demo_->screen.handleTextResult(event);
         return true;
     }
     if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
@@ -205,7 +217,10 @@ bool Application::drawUiFrame(const InputRouter::Frame& input, float dt)
         maker_.drawWorkspace(pixelSize, input, wheelPosition, video.makerUiScale(), video.uiScale());
     } else {
         drawGameplayOverlays(pixelSize);
-        if (!optionsMenu_.isOpen()) {
+        if (demo_) {
+            if (!optionsMenu_.isOpen()) drawDemoScreen(input, pixelSize, wheelPosition);
+            demo_->keepOpinion();
+        } else if (!optionsMenu_.isOpen()) {
             if (const auto action = titleScreen_.draw(ui_, pixelSize, input.title,
                     settingsCoordinator_.userSettings().video.uiScale())) {
                 handleShellEvent(ShellTitleAction { *action });
@@ -221,7 +236,8 @@ bool Application::drawUiFrame(const InputRouter::Frame& input, float dt)
     tools_->animationPreviewDebugUi.update(dt, renderer_);
 #endif
     ui_.endFrame();
-    playUiSounds(std::array { titleScreen_.takeSounds(), optionsMenu_.takeSounds(), maker_.takeSounds() });
+    playUiSounds(std::array { titleScreen_.takeSounds(), optionsMenu_.takeSounds(), maker_.takeSounds(),
+        demo_ ? demo_->screen.takeSounds() : UiSoundQueue::Sounds {} });
     if (!startupReported_) {
         log::info(log::Category::Application)
             << "UI first-frame work (us): begin=" << beginTime
@@ -405,8 +421,9 @@ ShellFacts Application::shellFacts() const
     return {
         .gameLoaded = campaign_.gameLoaded(),
         .optionsOpen = optionsMenu_.isOpen(),
-        .titleOpen = titleScreen_.isOpen(),
-        .titleAtMainPage = titleScreen_.page() == TitleScreen::Page::Main,
+        .titleOpen = titleScreen_.isOpen() || demoScreenOpen(),
+        .titleAtMainPage = demo_ ? demo_->screen.page() == DemoScreen::Page::Levels
+                                 : titleScreen_.page() == TitleScreen::Page::Main,
 #if SOKOBAN_ENABLE_DEBUG_UI
         .editorActive = editingDocument() || draftWorldLoaded_,
 #endif
@@ -433,9 +450,15 @@ void Application::executeShellCommand(const ShellCommand& command)
             resumeCampaign();
 #endif
         },
-        [&](const shell::CloseTitle&) { titleScreen_.close(); },
+        [&](const shell::CloseTitle&) {
+            titleScreen_.close();
+            if (demo_) demo_->screen.close();
+        },
         [&](const shell::OpenTitle&) { openTitleScreen(); },
-        [&](const shell::TitleBack&) { titleScreen_.back(); },
+        [&](const shell::TitleBack&) {
+            if (demo_) demo_->screen.back();
+            else titleScreen_.back();
+        },
         [&](const shell::OpenMaker&) { maker_.open(); },
         [&](const shell::CloseMaker&) {
             maker_.close();
@@ -495,7 +518,7 @@ void Application::executeShellCommand(const ShellCommand& command)
 
 bool Application::shellMenuOpen() const
 {
-    return optionsMenu_.isOpen() || titleScreen_.isOpen() || maker_.isOpen();
+    return optionsMenu_.isOpen() || titleScreen_.isOpen() || demoScreenOpen() || maker_.isOpen();
 }
 
 void Application::persistSettings(bool immediate)
@@ -585,7 +608,7 @@ InputRouter::RoutingContext Application::inputRoutingContext() const
 {
     InputRouter::RoutingContext context {
         .optionsOpen = optionsMenu_.isOpen(),
-        .titleOpen = titleScreen_.isOpen(),
+        .titleOpen = titleScreen_.isOpen() || demoScreenOpen(),
         .makerOpen = maker_.isOpen(),
         .makerPlaying = maker_.playing(),
         .lecternOpen = maker_.playing()

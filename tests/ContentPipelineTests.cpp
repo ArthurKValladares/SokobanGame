@@ -2,6 +2,7 @@
 #include "TestHarness.hpp"
 
 #include "engine/ContentPipeline.hpp"
+#include "engine/DemoList.hpp"
 #include "engine/Localization.hpp"
 #include "engine/BoardGroundGeometry.hpp"
 #include "engine/CampaignContent.hpp"
@@ -981,6 +982,30 @@ void testMakerPublishesToAFreshShippingPackage()
     if (entry) CHECK(Puzzle::loadDefinitionFromFile(entry->path) == edited);
 }
 
+void testDemoIsStagedWithoutWhatPlayDoesNotRead()
+{
+    TEST("a demo's package has its list and no source images of compressed textures");
+    ScopedTestDirectory temp("sokoban-content-pipeline");
+    const auto roots = createValidContent(temp.path());
+    sokoban::DemoList list;
+    list.groups = { { .name = "Only", .levels = {} } };
+    list.add(0, "a", "A");
+    std::filesystem::copy_file(roots.campaign / "puzzles/puzzle0.scr", roots.campaign / "puzzles/puzzle1001.scr");
+    sokoban::saveDemoList(sokoban::demoListPath(roots.campaign), list);
+    const std::filesystem::path output = temp.path() / "package/assets";
+    (void)sokoban::stageContent(roots, output, "1.2.3");
+    CHECK(std::filesystem::exists(output / "textures/hero.png"));
+    (void)sokoban::stageContent(roots, output, "1.2.3", { .playOnly = true });
+    sokoban::validateContentPackage(output, "1.2.3");
+    CHECK(std::filesystem::exists(output / "campaign/demo.json"));
+    CHECK(!std::filesystem::exists(output / "textures/hero.png"));
+    CHECK(std::filesystem::exists(output / "models/hero.gltf"));
+
+    list.add(0, "b", "B");
+    sokoban::saveDemoList(sokoban::demoListPath(roots.campaign), list);
+    checkThrows([&] { (void)sokoban::collectContentInventory(roots); }, "a demo's level without a board");
+}
+
 void testUnassignedLegacySelectorIsStaged()
 {
     ScopedTestDirectory temp("sokoban-content-pipeline");
@@ -1604,6 +1629,7 @@ int main()
         testRuntimeIndexRefreshTracksEditorMutations();
         testPuzzleEditorPublishesAStartupValidPackage();
         testMakerPublishesToAFreshShippingPackage();
+        testDemoIsStagedWithoutWhatPlayDoesNotRead();
         testUnassignedLegacySelectorIsStaged();
         testComposedOverworldIsValidatedAndStaged();
         testBakedThumbnailsAreStaged();

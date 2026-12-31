@@ -61,6 +61,14 @@ struct TextLineBreak {
 [[nodiscard]] std::optional<TextLineBreak> findTextLineBreak(
     std::string_view text);
 
+// How many bytes of a paragraph, which has no line break of its own and is not
+// empty, go on its first line, with the spaces the line ends with. At least one
+// grapheme.
+[[nodiscard]] std::size_t wrappedLineLength(
+    std::string_view paragraph,
+    float width,
+    const std::function<float(std::string_view)>& measure);
+
 // Preserves paragraphs and splits oversized words at grapheme boundaries.
 [[nodiscard]] std::vector<std::string> wrapTextLines(
     std::string_view text,

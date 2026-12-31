@@ -6,6 +6,8 @@
 #include "engine/Paths.hpp"
 #include "engine/Puzzle.hpp"
 #include "engine/TaskSystem.hpp"
+#include "engine/TileThumbnailPaths.hpp"
+#include "engine/TileTypes.hpp"
 #include "engine/render/CompressedTextureArtifact.hpp"
 #include "engine/render/ProcessedGroundArtifact.hpp"
 #include "engine/render/TextureSourceLoader.hpp"
@@ -296,6 +298,7 @@ public:
         , cache_(options.textureCache)
     {
         report_.inventory = collectContentInventory(roots);
+        if (options.playOnly) leaveOutUnplayed(report_.inventory);
         record_ = stageInputRecord(roots, report_.inventory, gameVersion, options.toolIdentity);
     }
 
@@ -389,6 +392,31 @@ private:
             // despite an unchanged index. Build a clean package instead.
             return false;
         }
+    }
+
+    // See ContentStageOptions::playOnly.
+    void leaveOutUnplayed(ContentInventory& inventory) const
+    {
+        std::unordered_set<std::string> unplayed;
+        for (const AssetManifest::Texture& texture : manifest_.textures()) unplayed.insert(pathKey(texture.path));
+        for (const TileTypeDefinition& tile : tileTypeDefinitions()) {
+            unplayed.insert(pathKey(tileThumbnails::assetPathFor(tile.type)));
+        }
+        for (const GroundBodySet rock : groundBodySets) {
+            unplayed.insert(pathKey(tileThumbnails::assetPathFor(rock)));
+        }
+        // The game looks for the images that a model names, whether or not it
+        // reads them.
+        for (const ResolvedMaterialTexture& texture : inventory.materialTextures) {
+            if (const auto* external = std::get_if<ExternalTextureSource>(&texture.identity.source)) {
+                unplayed.erase(pathKey(external->path));
+            }
+        }
+        std::erase_if(inventory.files, [&](const ContentFile& file) {
+            if (!unplayed.contains(pathKey(file.destination))) return false;
+            inventory.totalBytes -= file.size;
+            return true;
+        });
     }
 
     static void addGenerated(ContentInventory& inventory, const fs::path& relative, std::uintmax_t size)

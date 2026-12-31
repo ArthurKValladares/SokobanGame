@@ -61,6 +61,44 @@ std::vector<TextBoundary> textBoundaries(std::string_view text)
     return result;
 }
 
+std::size_t wrappedLineLength(
+    std::string_view paragraph,
+    float width,
+    const std::function<float(std::string_view)>& measure)
+{
+    const auto fits = [&](std::size_t length) {
+        return measure(paragraph.substr(0, length)) <= width;
+    };
+    const auto boundaries = textBoundaries(paragraph);
+    // A line ends at the last break opportunity whose prefix fits, so
+    // only those prefixes (and the whole remainder) need measuring:
+    // about one measurement per word. Measuring every grapheme
+    // prefix, as this once did, shaped a whole line for each of its
+    // characters. Widths are taken to grow with the prefix.
+    std::size_t opportunity = 0;
+    bool overflowed = false;
+    for (std::size_t index = 0; index < boundaries.size(); ++index) {
+        const TextBoundary boundary = boundaries[index];
+        if (!boundary.lineBreak && index + 1 != boundaries.size()) continue;
+        if (!fits(boundary.end)) {
+            overflowed = true;
+            break;
+        }
+        if (boundary.lineBreak) opportunity = boundary.end;
+    }
+    if (!overflowed) return paragraph.size();
+    if (opportunity) return opportunity;
+    // Not even the first word fits: split it at the last grapheme
+    // boundary that does, found by bisection, and always take at
+    // least one grapheme so the caller advances.
+    const auto split = std::partition_point(
+        boundaries.begin(),
+        boundaries.end(),
+        [&](TextBoundary boundary) { return fits(boundary.end); });
+    return split == boundaries.begin() ? boundaries.front().end
+                                       : std::prev(split)->end;
+}
+
 std::vector<std::string> wrapTextLines(
     std::string_view text,
     float width,
@@ -73,44 +111,8 @@ std::vector<std::string> wrapTextLines(
         std::string_view remaining = text.substr(
             paragraph, separator ? separator->offset : std::string_view::npos);
         if (remaining.empty()) lines.emplace_back();
-        const auto fits = [&](std::string_view prefix) {
-            return measure(prefix) <= width;
-        };
         while (!remaining.empty()) {
-            const auto boundaries = textBoundaries(remaining);
-            // A line ends at the last break opportunity whose prefix fits, so
-            // only those prefixes (and the whole remainder) need measuring:
-            // about one measurement per word. Measuring every grapheme
-            // prefix, as this once did, shaped a whole line for each of its
-            // characters. Widths are taken to grow with the prefix.
-            std::size_t opportunity = 0;
-            bool overflowed = false;
-            for (std::size_t index = 0; index < boundaries.size(); ++index) {
-                const TextBoundary boundary = boundaries[index];
-                if (!boundary.lineBreak && index + 1 != boundaries.size())
-                    continue;
-                if (!fits(remaining.substr(0, boundary.end))) {
-                    overflowed = true;
-                    break;
-                }
-                if (boundary.lineBreak) opportunity = boundary.end;
-            }
-            std::size_t count = remaining.size();
-            if (overflowed && opportunity) {
-                count = opportunity;
-            } else if (overflowed) {
-                // Not even the first word fits: split it at the last grapheme
-                // boundary that does, found by bisection, and always take at
-                // least one grapheme so the loop advances.
-                const auto split = std::partition_point(
-                    boundaries.begin(),
-                    boundaries.end(),
-                    [&](TextBoundary boundary) {
-                        return fits(remaining.substr(0, boundary.end));
-                    });
-                count = split == boundaries.begin() ? boundaries.front().end
-                                                    : std::prev(split)->end;
-            }
+            const std::size_t count = wrappedLineLength(remaining, width, measure);
             auto line = remaining.substr(0, count);
             while (!line.empty() && (line.back() == ' ' || line.back() == '\t'))
                 line.remove_suffix(1);
