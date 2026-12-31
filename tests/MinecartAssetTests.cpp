@@ -2,6 +2,7 @@
 #include "TestHarness.hpp"
 
 #include "engine/render/GltfMesh.hpp"
+#include "engine/render/SceneConfig.hpp"
 
 #include <algorithm>
 #include <array>
@@ -68,16 +69,16 @@ bool hasVertexNear(
 MeshData loadMinecartModel(std::string_view file)
 {
     return sokoban::loadGltfMesh(
-        testAssetRoot() / "custom/models" / file,
+        testAssetRoot() / "custom/pbr/models" / file,
         { .preserveSourceScale = true });
 }
 
-void checkCommonMeshInvariants(const MeshData& mesh)
+void checkCommonMeshInvariants(const MeshData& mesh, std::size_t materialCount)
 {
     CHECK(!mesh.vertices.empty());
     CHECK(!mesh.indices.empty());
     CHECK(mesh.indices.size() % 3 == 0);
-    CHECK(mesh.materials.size() == 4);
+    CHECK(mesh.materials.size() == materialCount);
     for (const MeshVertex& vertex : mesh.vertices) {
         CHECK(std::isfinite(vertex.position.x));
         CHECK(std::isfinite(vertex.position.y));
@@ -92,64 +93,69 @@ void checkCommonMeshInvariants(const MeshData& mesh)
     }
 }
 
+// Rails fill the surface tile vertically. The handcar uses unscaled world
+// units, so its wheels must sit on this same crown after the rail is scaled.
+constexpr float railCrown = 0.8f;
+
+void checkRailEnds(const MeshData& mesh, bool corner)
+{
+    for (float center : { 0.32f, 0.68f }) {
+        for (float edge : { center - 0.03f, center + 0.03f }) {
+            CHECK(hasVertexNear(mesh, 0, edge, 0.0f, railCrown, 0.0001f));
+            if (corner) {
+                CHECK(hasVertexNear(mesh, 0, 0.0f, edge, railCrown, 0.0001f));
+            } else {
+                CHECK(hasVertexNear(mesh, 0, edge, 1.0f, railCrown, 0.0001f));
+            }
+        }
+    }
+}
+
 void testStraightRail()
 {
     TEST("straight rail");
-    const MeshData mesh = loadMinecartModel("minecart_rail_straight.glb");
-    checkCommonMeshInvariants(mesh);
+    const MeshData mesh = loadMinecartModel("MinecartRailStraight.glb");
+    checkCommonMeshInvariants(mesh, 1);
     const Bounds bounds = boundsOf(mesh);
     CHECK(bounds.minimum.x >= 0.0f && bounds.maximum.x <= 1.0f);
     CHECK(near(bounds.minimum.y, 0.0f));
     CHECK(near(bounds.maximum.y, 1.0f));
     CHECK(near(bounds.minimum.z, 0.0f));
-    CHECK(near(bounds.maximum.z, 0.165f));
-
-    // Gunmetal is material slot 1. Both rails expose matching end faces at
-    // the two tile boundaries, centred on the shared 0.32/0.68 gauge.
-    for (float endpoint : { 0.0f, 1.0f }) {
-        CHECK(hasVertexNear(mesh, 1, 0.32f, endpoint, 0.12f, 0.05f));
-        CHECK(hasVertexNear(mesh, 1, 0.68f, endpoint, 0.12f, 0.05f));
-    }
+    CHECK(near(bounds.maximum.z, 1.0f));
+    checkRailEnds(mesh, false);
 }
 
 void testCornerRail()
 {
     TEST("corner rail");
-    const MeshData mesh = loadMinecartModel("minecart_rail_corner.glb");
-    checkCommonMeshInvariants(mesh);
+    const MeshData mesh = loadMinecartModel("MinecartRailCorner.glb");
+    checkCommonMeshInvariants(mesh, 1);
     const Bounds bounds = boundsOf(mesh);
     CHECK(bounds.minimum.x >= -0.0001f && bounds.maximum.x <= 1.0f);
     CHECK(bounds.minimum.y >= -0.0001f && bounds.maximum.y <= 1.0f);
     CHECK(near(bounds.minimum.z, 0.0f));
-    CHECK(near(bounds.maximum.z, 0.165f));
+    CHECK(near(bounds.maximum.z, 1.0f));
 
     // The shared base corner is north-west: one end meets the north-facing
     // straight at y=0 and the other meets the west-facing straight at x=0.
     // TileTypes rotates this source mesh for the other three connector masks.
-    CHECK(hasVertexNear(mesh, 1, 0.32f, 0.0f, 0.12f, 0.05f));
-    CHECK(hasVertexNear(mesh, 1, 0.68f, 0.0f, 0.12f, 0.05f));
-    CHECK(hasVertexNear(mesh, 1, 0.0f, 0.32f, 0.12f, 0.05f));
-    CHECK(hasVertexNear(mesh, 1, 0.0f, 0.68f, 0.12f, 0.05f));
+    checkRailEnds(mesh, true);
 }
 
 void testStopRail()
 {
     TEST("stop rail");
-    const MeshData mesh = loadMinecartModel("minecart_rail_stop.glb");
-    checkCommonMeshInvariants(mesh);
+    const MeshData mesh = loadMinecartModel("MinecartRailStop.glb");
+    checkCommonMeshInvariants(mesh, 2);
     const Bounds bounds = boundsOf(mesh);
     CHECK(bounds.minimum.x >= 0.0f && bounds.maximum.x <= 1.0f);
     CHECK(near(bounds.minimum.y, 0.0f));
     CHECK(near(bounds.maximum.y, 1.0f));
     CHECK(near(bounds.minimum.z, 0.0f));
-    CHECK(near(bounds.maximum.z, 0.165f));
-
-    for (float endpoint : { 0.0f, 1.0f }) {
-        CHECK(hasVertexNear(mesh, 1, 0.32f, endpoint, 0.12f, 0.05f));
-        CHECK(hasVertexNear(mesh, 1, 0.68f, endpoint, 0.12f, 0.05f));
-    }
-    CHECK(hasVertexNear(mesh, 3, 0.50f, 0.50f, 0.145f, 0.10f));
-    const auto& stopMaterial = mesh.materials[3];
+    CHECK(near(bounds.maximum.z, 1.0f));
+    checkRailEnds(mesh, false);
+    CHECK(hasVertexNear(mesh, 1, 0.50f, 0.50f, 0.97f, 0.10f));
+    const auto& stopMaterial = mesh.materials.at(1);
     CHECK(stopMaterial.baseColorFactor.x >= 0.95f);
     CHECK(stopMaterial.baseColorFactor.y <= 0.05f);
     CHECK(stopMaterial.baseColorFactor.z <= 0.05f);
@@ -159,19 +165,26 @@ void testStopRail()
 void testHandcar()
 {
     TEST("platform cart");
-    const MeshData mesh = loadMinecartModel("minecart_handcar.glb");
-    checkCommonMeshInvariants(mesh);
+    const MeshData mesh = loadMinecartModel("MinecartHandcar.glb");
+    checkCommonMeshInvariants(mesh, 2);
     const Bounds bounds = boundsOf(mesh);
     CHECK(bounds.minimum.x >= 0.0f && bounds.maximum.x <= 1.0f);
     CHECK(bounds.minimum.y >= 0.0f && bounds.maximum.y <= 1.0f);
-    CHECK(bounds.minimum.z >= 0.0f);
+    const float contact = railCrown * sokoban::config::surfaceEntityHeight;
+    CHECK(near(bounds.minimum.z, contact));
     CHECK(near(bounds.maximum.z, 0.335f));
 
-    // The dark-iron wheel geometry shares the rail centres. Front and rear
-    // wheel sets must remain on both gauge lines when the art is regenerated.
+    // The central enamel takes the link color. Everything else keeps its paint.
+    CHECK(hasVertexNear(mesh, 1, 0.5f, 0.5f, 0.335f, 0.08f));
+    CHECK(mesh.materials.at(0).emissiveFactor.x == 0.0f);
+    const auto glow = mesh.materials.at(1).emissiveFactor;
+    CHECK(glow.x > 0.0f && near(glow.x, glow.y) && near(glow.y, glow.z));
+
+    // Both edges of each wheel tread straddle the gauge at contact height.
     for (float x : { 0.32f, 0.68f }) {
-        for (float y : { 0.29f, 0.71f }) {
-            CHECK(hasVertexNear(mesh, 2, x, y, 0.145f, 0.11f));
+        for (float y : { 0.27f, 0.73f }) {
+            CHECK(hasVertexNear(mesh, 0, x - 0.055f, y, contact, 0.0001f));
+            CHECK(hasVertexNear(mesh, 0, x + 0.055f, y, contact, 0.0001f));
         }
     }
 }

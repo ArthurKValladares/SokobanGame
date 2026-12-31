@@ -5,7 +5,7 @@ Here is every level that was made for the owner to judge, New 1 to New 51: how h
 the owner said, how it looks and how it is solved. For anyone, agent or person, who wants an
 example, or who makes the next set and does not want to repeat an idea.
 
-The boards, the solutions and the numbers are those of the Maker on 2026-12-30, after the last change of
+The boards, the solutions and the numbers are those of the Maker on 2026-12-31, after the last change of
 the rules. The solutions are shortest ones, for New 25 only as far as its search went.
 
 ## The verdicts so far
@@ -47,18 +47,18 @@ the rules. The solutions are shortest ones, for New 25 only as far as its search
 | New 37 | an upward and a level mirror, a grate, copies of the Paladin | about 63 | 11 | 27 | not measured | not measured | not measured | none yet |
 | New 38 | an upward mirror and a grate, enemies and a turret on two floors | 97 | 15 | 61 | 18 | 26 | 77% | none yet |
 | New 39 | an upward mirror and two grates, crystals, a trapdoor | 100 | 16 | 60 | 13 | 23 | 80% | none yet |
-| New 40 | a gate that lifts, a rock upstairs | 33 | 4 | 18 | 5 | 6 | 57% | none yet |
-| New 41 | a skipping stone and a crystal to stop it | 34 | 5 | 21 | 7 | 9 | 90% | none yet |
-| New 42 | a magic mirror, a crystal, water | 40 | 5 | 12 | 6 | 10 | 88% | none yet |
-| New 43 | the Witch, three rocks on two islands | 45 | 5 | 12 | 3 | 3 | 0% | none yet |
-| New 44 | the Paladin and the Druid, trees in the air, water | 50 | 8 | 23 | 7 | 8 | 59% | none yet |
-| New 45 | two Paladins who walk as one, a rock | 62 | 11 | 27 | 6 | 9 | 56% | none yet |
-| New 46 | the Bard, two sunk crystals as a raft | 64 | 6 | 16 | 14 | 10 | 0% | none yet |
-| New 47 | one magic mirror, one crystal, one plate, one room | 71 | 9 | 26 | 8 | 10 | 68% | none yet |
-| New 48 | the Thief, a gate that lifts, two rocks on two floors | 77 | 11 | 53 | 13 | 5 | 4% | none yet |
-| New 49 | one magic mirror, one crystal, one plate, two rooms | 81 | 11 | 29 | 15 | 7 | 39% | none yet |
-| New 50 | the Bard and the Cleric, one turret, water | 85 | 14 | 20 | 8 | 10 | 20% | none yet |
-| New 51 | the Witch, three rocks, three plates | 87 | 13 | 49 | 12 | 11 | 0% | none yet |
+| New 40 | a gate that lifts, a rock upstairs | 33 | 4 | 18 | 5 | 6 | 57% | "too simple and obvious, almost not a puzzle" |
+| New 41 | a skipping stone and a crystal to stop it | 34 | 5 | 21 | 7 | 9 | 90% | an "okay easy puzzle" that introduces a mechanic |
+| New 42 | a magic mirror, a crystal, water | 59 | 8 | 18 | 9 | 15 | 93% | none yet for the [new board](#what-new-rules-changed) |
+| New 43 | the Witch, three rocks on two islands | 45 | 5 | 12 | 3 | 3 | 0% | very good, third of the set |
+| New 44 | the Paladin and the Druid, trees in the air, water | 50 | 8 | 23 | 7 | 8 | 59% | a bit better than New 41; needs a sequence after it |
+| New 45 | two Paladins who walk as one, a rock | 62 | 11 | 27 | 6 | 9 | 56% | good; the rock should have one more use |
+| New 46 | the Bard, two sunk crystals as a raft | 64 | 6 | 16 | 14 | 10 | 0% | good; needs an introduction to the raft before it |
+| New 47 | one magic mirror, one crystal, one plate, one room | 71 | 9 | 26 | 8 | 10 | 68% | **great**, the best of the set |
+| New 48 | the Thief, a gate that lifts, two rocks on two floors | 77 | 11 | 53 | 13 | 5 | 4% | **very good**, second of the set |
+| New 49 | one magic mirror, one crystal, one plate, two rooms | 81 | 11 | 29 | 15 | 7 | 39% | good, but very similar to New 47 |
+| New 50 | the Bard and the Cleric, one turret, water | 85 | 14 | 20 | 8 | 10 | 20% | "not bad", but finicky movement |
+| New 51 | the Witch, three rocks, three plates | 87 | 13 | 49 | 12 | 11 | 0% | "too easy and obvious", bottom third of the set |
 
 - **Difficulty** is the measure of [How hard is it](level-design.md#how-hard-is-it). 100 is as hard
   as levels should be.
@@ -306,7 +306,9 @@ copies can get into each other's way. `rate` has 67 for it, from a part of the p
 ## The eighth set
 
 Asked for: "a batch of 12 levels, 4 easy, 4 medium, 4 hard, based on what we learned", after the study of
-the *Sinking Star* puzzles. Not judged yet. Easy is 33 to 45 here, medium 50 to 71 and hard 77 to 87. New 41
+the *Sinking Star* puzzles. The owner ranked it on 2026-12-31: 47, 48, 43, 49, 45, 46, 44, 41, 50, 40,
+with 51 somewhere in the bottom third. New 42 has a
+new board since then, and is medium now. Easy is 33 to 45 here, medium 50 to 71 and hard 77 to 87. New 41
 and 45 come from the 90 puzzles that were studied last, the others from the first 135.
 
 `m`, `n` and `l` are level magic mirrors to the north-east, north-west and south-east, `c` a crystal,
@@ -318,14 +320,14 @@ and 48 have a second layer, drawn beside the first.
 ```text
 New 40                     New 41        New 42
 
-%%%%%..C###  ....P......   ###########   ==============
-%%%%%.#####  ....G......   ===.E======   ==..==.....===
-%%%%%..####  ...........   =======.s.=   ==E.==...cC===
-%%%%%gP.###  ....R......   =====.....=   ======.....===
-%%%%%...###                ===.......=   ====m..=======
-%%%%%..####                ===...c...=   ====...=======
-                           ===.....===   ====...=======
-                           ===....C===   ==============
+%%%%%..C###  ....P......   ###########   ==========
+%%%%%.#####  ....G......   ===.E======   ==C..=====
+%%%%%..####  ...........   =======.s.=   =....=====
+%%%%%gP.###  ....R......   =====.....=   =.m..==E.=
+%%%%%...###                ===.......=   =..c.=====
+%%%%%..####                ===...c...=   ==========
+                           ===.....===
+                           ===....C===
                            ===========
 
 New 43         New 44           New 45
@@ -367,8 +369,9 @@ New 49       New 50       New 51
   the plate is not there to open a way but to call the lift. `LLDDRDLLDLUUULURDR`
 - New 41: a stone skips until something stops it. The crystal goes into the water first, where the
   stone should stop, and the cliff behind the goal stops it the second time. `UULDLUUURRRRULLDLLUUL`
-- New 42: the mirror throws the floor ahead: first the crystal into the water, then the hero onto it.
-  `LLLULDDADALL`
+- New 42: the mirror throws the floor ahead: first the crystal into the sea, then the hero onto it. Before
+  that it has to fetch the crystal from the shore, where no push gets it away, and be taken to the end of
+  the island. `DDLARLDRRUULURARAU`
 - New 43: the Witch changes places with whatever is in her line, however far away. So she walks onto
   the goal only when nothing is left in its row, and has to tidy up first. `LDRULDRURRDL`
 - New 44: trees do not fall, and the crystals the Druid makes of them do. One stands over the water
@@ -413,6 +416,7 @@ changes again, start with them.
 | New 16 | Had no solution: the Bard has to carry the lamp, and plain lamps do not follow the Bard. It has a Crystal Beam Emitter now, and the old solution works. |
 | New 17 | The Bard turns the turrets now, and whoever begins in the line of a turret is dead. It has a new layout with the same pieces. |
 | New 6 | Went from 40 moves to 9: orange light carries heroes and crystals over water now. The two channels are a pit one tile deep instead, over which the light holds nobody, and the skipping crystals are plain ones. |
+| New 42 | A hero could stand on a mirror in the water, and that gave a second way of 18 moves. The mirror breaks now. The owner asked for a new board: the same idea, with three jobs for the mirror. |
 | New 25, 27, 30, 31, 37 | Kept their boards, but a shorter way or another one came up. In New 27 it is a way around part of the idea: the Witch can trade places with the Paladin. |
 | Level 4 Screen 4 (puzzle 40) | Had no solution: the Bard took a rock over a channel, and now it sinks. The rock starts on the far bank instead. |
 | Puzzle 21 | Plays as before, but its lily pad takes 0.8 seconds for a tile and not 0.5, so the wait is longer. |

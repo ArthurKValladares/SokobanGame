@@ -35,26 +35,25 @@ inline constexpr Vec4 witchSwapSmokeColor { 0.72f, 0.18f, 0.94f, 0.78f };
 // cube and its edge rails. Particles are limited to textured corner blooms,
 // giving the barrier a readable silhouette instead of a lattice of dots.
 inline constexpr std::string_view gateParticleTextureName = "ParticleGlow";
-inline constexpr float gateEnergyShellAlpha = 0.30f;
-// An enemy gate's shell is nearly opaque.
-inline constexpr float enemyGateEnergyShellAlpha = 0.86f;
-inline constexpr float gateEnergyCoreAlpha = 0.12f;
-inline constexpr float gateEnergyEdgeAlpha = 0.88f;
+// Only the lids take the full tint. The sides keep the End visible below.
+inline constexpr float gateEnergyShellAlpha = 0.16f;
+inline constexpr float enemyGateEnergyShellAlpha = 0.80f;
+inline constexpr float gateEnergyEdgeAlpha = 0.96f;
 // A closed gate is a solid block, so its shell and rails fill the whole
 // cell; the hair of inset only keeps its faces off neighbouring blocks'.
 inline constexpr float gateEnergyInset = 0.002f;
-inline constexpr float gateEnergyEdgeThickness = 0.075f;
-inline constexpr uint32_t gateEnergyTileCount = 14;
+inline constexpr float gateEnergyEdgeThickness = 0.040f;
 // The frame alone stays, this strong, where an open gate can close again.
 inline constexpr uint32_t gateOpenFrameTileCount = 12;
-inline constexpr float gateOpenFrameOpacity = 0.45f;
-inline constexpr float gateOpenFrameThickness = 0.035f;
+inline constexpr uint32_t gateEnergyTileCount = gateOpenFrameTileCount + 1;
+inline constexpr float gateOpenFrameOpacity = 0.34f;
+inline constexpr float gateOpenFrameThickness = 0.021f;
 // Editor opacity of a gate that starts open (closes when its plates are
 // pressed), so it reads as the empty space it is during play.
 inline constexpr float gateStartOpenEditorOpacity = 0.35f;
-inline constexpr float gateCornerParticleOpacity = 0.42f;
-inline constexpr float gateCornerParticleEmissiveStrength = 2.8f;
-inline constexpr float gateCornerParticleSize = 0.38f;
+inline constexpr float gateCornerParticleOpacity = 0.72f;
+inline constexpr float gateCornerParticleEmissiveStrength = 3.1f;
+inline constexpr float gateCornerParticleSize = 0.28f;
 inline constexpr uint32_t gateCornerParticleCount = 8;
 
 // World-space fire tubes carry flowing billows; bounded, sampled embers peel
@@ -68,8 +67,9 @@ inline constexpr float turretFlameWidth = 0.46f;
 inline constexpr float turretFlameGrowthSeconds = 0.08f;
 inline constexpr float turretFlameAfterImpactSeconds = 0.08f;
 
-inline constexpr float turretMuzzleForwardOffset = 0.52f;
-inline constexpr float turretMuzzleElevation = 0.64f;
+// Fallback for the editor ray and volleys without a pose, at the default turret scale.
+inline constexpr float turretMuzzleForwardOffset = 0.9f * 0.5f;
+inline constexpr float turretMuzzleElevation = 0.9f * 0.71f;
 inline constexpr float turretTargetElevation = 0.58f;
 inline constexpr bool turretParticlesDrawOnTop = false;
 inline constexpr uint32_t turretFlameEmbersPerSegment = 8;

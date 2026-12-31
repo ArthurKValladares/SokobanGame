@@ -120,7 +120,7 @@ generic player starts. See `docs/examples/cleric.scr` for a small test scene.
 
 ## Enemy Gates
 
-Enemy Gates are magenta energy cubes with dark frames and skull seals. Paint
+Enemy Gates have a magenta frame and a single skull on the dark top face. Paint
 **Enemy Gate** in the editor, then select it under **Gates** to change **Start Open**.
 A default enemy gate stays closed while any enemy or turret on the board is alive
 and opens when all are defeated. Start Open reverses this behavior. Water deaths,
@@ -1196,7 +1196,10 @@ room above it destroys as any other Gate does.
 
 A Gate can cover an End, which needs a `@plate` record for the End under the
 Gate. Heroes get to it only while the Gate is open, so no corridor is needed in front of a
-goal. The level tool draws both with two marks for one cell, see
+goal. A Gate that shuts on a hero there is no win: the heroes have to be on their Ends and stay there
+alive once everything that moves has come to rest. On a board that never rests, such as one with
+a robot, the game looks 30 seconds ahead (`GameplayLoop::wins`).
+The level tool draws both with two marks for one cell, see
 [the level tools](docs/level-tools.md).
 The gate and its linked plates share
 the configured color in the game. Links are authored with link colors in the
@@ -1296,7 +1299,10 @@ units when a hero activates it. The plain **Mirror** has a wooden frame around f
 Activate does nothing to it. The back of a mirror of either kind is in the way
 like a rock. A mirror that sinks still turns the light that shines through the water,
 and a Magic Mirror there still reflects what lies in the water with it. A mirror only takes what
-it sees: whoever stands on top of that stays behind and falls.
+it sees: whoever stands on top of that stays behind and falls. A mirror never holds a hero: it
+breaks under them, and they come down in its place. In water they drown there, which is the one death that
+a hero can walk to, and anything else that comes onto the mirror breaks it too. On land crystals, rocks
+and enemies do stand on a mirror.
 
 The **Crystal Magic Mirror** has a frame of orange crystal and is a magic mirror
 that is organic as well. Other magic mirrors reflect it when they see its back, and turn
@@ -1311,8 +1317,8 @@ faces looks to a side and the other straight up or straight down, and in all
 else it is a mirror of its kind. Rotate chooses the side. A magic reflection up
 or down needs a way through the floors between, which only a **Grate Floor**
 or a hole gives: ground, crumbling floor and elevator platforms stop it. A unit that
-arrives where there is no floor falls to whatever is below, which can be the
-top of the mirror.
+arrives where there is no floor falls to whatever is below. That can be the
+top of the mirror, which breaks if the unit is a hero.
 What stands on a unit that a mirror takes away stays behind and falls. The ghost shows
 where the mirror puts a unit and how it lies there, before it falls. The unit comes out the
 same way, on its side, and then gets up. It can be told to walk meanwhile.
@@ -1354,10 +1360,10 @@ when a piston pushes it. An End underneath a block stays on the floor.
 Beam emitters are pushable movables that cast a beam of light along their
 facing, on the layer they stand on. Like a turret, an emitter is turned by a
 Rotator and carried by elevators and minecarts, and its beam follows at once:
-a beam is never stored, only traced from the board as it stands. Which way a
-beam is going shows in the arrow on its emitter's top, in the spray of sparks
-where it leaves the lens, and in the streaks and motes that run down it away
-from the emitter. What a beam meets decides what happens to it:
+a beam is never stored, only traced from the board as it stands. The wooden
+housing narrows toward the lens. Sparks spray from that end and streaks
+and motes travel away from it. Small glass windows show the beam color
+from the sides and back. What a beam meets decides what happens to it:
 
 - Terrain (ground, walls and cliffs), trees and organic units (heroes, enemies,
   crystals and turrets) do not stop it.
@@ -1372,7 +1378,7 @@ from the emitter. What a beam meets decides what happens to it:
   lectern) stops it at its near face. Light passes over elevator platforms, and
   one stops light that comes from straight above or below.
 
-A Crystal Beam Emitter has a cage of crystal and is organic, as a crystal is. The
+A Crystal Beam Emitter has an amber crystal rim and bezel. It is organic. The
 Bard moves it, magic mirrors reflect it and turn it as its image, other beams pass
 through it, and their light acts on it. Its own light never does: a beam that comes
 back to its emitter ends there. In everything else it is a crystal that shines. A
@@ -1945,8 +1951,9 @@ such as **Wardrobe Engineer**. A wardrobe leads one way: from left to right, or
 from top to bottom after **Rotate**. Its carpet and the arrows on it show which,
 and **Direction** in the tile's settings changes it later. A hero who walks
 through it that way, in either direction, swaps characters with it on stepping
-out at the other end. Going in and back out changes nothing. The two sides,
-where a rail with a curtain joins the arches, are closed to heroes, also when
+out at the other end. The miniature on the beam between the arches shows who
+you'll become. Going in and back out changes nothing. The two sides
+along the edges of the carpet are closed to heroes, also when
 something pushes or carries them. Rocks and other objects, and enemies, still
 pass there. In a board file the way is the tile's
 `@tilerotation`: an odd number of quarter turns leads from top to bottom.
@@ -2847,8 +2854,8 @@ same colors and directions but down, and their records add `"crystal":true`.
 In Maker, Connect a regular gate to a red beam emitter in either order to
 color that gate red. The gate keeps its existing pressure-plate connections;
 the emitter supplies the color without becoming a signal source.
-The emitters' models, with the arrow on their top that points the way they cast,
-are generated by `tools/make_beam_emitter_model.py`.
+Run `python tools/make_beam_emitter_model.py` to rebuild the brass and crystal
+emitters, including the unpowered versions.
 
 Gem authoring: Maker includes Gem in Objects and Gem Receiver in Mechanisms.
 Board files write `@gem {"cell":[x,y,z]}` over a rock symbol (`R`) and

@@ -26,9 +26,9 @@ Vec3 muzzlePosition(const RenderFrameData& frame, EntityId turret,
         return turret != invalidEntityId && visual.renderableId == turret;
     });
     if (tile != frame.tiles.end()) {
-        // Midpoint of the two front barrel rims in Turret.glb, after the
+        // Center of the flamethrower nozzle in Turret.glb, after the
         // loader's aspect-preserving normalization and authored half turn.
-        constexpr Vec3 socket { 0.5001996f, 0.9979431f, 0.8496013f };
+        constexpr Vec3 socket { 0.5f, 1.0f, 0.71f };
         const auto pose = IsoScenePreparer::modelTransformPoints(*tile);
         return pose.origin + (pose.xPoint - pose.origin) * socket.x +
             (pose.yPoint - pose.origin) * socket.y +

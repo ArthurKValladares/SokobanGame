@@ -1,152 +1,200 @@
 #!/usr/bin/env python3
-"""Build the piston housing, telescoping rod, head, and retracted tile model,
-and the same four for the piston that points up.
+"""Build both pistons and their moving parts in assets/custom/pbr/models.
 
-Models use engine coordinates (east, south, up), face south, and retain their
-source scale. The static tile is shared by Maker and palette thumbnails;
-gameplay moves the head and stretches the rod without deforming the housing.
-Only Python's standard library and the existing deterministic GLB writer are
-required. Run from any directory with `python tools/make_piston_models.py`.
+The static Maker models use the same pieces as the animated ones. Only the rod
+stretches. PistonVisuals.hpp plants it at y=.56 (z=.50 when vertical), scales
+its unit length to .30 + extension and translates the head by extension.
+Dimensions below are in engine coordinates (east, south, up).
 """
 
-from __future__ import annotations
+from itertools import product
 
-import math
+import numpy as np
 
-import make_rotator_models as glb
-from make_lock_plate_model import rectangle
-
-
-def prism(mesh, outline, z0, z1):
-    center = tuple(sum(p[axis] for p in outline) / len(outline)
-                   for axis in range(2))
-    mesh.fan(center, outline, z0, up=False)
-    mesh.fan(center, outline, z1, up=True)
-    mesh.prism_walls(outline, z0, z1)
+from machinery import Model
+from make_minecart_models import button
+from make_turret_model import lathe
 
 
-def bevel_box(mesh, x0, y0, x1, y1, z0, z1, bevel=0.045):
-    outline = [(x0 + bevel, y0), (x1 - bevel, y0),
-               (x1, y0 + bevel), (x1, y1 - bevel),
-               (x1 - bevel, y1), (x0 + bevel, y1),
-               (x0, y1 - bevel), (x0, y0 + bevel)]
-    prism(mesh, outline, z0, z1)
+def rectangle(x0, y0, x1, y1, left, right=None):
+    if right is None:
+        right = left
+    return [(x0+left, y0), (x1-right, y0), (x1, y0+right), (x1, y1-right),
+            (x1-right, y1), (x0+left, y1), (x0, y1-left), (x0, y0+left)]
 
 
-def bolt(mesh, x, y, z0, z1):
-    outline = [(x + 0.034 * math.cos(math.tau * i / 6),
-                y + 0.034 * math.sin(math.tau * i / 6)) for i in range(6)]
-    prism(mesh, outline, z0, z1)
+def slab(model, shape, bottom, top, side, face, bevel, *, trim=None, across=False):
+    """A convex board with a broken edge and grain running along the piston."""
+    xy = np.asarray(shape)
+    edges = np.roll(xy, -1, axis=0) - xy
+    n = np.column_stack((-edges[:, 1], edges[:, 0]))
+    n /= np.linalg.norm(n, axis=1, keepdims=True)
+    prev = np.roll(n, 1, axis=0)
+    inset = xy + bevel * (n+prev) / (1 + (prev*n).sum(axis=1, keepdims=True))
+
+    def loop(points, height):
+        return [(x, height, -y) for x, y in points]
+
+    rings = [loop(inset, bottom), loop(xy, bottom+bevel),
+             loop(xy, top-bevel), loop(inset, top)]
+    model.face(side, rings[0][::-1])
+    for paint, a, b in zip((side, side, trim or face), rings, rings[1:]):
+        for i in range(len(shape)):
+            model.face(paint, [a[i-1], a[i], b[i], b[i-1]])
+    uv = (inset - inset.min(0)) / np.ptp(inset, axis=0)
+    if face == 'link':
+        uv = inset
+    elif not across:
+        uv = uv[:, ::-1]
+    model.face(face, rings[-1], uv)
 
 
-def housing():
-    metal, dark = glb.Primitive(), glb.Primitive()
-    # A broad anchored foot and rear casing distinguish the immovable base
-    # from the shallow moving head. Side ribs read even at gameplay zoom.
-    bevel_box(dark, 0.035, 0.045, 0.965, 0.79, 0.025, 0.15)
-    bevel_box(dark, 0.13, 0.11, 0.87, 0.71, 0.15, 0.83, 0.065)
-    for y in (0.17, 0.31, 0.45):
-        bevel_box(metal, 0.095, y, 0.905, y + 0.065, 0.18, 0.75, 0.02)
-    # Front collar surrounds the rod and marks its starting plane.
-    bevel_box(metal, 0.20, 0.67, 0.80, 0.77, 0.21, 0.76, 0.035)
-    rectangle(dark, 0.34, 0.771, 0.66, 0.775, 0.34, 0.65)
-    for x in (0.09, 0.91):
-        for y in (0.10, 0.70):
-            bolt(metal, x, y, 0.15, 0.185)
-    # A single raised arrow points at the working face in every static view.
-    rectangle(metal, 0.43, 0.21, 0.57, 0.42, 0.835, 0.875)
-    prism(metal, [(0.31, 0.42), (0.69, 0.42), (0.50, 0.63)], 0.835, 0.875)
-    return [("Icon", dark), ("Plate", metal)]
+def arrow(model):
+    # Continuous local XY for the moving light, even across the arrowhead.
+    shape = [(.426, .175), (.574, .175), (.574, .395),
+             (.694, .395), (.5, .589), (.306, .395), (.426, .395)]
+    bottom, top = .836, .868
+    for face in ((0, 1, 2, 6), (3, 4, 5)):
+        points = [shape[i] for i in face]
+        model.face('link', [(x, top, -y) for x, y in points], points)
+    for i, (u, v) in enumerate(shape):
+        x, y = shape[i-1]
+        model.face('iron_dark', [(x, bottom, -y), (u, bottom, -v), (u, top, -v), (x, top, -y)])
 
 
-def rod(length=1.0, start=0.0):
-    mesh = glb.Primitive()
-    # A horizontal octagonal steel shaft; gameplay stretches only this mesh.
-    points = [(0.5 + 0.105 * math.cos(math.tau * i / 8),
-               0.495 + 0.105 * math.sin(math.tau * i / 8)) for i in range(8)]
-    for i, (x, z) in enumerate(points):
-        nx, nz = points[(i + 1) % len(points)]
-        mesh.quad((x, start, z), (nx, start, nz),
-                  (nx, start + length, nz), (x, start + length, z),
-                  ((x + nx) * 0.5 - 0.5, 0, (z + nz) * 0.5 - 0.495))
-        mesh.triangle((0.5, start, 0.495), (x, start, z),
-                      (nx, start, nz), (0, -1, 0))
-        mesh.triangle((0.5, start + length, 0.495),
-                      (x, start + length, z), (nx, start + length, nz), (0, 1, 0))
-    return [("Plate", mesh)]
+def corners(model, bounds, bottom, top, clip, *, brass=True):
+    """Fold the four shoes down over the clipped corners and pin them."""
+    x0, y0, x1, y1 = bounds
+    width = .155 if brass else .112
+    for (x, sx), (y, sy) in product(((x0, 1), (x1, -1)), ((y0, 1), (y1, -1))):
+        outline = [(0, clip), (clip, 0), (width, 0), (width, width*.54),
+                   (width*.54, width), (0, width)]
+        points = [(x+sx*u, y+sy*v) for u, v in outline[::sx*sy]]
+        slab(model, points, bottom, top, 'brass_dark' if brass else 'iron',
+             'brass' if brass else 'iron_light', .009)
+        d = .073 if brass else .061
+        button(model, x+sx*d, -y-sy*d, top-.002, top+.024, .033)
 
 
-def head():
-    metal, dark = glb.Primitive(), glb.Primitive()
-    # Wide vertical pressure plate; a bright rim encloses a darker inset.
-    bevel_box(metal, 0.055, 0.805, 0.945, 0.955, 0.08, 0.86, 0.035)
-    rectangle(dark, 0.11, 0.956, 0.89, 0.965, 0.16, 0.76)
-    # Three transverse raised contact strips give the pushing face a useful
-    # silhouette without relying on text or tiny texture detail.
-    for x in (0.21, 0.46, 0.71):
-        rectangle(metal, x, 0.965, x + 0.08, 0.985, 0.20, 0.72)
-    for x in (0.16, 0.78):
-        rectangle(dark, x, 0.82, x + 0.06, 0.94, 0.862, 0.872)
-    return [("Plate", metal), ("Icon", dark)]
+def foot(model, up):
+    front = .958 if up else .706
+    slab(model, rectangle(.04, .04, .96, front, .063), .012, .154,
+         'wood_dark', 'wood', .021, trim='wood_light')
+    corners(model, (.033, .033, .967, front+.007), .021, .162, .065, brass=False)
 
 
-def up_housing():
-    metal, dark = glb.Primitive(), glb.Primitive()
-    # The same foot, casing and ribs, around a head that lies on top.
-    bevel_box(dark, 0.035, 0.035, 0.965, 0.965, 0.025, 0.15)
-    bevel_box(dark, 0.13, 0.13, 0.87, 0.87, 0.15, 0.70, 0.065)
-    for z in (0.21, 0.36, 0.51):
-        bevel_box(metal, 0.095, 0.095, 0.905, 0.905, z, z + 0.065, 0.05)
-    # The collar that the rod comes out of.
-    bevel_box(metal, 0.20, 0.20, 0.80, 0.80, 0.70, 0.76, 0.06)
-    bevel_box(dark, 0.34, 0.34, 0.66, 0.66, 0.76, 0.765, 0.06)
-    for x in (0.09, 0.91):
-        for y in (0.09, 0.91):
-            bolt(metal, x, y, 0.15, 0.185)
-    return [("Icon", dark), ("Plate", metal)]
+def collar(model, up):
+    # The bushing should still surround the shaft when the head moves away.
+    if up:
+        center, axis = (.5, 0, -.5), 'up'
+        profile = [(.639, .207, None), (.705, .207, 'iron'),
+                   (.721, .19, 'iron_light'), (.721, .165, 'iron_light'),
+                   (.733, .157, 'iron_dark')]
+    else:
+        center, axis = (.5, .495, 0), 'front'
+        profile = [(-.715, .156, 'iron_dark'), (-.703, .167, 'iron_dark'),
+                   (-.703, .182, 'iron_light'), (-.688, .197, 'iron_light'),
+                   (-.62, .197, 'iron')]
+    lathe(model, center, axis, profile, 12, cap='iron_dark')
 
 
-def up_rod():
-    mesh = glb.Primitive()
-    # A standing shaft; gameplay stretches it upward from its foot.
-    prism(mesh, [(0.5 + 0.13 * math.cos(math.tau * i / 8),
-                  0.5 + 0.13 * math.sin(math.tau * i / 8)) for i in range(8)], 0.0, 1.0)
-    return [("Plate", mesh)]
+def housing(model):
+    foot(model, False)
+    slab(model, rectangle(.125, .082, .875, .644, .074), .139, .793,
+         'wood_dark', 'wood_dark', .023)
+    # Three standing iron ribs down each side. Hammered pins catch the light.
+    for sign in (-1, 1):
+        for y in (.201, .363, .525):
+            model.box('iron', (.5+sign*.39, .427, -y), (.071, .534, .082), .014)
+            lathe(model, (.5, .618, -y), 'right' if sign > 0 else 'left',
+                  [(.424, .020, None), (.435, .017, 'iron')], 8, cap='iron_light')
+    for x in (.278, .722):
+        model.box('iron', (x, .427, -.076), (.078, .534, .064), .014)
+    collar(model, False)
+
+    # Leave the centre of the lid free for one large direction cue.
+    for i in range(3):
+        x = .128 + .248*i
+        outline = rectangle(x, .084, x+.246, .642,
+                            .074 if i == 0 else .019, .074 if i == 2 else .019)
+        slab(model, outline, .765, .837, 'wood', 'wood_light', .009)
+    corners(model, (.119, .076, .881, .650), .747, .853, .076)
+    arrow(model)
 
 
-def up_head():
-    metal, dark = glb.Primitive(), glb.Primitive()
-    # A platform to stand on: a bright rim around a darker inset, with the
-    # contact strips of the other head in a square that has no direction.
-    bevel_box(metal, 0.045, 0.045, 0.955, 0.955, 0.80, 0.965, 0.06)
-    bevel_box(dark, 0.12, 0.12, 0.88, 0.88, 0.965, 0.975, 0.05)
-    for near, far in ((0.21, 0.29), (0.71, 0.79)):
-        rectangle(metal, 0.21, near, 0.79, far, 0.975, 0.99)
-        rectangle(metal, near, 0.29, far, 0.71, 0.975, 0.99)
-    bevel_box(metal, 0.43, 0.43, 0.57, 0.57, 0.975, 0.99, 0.04)
-    return [("Plate", metal), ("Icon", dark)]
+def head(model):
+    # Light steel edges, a broad pressure face and a small signal bar above.
+    slab(model, rectangle(.057, .801, .943, .977, .048), .073, .833,
+         'iron_light', 'iron_light', .026)
+    slab(model, rectangle(.237, .836, .763, .942, .027), .83, .873,
+         'iron', 'link', .009, trim='iron')
+    for x in (.297, .703):
+        button(model, x, -.889, .872, .892, .031)
+
+
+def up_housing(model):
+    foot(model, True)
+    slab(model, rectangle(.131, .131, .869, .869, .064), .145, .66,
+         'wood_dark', 'wood', .016)
+    # Two continuous iron hoops leave the timber visible between them.
+    for z in (.236, .449):
+        slab(model, rectangle(.103, .103, .897, .897, .068), z, z+.101,
+             'iron', 'iron_light', .014)
+        for t in (.227, .773):
+            for center, axis in (((.5, z+.05, -t), 'right'), ((t, z+.05, -.5), 'front')):
+                lathe(model, center, axis, [(-.407, .016, 'iron_light'),
+                      (-.396, .019, 'iron'), (.396, .019, 'iron'),
+                      (.407, .016, 'iron')], 8, cap='iron_light')
+    collar(model, True)
+
+
+def up_head(model):
+    slab(model, rectangle(.054, .054, .946, .946, .078), .767, .932,
+         'wood_dark', 'wood_light', .021, across=True)
+    for i in range(3):
+        y = .141 + .24*i
+        outline = rectangle(y, .141, y+.238, .859,
+                            .042 if i == 0 else .016, .042 if i == 2 else .016)
+        slab(model, [(x, y) for y, x in reversed(outline)], .921, .944,
+             'wood_dark', 'wood', .006, trim='wood_dark', across=True)
+    corners(model, (.046, .046, .954, .954), .774, .958, .082)
+    # One square signal, without a direction, around the brass centre bolt.
+    outer, inner = rectangle(.256, .256, .744, .744, .034), rectangle(.318, .318, .682, .682, .016)
+    height = .971
+    for i in range(len(outer)):
+        a, b, c, d = outer[i-1], outer[i], inner[i], inner[i-1]
+        model.face('link', [(x, height, -y) for x, y in (a, b, c, d)], [a, b, c, d])
+        for (x, y), (u, v) in ((a, b), (c, d)):
+            model.face('iron_dark', [(x, .944, -y), (u, .944, -v), (u, height, -v), (x, height, -y)])
+    button(model, .5, -.5, .943, .992, .069)
+
+
+def rod(model, up, retracted=False):
+    if up:
+        start, end = (.50, .80) if retracted else (0, 1)
+        center, axis = (.5, 0, -.5), 'up'
+    else:
+        start, end = (-.86, -.56) if retracted else (-1, 0)
+        center, axis = (.5, .495, 0), 'front'
+    lathe(model, center, axis, [(start, .129, 'iron'), (end, .129, 'iron_light')], 8)
 
 
 def main():
-    glb.OUTPUT_DIRECTORY.mkdir(parents=True, exist_ok=True)
-    glb.ICON_SHADE = 0.28
-    glb.PLATE_METALLIC = 0.55
-    glb.PLATE_ROUGHNESS = 0.40
-    base, shaft, plate = housing(), rod(), head()
-    models = {
-        "piston_base": base,
-        "piston_rod": shaft,
-        "piston_head": plate,
-        "piston": base + rod(0.30, 0.56) + plate,
-        "piston_up_base": up_housing(),
-        "piston_up_rod": up_rod(),
-        "piston_up_head": up_head(),
-        "piston_up": up_housing() + up_head(),
-    }
-    for name, parts in models.items():
-        glb.write_glb(glb.OUTPUT_DIRECTORY / f"{name}.glb", parts)
-    print(f"Wrote {len(models)} piston models to {glb.OUTPUT_DIRECTORY}")
+    for name, base, plate in (('Piston', housing, head), ('PistonUp', up_housing, up_head)):
+        up = name == 'PistonUp'
+        for suffix, build in (('Base', base), ('Head', plate)):
+            model = Model()
+            build(model)
+            model.write(name+suffix)
+        shaft = Model()
+        rod(shaft, up)
+        shaft.write(name+'Rod')
+        full = Model()
+        base(full)
+        rod(full, up, retracted=True)
+        plate(full)
+        full.write(name)
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()

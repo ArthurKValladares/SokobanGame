@@ -687,7 +687,12 @@ std::optional<PlannedAction> planFalls(const Puzzle& puzzle, const GameState& st
         standUp(upright.players);
         standUp(upright.movables);
         standUp(upright.enemies);
-        return overturned && !rules::isFalling(puzzle, upright, cue.move.target.id);
+        // A hero does not stay on a mirror, but is seen there all the same.
+        const GridPosition3 below { cue.move.from.x, cue.move.from.y, cue.move.from.z - 1 };
+        const bool overMirror = std::ranges::any_of(state.movables, [&](const auto& mirror) {
+            return mirror.cell == below && !mirror.dead && !mirror.fallen && tileTypeIsMirror(mirror.type);
+        });
+        return overturned && (overMirror || !rules::isFalling(puzzle, upright, cue.move.target.id));
     };
     if (std::ranges::any_of(planned->lightMoves, takenFromFloor)) {
         planned->action.durationSeconds =

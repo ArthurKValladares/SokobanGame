@@ -20,6 +20,7 @@
 #include "engine/Rules.hpp"
 #include "engine/TileThumbnailBake.hpp"
 #include "engine/TileThumbnailPaths.hpp"
+#include "engine/TileTypes.hpp"
 #include "engine/render/IslandShadow.hpp"
 #include "engine/render/IsoScenePreparer.hpp"
 #include "engine/render/PngWriter.hpp"
@@ -2217,11 +2218,11 @@ void capturePistonStroke(SDL_Window* window, const std::filesystem::path& root,
 void verifyThumbnailStudio(SDL_Window* window, const std::filesystem::path& root,
     FontAtlas& font, const AssetManifest& manifest, const std::filesystem::path& cache,
     const std::optional<std::filesystem::path>& evidence,
-    std::span<const TileType> selected = {})
+    std::span<const TileType> selected = {}, bool large = false)
 {
     if (evidence) {
-        // Save palette art at the same resolution as a normal development bake.
-        verify(SDL_SetWindowSize(window, 1280, 720), SDL_GetError());
+        // The existing palette has both 330 and 825 pixel studio crops.
+        verify(SDL_SetWindowSize(window, large ? 3200 : 1280, large ? 1800 : 720), SDL_GetError());
         SDL_PumpEvents();
     }
     VulkanRenderer renderer(window, root, cache, manifest, font,
@@ -2248,9 +2249,7 @@ void verifyThumbnailStudio(SDL_Window* window, const std::filesystem::path& root
         return pixel(image, image.width / 4 + col * image.width / 48,
             image.height / 4 + row * image.height / 48);
     };
-    const auto capture = [&](TileType tile) {
-        const RenderFrameData frame = tileThumbnails::buildBakeFrame(tile, manifest, PresentationSettings {});
-        const bool water = tileTypeIsWater(tile);
+    const auto renderStudio = [&](const RenderFrameData& frame, bool water) {
         renderer.waitForAssets(renderAssetRequirementsForFrame(frame));
         for (int warmup = 0; warmup < 2; ++warmup) {
             ui.beginFrame(viewport, {}, false, false);
@@ -2293,6 +2292,11 @@ void verifyThumbnailStudio(SDL_Window* window, const std::filesystem::path& root
             }
         }
         verify(foregroundSamples > 24, "The baked subject did not stand out against the studio backdrop");
+        return image;
+    };
+    const auto capture = [&](TileType tile) {
+        const auto frame = tileThumbnails::buildBakeFrame(tile, manifest, PresentationSettings {});
+        auto image = renderStudio(frame, tileTypeIsWater(tile));
         if (evidence) {
             const auto name = std::filesystem::path(tileThumbnails::assetPathFor(tile)).filename();
             saveRippleEvidence(*evidence / name, image);
@@ -2305,7 +2309,13 @@ void verifyThumbnailStudio(SDL_Window* window, const std::filesystem::path& root
         // Opt-in selective baking uses the same studio, crop and PNG writer
         // without rewriting the existing palette art for unrelated tiles.
         for (const TileType tile : selected) {
-            verify(!manifest.modelForTile(tile).isCube(), "Missing selected thumbnail model");
+            // Hero starts resolve to character rigs in TileVisual. Gates
+            // come from appendGateEffect and have no model binding.
+            const auto model = tileTypeIsPlayerStart(tile)
+                ? manifest.characterModel(characterForStartTile(tile))
+                : manifest.modelForTile(tile);
+            verify(tileTypeIsGate(tile) || !model.isCube(),
+                "Missing selected thumbnail model");
             (void)capture(tile);
         }
         verify(vulkanDebug::validationErrorCount() == 0,
@@ -2313,6 +2323,27 @@ void verifyThumbnailStudio(SDL_Window* window, const std::filesystem::path& root
         return;
     }
     (void)capture(TileType::Rock);
+    // These do not have tile IDs. Use the live selector binding for each
+    // state, so the test covers the same artwork as the overworld.
+    const auto star = [&](PuzzleSelectorStatus status, const char* name) {
+        auto frame = tileThumbnails::buildBakeFrame(TileType::Rock, manifest, PresentationSettings {});
+        frame.tiles.clear();
+        frame.cameraPitchDegrees = 0.0f;
+        constexpr int cell = tileThumbnails::subjectCell;
+        renderFrameParts::appendSelector(frame, Puzzle::PuzzleSelector { .cell = { cell, cell, 0 } },
+            manifest, {}, false, false, PuzzleSelectorViewState { .status = status });
+        const auto image = renderStudio(frame, false);
+        if (evidence) saveRippleEvidence(*evidence / name, image);
+        return pixel(image, image.width / 2, image.height / 2);
+    };
+    const auto playable = star(PuzzleSelectorStatus::Playable, "star-playable.png");
+    const auto solved = star(PuzzleSelectorStatus::Solved, "star-solved.png");
+    const auto unavailable = star(PuzzleSelectorStatus::Unavailable, "star-unavailable.png");
+    verify(playable[1] > playable[0] + 12 && playable[1] > playable[2] + 30,
+        "Playable selector needs a green center");
+    for (int i = 0; i < 3; ++i) {
+        verify(solved[i] > unavailable[i] + 48, "Solved and unavailable selector centers look alike");
+    }
     for (const TileType fence : { TileType::FenceNorth, TileType::FenceEast,
              TileType::FenceSouth, TileType::FenceWest }) {
         verify(!manifest.modelForTile(fence).isCube(), "Missing Fence model");
@@ -2332,6 +2363,85 @@ void verifyThumbnailStudio(SDL_Window* window, const std::filesystem::path& root
         verify(distinctSamples > 24, "Studio thumbnail did not distinguish a current from still water");
     }
     verify(vulkanDebug::validationErrorCount() == 0, "Vulkan validation reported a studio thumbnail error");
+}
+
+void verifyIceTranslucency(SDL_Window* window, const std::filesystem::path& root,
+    FontAtlas& font, const AssetManifest& manifest, const std::filesystem::path& cache,
+    const std::optional<std::filesystem::path>& evidence)
+{
+    VulkanRenderer renderer(window, root, cache, manifest, font,
+        AntiAliasingMode::None, 100, { .vsync = false }, {}, false, true, true, false);
+    UiDrawData ui;
+    ui.viewportSize = { 640, 360 };
+    // A stripe passes under the middle of a real block. Its right edge lies
+    // on the center column. Disable bloom and MSAA so only ice can soften it.
+    constexpr Vec4 dark { .04f, .04f, .04f, 1.f };
+    auto frame = scene(dark, false);
+    frame.skyCloudsEnabled = false;
+    frame.lighting.sun.intensity = 0.0f;
+    frame.outputTransform = { .curve = TonemapCurve::Clamp, .bloomEnabled = false };
+    frame.cameraOverride = RenderFrameData::CameraOverride {
+        .position = { 1.5f, 1.5f, 5.f }, .forward = { 0, 0, -1 },
+        .verticalFovDegrees = 28.f, .right = Vec3 { 1, 0, 0 },
+    };
+    frame.tiles.front().height = .9f;
+    frame.tiles.push_back({ .position = { 1.15f, 0 }, .size = { .35f, 3.f },
+        .color = dark, .baseElevation = .9f, .height = .1f, .showGrid = false });
+    const auto capture = [&](bool stripe) {
+        frame.tiles[1].color = stripe ? Vec4 { .85f, .26f, .04f, 1.f } : dark;
+        renderer.beginDebugUiFrame();
+#if SOKOBAN_ENABLE_DEBUG_UI
+        ImGui::Render();
+#endif
+        renderer.drawFrame(renderer.prepareFrame(frame), ui);
+        verify(!renderer.hasFatalFailure(), "Ice translucency frame failed to render");
+        return renderer.captureRenderedFrame();
+    };
+    const auto floor = capture(false);
+    const auto bare = capture(true);
+    auto ice = tileVisual(TileType::Ice, { 1, 1, 1 }, manifest, PresentationSettings {});
+    verify(!ice.model.isCube() && ice.blurBehind, "Movable ice lost its model or scene blur");
+    ice.showGrid = false;
+    frame.tiles.push_back(ice);
+    renderer.waitForAssets(renderAssetRequirementsForFrame(frame));
+    const auto plain = capture(false);
+    const auto frosted = capture(true);
+    if (evidence) {
+        std::filesystem::create_directories(*evidence);
+        saveRippleEvidence(*evidence / "stripe.png", bare);
+        saveRippleEvidence(*evidence / "ice.png", plain);
+        saveRippleEvidence(*evidence / "ice-over-stripe.png", frosted);
+    }
+    // Subtract the same ice over a dark stripe in linear light to cancel
+    // its painted surface. Measure the red signal inside and past the edge.
+    const auto response = [](const ImageData& on, const ImageData& off, int offset) {
+        const auto linear = [](std::byte value) {
+            const double s = std::to_integer<int>(value) / 255.0;
+            return s <= .04045 ? s / 12.92 : std::pow((s + .055) / 1.055, 2.4);
+        };
+        const auto x = static_cast<uint32_t>(static_cast<int>(on.width / 2) + offset);
+        double sum = 0;
+        for (uint32_t y = on.height / 2 - 12; y < on.height / 2 + 12; ++y) {
+            const std::size_t i = (std::size_t(y) * on.width + x) * 4;
+            sum += linear(on.rgba.at(i)) - linear(off.rgba.at(i));
+        }
+        return sum / 24;
+    };
+    const double reference = response(bare, floor, -16);
+    verify(reference > .25 && std::abs(response(bare, floor, 1)) < .01,
+        "Ice fixture needs a sharp edge at screen center");
+    const double through = response(frosted, plain, -16);
+    const double fringe = response(frosted, plain, 1);
+    std::cout << "Ice transmission=" << through / reference << ", edge spill=" << fringe << '\n';
+    verify(through > .25 * reference && through < .85 * reference,
+        "Movable ice must transmit part of the object behind its center");
+    verify(fringe > .08 * through && fringe < .65 * through &&
+            std::abs(response(frosted, plain, 12)) < .01,
+        "Ice must soften the background edge within the Gaussian kernel");
+    verify(response(frosted, plain, 0) > fringe + .05 * through &&
+            response(frosted, plain, 2) < fringe - .05 * through,
+        "Ice blur must fade between neighboring pixels without repeating the edge");
+    verify(vulkanDebug::validationErrorCount() == 0, "Ice translucency Vulkan validation error");
 }
 
 void verifyRobotAnimation(SDL_Window* window, const std::filesystem::path& root,
@@ -5296,8 +5406,17 @@ int main(int argc, char** argv)
             return 0;
         }
         if (argc > 1 && std::string_view(argv[1]) == "--thumbnail-studio") {
+            // After the output directory, optional --large and tile names
+            // preserve the sizes and contents of the rest of the palette.
+            const bool large = argc > 3 && std::string_view(argv[3]) == "--large";
+            std::vector<TileType> selected;
+            for (int i = large ? 4 : 3; i < argc; ++i) {
+                const auto tile = tileTypeFromName(argv[i]);
+                verify(tile.has_value(), "Unknown tile name for thumbnail studio");
+                selected.push_back(*tile);
+            }
             verifyThumbnailStudio(window.get(), root, font, manifest, temp.path() / "cache.bin",
-                argc > 2 ? std::optional<std::filesystem::path>(argv[2]) : std::nullopt);
+                argc > 2 ? std::optional<std::filesystem::path>(argv[2]) : std::nullopt, selected, large);
             std::cout << "Studio thumbnail GPU regression passed\n";
             return 0;
         }
@@ -5342,6 +5461,12 @@ int main(int argc, char** argv)
         if (argc > 1 && std::string_view(argv[1]) == "--island-shadow") {
             verifyIslandShadow(window.get(), root, font, manifest, temp.path() / "cache.bin");
             std::cout << "Island shadow GPU regression passed\n";
+            return 0;
+        }
+        if (argc > 1 && std::string_view(argv[1]) == "--ice-translucency") {
+            verifyIceTranslucency(window.get(), root, font, manifest, temp.path() / "cache.bin",
+                argc > 2 ? std::optional<std::filesystem::path>(argv[2]) : std::nullopt);
+            std::cout << "Ice translucency GPU regression passed\n";
             return 0;
         }
         if (argc > 1 && std::string_view(argv[1]) == "--robot-animation") {

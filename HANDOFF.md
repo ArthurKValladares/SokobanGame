@@ -1,6 +1,6 @@
 # Sokoban 3D handoff
 
-Updated 2026-12-30. This file describes current operating guidance, implementation
+Updated 2026-12-31. This file describes current operating guidance, implementation
 contracts and known limitations. [README.md](README.md) covers player controls,
 authoring formats, supported commands and packaging.
 
@@ -460,8 +460,8 @@ Small helpers that several of them share: `Math.hpp` (vectors, curves, angles,
   `custom/pbr/models`), robot, the seven vendor characters, the three
   rigs, boulder and round rock, crystals, lily pad, wardrobe, edge fence,
   crumbling floor (one output shared by the slab, the shards and
-  `FloorCrumble`), and all 72 tile decorations and fences. Glass and gem
-  materials get ORM but no normal, as in the art pass before. Not
+  `FloorCrumble`), and all 72 tile decorations and fences. Gem
+  materials get ORM but no normal. Not
   covered: the background island kit (its own vertex-colour shader samples
   no material maps), and the flat dark backing materials
   `GroundModuleRecess`, `CliffSoil_*` and `CliffBottom` of the
@@ -2787,8 +2787,11 @@ local edits to the bundled campaign under the save directory.
   came out, that is a fall for vertical pink light even with a floor below
   (`FallingLight::tumblesIn` in `fallTarget`), if the end of the light is free. The next layer of falling ends
   it, and `standUpAtRest` ends it at once for whatever no light takes along. It is saved, as a
-  checkpoint can be made in between. Whoever walks into such light on a standing mirror stays;
-  over a mirror sunk in water, light takes them (`shinesThrough`).
+  checkpoint can be made in between. A thing or an enemy that comes into such light on a standing
+  mirror stays. A hero who walks there breaks the mirror, and its light with it. Over a mirror sunk in
+  water, light takes them (`shinesThrough`).
+- A mirror breaks under a hero, on land too (`breaksMirrors` in `fallTarget`, `landUnit`), since 2026-12-31, at
+  the owner's word: the hero comes down in its place. Things and enemies stand on a mirror on land.
 - `MirrorEntityPreview::destination` is the cell of the image, at the end of the beam. Where the unit
   ends after a fall is in `after`. `axes` are the images of x, y and up. The ghost and the unit are drawn
   with the heading and the head of the image (`overturnedBy` in RenderFrameBuilder.cpp), turned about the
@@ -3681,13 +3684,15 @@ local edits to the bundled campaign under the save directory.
   - `tile_decoration_assets` holds them to one material, the shared atlas,
     32,000 triangles and their totals, so a new model changes its counts.
   - No campaign level uses them yet; placing them is the owner's to do.
-- The 48 tile decoration models are generated, not modelled by hand.
+- The 64 grass, pebble, moss and fallen leaf models are generated.
   `tools/make_tile_decorations.py` holds the authoring functions,
   `tools/update_tile_decorations.py` runs them in
   `assets/custom/source/tile_decorations.blend` and exports, and
   `tools/validate_tile_decorations.py` audits the result, wind weights
-  included. `tile_decoration_assets` reads all 48 through the game's own
-  loader and holds them to the same footprints, heights and weights.
+  included. `tile_decoration_assets` reads all 64 through the game's own
+  loader and checks their footprints, heights and weights. Those models and
+  the eight modular fence parts get their final painted maps and UVs in
+  `tools/biome_details.py` via `tools/make_pbr_art_pass.py --biomes-only`.
   Their normals and `_WIND` weights are written by those scripts,
   so change a shape there and refresh rather than edit a mesh and export
   it. `assets/custom/source/tile_decorations/README.md` is the kit's
@@ -3724,7 +3729,10 @@ local edits to the bundled campaign under the save directory.
   portal by the one `PortalEnergy` face of its doorway, whose normal points
   out of the portal's cell, and a gate by the first tile of its run of
   `GateEnergy` or `EnemyGateEnergy` tiles, the shell, whose alpha over
-  `gateEnergyShellAlpha` is how far the gate has closed. Change how one of
+  `gateEnergyShellAlpha` or `enemyGateEnergyShellAlpha` is how far the gate
+  has closed. The shell and twelve rails share the energy shader. Face size
+  distinguishes the rails, and only the enemy gate's lid carries a skull.
+  Change how one of
   those is drawn and `effect_lights`, which fills its frames with
   `appendGateEffect` and `appendPortalVisual`, says whether the light still
   finds it. A new glowing thing lights when it is added there. It has to
@@ -3764,9 +3772,19 @@ local edits to the bundled campaign under the save directory.
   why its pale heart is narrow. In `BeamEffects.cpp`, the motes and the
   chips of the spray at the lens each draw a trail behind them
   (`appendTrail`); a trail points the way its sprite moves and is left out
-  until it is longer than it is wide. And the emitter's model has an arrow
-  on its top pointing the way its lens faces, since from the game's camera
-  the lens itself is often out of sight.
+  until it is longer than it is wide. The emitter's blank wooden top
+  narrows toward its lens. Keep the bevel and taper visible from above
+  and leave the top free of arrows. A glass window on each of the three
+  other upright faces shows the color when the lens is hidden.
+- The emitters, elevator platform, pistons, rotators, lock plate, turret,
+  conveyor, handcar, rails and movable ice (`Glass`) have their own generators
+  and maps. See [the art guide](docs/pbr-art-pass.md#painted-machinery-and-movable-ice)
+  for regeneration and selective thumbnail baking. The turret's gas tank
+  sits behind the stock. Keep its flame socket centered in the single nozzle.
+  Only the conveyor's second material scrolls, one repeat per step.
+  The handcar uses `PlateEnergy` so only the
+  center lamp takes the link color. The ice texture controls how much of the
+  Gaussian-blurred scene shows through. Check it with `ctest --preset dev -R ice_translucency`.
 - The two mirrors are the models `Mirror` and `MagicMirror`, written by
   `tools/make_mirror_models.py`, and the owner asked for them to differ in
   two ways that a change must keep: the magic mirror's frame is the more

@@ -90,6 +90,18 @@ public:
         const InputFrame& input);
     [[nodiscard]] static std::optional<MoveDirection> heldHorizontal(
         const InputFrame& input);
+
+private:
+    // What a win does to the time that is left. GoOn does not ask whether there is one.
+    enum class After { StopAtWin, NoteWin, GoOn };
+    [[nodiscard]] static bool wins(const Puzzle& puzzle, GameplaySession& session);
+    [[nodiscard]] static UpdateResult advance(
+        const Puzzle& puzzle,
+        GameplaySession& session,
+        GameplayPresentation& presentation,
+        const InputFrame& input,
+        float dt,
+        After after);
 };
 
 } // namespace sokoban

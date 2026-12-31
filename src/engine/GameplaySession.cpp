@@ -478,6 +478,7 @@ void GameplaySession::clearTransientState()
     failedAmbientAttempt_.valid = false;
     failedFallAttempt_.valid = false;
     activationWait_.valid = false;
+    refusedEnd_.reset();
     midAirSwap_.reset();
     caughtSlide_.reset();
     caughtSlides_.clear();

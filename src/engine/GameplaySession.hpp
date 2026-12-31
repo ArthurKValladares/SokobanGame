@@ -86,6 +86,11 @@ public:
     void cycleActiveHero();
     [[nodiscard]] std::optional<GridPosition3> readingLectern() const { return readingLectern_; }
     void dismissLectern();
+    void dropQueuedCommands() { pendingCommands_.clear(); }
+
+    // The heroes stand on the Ends of this board and will not stay there alive.
+    void refuseEnd() { refusedEnd_ = state(); }
+    [[nodiscard]] bool endRefused() const { return refusedEnd_ == state(); }
 
     // While set, a hero's own steps take less time than anything else's.
     void setRunning(bool running) { running_ = running; }
@@ -443,6 +448,7 @@ private:
     // does not wait for a key.
     std::vector<EntityId> fallenLayer_;
     FailedPlanningAttempt failedActivationAttempt_;
+    std::optional<GameState> refusedEnd_;
     // Whether Activate waits for what slides, as asked at `stamp`.
     struct ActivationWait {
         PlanningStamp stamp {};

@@ -7,15 +7,24 @@
     },
     {
       "name": "Barbarian",
-      "path": "KayKit Adventurers 2.0/Characters/gltf/barbarian_texture.png"
+      "path": "custom/pbr/cast_albedo.png",
+      "filter": "linear"
     },
     {
       "name": "Platformer",
       "path": "KayKit Platformer Pack 1.0/Assets/gltf/blue/platformer_texture.png"
     },
     {
-      "name": "PlatformerThread",
-      "path": "KayKit Platformer Pack 1.0/Assets/gltf/blue/threads.png"
+      "name": "ConveyorTread",
+      "path": "custom/pbr/machinery/tread_albedo.png",
+      "filter": "linear",
+      "tiling": true
+    },
+    {
+      "name": "Machinery",
+      "path": "custom/pbr/machinery/fittings_albedo.png",
+      "tiling": true,
+      "filter": "linear"
     },
     {
       "name": "PlatformerYellow",
@@ -2843,10 +2852,10 @@
         "mode": "primitive-materials",
         "slots": [
           {
-            "texture": "Platformer"
+            "texture": "Machinery"
           },
           {
-            "texture": "PlatformerThread",
+            "texture": "ConveyorTread",
             "scrollV": true
           }
         ]
@@ -2913,10 +2922,6 @@
       "name": "Knight",
       "path": "custom/pbr/models/Knight.glb",
       "geometry": "skinned",
-      "material": {
-        "mode": "texture",
-        "texture": "Knight"
-      },
       "preserveAspectRatio": true,
       "rotateHalfTurn": true
     },

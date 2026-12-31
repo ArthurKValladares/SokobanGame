@@ -195,6 +195,11 @@ What is left:
 | A hero steps sideways out of green light into rock that no light reaches. | They stay. | `beams-mirrorably-5` move 223 |
 | `T` calls an elevator and leaves the mirrors alone. | Activate does both. | `beams-mirrorably-5` move 239 |
 
+| A mirror on land holds a hero. | It breaks under a hero, who comes down in its place. **Different on purpose:** the owner decided it on 2026-12-31. | `mirrors-and-artifacts-9`, `mirrors-and-buttons-1`, `2`, `vertical-endpoints-1`, `5`, `9`: their solutions do not win any more. `endpoint-falling-1` does it too and still wins. |
+
+The table with the numbers is from before that decision. Since then the saved solutions of 191 puzzles
+win, and those of 34 do not.
+
 **Do not make a rule of the ones that are not understood** without asking the owner: each is a move or
 two, and other puzzles speak against the rule that would come to mind.
 

@@ -56,7 +56,7 @@ namespace {
     };
 }
 
-// The beams and ghosts of mirrors, the shutters of gates and the glow round a
+// The beams and ghosts of mirrors, the fields of gates and the glow round a
 // linked object.
 [[nodiscard]] GpuDrawInstance energyFace(const PreparedIsoFace& face, float seconds)
 {
@@ -69,15 +69,14 @@ namespace {
         .vertices = quadVertices(corners, worldSpaceQuad),
         .passData = {
             Vec4 { 0.0f, 0.0f, aura ? 1.0f : 0.0f, kind },
-            Vec4 { distance(corners[1], corners[0]),
-                distance(corners[3], corners[0]) / config::mirrorBeamHaloWidth,
-                config::mirrorBeamFlowSpeed, 0.0f },
+            // Gate faces use their size to distinguish a rail from the field.
+            kind < 0.0f ? Vec4 { face.gridSize.x, face.gridSize.y, 0.0f, 0.0f }
+                        : Vec4 { distance(corners[1], corners[0]),
+                              distance(corners[3], corners[0]) / config::mirrorBeamHaloWidth,
+                              config::mirrorBeamFlowSpeed, 0.0f },
         },
         .color = face.color,
         .normalAndAmbientRed = toVec4(face.normal, 0.0f),
-        // Gate shutters share this pipeline. Keep their established scanline,
-        // texture, rim and pulse settings independent of mirrors. Beam ribbons
-        // use passData[1] instead of these legacy lanes.
         .shadowOptions = aura ? Vec4 { 0.0f, 0.0f, 0.0f, 0.12f }
                               : Vec4 { 0.12f, 5.0f, 0.10f, 0.38f },
         .materialOptions = { 0.0f, 1.0f, 1.0f, seconds },

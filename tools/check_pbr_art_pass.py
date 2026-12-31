@@ -94,6 +94,9 @@ def check_biome_primitive(name, source, sp, target, tp, sf, tf):
 
 def check_model(spec, path):
     source, target = Document(ASSETS / spec["source"]), Document(ASSETS / path)
+    if spec.get("painted_cast"):
+        import paint_cast
+        paint_cast.prepare_slots(spec["name"], source.data)
     for key in ("nodes", "scenes", "scene", "skins", "animations"):
         require(source.data.get(key) == target.data.get(key), f"{spec['name']}: changed {key}")
     require(len(source.data["materials"]) == len(target.data["materials"]), f"{spec['name']}: changed material slots")
@@ -109,10 +112,24 @@ def check_model(spec, path):
             if spec.get("surface_rule") == "biome":
                 check_biome_primitive(spec["name"], source, sp, target, tp, sf, tf)
                 continue
+            if spec.get("painted_cast") and paint_cast.painted(spec["name"], sp["material"]):
+                pbr = target.data["materials"][tp["material"]]["pbrMetallicRoughness"]
+                binding = target.data["textures"][pbr["baseColorTexture"]["index"]]
+                uri = target.data["images"][binding["source"]]["uri"]
+                require(uri == "../" + paint_cast.atlas(spec["name"]) and (target.path.parent / uri).is_file(),
+                        f"{spec['name']}: missing cast atlas")
+                uv = target.accessor(tp["attributes"]["TEXCOORD_0"])[tf]
+                cells = np.floor(uv.reshape(-1, 3, 2) * 4)
+                require(np.isfinite(uv).all() and uv.min() > 0 and uv.max() < 1
+                        and (cells == cells[:, :1]).all(), f"{spec['name']}: paint crossed a swatch")
             for key, accessor in sp["attributes"].items():
                 if key in {"TEXCOORD_1", "TANGENT"}:
                     continue
                 before = source.accessor(accessor, normalized=False)[sf]
+                if key == "TEXCOORD_0" and spec.get("painted_cast"):
+                    before = paint_cast.albedo_uv(spec["name"], sm["name"], sp["material"],
+                        source.accessor(sp["attributes"]["POSITION"]), source.accessor(accessor),
+                        sf.reshape(-1, 3))[sf]
                 after = target.accessor(tp["attributes"][key], normalized=False)[tf]
                 require(np.array_equal(before, after), f"{spec['name']}: changed triangle attribute {key}")
             for before_morph, after_morph in zip(sp.get("targets", []), tp.get("targets", [])):

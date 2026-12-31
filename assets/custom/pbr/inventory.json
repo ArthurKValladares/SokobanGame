@@ -3,97 +3,43 @@
   "models": [
     {
       "name": "Piston",
-      "source": "custom/models/piston.glb",
-      "output": "custom/pbr/models/Piston.glb",
-      "triangles": 492,
-      "source_vertices": 1476,
-      "output_vertices": 1476,
-      "surface_triangles": {
-        "paint": 128,
-        "steel": 364
-      }
+      "source": "custom/pbr/models/Piston.glb",
+      "retained": "Authored model and PBR maps from tools/make_piston_models.py and tools/machinery.py."
     },
     {
       "name": "PistonBase",
-      "source": "custom/models/piston_base.glb",
-      "output": "custom/pbr/models/PistonBase.glb",
-      "triangles": 332,
-      "source_vertices": 996,
-      "output_vertices": 996,
-      "surface_triangles": {
-        "paint": 80,
-        "steel": 252
-      }
+      "source": "custom/pbr/models/PistonBase.glb",
+      "retained": "Authored model and PBR maps from tools/make_piston_models.py and tools/machinery.py."
     },
     {
       "name": "PistonRod",
-      "source": "custom/models/piston_rod.glb",
-      "output": "custom/pbr/models/PistonRod.glb",
-      "triangles": 32,
-      "source_vertices": 96,
-      "output_vertices": 96,
-      "surface_triangles": {
-        "steel": 32
-      }
+      "source": "custom/pbr/models/PistonRod.glb",
+      "retained": "Authored model and PBR maps from tools/make_piston_models.py and tools/machinery.py."
     },
     {
       "name": "PistonHead",
-      "source": "custom/models/piston_head.glb",
-      "output": "custom/pbr/models/PistonHead.glb",
-      "triangles": 128,
-      "source_vertices": 384,
-      "output_vertices": 384,
-      "surface_triangles": {
-        "paint": 48,
-        "steel": 80
-      }
+      "source": "custom/pbr/models/PistonHead.glb",
+      "retained": "Authored model and PBR maps from tools/make_piston_models.py and tools/machinery.py."
     },
     {
       "name": "PistonUp",
-      "source": "custom/models/piston_up.glb",
-      "output": "custom/pbr/models/PistonUp.glb",
-      "triangles": 480,
-      "source_vertices": 1440,
-      "output_vertices": 1440,
-      "surface_triangles": {
-        "paint": 128,
-        "steel": 352
-      }
+      "source": "custom/pbr/models/PistonUp.glb",
+      "retained": "Authored model and PBR maps from tools/make_piston_models.py and tools/machinery.py."
     },
     {
       "name": "PistonUpBase",
-      "source": "custom/models/piston_up_base.glb",
-      "output": "custom/pbr/models/PistonUpBase.glb",
-      "triangles": 320,
-      "source_vertices": 960,
-      "output_vertices": 960,
-      "surface_triangles": {
-        "paint": 96,
-        "steel": 224
-      }
+      "source": "custom/pbr/models/PistonUpBase.glb",
+      "retained": "Authored model and PBR maps from tools/make_piston_models.py and tools/machinery.py."
     },
     {
       "name": "PistonUpRod",
-      "source": "custom/models/piston_up_rod.glb",
-      "output": "custom/pbr/models/PistonUpRod.glb",
-      "triangles": 32,
-      "source_vertices": 96,
-      "output_vertices": 96,
-      "surface_triangles": {
-        "steel": 32
-      }
+      "source": "custom/pbr/models/PistonUpRod.glb",
+      "retained": "Authored model and PBR maps from tools/make_piston_models.py and tools/machinery.py."
     },
     {
       "name": "PistonUpHead",
-      "source": "custom/models/piston_up_head.glb",
-      "output": "custom/pbr/models/PistonUpHead.glb",
-      "triangles": 160,
-      "source_vertices": 480,
-      "output_vertices": 480,
-      "surface_triangles": {
-        "paint": 32,
-        "steel": 128
-      }
+      "source": "custom/pbr/models/PistonUpHead.glb",
+      "retained": "Authored model and PBR maps from tools/make_piston_models.py and tools/machinery.py."
     },
     {
       "name": "BricksA",
@@ -3030,63 +2976,28 @@
     },
     {
       "name": "Glass",
-      "source": "KayKit Block Bits 1.0/Assets/gltf/glass.gltf",
-      "output": "custom/pbr/models/Glass.glb",
-      "triangles": 216,
-      "source_vertices": 216,
-      "output_vertices": 216,
-      "surface_triangles": {
-        "glass": 216
-      }
+      "source": "custom/pbr/models/Glass.glb",
+      "retained": "Authored model and PBR maps from tools/make_movable_ice.py and tools/machinery.py."
     },
     {
       "name": "Conveyor",
-      "source": "KayKit Platformer Pack 1.0/Assets/gltf/blue/conveyor_4x4x1_blue.gltf",
-      "output": "custom/pbr/models/Conveyor.glb",
-      "triangles": 1076,
-      "source_vertices": 1124,
-      "output_vertices": 1466,
-      "surface_triangles": {
-        "paint": 712,
-        "rubber": 108,
-        "steel": 256
-      }
+      "source": "custom/pbr/models/Conveyor.glb",
+      "retained": "Authored model and PBR maps from tools/make_conveyor_model.py and tools/machinery.py."
     },
     {
       "name": "PuzzleSelectorAPlayable",
-      "source": "custom/pbr/models/PuzzleSelectorAPlayable.glb",
-      "output": "custom/pbr/models/PuzzleSelectorAPlayableDetail.glb",
-      "triangles": 160,
-      "source_vertices": 480,
-      "output_vertices": 480,
-      "surface_triangles": {
-        "ceramic": 48,
-        "steel": 112
-      }
+      "source": "custom/pbr/models/PuzzleSelectorAPlayableDetail.glb",
+      "retained": "Painted geometry and PBR charts authored by tools/make_puzzle_selector_models.py and tools/painted_props.py."
     },
     {
       "name": "PuzzleSelectorASolved",
-      "source": "custom/pbr/models/PuzzleSelectorASolved.glb",
-      "output": "custom/pbr/models/PuzzleSelectorASolvedDetail.glb",
-      "triangles": 160,
-      "source_vertices": 480,
-      "output_vertices": 480,
-      "surface_triangles": {
-        "ceramic": 48,
-        "steel": 112
-      }
+      "source": "custom/pbr/models/PuzzleSelectorASolvedDetail.glb",
+      "retained": "Painted geometry and PBR charts authored by tools/make_puzzle_selector_models.py and tools/painted_props.py."
     },
     {
       "name": "PuzzleSelectorAUnavailable",
-      "source": "custom/pbr/models/PuzzleSelectorAUnavailable.glb",
-      "output": "custom/pbr/models/PuzzleSelectorAUnavailableDetail.glb",
-      "triangles": 160,
-      "source_vertices": 480,
-      "output_vertices": 480,
-      "surface_triangles": {
-        "ceramic": 48,
-        "steel": 112
-      }
+      "source": "custom/pbr/models/PuzzleSelectorAUnavailableDetail.glb",
+      "retained": "Painted geometry and PBR charts authored by tools/make_puzzle_selector_models.py and tools/painted_props.py."
     },
     {
       "name": "PuzzleSelectorBPlayable",
@@ -3126,15 +3037,8 @@
     },
     {
       "name": "Turret",
-      "source": "KayKit Adventurers 2.0/Assets/gltf/turret_base.gltf",
-      "output": "custom/pbr/models/Turret.glb",
-      "triangles": 1696,
-      "source_vertices": 2265,
-      "output_vertices": 2543,
-      "surface_triangles": {
-        "brass": 476,
-        "steel": 1220
-      }
+      "source": "custom/pbr/models/Turret.glb",
+      "retained": "Authored model and PBR maps from tools/make_turret_model.py and tools/machinery.py."
     },
     {
       "name": "Robot",
@@ -3242,44 +3146,18 @@
     },
     {
       "name": "PowerupForcePush",
-      "source": "custom/models/powerup_force_push.glb",
-      "output": "custom/pbr/models/PowerupForcePush.glb",
-      "triangles": 467,
-      "source_vertices": 1401,
-      "output_vertices": 1401,
-      "surface_triangles": {
-        "brass": 176,
-        "glass": 3,
-        "leather": 204,
-        "steel": 84
-      }
+      "source": "custom/pbr/models/PowerupForcePush.glb",
+      "retained": "Painted geometry and PBR charts authored by tools/make_powerup_models.py and tools/painted_props.py."
     },
     {
       "name": "PowerupRotator",
-      "source": "custom/models/powerup_rotator.glb",
-      "output": "custom/pbr/models/PowerupRotator.glb",
-      "triangles": 834,
-      "source_vertices": 2502,
-      "output_vertices": 2502,
-      "surface_triangles": {
-        "brass": 300,
-        "leather": 204,
-        "paint": 330
-      }
+      "source": "custom/pbr/models/PowerupRotator.glb",
+      "retained": "Painted geometry and PBR charts authored by tools/make_powerup_models.py and tools/painted_props.py."
     },
     {
       "name": "PowerupPrism",
-      "source": "custom/models/powerup_prism.glb",
-      "output": "custom/pbr/models/PowerupPrism.glb",
-      "triangles": 423,
-      "source_vertices": 1269,
-      "output_vertices": 1269,
-      "surface_triangles": {
-        "brass": 144,
-        "glass": 15,
-        "leather": 204,
-        "paint": 60
-      }
+      "source": "custom/pbr/models/PowerupPrism.glb",
+      "retained": "Painted geometry and PBR charts authored by tools/make_powerup_models.py and tools/painted_props.py."
     },
     {
       "name": "Thief",
@@ -3621,39 +3499,18 @@
     },
     {
       "name": "RotatorClockwise",
-      "source": "custom/models/rotator_clockwise.glb",
-      "output": "custom/pbr/models/RotatorClockwise.glb",
-      "triangles": 762,
-      "source_vertices": 2286,
-      "output_vertices": 2286,
-      "surface_triangles": {
-        "paint": 330,
-        "steel": 432
-      }
+      "source": "custom/pbr/models/RotatorClockwise.glb",
+      "retained": "Authored model and PBR maps from tools/make_rotator_models.py and tools/machinery.py."
     },
     {
       "name": "RotatorCounterClockwise",
-      "source": "custom/models/rotator_counter_clockwise.glb",
-      "output": "custom/pbr/models/RotatorCounterClockwise.glb",
-      "triangles": 762,
-      "source_vertices": 2286,
-      "output_vertices": 2286,
-      "surface_triangles": {
-        "paint": 330,
-        "steel": 432
-      }
+      "source": "custom/pbr/models/RotatorCounterClockwise.glb",
+      "retained": "Authored model and PBR maps from tools/make_rotator_models.py and tools/machinery.py."
     },
     {
       "name": "LockPlate",
-      "source": "custom/models/lock_plate.glb",
-      "output": "custom/pbr/models/LockPlate.glb",
-      "triangles": 640,
-      "source_vertices": 1920,
-      "output_vertices": 1920,
-      "surface_triangles": {
-        "paint": 240,
-        "steel": 400
-      }
+      "source": "custom/pbr/models/LockPlate.glb",
+      "retained": "Authored model and PBR maps from tools/make_lock_plate_model.py and tools/machinery.py."
     },
     {
       "name": "PressurePlate",
@@ -3720,31 +3577,13 @@
     },
     {
       "name": "Lectern",
-      "source": "custom/models/lectern.glb",
-      "output": "custom/pbr/models/Lectern.glb",
-      "triangles": 364,
-      "source_vertices": 1092,
-      "output_vertices": 1092,
-      "surface_triangles": {
-        "brass": 84,
-        "cloth": 12,
-        "endgrain": 56,
-        "leather": 12,
-        "paper": 144,
-        "wood": 56
-      }
+      "source": "custom/pbr/models/Lectern.glb",
+      "retained": "Painted geometry and PBR charts authored by tools/make_lectern_model.py and tools/painted_props.py."
     },
     {
       "name": "Ladder",
-      "source": "custom/models/ladder.glb",
-      "output": "custom/pbr/models/Ladder.glb",
-      "triangles": 428,
-      "source_vertices": 1284,
-      "output_vertices": 1284,
-      "surface_triangles": {
-        "steel": 172,
-        "wood": 256
-      }
+      "source": "custom/pbr/models/Ladder.glb",
+      "retained": "Painted geometry and PBR charts authored by tools/make_ladder_model.py and tools/painted_props.py."
     },
     {
       "name": "LilyPad",
@@ -3759,109 +3598,48 @@
     },
     {
       "name": "Wardrobe",
-      "source": "custom/models/wardrobe.glb",
-      "output": "custom/pbr/models/Wardrobe.glb",
-      "triangles": 1176,
-      "source_vertices": 3528,
-      "output_vertices": 3528,
-      "surface_triangles": {
-        "brass": 184,
-        "cloth": 588,
-        "wood": 404
-      }
+      "source": "custom/pbr/models/Wardrobe.glb",
+      "retained": "Painted geometry and PBR charts authored by tools/make_wardrobe_model.py and tools/painted_props.py."
     },
     {
       "name": "RotatorGear",
-      "source": "custom/models/rotator_gear.glb",
-      "output": "custom/pbr/models/RotatorGear.glb",
-      "triangles": 432,
-      "source_vertices": 1296,
-      "output_vertices": 1296,
-      "surface_triangles": {
-        "steel": 432
-      }
+      "source": "custom/pbr/models/RotatorGear.glb",
+      "retained": "Authored model and PBR maps from tools/make_rotator_models.py and tools/machinery.py."
     },
     {
       "name": "RotatorIconClockwise",
-      "source": "custom/models/rotator_icon_clockwise.glb",
-      "output": "custom/pbr/models/RotatorIconClockwise.glb",
-      "triangles": 330,
-      "source_vertices": 990,
-      "output_vertices": 990,
-      "surface_triangles": {
-        "paint": 330
-      }
+      "source": "custom/pbr/models/RotatorIconClockwise.glb",
+      "retained": "Authored model and PBR maps from tools/make_rotator_models.py and tools/machinery.py."
     },
     {
       "name": "RotatorIconCounterClockwise",
-      "source": "custom/models/rotator_icon_counter_clockwise.glb",
-      "output": "custom/pbr/models/RotatorIconCounterClockwise.glb",
-      "triangles": 330,
-      "source_vertices": 990,
-      "output_vertices": 990,
-      "surface_triangles": {
-        "paint": 330
-      }
+      "source": "custom/pbr/models/RotatorIconCounterClockwise.glb",
+      "retained": "Authored model and PBR maps from tools/make_rotator_models.py and tools/machinery.py."
     },
     {
       "name": "MinecartRailStraight",
-      "source": "custom/models/minecart_rail_straight.glb",
-      "output": "custom/pbr/models/MinecartRailStraight.glb",
-      "triangles": 344,
-      "source_vertices": 1032,
-      "output_vertices": 1032,
-      "surface_triangles": {
-        "steel": 184,
-        "wood": 160
-      }
+      "source": "custom/pbr/models/MinecartRailStraight.glb",
+      "retained": "Authored model and PBR maps from tools/make_minecart_models.py and tools/machinery.py."
     },
     {
       "name": "MinecartRailStop",
-      "source": "custom/models/minecart_rail_stop.glb",
-      "output": "custom/pbr/models/MinecartRailStop.glb",
-      "triangles": 408,
-      "source_vertices": 1224,
-      "output_vertices": 1224,
-      "surface_triangles": {
-        "paint": 32,
-        "steel": 216,
-        "wood": 160
-      }
+      "source": "custom/pbr/models/MinecartRailStop.glb",
+      "retained": "Authored model and PBR maps from tools/make_minecart_models.py and tools/machinery.py."
     },
     {
       "name": "MinecartRailCorner",
-      "source": "custom/models/minecart_rail_corner.glb",
-      "output": "custom/pbr/models/MinecartRailCorner.glb",
-      "triangles": 444,
-      "source_vertices": 1332,
-      "output_vertices": 1332,
-      "surface_triangles": {
-        "steel": 384,
-        "wood": 60
-      }
+      "source": "custom/pbr/models/MinecartRailCorner.glb",
+      "retained": "Authored model and PBR maps from tools/make_minecart_models.py and tools/machinery.py."
     },
     {
       "name": "MinecartHandcar",
-      "source": "custom/models/minecart_handcar.glb",
-      "output": "custom/pbr/models/MinecartHandcar.glb",
-      "triangles": 656,
-      "source_vertices": 1968,
-      "output_vertices": 1968,
-      "surface_triangles": {
-        "steel": 496,
-        "wood": 160
-      }
+      "source": "custom/pbr/models/MinecartHandcar.glb",
+      "retained": "Authored model and PBR maps from tools/make_minecart_models.py and tools/machinery.py."
     },
     {
       "name": "ElevatorPlatform",
-      "source": "Kenney Platformer Kit/Models/GLB format/platform.glb",
-      "output": "custom/pbr/models/ElevatorPlatform.glb",
-      "triangles": 84,
-      "source_vertices": 168,
-      "output_vertices": 168,
-      "surface_triangles": {
-        "wood": 84
-      }
+      "source": "custom/pbr/models/ElevatorPlatform.glb",
+      "retained": "Authored model and PBR maps from tools/make_elevator_model.py and tools/machinery.py."
     },
     {
       "name": "GroundRock01",
@@ -5199,9 +4977,9 @@
       "output": "custom/pbr/models/TileDecorationPebblesEdge01.glb",
       "triangles": 444,
       "source_vertices": 240,
-      "output_vertices": 507,
+      "output_vertices": 567,
       "surface_triangles": {
-        "stone": 444
+        "land": 444
       }
     },
     {
@@ -5210,9 +4988,9 @@
       "output": "custom/pbr/models/TileDecorationPebblesEdge02.glb",
       "triangles": 404,
       "source_vertices": 218,
-      "output_vertices": 451,
+      "output_vertices": 495,
       "surface_triangles": {
-        "stone": 404
+        "land": 404
       }
     },
     {
@@ -5221,9 +4999,9 @@
       "output": "custom/pbr/models/TileDecorationPebblesEdge03.glb",
       "triangles": 404,
       "source_vertices": 218,
-      "output_vertices": 454,
+      "output_vertices": 506,
       "surface_triangles": {
-        "stone": 404
+        "land": 404
       }
     },
     {
@@ -5232,9 +5010,9 @@
       "output": "custom/pbr/models/TileDecorationPebblesEdge04.glb",
       "triangles": 380,
       "source_vertices": 206,
-      "output_vertices": 430,
+      "output_vertices": 478,
       "surface_triangles": {
-        "stone": 380
+        "land": 380
       }
     },
     {
@@ -5243,9 +5021,9 @@
       "output": "custom/pbr/models/TileDecorationPebblesCorner01.glb",
       "triangles": 692,
       "source_vertices": 374,
-      "output_vertices": 777,
+      "output_vertices": 871,
       "surface_triangles": {
-        "stone": 692
+        "land": 692
       }
     },
     {
@@ -5254,9 +5032,9 @@
       "output": "custom/pbr/models/TileDecorationPebblesCorner02.glb",
       "triangles": 628,
       "source_vertices": 340,
-      "output_vertices": 709,
+      "output_vertices": 799,
       "surface_triangles": {
-        "stone": 628
+        "land": 628
       }
     },
     {
@@ -5265,9 +5043,9 @@
       "output": "custom/pbr/models/TileDecorationPebblesCorner03.glb",
       "triangles": 708,
       "source_vertices": 384,
-      "output_vertices": 809,
+      "output_vertices": 900,
       "surface_triangles": {
-        "stone": 708
+        "land": 708
       }
     },
     {
@@ -5276,9 +5054,9 @@
       "output": "custom/pbr/models/TileDecorationPebblesCorner04.glb",
       "triangles": 708,
       "source_vertices": 384,
-      "output_vertices": 794,
+      "output_vertices": 889,
       "surface_triangles": {
-        "stone": 708
+        "land": 708
       }
     },
     {
@@ -5287,9 +5065,9 @@
       "output": "custom/pbr/models/TileDecorationPebblesStrip01.glb",
       "triangles": 876,
       "source_vertices": 474,
-      "output_vertices": 997,
+      "output_vertices": 1113,
       "surface_triangles": {
-        "stone": 876
+        "land": 876
       }
     },
     {
@@ -5298,9 +5076,9 @@
       "output": "custom/pbr/models/TileDecorationPebblesStrip02.glb",
       "triangles": 824,
       "source_vertices": 446,
-      "output_vertices": 940,
+      "output_vertices": 1036,
       "surface_triangles": {
-        "stone": 824
+        "land": 824
       }
     },
     {
@@ -5309,9 +5087,9 @@
       "output": "custom/pbr/models/TileDecorationPebblesStrip03.glb",
       "triangles": 720,
       "source_vertices": 390,
-      "output_vertices": 807,
+      "output_vertices": 900,
       "surface_triangles": {
-        "stone": 720
+        "land": 720
       }
     },
     {
@@ -5320,9 +5098,9 @@
       "output": "custom/pbr/models/TileDecorationPebblesStrip04.glb",
       "triangles": 692,
       "source_vertices": 374,
-      "output_vertices": 783,
+      "output_vertices": 861,
       "surface_triangles": {
-        "stone": 692
+        "land": 692
       }
     },
     {
@@ -5331,9 +5109,9 @@
       "output": "custom/pbr/models/TileDecorationPebblesEnd01.glb",
       "triangles": 1020,
       "source_vertices": 552,
-      "output_vertices": 1153,
+      "output_vertices": 1284,
       "surface_triangles": {
-        "stone": 1020
+        "land": 1020
       }
     },
     {
@@ -5342,9 +5120,9 @@
       "output": "custom/pbr/models/TileDecorationPebblesEnd02.glb",
       "triangles": 1164,
       "source_vertices": 630,
-      "output_vertices": 1322,
+      "output_vertices": 1469,
       "surface_triangles": {
-        "stone": 1164
+        "land": 1164
       }
     },
     {
@@ -5353,9 +5131,9 @@
       "output": "custom/pbr/models/TileDecorationPebblesEnd03.glb",
       "triangles": 980,
       "source_vertices": 530,
-      "output_vertices": 1113,
+      "output_vertices": 1241,
       "surface_triangles": {
-        "stone": 980
+        "land": 980
       }
     },
     {
@@ -5364,9 +5142,9 @@
       "output": "custom/pbr/models/TileDecorationPebblesEnd04.glb",
       "triangles": 1084,
       "source_vertices": 586,
-      "output_vertices": 1218,
+      "output_vertices": 1354,
       "surface_triangles": {
-        "stone": 1084
+        "land": 1084
       }
     },
     {
@@ -5375,9 +5153,9 @@
       "output": "custom/pbr/models/TileDecorationGrassEdge01.glb",
       "triangles": 574,
       "source_vertices": 345,
-      "output_vertices": 827,
+      "output_vertices": 963,
       "surface_triangles": {
-        "foliage": 574
+        "land": 574
       }
     },
     {
@@ -5386,9 +5164,9 @@
       "output": "custom/pbr/models/TileDecorationGrassEdge02.glb",
       "triangles": 626,
       "source_vertices": 375,
-      "output_vertices": 918,
+      "output_vertices": 1038,
       "surface_triangles": {
-        "foliage": 626
+        "land": 626
       }
     },
     {
@@ -5397,9 +5175,9 @@
       "output": "custom/pbr/models/TileDecorationGrassEdge03.glb",
       "triangles": 604,
       "source_vertices": 362,
-      "output_vertices": 857,
+      "output_vertices": 1000,
       "surface_triangles": {
-        "foliage": 604
+        "land": 604
       }
     },
     {
@@ -5408,9 +5186,9 @@
       "output": "custom/pbr/models/TileDecorationGrassEdge04.glb",
       "triangles": 538,
       "source_vertices": 323,
-      "output_vertices": 800,
+      "output_vertices": 891,
       "surface_triangles": {
-        "foliage": 538
+        "land": 538
       }
     },
     {
@@ -5419,9 +5197,9 @@
       "output": "custom/pbr/models/TileDecorationGrassCorner01.glb",
       "triangles": 1142,
       "source_vertices": 685,
-      "output_vertices": 1674,
+      "output_vertices": 1884,
       "surface_triangles": {
-        "foliage": 1142
+        "land": 1142
       }
     },
     {
@@ -5430,9 +5208,9 @@
       "output": "custom/pbr/models/TileDecorationGrassCorner02.glb",
       "triangles": 1092,
       "source_vertices": 654,
-      "output_vertices": 1569,
+      "output_vertices": 1796,
       "surface_triangles": {
-        "foliage": 1092
+        "land": 1092
       }
     },
     {
@@ -5441,9 +5219,9 @@
       "output": "custom/pbr/models/TileDecorationGrassCorner03.glb",
       "triangles": 1150,
       "source_vertices": 689,
-      "output_vertices": 1660,
+      "output_vertices": 1888,
       "surface_triangles": {
-        "foliage": 1150
+        "land": 1150
       }
     },
     {
@@ -5452,9 +5230,9 @@
       "output": "custom/pbr/models/TileDecorationGrassCorner04.glb",
       "triangles": 1086,
       "source_vertices": 649,
-      "output_vertices": 1544,
+      "output_vertices": 1749,
       "surface_triangles": {
-        "foliage": 1086
+        "land": 1086
       }
     },
     {
@@ -5463,9 +5241,9 @@
       "output": "custom/pbr/models/TileDecorationGrassStrip01.glb",
       "triangles": 1216,
       "source_vertices": 728,
-      "output_vertices": 1753,
+      "output_vertices": 1990,
       "surface_triangles": {
-        "foliage": 1216
+        "land": 1216
       }
     },
     {
@@ -5474,9 +5252,9 @@
       "output": "custom/pbr/models/TileDecorationGrassStrip02.glb",
       "triangles": 1086,
       "source_vertices": 649,
-      "output_vertices": 1556,
+      "output_vertices": 1767,
       "surface_triangles": {
-        "foliage": 1086
+        "land": 1086
       }
     },
     {
@@ -5485,9 +5263,9 @@
       "output": "custom/pbr/models/TileDecorationGrassStrip03.glb",
       "triangles": 1230,
       "source_vertices": 737,
-      "output_vertices": 1780,
+      "output_vertices": 1993,
       "surface_triangles": {
-        "foliage": 1230
+        "land": 1230
       }
     },
     {
@@ -5496,9 +5274,9 @@
       "output": "custom/pbr/models/TileDecorationGrassStrip04.glb",
       "triangles": 1160,
       "source_vertices": 692,
-      "output_vertices": 1657,
+      "output_vertices": 1909,
       "surface_triangles": {
-        "foliage": 1160
+        "land": 1160
       }
     },
     {
@@ -5507,9 +5285,9 @@
       "output": "custom/pbr/models/TileDecorationGrassEnd01.glb",
       "triangles": 1718,
       "source_vertices": 1029,
-      "output_vertices": 2494,
+      "output_vertices": 2818,
       "surface_triangles": {
-        "foliage": 1718
+        "land": 1718
       }
     },
     {
@@ -5518,9 +5296,9 @@
       "output": "custom/pbr/models/TileDecorationGrassEnd02.glb",
       "triangles": 1530,
       "source_vertices": 915,
-      "output_vertices": 2215,
+      "output_vertices": 2524,
       "surface_triangles": {
-        "foliage": 1530
+        "land": 1530
       }
     },
     {
@@ -5529,9 +5307,9 @@
       "output": "custom/pbr/models/TileDecorationGrassEnd03.glb",
       "triangles": 1580,
       "source_vertices": 946,
-      "output_vertices": 2276,
+      "output_vertices": 2609,
       "surface_triangles": {
-        "foliage": 1580
+        "land": 1580
       }
     },
     {
@@ -5540,9 +5318,9 @@
       "output": "custom/pbr/models/TileDecorationGrassEnd04.glb",
       "triangles": 1682,
       "source_vertices": 1007,
-      "output_vertices": 2439,
+      "output_vertices": 2778,
       "surface_triangles": {
-        "foliage": 1682
+        "land": 1682
       }
     },
     {
@@ -5551,9 +5329,9 @@
       "output": "custom/pbr/models/TileDecorationMossEdge01.glb",
       "triangles": 1350,
       "source_vertices": 729,
-      "output_vertices": 1511,
+      "output_vertices": 1695,
       "surface_triangles": {
-        "foliage": 1350
+        "land": 1350
       }
     },
     {
@@ -5562,9 +5340,9 @@
       "output": "custom/pbr/models/TileDecorationMossEdge02.glb",
       "triangles": 974,
       "source_vertices": 527,
-      "output_vertices": 1101,
+      "output_vertices": 1219,
       "surface_triangles": {
-        "foliage": 974
+        "land": 974
       }
     },
     {
@@ -5573,9 +5351,9 @@
       "output": "custom/pbr/models/TileDecorationMossEdge03.glb",
       "triangles": 512,
       "source_vertices": 278,
-      "output_vertices": 585,
+      "output_vertices": 665,
       "surface_triangles": {
-        "foliage": 512
+        "land": 512
       }
     },
     {
@@ -5584,9 +5362,9 @@
       "output": "custom/pbr/models/TileDecorationMossEdge04.glb",
       "triangles": 1118,
       "source_vertices": 605,
-      "output_vertices": 1269,
+      "output_vertices": 1420,
       "surface_triangles": {
-        "foliage": 1118
+        "land": 1118
       }
     },
     {
@@ -5595,9 +5373,9 @@
       "output": "custom/pbr/models/TileDecorationMossCorner01.glb",
       "triangles": 1398,
       "source_vertices": 759,
-      "output_vertices": 1585,
+      "output_vertices": 1766,
       "surface_triangles": {
-        "foliage": 1398
+        "land": 1398
       }
     },
     {
@@ -5606,9 +5384,9 @@
       "output": "custom/pbr/models/TileDecorationMossCorner02.glb",
       "triangles": 1604,
       "source_vertices": 866,
-      "output_vertices": 1794,
+      "output_vertices": 2001,
       "surface_triangles": {
-        "foliage": 1604
+        "land": 1604
       }
     },
     {
@@ -5617,9 +5395,9 @@
       "output": "custom/pbr/models/TileDecorationMossCorner03.glb",
       "triangles": 1426,
       "source_vertices": 775,
-      "output_vertices": 1631,
+      "output_vertices": 1805,
       "surface_triangles": {
-        "foliage": 1426
+        "land": 1426
       }
     },
     {
@@ -5628,9 +5406,9 @@
       "output": "custom/pbr/models/TileDecorationMossCorner04.glb",
       "triangles": 1504,
       "source_vertices": 814,
-      "output_vertices": 1698,
+      "output_vertices": 1888,
       "surface_triangles": {
-        "foliage": 1504
+        "land": 1504
       }
     },
     {
@@ -5639,9 +5417,9 @@
       "output": "custom/pbr/models/TileDecorationMossStrip01.glb",
       "triangles": 1666,
       "source_vertices": 901,
-      "output_vertices": 1872,
+      "output_vertices": 2078,
       "surface_triangles": {
-        "foliage": 1666
+        "land": 1666
       }
     },
     {
@@ -5650,9 +5428,9 @@
       "output": "custom/pbr/models/TileDecorationMossStrip02.glb",
       "triangles": 2302,
       "source_vertices": 1249,
-      "output_vertices": 2602,
+      "output_vertices": 2923,
       "surface_triangles": {
-        "foliage": 2302
+        "land": 2302
       }
     },
     {
@@ -5661,9 +5439,9 @@
       "output": "custom/pbr/models/TileDecorationMossStrip03.glb",
       "triangles": 1844,
       "source_vertices": 998,
-      "output_vertices": 2082,
+      "output_vertices": 2317,
       "surface_triangles": {
-        "foliage": 1844
+        "land": 1844
       }
     },
     {
@@ -5672,9 +5450,9 @@
       "output": "custom/pbr/models/TileDecorationMossStrip04.glb",
       "triangles": 1942,
       "source_vertices": 1051,
-      "output_vertices": 2175,
+      "output_vertices": 2434,
       "surface_triangles": {
-        "foliage": 1942
+        "land": 1942
       }
     },
     {
@@ -5683,9 +5461,9 @@
       "output": "custom/pbr/models/TileDecorationMossEnd01.glb",
       "triangles": 1916,
       "source_vertices": 1040,
-      "output_vertices": 2183,
+      "output_vertices": 2432,
       "surface_triangles": {
-        "foliage": 1916
+        "land": 1916
       }
     },
     {
@@ -5694,9 +5472,9 @@
       "output": "custom/pbr/models/TileDecorationMossEnd02.glb",
       "triangles": 1576,
       "source_vertices": 850,
-      "output_vertices": 1751,
+      "output_vertices": 1940,
       "surface_triangles": {
-        "foliage": 1576
+        "land": 1576
       }
     },
     {
@@ -5705,9 +5483,9 @@
       "output": "custom/pbr/models/TileDecorationMossEnd03.glb",
       "triangles": 2346,
       "source_vertices": 1269,
-      "output_vertices": 2639,
+      "output_vertices": 2932,
       "surface_triangles": {
-        "foliage": 2346
+        "land": 2346
       }
     },
     {
@@ -5716,9 +5494,9 @@
       "output": "custom/pbr/models/TileDecorationMossEnd04.glb",
       "triangles": 2242,
       "source_vertices": 1213,
-      "output_vertices": 2535,
+      "output_vertices": 2831,
       "surface_triangles": {
-        "foliage": 2242
+        "land": 2242
       }
     },
     {
@@ -5727,9 +5505,9 @@
       "output": "custom/pbr/models/TileDecorationLeavesEdge01.glb",
       "triangles": 448,
       "source_vertices": 252,
-      "output_vertices": 392,
+      "output_vertices": 575,
       "surface_triangles": {
-        "foliage": 448
+        "land": 448
       }
     },
     {
@@ -5738,9 +5516,9 @@
       "output": "custom/pbr/models/TileDecorationLeavesEdge02.glb",
       "triangles": 448,
       "source_vertices": 252,
-      "output_vertices": 392,
+      "output_vertices": 569,
       "surface_triangles": {
-        "foliage": 448
+        "land": 448
       }
     },
     {
@@ -5749,9 +5527,9 @@
       "output": "custom/pbr/models/TileDecorationLeavesEdge03.glb",
       "triangles": 512,
       "source_vertices": 288,
-      "output_vertices": 448,
+      "output_vertices": 649,
       "surface_triangles": {
-        "foliage": 512
+        "land": 512
       }
     },
     {
@@ -5760,9 +5538,9 @@
       "output": "custom/pbr/models/TileDecorationLeavesEdge04.glb",
       "triangles": 416,
       "source_vertices": 234,
-      "output_vertices": 364,
+      "output_vertices": 527,
       "surface_triangles": {
-        "foliage": 416
+        "land": 416
       }
     },
     {
@@ -5771,9 +5549,9 @@
       "output": "custom/pbr/models/TileDecorationLeavesCorner01.glb",
       "triangles": 864,
       "source_vertices": 486,
-      "output_vertices": 756,
+      "output_vertices": 1102,
       "surface_triangles": {
-        "foliage": 864
+        "land": 864
       }
     },
     {
@@ -5782,9 +5560,9 @@
       "output": "custom/pbr/models/TileDecorationLeavesCorner02.glb",
       "triangles": 896,
       "source_vertices": 504,
-      "output_vertices": 784,
+      "output_vertices": 1139,
       "surface_triangles": {
-        "foliage": 896
+        "land": 896
       }
     },
     {
@@ -5793,9 +5571,9 @@
       "output": "custom/pbr/models/TileDecorationLeavesCorner03.glb",
       "triangles": 864,
       "source_vertices": 486,
-      "output_vertices": 756,
+      "output_vertices": 1091,
       "surface_triangles": {
-        "foliage": 864
+        "land": 864
       }
     },
     {
@@ -5804,9 +5582,9 @@
       "output": "custom/pbr/models/TileDecorationLeavesCorner04.glb",
       "triangles": 928,
       "source_vertices": 522,
-      "output_vertices": 812,
+      "output_vertices": 1174,
       "surface_triangles": {
-        "foliage": 928
+        "land": 928
       }
     },
     {
@@ -5815,9 +5593,9 @@
       "output": "custom/pbr/models/TileDecorationLeavesStrip01.glb",
       "triangles": 896,
       "source_vertices": 504,
-      "output_vertices": 784,
+      "output_vertices": 1137,
       "surface_triangles": {
-        "foliage": 896
+        "land": 896
       }
     },
     {
@@ -5826,9 +5604,9 @@
       "output": "custom/pbr/models/TileDecorationLeavesStrip02.glb",
       "triangles": 832,
       "source_vertices": 468,
-      "output_vertices": 728,
+      "output_vertices": 1059,
       "surface_triangles": {
-        "foliage": 832
+        "land": 832
       }
     },
     {
@@ -5837,9 +5615,9 @@
       "output": "custom/pbr/models/TileDecorationLeavesStrip03.glb",
       "triangles": 928,
       "source_vertices": 522,
-      "output_vertices": 812,
+      "output_vertices": 1188,
       "surface_triangles": {
-        "foliage": 928
+        "land": 928
       }
     },
     {
@@ -5848,9 +5626,9 @@
       "output": "custom/pbr/models/TileDecorationLeavesStrip04.glb",
       "triangles": 832,
       "source_vertices": 468,
-      "output_vertices": 728,
+      "output_vertices": 1059,
       "surface_triangles": {
-        "foliage": 832
+        "land": 832
       }
     },
     {
@@ -5859,9 +5637,9 @@
       "output": "custom/pbr/models/TileDecorationLeavesEnd01.glb",
       "triangles": 1312,
       "source_vertices": 738,
-      "output_vertices": 1148,
+      "output_vertices": 1672,
       "surface_triangles": {
-        "foliage": 1312
+        "land": 1312
       }
     },
     {
@@ -5870,9 +5648,9 @@
       "output": "custom/pbr/models/TileDecorationLeavesEnd02.glb",
       "triangles": 1312,
       "source_vertices": 738,
-      "output_vertices": 1148,
+      "output_vertices": 1667,
       "surface_triangles": {
-        "foliage": 1312
+        "land": 1312
       }
     },
     {
@@ -5881,9 +5659,9 @@
       "output": "custom/pbr/models/TileDecorationLeavesEnd03.glb",
       "triangles": 1280,
       "source_vertices": 720,
-      "output_vertices": 1120,
+      "output_vertices": 1618,
       "surface_triangles": {
-        "foliage": 1280
+        "land": 1280
       }
     },
     {
@@ -5892,9 +5670,9 @@
       "output": "custom/pbr/models/TileDecorationLeavesEnd04.glb",
       "triangles": 1408,
       "source_vertices": 792,
-      "output_vertices": 1232,
+      "output_vertices": 1787,
       "surface_triangles": {
-        "foliage": 1408
+        "land": 1408
       }
     },
     {
@@ -8017,7 +7795,7 @@
       "source_vertices": 1796,
       "output_vertices": 1920,
       "surface_triangles": {
-        "wood": 1152
+        "fence": 1152
       }
     },
     {
@@ -8028,7 +7806,7 @@
       "source_vertices": 1800,
       "output_vertices": 1876,
       "surface_triangles": {
-        "wood": 1152
+        "fence": 1152
       }
     },
     {
@@ -8039,7 +7817,7 @@
       "source_vertices": 1350,
       "output_vertices": 1382,
       "surface_triangles": {
-        "wood": 864
+        "fence": 864
       }
     },
     {
@@ -8050,7 +7828,7 @@
       "source_vertices": 2820,
       "output_vertices": 2924,
       "surface_triangles": {
-        "wood": 1728
+        "fence": 1728
       }
     },
     {
@@ -8061,8 +7839,7 @@
       "source_vertices": 784,
       "output_vertices": 814,
       "surface_triangles": {
-        "steel": 312,
-        "wood": 108
+        "fence": 420
       }
     },
     {
@@ -8073,8 +7850,7 @@
       "source_vertices": 784,
       "output_vertices": 806,
       "surface_triangles": {
-        "steel": 312,
-        "wood": 108
+        "fence": 420
       }
     },
     {
@@ -8085,8 +7861,7 @@
       "source_vertices": 784,
       "output_vertices": 824,
       "surface_triangles": {
-        "steel": 312,
-        "wood": 108
+        "fence": 420
       }
     },
     {
@@ -8097,8 +7872,7 @@
       "source_vertices": 784,
       "output_vertices": 816,
       "surface_triangles": {
-        "steel": 312,
-        "wood": 108
+        "fence": 420
       }
     },
     {
@@ -9743,87 +9517,33 @@
     },
     {
       "name": "BeamEmitterGreen",
-      "source": "custom/models/beam_emitter_green.glb",
-      "output": "custom/pbr/models/BeamEmitterGreen.glb",
-      "triangles": 599,
-      "source_vertices": 1797,
-      "output_vertices": 1797,
-      "surface_triangles": {
-        "brass": 240,
-        "glass": 52,
-        "paint": 19,
-        "steel": 288
-      }
+      "source": "custom/pbr/models/BeamEmitterGreen.glb",
+      "retained": "Authored model and PBR maps from tools/make_beam_emitter_model.py and tools/machinery.py."
     },
     {
       "name": "BeamEmitterOrange",
-      "source": "custom/models/beam_emitter_orange.glb",
-      "output": "custom/pbr/models/BeamEmitterOrange.glb",
-      "triangles": 599,
-      "source_vertices": 1797,
-      "output_vertices": 1797,
-      "surface_triangles": {
-        "brass": 240,
-        "glass": 52,
-        "paint": 19,
-        "steel": 288
-      }
+      "source": "custom/pbr/models/BeamEmitterOrange.glb",
+      "retained": "Authored model and PBR maps from tools/make_beam_emitter_model.py and tools/machinery.py."
     },
     {
       "name": "BeamEmitterPink",
-      "source": "custom/models/beam_emitter_pink.glb",
-      "output": "custom/pbr/models/BeamEmitterPink.glb",
-      "triangles": 599,
-      "source_vertices": 1797,
-      "output_vertices": 1797,
-      "surface_triangles": {
-        "brass": 240,
-        "glass": 52,
-        "paint": 19,
-        "steel": 288
-      }
+      "source": "custom/pbr/models/BeamEmitterPink.glb",
+      "retained": "Authored model and PBR maps from tools/make_beam_emitter_model.py and tools/machinery.py."
     },
     {
       "name": "BeamEmitterBlue",
-      "source": "custom/models/beam_emitter_blue.glb",
-      "output": "custom/pbr/models/BeamEmitterBlue.glb",
-      "triangles": 599,
-      "source_vertices": 1797,
-      "output_vertices": 1797,
-      "surface_triangles": {
-        "brass": 240,
-        "glass": 52,
-        "paint": 19,
-        "steel": 288
-      }
+      "source": "custom/pbr/models/BeamEmitterBlue.glb",
+      "retained": "Authored model and PBR maps from tools/make_beam_emitter_model.py and tools/machinery.py."
     },
     {
       "name": "BeamEmitterYellow",
-      "source": "custom/models/beam_emitter_yellow.glb",
-      "output": "custom/pbr/models/BeamEmitterYellow.glb",
-      "triangles": 599,
-      "source_vertices": 1797,
-      "output_vertices": 1797,
-      "surface_triangles": {
-        "brass": 240,
-        "glass": 52,
-        "paint": 19,
-        "steel": 288
-      }
+      "source": "custom/pbr/models/BeamEmitterYellow.glb",
+      "retained": "Authored model and PBR maps from tools/make_beam_emitter_model.py and tools/machinery.py."
     },
     {
       "name": "BeamEmitterRed",
-      "source": "custom/models/beam_emitter_red.glb",
-      "output": "custom/pbr/models/BeamEmitterRed.glb",
-      "triangles": 599,
-      "source_vertices": 1797,
-      "output_vertices": 1797,
-      "surface_triangles": {
-        "brass": 240,
-        "glass": 52,
-        "paint": 19,
-        "steel": 288
-      }
+      "source": "custom/pbr/models/BeamEmitterRed.glb",
+      "retained": "Authored model and PBR maps from tools/make_beam_emitter_model.py and tools/machinery.py."
     },
     {
       "name": "Gem",
@@ -9864,255 +9584,93 @@
     },
     {
       "name": "BeamEmitterGreenOff",
-      "source": "custom/models/beam_emitter_green_off.glb",
-      "output": "custom/pbr/models/BeamEmitterGreenOff.glb",
-      "triangles": 599,
-      "source_vertices": 1797,
-      "output_vertices": 1797,
-      "surface_triangles": {
-        "brass": 240,
-        "glass": 52,
-        "paint": 19,
-        "steel": 288
-      }
+      "source": "custom/pbr/models/BeamEmitterGreenOff.glb",
+      "retained": "Authored model and PBR maps from tools/make_beam_emitter_model.py and tools/machinery.py."
     },
     {
       "name": "BeamEmitterOrangeOff",
-      "source": "custom/models/beam_emitter_orange_off.glb",
-      "output": "custom/pbr/models/BeamEmitterOrangeOff.glb",
-      "triangles": 599,
-      "source_vertices": 1797,
-      "output_vertices": 1797,
-      "surface_triangles": {
-        "brass": 240,
-        "glass": 52,
-        "paint": 19,
-        "steel": 288
-      }
+      "source": "custom/pbr/models/BeamEmitterOrangeOff.glb",
+      "retained": "Authored model and PBR maps from tools/make_beam_emitter_model.py and tools/machinery.py."
     },
     {
       "name": "BeamEmitterPinkOff",
-      "source": "custom/models/beam_emitter_pink_off.glb",
-      "output": "custom/pbr/models/BeamEmitterPinkOff.glb",
-      "triangles": 599,
-      "source_vertices": 1797,
-      "output_vertices": 1797,
-      "surface_triangles": {
-        "brass": 240,
-        "glass": 52,
-        "paint": 19,
-        "steel": 288
-      }
+      "source": "custom/pbr/models/BeamEmitterPinkOff.glb",
+      "retained": "Authored model and PBR maps from tools/make_beam_emitter_model.py and tools/machinery.py."
     },
     {
       "name": "BeamEmitterBlueOff",
-      "source": "custom/models/beam_emitter_blue_off.glb",
-      "output": "custom/pbr/models/BeamEmitterBlueOff.glb",
-      "triangles": 599,
-      "source_vertices": 1797,
-      "output_vertices": 1797,
-      "surface_triangles": {
-        "brass": 240,
-        "glass": 52,
-        "paint": 19,
-        "steel": 288
-      }
+      "source": "custom/pbr/models/BeamEmitterBlueOff.glb",
+      "retained": "Authored model and PBR maps from tools/make_beam_emitter_model.py and tools/machinery.py."
     },
     {
       "name": "BeamEmitterYellowOff",
-      "source": "custom/models/beam_emitter_yellow_off.glb",
-      "output": "custom/pbr/models/BeamEmitterYellowOff.glb",
-      "triangles": 599,
-      "source_vertices": 1797,
-      "output_vertices": 1797,
-      "surface_triangles": {
-        "brass": 240,
-        "glass": 52,
-        "paint": 19,
-        "steel": 288
-      }
+      "source": "custom/pbr/models/BeamEmitterYellowOff.glb",
+      "retained": "Authored model and PBR maps from tools/make_beam_emitter_model.py and tools/machinery.py."
     },
     {
       "name": "BeamEmitterRedOff",
-      "source": "custom/models/beam_emitter_red_off.glb",
-      "output": "custom/pbr/models/BeamEmitterRedOff.glb",
-      "triangles": 599,
-      "source_vertices": 1797,
-      "output_vertices": 1797,
-      "surface_triangles": {
-        "brass": 240,
-        "glass": 52,
-        "paint": 19,
-        "steel": 288
-      }
+      "source": "custom/pbr/models/BeamEmitterRedOff.glb",
+      "retained": "Authored model and PBR maps from tools/make_beam_emitter_model.py and tools/machinery.py."
     },
     {
       "name": "CrystalBeamEmitterGreen",
-      "source": "custom/models/crystal_beam_emitter_green.glb",
-      "output": "custom/pbr/models/CrystalBeamEmitterGreen.glb",
-      "triangles": 2135,
-      "source_vertices": 6405,
-      "output_vertices": 6405,
-      "surface_triangles": {
-        "brass": 240,
-        "ceramic": 1824,
-        "glass": 52,
-        "paint": 19
-      }
+      "source": "custom/pbr/models/CrystalBeamEmitterGreen.glb",
+      "retained": "Authored model and PBR maps from tools/make_beam_emitter_model.py and tools/machinery.py."
     },
     {
       "name": "CrystalBeamEmitterOrange",
-      "source": "custom/models/crystal_beam_emitter_orange.glb",
-      "output": "custom/pbr/models/CrystalBeamEmitterOrange.glb",
-      "triangles": 2135,
-      "source_vertices": 6405,
-      "output_vertices": 6405,
-      "surface_triangles": {
-        "brass": 240,
-        "ceramic": 1824,
-        "glass": 52,
-        "paint": 19
-      }
+      "source": "custom/pbr/models/CrystalBeamEmitterOrange.glb",
+      "retained": "Authored model and PBR maps from tools/make_beam_emitter_model.py and tools/machinery.py."
     },
     {
       "name": "CrystalBeamEmitterPink",
-      "source": "custom/models/crystal_beam_emitter_pink.glb",
-      "output": "custom/pbr/models/CrystalBeamEmitterPink.glb",
-      "triangles": 2135,
-      "source_vertices": 6405,
-      "output_vertices": 6405,
-      "surface_triangles": {
-        "brass": 240,
-        "ceramic": 1824,
-        "glass": 52,
-        "paint": 19
-      }
+      "source": "custom/pbr/models/CrystalBeamEmitterPink.glb",
+      "retained": "Authored model and PBR maps from tools/make_beam_emitter_model.py and tools/machinery.py."
     },
     {
       "name": "CrystalBeamEmitterBlue",
-      "source": "custom/models/crystal_beam_emitter_blue.glb",
-      "output": "custom/pbr/models/CrystalBeamEmitterBlue.glb",
-      "triangles": 2135,
-      "source_vertices": 6405,
-      "output_vertices": 6405,
-      "surface_triangles": {
-        "brass": 240,
-        "ceramic": 1824,
-        "glass": 52,
-        "paint": 19
-      }
+      "source": "custom/pbr/models/CrystalBeamEmitterBlue.glb",
+      "retained": "Authored model and PBR maps from tools/make_beam_emitter_model.py and tools/machinery.py."
     },
     {
       "name": "CrystalBeamEmitterYellow",
-      "source": "custom/models/crystal_beam_emitter_yellow.glb",
-      "output": "custom/pbr/models/CrystalBeamEmitterYellow.glb",
-      "triangles": 2135,
-      "source_vertices": 6405,
-      "output_vertices": 6405,
-      "surface_triangles": {
-        "brass": 240,
-        "ceramic": 1824,
-        "glass": 52,
-        "paint": 19
-      }
+      "source": "custom/pbr/models/CrystalBeamEmitterYellow.glb",
+      "retained": "Authored model and PBR maps from tools/make_beam_emitter_model.py and tools/machinery.py."
     },
     {
       "name": "CrystalBeamEmitterRed",
-      "source": "custom/models/crystal_beam_emitter_red.glb",
-      "output": "custom/pbr/models/CrystalBeamEmitterRed.glb",
-      "triangles": 2135,
-      "source_vertices": 6405,
-      "output_vertices": 6405,
-      "surface_triangles": {
-        "brass": 240,
-        "ceramic": 1824,
-        "glass": 52,
-        "paint": 19
-      }
+      "source": "custom/pbr/models/CrystalBeamEmitterRed.glb",
+      "retained": "Authored model and PBR maps from tools/make_beam_emitter_model.py and tools/machinery.py."
     },
     {
       "name": "CrystalBeamEmitterGreenOff",
-      "source": "custom/models/crystal_beam_emitter_green_off.glb",
-      "output": "custom/pbr/models/CrystalBeamEmitterGreenOff.glb",
-      "triangles": 2135,
-      "source_vertices": 6405,
-      "output_vertices": 6405,
-      "surface_triangles": {
-        "brass": 240,
-        "ceramic": 1824,
-        "glass": 52,
-        "paint": 19
-      }
+      "source": "custom/pbr/models/CrystalBeamEmitterGreenOff.glb",
+      "retained": "Authored model and PBR maps from tools/make_beam_emitter_model.py and tools/machinery.py."
     },
     {
       "name": "CrystalBeamEmitterOrangeOff",
-      "source": "custom/models/crystal_beam_emitter_orange_off.glb",
-      "output": "custom/pbr/models/CrystalBeamEmitterOrangeOff.glb",
-      "triangles": 2135,
-      "source_vertices": 6405,
-      "output_vertices": 6405,
-      "surface_triangles": {
-        "brass": 240,
-        "ceramic": 1824,
-        "glass": 52,
-        "paint": 19
-      }
+      "source": "custom/pbr/models/CrystalBeamEmitterOrangeOff.glb",
+      "retained": "Authored model and PBR maps from tools/make_beam_emitter_model.py and tools/machinery.py."
     },
     {
       "name": "CrystalBeamEmitterPinkOff",
-      "source": "custom/models/crystal_beam_emitter_pink_off.glb",
-      "output": "custom/pbr/models/CrystalBeamEmitterPinkOff.glb",
-      "triangles": 2135,
-      "source_vertices": 6405,
-      "output_vertices": 6405,
-      "surface_triangles": {
-        "brass": 240,
-        "ceramic": 1824,
-        "glass": 52,
-        "paint": 19
-      }
+      "source": "custom/pbr/models/CrystalBeamEmitterPinkOff.glb",
+      "retained": "Authored model and PBR maps from tools/make_beam_emitter_model.py and tools/machinery.py."
     },
     {
       "name": "CrystalBeamEmitterBlueOff",
-      "source": "custom/models/crystal_beam_emitter_blue_off.glb",
-      "output": "custom/pbr/models/CrystalBeamEmitterBlueOff.glb",
-      "triangles": 2135,
-      "source_vertices": 6405,
-      "output_vertices": 6405,
-      "surface_triangles": {
-        "brass": 240,
-        "ceramic": 1824,
-        "glass": 52,
-        "paint": 19
-      }
+      "source": "custom/pbr/models/CrystalBeamEmitterBlueOff.glb",
+      "retained": "Authored model and PBR maps from tools/make_beam_emitter_model.py and tools/machinery.py."
     },
     {
       "name": "CrystalBeamEmitterYellowOff",
-      "source": "custom/models/crystal_beam_emitter_yellow_off.glb",
-      "output": "custom/pbr/models/CrystalBeamEmitterYellowOff.glb",
-      "triangles": 2135,
-      "source_vertices": 6405,
-      "output_vertices": 6405,
-      "surface_triangles": {
-        "brass": 240,
-        "ceramic": 1824,
-        "glass": 52,
-        "paint": 19
-      }
+      "source": "custom/pbr/models/CrystalBeamEmitterYellowOff.glb",
+      "retained": "Authored model and PBR maps from tools/make_beam_emitter_model.py and tools/machinery.py."
     },
     {
       "name": "CrystalBeamEmitterRedOff",
-      "source": "custom/models/crystal_beam_emitter_red_off.glb",
-      "output": "custom/pbr/models/CrystalBeamEmitterRedOff.glb",
-      "triangles": 2135,
-      "source_vertices": 6405,
-      "output_vertices": 6405,
-      "surface_triangles": {
-        "brass": 240,
-        "ceramic": 1824,
-        "glass": 52,
-        "paint": 19
-      }
+      "source": "custom/pbr/models/CrystalBeamEmitterRedOff.glb",
+      "retained": "Authored model and PBR maps from tools/make_beam_emitter_model.py and tools/machinery.py."
     },
     {
       "name": "Mirror",
@@ -10219,15 +9777,8 @@
     },
     {
       "name": "EdgeFence",
-      "source": "custom/models/edge_fence.glb",
-      "output": "custom/pbr/models/EdgeFence.glb",
-      "triangles": 1088,
-      "source_vertices": 3264,
-      "output_vertices": 3264,
-      "surface_triangles": {
-        "brass": 384,
-        "steel": 704
-      }
+      "source": "custom/pbr/models/EdgeFence.glb",
+      "retained": "Painted geometry and PBR charts authored by tools/make_edge_fence.py and tools/painted_props.py."
     },
     {
       "name": "CrumblingFloor",

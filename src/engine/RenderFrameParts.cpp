@@ -345,7 +345,7 @@ void appendWardrobeMarker(
         },
         .size = { markerSize, markerSize },
         .color = { 1.0f, 1.0f, 1.0f, 1.0f },
-        // Perch the miniature on the brass crown at the top of the arches.
+        // The brass seat is centered on the beam joining the two arches.
         .baseElevation = static_cast<float>(cell.z) + 1.15f,
         .height = markerSize,
         .pickable = false,

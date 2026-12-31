@@ -229,6 +229,29 @@ void seekAllInFlight(
 
 } // namespace
 
+// Whether the heroes stand on the Ends, and still do, alive, once what moves has come to
+// rest. A gate that shuts on them a moment later makes it no win.
+bool GameplayLoop::wins(const Puzzle& puzzle, GameplaySession& session)
+{
+    if (!rules::isAtUnlockedEnd(puzzle, session.state()) || session.endRefused()) return false;
+    if (!session.moving() && !rules::hasPendingMotion(puzzle, session.state())) return true;
+
+    // A patrol or a ring of belts never rests. Most are around within this time.
+    constexpr float longestSeconds = 30.0f;
+    constexpr float stepSeconds = 0.25f;
+    GameplaySession ahead = session;
+    ahead.dropQueuedCommands();
+    GameplayPresentation unseen;
+    unseen.resetEntities(ahead.state());
+    for (float seconds = 0.0f; seconds < longestSeconds && !rules::anyPlayerDead(ahead.state()); seconds += stepSeconds) {
+        (void)advance(puzzle, ahead, unseen, {}, stepSeconds, After::GoOn);
+        if (!ahead.moving() && !rules::hasPendingMotion(puzzle, ahead.state())) break;
+    }
+    if (rules::isAtUnlockedEnd(puzzle, ahead.state())) return true;
+    session.refuseEnd();
+    return false;
+}
+
 float GameplayLoop::timeScale(const InputFrame& input)
 {
     return input.runSlowTimeDown ? config::slowTimeScale
@@ -242,6 +265,17 @@ GameplayLoop::UpdateResult GameplayLoop::update(
     const InputFrame& input,
     float dt,
     bool playingDraft)
+{
+    return advance(puzzle, session, presentation, input, dt, playingDraft ? After::NoteWin : After::StopAtWin);
+}
+
+GameplayLoop::UpdateResult GameplayLoop::advance(
+    const Puzzle& puzzle,
+    GameplaySession& session,
+    GameplayPresentation& presentation,
+    const InputFrame& input,
+    float dt,
+    After after)
 {
     session.setRunning(input.runDown || input.runSlowTimeDown);
     dt *= timeScale(input);
@@ -264,9 +298,10 @@ GameplayLoop::UpdateResult GameplayLoop::update(
             }
         }
     };
-    bool previouslySolved = rules::isAtUnlockedEnd(puzzle, session.state());
+    bool previouslySolved = after != After::GoOn && !session.endRefused() &&
+        rules::isAtUnlockedEnd(puzzle, session.state());
     // A restored checkpoint can already satisfy the current End layout.
-    if (!playingDraft && !session.moving() && rules::isAtUnlockedEnd(puzzle, session.state())) {
+    if (after == After::StopAtWin && !session.moving() && wins(puzzle, session)) {
         result.puzzleSolved = true;
         return result;
     }
@@ -408,14 +443,14 @@ GameplayLoop::UpdateResult GameplayLoop::update(
         // flight, so restore their exact samples before this frame is rendered.
         // This is required even when the completion consumed all remaining time.
         seekAllInFlight(session, presentation);
-        const bool solvedNow = rules::isAtUnlockedEnd(puzzle, session.state());
+        const bool solvedNow = after != After::GoOn && wins(puzzle, session);
         if (solvedNow && !previouslySolved && forwardCompletion) {
             result.sounds.push_back({ .sound = GameplaySound::PuzzleComplete,
                 .source = { .survivesWorldChange = true } });
         }
         previouslySolved = solvedNow;
         if (solvedNow) {
-            if (playingDraft) {
+            if (after == After::NoteWin) {
                 result.draftSolved = true;
             } else {
                 result.puzzleSolved = true;

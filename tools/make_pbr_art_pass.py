@@ -4,7 +4,8 @@
 Requires Pillow and numpy. Run from any directory. Vendor and procedural source
 models remain intact. Most models retain UV0, skinning, morphs and animation.
 The static biome kits instead fit seams and use painted UV0 for every map.
-Other models use UV1 for a shared surface atlas. Material assignment
+The painted cast remaps UV0 after surface selection, leaving its UV1 detail
+atlas and animation channels intact. Material assignment
 is art-directed in pbr_art_pass.json, rather than inferred from color brightness.
 """
 from __future__ import annotations
@@ -89,17 +90,6 @@ def make_maps(config):
         orm[region] = np.pad(packed, pad, mode="edge")
         detail_orm[region] = np.pad(detail, pad, mode="edge")
         emissive[region] = np.pad(e, pad, mode="edge")
-        if profile["name"] == "rubber":
-            # The conveyor belt's UV0 scrolls. Give it its own repeating maps
-            # so scrolling cannot traverse unrelated cells in the shared atlas.
-            # Flatten the edges of the height field before deriving this normal.
-            window = np.sin(np.linspace(0, np.pi, len(height))) ** 2
-            periodic = (height - np.median(height)) * window[:, None] * window[None, :]
-            by, bx = np.gradient(periodic)
-            b = np.stack((-bx * .8, -by * .8, np.ones_like(bx)), -1)
-            b /= np.linalg.norm(b, axis=-1, keepdims=True)
-            save_image(OUTPUT / "belt_normal.png", np.rint((b * .5 + .5) * 255).astype(np.uint8))
-            save_image(OUTPUT / "belt_orm.png", np.full_like(n, (255, 237, 0)))
     save_image(OUTPUT / "surface_normal.png", normal)
     save_image(OUTPUT / "surface_orm.png", orm)
     save_image(OUTPUT / "surface_detail_orm.png", detail_orm)
@@ -158,8 +148,6 @@ def surface_for(config, spec, material, mesh_name, uv, color, center, face_norma
         return "wood" if color[0] > color[2] * 1.3 else "paint" if color[1] > color[0] * 1.3 else "steel"
     if rule == "spring":
         return "steel" if color.max() - color.min() < 25 else "paint"
-    if rule == "conveyor":
-        return "rubber" if name == "threads" else "steel" if color.max() - color.min() < 25 else "paint"
     if rule == "mechanism":
         return "steel" if name == "Plate" else "paint"
     raise ValueError(f"Unreviewed surface rule: {rule}")
@@ -192,6 +180,13 @@ def preflight(config, manifest, include_legacy=False):
             source_document(spec)
     if not (OUTPUT / "surface_height_source.png").is_file():
         raise ValueError("Missing shared height source: custom/pbr/surface_height_source.png")
+    for spec in config["models"] + config.get("attachments", []):
+        if not spec.get("painted_cast"):
+            continue
+        import paint_cast
+        atlas = paint_cast.atlas(spec["name"])
+        if not (OUTPUT / atlas).is_file():
+            raise ValueError(f"Missing painted cast palette: custom/pbr/{atlas}")
     return definitions
 
 
@@ -201,6 +196,9 @@ def author_model(config, spec):
         return author(spec)
     source = source_document(spec)
     data = copy.deepcopy(source.data)
+    if spec.get("painted_cast"):
+        import paint_cast
+        paint_cast.prepare_slots(spec["name"], data)
     output = ASSETS / generated_output(spec)
     binary = bytearray()
     offsets = []
@@ -269,8 +267,7 @@ def author_model(config, spec):
             colors = palette_sample(image, face_uvs) if image else np.tile(np.array(pbr.get("baseColorFactor", [1, 1, 1, 1])[:3]) * 255, (len(faces), 1))
             low, span = pos.min(axis=0), np.maximum(np.ptp(pos, axis=0), 1e-6)
             lookup, sources, detail_uvs, tangents, new_indices = {}, [], [], [], []
-            belt = spec["surface_rule"] == "conveyor" and material.get("name") == "threads"
-            uv0_detail = belt or bool(spec.get("terrain_material"))
+            uv0_detail = bool(spec.get("terrain_material"))
             for face_index, face in enumerate(faces):
                 edge1, edge2 = pos[face[1]] - pos[face[0]], pos[face[2]] - pos[face[0]]
                 fn = np.cross(edge1, edge2)
@@ -308,6 +305,9 @@ def author_model(config, spec):
                     new_indices.append(lookup[key])
             ids = np.asarray(sources)
             output_vertices += len(ids)
+            if spec.get("painted_cast"):
+                arrays["TEXCOORD_0"] = paint_cast.albedo_uv(
+                    spec["name"], mesh["name"], material_index, pos, uvs, faces)
             for key, values in arrays.items():
                 if key not in {"TANGENT", "TEXCOORD_1"}:
                     attrs[key] = append(values[ids], source.data["accessors"][attrs[key]])
@@ -327,11 +327,8 @@ def author_model(config, spec):
         if spec.get("engine_tint"):
             pbr.pop("baseColorTexture", None)
             pbr["baseColorFactor"] = [1, 1, 1, 1]
-        belt = spec["surface_rule"] == "conveyor" and material.get("name") == "threads"
         nt, ot, uvset = normal_texture, orm_texture, 1
-        if belt:
-            nt, ot, uvset = texture("belt_normal.png", True), texture("belt_orm.png", True), 0
-        elif spec.get("terrain_material"):
+        if spec.get("terrain_material"):
             stem = spec["terrain_material"]
             nt, ot, uvset = texture(stem + "_normal.png", True), texture(stem + "_orm.png", True), 0
         # Existing artist maps are authoritative. The current inventory has none.
@@ -350,6 +347,8 @@ def author_model(config, spec):
         if "display" in material_profiles[index] and "emissiveTexture" not in material:
             material["emissiveTexture"] = {"index": emission_texture, "texCoord": 1}
             material["emissiveFactor"] = [.7, .7, .7]
+    if spec.get("painted_cast"):
+        paint_cast.finish(spec["name"], data, texture(paint_cast.atlas(spec["name"])))
     data.setdefault("asset", {})["generator"] = "Sokoban PBR art pass: tools/make_pbr_art_pass.py"
     write_glb(output, data, binary)
     return {"name": spec["name"], "source": spec["source"], "output": output.relative_to(ASSETS).as_posix(),

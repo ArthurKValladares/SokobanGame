@@ -27,9 +27,9 @@ def material(name):
             return "snow"
         if part.startswith("SandDrift"):
             return "sand"
-        if part.startswith(tuple(biome_details.FENCES)):
+        if part.startswith(("FencePost", "FenceSlats", *biome_details.FENCES)):
             return "fence"
-        if part.startswith(tuple(biome_details.RAMPS)):
+        if part.startswith((*biome_details.RAMPS, *biome_details.RUIN_RAMPS)):
             return "land"
     raise ValueError(f"No painted biome material for {name}")
 

@@ -294,6 +294,9 @@ void testEdgeControlsRetainAuthoredPlacementAndEnergyMaterials()
     CHECK(tileThumbnails::buildBakeFrame(
         TileType::End, testManifest(), testSettings()).tiles.back().effect ==
         RenderSurfaceEffect::PlateEnergy);
+    const auto lift = tileThumbnails::buildBakeFrame(TileType::Elevator, manifest, settings).tiles.back();
+    CHECK(lift.effect == RenderSurfaceEffect::PlateEnergy);
+    CHECK(xyz(lift.color) == Puzzle::Elevator {}.color);
     CHECK(tileThumbnails::assetPathFor(TileType::ButtonNorth) ==
         "custom/thumbnails/tile_button.png");
     CHECK(tileThumbnails::assetPathFor(TileType::ButtonEast) ==
@@ -714,6 +717,17 @@ void testBakeFrameContainsOnlyTheSubject()
         const float ladderOffset = definition.type == TileType::Ladder ? 0.38f : 0.0f;
         CHECK(std::abs(midY - (centre + 0.5f + edge.y * 0.5f + ladderOffset)) < 0.001f);
         CHECK(std::abs(subject.baseElevation) < 0.001f);
+        if (tileTypeIsPlayerStart(definition.type)) {
+            const auto hero = characterForStartTile(definition.type, CharacterType::Lorekeeper);
+            CHECK(subject.model == testManifest().characterModel(hero));
+        }
+        if (const auto character = wardrobeCharacterForTile(definition.type)) {
+            const auto& marker = frame.tiles.front();
+            CHECK(marker.model == testManifest().characterModel(*character));
+            CHECK(std::abs(marker.baseElevation - subject.baseElevation - 1.15f) < 0.001f);
+            CHECK(std::abs(marker.position.x + marker.size.x * 0.5f - midX) < 0.001f);
+            CHECK(std::abs(marker.position.y + marker.size.y * 0.5f - midY) < 0.001f);
+        }
     }
 }
 
@@ -790,19 +804,25 @@ void testEnemyGateBakesDistinctFramedEnergyAndFadesInGameplay()
         TileType::EnemyGate, testManifest(), testSettings());
     CHECK(std::ranges::count_if(frame.tiles, [](const auto& tile) {
         return tile.effect == RenderSurfaceEffect::EnemyGateEnergy;
-    }) == 2);
+    }) == 1);
     const auto energy = std::ranges::find_if(frame.tiles, [](const auto& tile) {
         return tile.effect == RenderSurfaceEffect::EnemyGateEnergy;
     });
     CHECK(energy != frame.tiles.end());
     CHECK(energy->color.x == enemyGateColor.x && energy->color.z == enemyGateColor.z);
-    CHECK(frame.tiles.back().effect == RenderSurfaceEffect::Standard);
-    CHECK(frame.tiles.back().color.x < 0.1f); // dark cage, rather than colored rails
+    CHECK(energy == frame.tiles.begin()); // Effect lights read the shell first.
+    CHECK(std::ranges::count_if(frame.tiles, [](const auto& tile) {
+        return tile.effect == RenderSurfaceEffect::GateEnergy &&
+            tile.color.x == enemyGateColor.x && tile.color.z == enemyGateColor.z &&
+            std::min({ tile.size.x, tile.size.y, tile.height }) < 0.05f;
+    }) == config::gateOpenFrameTileCount);
     PreparedRenderScene scene;
     IsoScenePreparer {}.prepare(frame, { 800, 600 }, scene);
-    CHECK(std::ranges::any_of(scene.isoFaces, [](const auto& face) {
-        return face.material == PreparedSurfaceMaterial::EnemyGateEnergy;
-    }));
+    // Only the lid of the field carries the skull. The rails and four side
+    // faces must leave a clear view of the End inside the gate.
+    CHECK(std::ranges::count_if(scene.isoFaces, [](const auto& face) {
+        return face.material == PreparedSurfaceMaterial::EnemyGateEnergy && face.normal.z > 0.5f;
+    }) == 1);
     CHECK(!scene.translucentFaceIndices.empty());
 
     const auto definition = Puzzle::parseDefinition({
@@ -990,8 +1010,7 @@ void testSubjectMatchesTheTileTheEditorDraws()
             continue;
         }
         if (tileTypeIsGate(definition.type)) {
-            CHECK(subject.effect == (definition.type == TileType::EnemyGate
-                ? RenderSurfaceEffect::Standard : RenderSurfaceEffect::GateEnergy));
+            CHECK(subject.effect == RenderSurfaceEffect::GateEnergy);
             continue;
         }
         if (definition.type == TileType::MinecartGate) {
@@ -1426,6 +1445,7 @@ void testPistonsFaceTheirWorkingCellsInThumbnailsAndMaker()
         CHECK(thumbnail != baked.tiles.end());
         if (thumbnail != baked.tiles.end()) {
             CHECK(thumbnail->modelRotationQuarterTurns == rotations[index]);
+            CHECK(thumbnail->effect == RenderSurfaceEffect::PlateEnergy);
             CHECK(thumbnail->height == 1.0f);
         }
         PuzzleEditor editor;
@@ -1441,6 +1461,7 @@ void testPistonsFaceTheirWorkingCellsInThumbnailsAndMaker()
         CHECK(visual != frame.tiles.end());
         if (visual != frame.tiles.end()) {
             CHECK(visual->modelRotationQuarterTurns == rotations[index]);
+            CHECK(visual->effect == RenderSurfaceEffect::PlateEnergy);
             CHECK(visual->color == Vec4({ linkColor.x, linkColor.y, linkColor.z, 1.0f }));
             CHECK(visual->pickable && visual->interactionOutline);
         }
@@ -1522,6 +1543,7 @@ void testPistonHeadAndShaftFollowRecordedExtensionAndUndo()
             PreparedRenderScene scene;
             IsoScenePreparer {}.prepare(frame, { 800, 600 }, scene);
             for (const auto part : { base, head, rod }) {
+                CHECK(part->effect == RenderSurfaceEffect::PlateEnergy);
                 const auto slot = static_cast<std::size_t>(part - frame.tiles.begin());
                 CHECK(std::ranges::find(scene.shadowModelIndices, slot) != scene.shadowModelIndices.end());
             }

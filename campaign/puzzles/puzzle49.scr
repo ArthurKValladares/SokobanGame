@@ -1,4 +1,4 @@
-@groundsplat {"base":"GroundGrass","color":[0.25,0.75,0.3499999940395355],"detail":"GroundRock","mask":"GroundSplatMap","name":"Ground"}
+@groundsplat {"base":"GroundGrass","body":"boulders","color":[0.25,0.75,0.3499999940395355],"detail":"GroundRock","mask":"GroundSplatMap","name":"Ground"}
 @islands {"placed":[{"at":[27.0,-17.5,-41.8125],"key":1845225060,"kind":2,"scale":1.0,"turn":59.0},{"at":[-13.5625,-26.75,-45.875],"key":3213842883,"kind":1,"scale":0.96875,"turn":334.0}],"seed":458006338}
 @portal {"cell":[1,0,2],"color":[0.2435086965560913,0.12000000476837158,1.0]}
 @portal {"cell":[9,3,2],"color":[0.2435086965560913,0.12000000476837158,1.0]}

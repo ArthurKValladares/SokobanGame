@@ -143,49 +143,68 @@ vec4 mirrorBeam()
     return vec4(color, clamp(alpha, 0.0, 1.0));
 }
 
+// One enamel seal on the upper face. Distances are in units of the lid
+// so the eye sockets and the gaps between the teeth survive a distant view.
+float gateSkull(vec2 p)
+{
+    float aa = max(fwidth(p.x), fwidth(p.y)) * 0.65;
+    float dome = (length((p - vec2(0.0, 0.065)) / vec2(0.218, 0.264)) - 1.0) * 0.24;
+    float jaw = max(abs(p.x) - 0.135, abs(p.y + 0.20) - 0.119);
+    float eye = length(vec2(abs(p.x) - 0.089, (p.y - 0.046) * 0.86)) - 0.056;
+    float nose = max(abs(p.x) + 0.56 * (p.y + 0.087) - 0.022, abs(p.y + 0.087) - 0.046);
+    float teeth = max(p.y + 0.215, abs(mod(p.x + 0.035, 0.07) - 0.035) - 0.010);
+    float silhouette = min(dome, jaw);
+    return 1.0 - smoothstep(-aa, aa, max(silhouette, -min(min(eye, nose), teeth)));
+}
+
+vec4 gateField()
+{
+    vec2 uv = vec2(inFaceCoordU, inFaceCoordV);
+    vec2 size = draw.passData[1].xy;
+    vec2 inset = min(uv, 1.0 - uv);
+    vec3 tint = draw.color.rgb;
+    // Richer shadows on the outer lip help a yellow link read on snow.
+    vec3 pigment = tint * tint;
+    float pulse = 0.96 + 0.04 * sin(draw.materialOptions.w * 2.1);
+    if (min(size.x, size.y) < 0.5) {
+        float across = size.x < size.y ? inset.x : inset.y;
+        float aa = min(fwidth(across) * 0.40, 0.22);
+        float thread = smoothstep(0.245 - aa, 0.33 + aa, across);
+        vec3 hot = pigment * 1.25 + vec3(0.53, 0.44, 0.36);
+        vec3 lip = pigment * 0.11 + vec3(0.018, 0.007, 0.015);
+        return vec4(mix(lip, hot * pulse, thread), draw.color.a);
+    }
+
+    bool lid = inNormal.z > 0.5;
+    bool enemy = draw.passData[0].w < -1.5;
+    float edge = min(inset.x, inset.y);
+    float rim = 1.0 - smoothstep(0.01, 0.17, edge);
+    float node = 1.0 - smoothstep(0.024, 0.064, length(inset - 0.02));
+    vec3 color = pigment * (0.78 + 0.38 * rim);
+    // A clear window onto the goal, including through the magenta walls.
+    float alpha = lid ? 1.0 : (enemy ? 0.052 : 0.26);
+    if (enemy && lid) {
+        // Leave a window at the front for the goal. Deepen the enamel
+        // behind the skull so a rear rail cannot bisect it in projection.
+        float skull = gateSkull(vec2(uv.x - 0.5, (0.375 - uv.y) * 1.25));
+        vec3 plum = vec3(0.235, 0.007, 0.073) * (1.06 - 0.68 * rim);
+        color = mix(plum, vec3(1.48, 0.29, 0.62) * pulse, skull);
+        alpha = mix(1.23 - 0.67 * smoothstep(0.53, 0.96, uv.y), 1.25, skull);
+    } else {
+        alpha += (enemy ? 0.24 : 0.92) * rim;
+    }
+    color = mix(color, tint * 1.35 + vec3(0.78), node);
+    alpha = mix(alpha, enemy ? 1.2 : 5.8, node);
+    return vec4(color, min(draw.color.a * alpha, 1.0));
+}
+
 void main()
 {
-    // Enemy gates share the energy pass, with a separate material selector.
-    // World-cell coordinates keep every vertical emblem upright, regardless
-    // of the cube face's winding or which side the camera sees.
-    if (draw.passData[0].w < -1.5) {
-        vec2 facePosition = abs(inNormal.z) > 0.5
-            ? vec2(inWorldPosition.x, -inWorldPosition.y)
-            : vec2(abs(inNormal.x) > 0.5 ? inWorldPosition.y : inWorldPosition.x,
-                inWorldPosition.z);
-        vec2 p = fract(facePosition) - 0.5;
-        float time = draw.materialOptions.w;
-        float aa = max(fwidth(p.x), fwidth(p.y)) * 1.4;
-        float dome = length((p - vec2(0.0, 0.055)) / vec2(0.25, 0.265)) - 1.0;
-        float jaw = max(abs(p.x) - 0.17, abs(p.y + 0.16) - 0.13);
-        float skull = max(1.0 - smoothstep(-aa * 4.0, aa * 4.0, dome),
-            1.0 - smoothstep(-aa, aa, jaw));
-        float eye = min(length((p - vec2(-0.105, 0.06)) / vec2(0.066, 0.075)),
-            length((p - vec2(0.105, 0.06)) / vec2(0.066, 0.075)));
-        float holes = 1.0 - smoothstep(0.88, 1.08, eye);
-        float nose = 1.0 - smoothstep(0.0, aa,
-            max(abs(p.x) + (p.y + 0.08) * 0.45 - 0.032, abs(p.y + 0.08) - 0.04));
-        float teeth = (1.0 - smoothstep(0.0, aa, abs(p.y + 0.24) - 0.045)) *
-            (1.0 - smoothstep(0.013, 0.023, abs(mod(p.x + 0.03, 0.06) - 0.03)));
-        skull *= 1.0 - max(max(holes, nose), teeth);
-        float radius = length(p);
-        float angle = atan(p.y, p.x);
-        float cloud = energyCloud(vec3(p * 5.5, time * 0.25));
-        float swirl = 0.5 + 0.5 * sin(radius * 36.0 - time * 2.0 + angle * 3.0 + cloud * 3.0);
-        float sealDistance = (radius - 0.36) / 0.018;
-        float seal = exp(-(sealDistance * sealDistance));
-        vec2 corner = abs(p);
-        float thorns = smoothstep(0.35, 0.39, corner.x + corner.y * 0.22) *
-            smoothstep(0.19, 0.32, corner.y);
-        float body = 0.62 + cloud * 0.32 + swirl * 0.10;
-        vec3 color = draw.color.rgb * (body + seal * 0.35);
-        color = mix(color, vec3(1.55, 0.20, 1.0), skull * 0.85);
-        color = mix(color, vec3(0.045, 0.008, 0.055), thorns * 0.95);
-        outColor = vec4(color, draw.color.a * (0.86 + cloud * 0.14));
+    // Each selector is constant for the entire draw.
+    if (draw.passData[0].w < -0.5) {
+        outColor = gateField();
         return;
     }
-    // Positive selects beam ribbons, negative preserves gate shutters, and
-    // ghost models keep zero. Linked auras have their separate selector.
     if (draw.passData[0].w > 0.5) {
         outColor = mirrorBeam();
         if (outColor.a < 0.0015) {
@@ -249,27 +268,6 @@ void main()
             0.0,
             1.0);
         outColor = vec4(auraColor, alpha);
-        return;
-    }
-
-    if (draw.passData[0].w < -0.5) {
-        float pulse = 0.5 + 0.5 * sin(
-            draw.materialOptions.w * draw.gridColor.z +
-            gl_FragCoord.x * 0.018 + gl_FragCoord.y * 0.013);
-        float scanWave = 0.5 + 0.5 * sin(
-            gl_FragCoord.y * draw.shadowOptions.x -
-            draw.materialOptions.w * draw.shadowOptions.y);
-        float pulseScale = mix(1.0 - draw.gridColor.w,
-            1.0 + draw.gridColor.w, pulse);
-        float scanScale = mix(1.0 - draw.shadowOptions.z,
-            1.0 + draw.shadowOptions.z, scanWave);
-        outColor = vec4(draw.color.rgb * textureTint *
-            (detail * pulseScale * scanScale + rim),
-            // The boost may lift a faint surface, never past opaque: the
-            // scene target is floating point and blends an alpha above one
-            // by subtracting the background.
-            min(draw.color.a *
-                clamp(0.78 + rim * 0.18 + pulse * 0.12, 0.0, 1.25), 1.0));
         return;
     }
 

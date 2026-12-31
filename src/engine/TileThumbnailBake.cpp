@@ -69,6 +69,17 @@ RenderFrameData buildBakeFrame(
         frame.cameraYawDegrees = 45.0f;
         frame.cameraPitchDegrees = 55.0f;
     }
+    if (tileTypeIsWardrobe(tile)) {
+        // Show the opening through each arch, with the figure between
+        // them and both directions still visible on the carpet.
+        frame.cameraYawDegrees = -10.0f;
+        frame.cameraPitchDegrees = 42.0f;
+    }
+    if (tile == TileType::Player) {
+        // The Maker uses the generic start for the overworld. The Paladin
+        // has a separate start tile in the puzzle palette.
+        subject.model = manifest.characterModel(CharacterType::Lorekeeper);
+    }
     if (tileTypeIsPlayerStart(tile) || tile == TileType::Enemy) {
         subject.animation = renderFrameParts::animationFor(animations, manifest,
             tile == TileType::Enemy
@@ -120,7 +131,9 @@ RenderFrameData buildBakeFrame(
                 animations,
                 AnimationUse::ThumbnailPlayerIdle,
                 0.0f);
-            frame.tiles.back().baseElevation = 1.15f;
+            // Move the marker to the studio floor with the booth, keeping
+            // the same height above its crossbeam as in play.
+            frame.tiles.back().baseElevation -= static_cast<float>(subject.cell.z);
         }
         frame.tiles.push_back(subject);
     }

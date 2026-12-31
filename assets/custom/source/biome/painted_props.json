@@ -1,0 +1,16 @@
+{
+  "generator": "Built-in ImageGen",
+  "output": "custom/pbr/machinery/props_albedo.png",
+  "references": [
+    "out/style-review/polish/stars.png",
+    "out/style-review/polish/props.png",
+    "out/style-review/polish/wardrobe-b.png"
+  ],
+  "prompt": [
+    "Use case: stylized-concept, production diffuse texture atlas for original fantasy 3D game models. Create a SQUARE full bleed flat albedo sheet: EXACTLY 4 equal columns and EXACTLY 4 equal rows of square material swatches, 16 cells in all, hard transitions at 25%, 50%, 75% both ways. Pure straight overhead material surfaces. Each fills its square right to edges. NO symbols, NO objects, NO labels, NO gaps, NO gutters, NO borders, NO rounded corners, NO perspective. The reference images are color and painterly brushwork guides ONLY, do not reproduce the actual objects, stars, lettering, figures or arches. Every square should be fully filled with those gorgeous hand-painted strokes. Velvety smooth gouache with a few visible medium broad facets of lighter or darker paint, restrained tonal variation, no photographic grain or noise or hard lines. ",
+    "ROW ONE from left to right: 1) The lime green gemstone color inside the green star of reference one top middle, abstract luminous yellow-green center fading into medium grass-green edges. 2) cool milky white pearl like the inset of the solved white star, with a faint lavender tint at the edges. 3) deep muted smoky dark plum-gray glass like the third row locked star center. 4) bright light icy cyan. Just show the surface inside the jewel: luminous softly brushed abstract color, subtle radiating tonal strokes, no star or gem outline, no patterns. ",
+    "ROW TWO from left to right: 1) light creamy golden ivory parchment like the open book in reference two, blank. 2) sand brown tan light ochre like pale ink on that book. 3) deep dark teal green bookbinding leather. 4) rich vermilion crimson red felt as in the runner of reference three, pure unpatterned. ",
+    "ROW THREE from left to right: 1) aged warm sienna brown saddle leather. 2) dark midnight navy blue almost charcoal soft leather. 3) warm reddish chestnut midtone polished wood with gently flowing horizontal grain in a single plank, match arches of reference three. 4) pale honey blonde sand-colored birchwood horizontal grain.",
+    "ROW FOUR from left to right: 1) bright warm amber yellow dyed cloth as in yellow chevrons on red carpet, pure single color. 2) satin antique golden brass, softly mottled, in the sunny middle gold of guards in reference three. 3) sunlit light warm copper orange reddish chestnut timber with horizontal brushstrokes in gentle strips, single piece. 4) dark wine red velvet. Treat every area as a close cropped area of a single material. ALL CELLS are just flat painted colors with beautiful understated hand brushed texture, no motifs of any kind. No shapes in the paint, no vignettes, no edge lights or shadows."
+  ]
+}

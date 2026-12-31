@@ -2789,6 +2789,7 @@ void testLockPlateRendersUnderOccupantsAndDimsWhenDisabled()
     const auto enabledPlate = plate(enabled);
     CHECK(enabledPlate != enabled.tiles.end());
     if (enabledPlate != enabled.tiles.end()) {
+        CHECK(enabledPlate->effect == RenderSurfaceEffect::PlateEnergy);
         CHECK(near(enabledPlate->color.x, color.x));
         CHECK(near(enabledPlate->height, config::rotatorPlateHeight));
     }
@@ -2797,6 +2798,7 @@ void testLockPlateRendersUnderOccupantsAndDimsWhenDisabled()
     const auto disabledPlate = plate(disabled);
     CHECK(disabledPlate != disabled.tiles.end());
     if (disabledPlate != disabled.tiles.end()) {
+        CHECK(disabledPlate->effect == RenderSurfaceEffect::PlateEnergy);
         CHECK(near(disabledPlate->color.x, color.x * 0.45f));
     }
     PuzzleEditor editor;
@@ -2810,6 +2812,7 @@ void testLockPlateRendersUnderOccupantsAndDimsWhenDisabled()
     const auto editorPlate = plate(editorFrame);
     CHECK(editorPlate != editorFrame.tiles.end());
     if (editorPlate != editorFrame.tiles.end()) {
+        CHECK(editorPlate->effect == RenderSurfaceEffect::PlateEnergy);
         CHECK(near(editorPlate->color.x, color.x));
         CHECK(near(editorPlate->size.x, config::rotatorPlateWidthDepth));
     }
@@ -2861,6 +2864,8 @@ void testRotatorPlateSpinsWithTheUnitItTurns()
         return tile.model == manifest.modelForTile(TileType::RotatorClockwise);
     }));
     if (idleGear != idleFrame.tiles.end() && idleIcon != idleFrame.tiles.end()) {
+        CHECK(idleGear->effect == RenderSurfaceEffect::PlateEnergy);
+        CHECK(idleIcon->effect == RenderSurfaceEffect::PlateEnergy);
         CHECK(near(idleGear->color.x,
             rotatorColor.x * config::rotatorIdleBrightness));
         CHECK(near(idleGear->modelRotationOffsetRadians, 0.0f));
@@ -2930,7 +2935,7 @@ void testRotatorPlateSpinsWithTheUnitItTurns()
         pressedRock->modelRotationQuarterTurns == 1 &&
         near(pressedRock->modelRotationOffsetRadians, 0.0f));
 
-    // The editor draws the whole plate in the rotator's link color.
+    // The editor draws the complete model with link color on its arrow.
     PuzzleEditor editor;
     editor.newDocument(4, 2, false);
     editor.setActiveLinkColor(rotatorColor);
@@ -2948,6 +2953,7 @@ void testRotatorPlateSpinsWithTheUnitItTurns()
                     manifest.modelForTile(TileType::RotatorCounterClockwise);
         });
     CHECK(editorPlate != editorFrame.tiles.end() &&
+        editorPlate->effect == RenderSurfaceEffect::PlateEnergy &&
         near(editorPlate->color.x, rotatorColor.x) &&
         near(editorPlate->size.x, config::rotatorPlateWidthDepth));
     const auto editorPressure = std::ranges::find_if(editorFrame.tiles,
@@ -3165,7 +3171,8 @@ void testElevatorSurfaceCarriesItsRider()
         CHECK(near(platform.position.x, 4.0f));
         CHECK(near(platform.size.x, 1.0f));
         CHECK(platform.cell == (GridPosition3 { 4, 0, 1 }));
-        CHECK(platform.color.z > platform.color.x);
+        CHECK(platform.effect == RenderSurfaceEffect::PlateEnergy);
+        CHECK(xyz(platform.color) == elevatorColor);
     }
 
     const GameState arrived = rules::activate(puzzleBoard, start).value_or(start);
@@ -3804,7 +3811,7 @@ void testEditorLinkColorPreviewTintsSceneByGroupAndScope()
         checkTiles(linkedRock, Effect::LinkedObjectAura, objectColor);
         checkTiles(gate, Effect::GateEnergy, deviceColor);
         checkTiles(otherGate, Effect::GateEnergy, otherColor);
-        checkTiles(rotator, Effect::Standard, deviceColor);
+        checkTiles(rotator, Effect::PlateEnergy, deviceColor);
 
         const auto gateSpark = [](const auto& particle) {
             return particle.position.x > 2.0f && particle.position.x < 3.0f;

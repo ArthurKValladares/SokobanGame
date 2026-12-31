@@ -43,6 +43,16 @@ FENCE_GRID = (4, 3)
 LAND_GRID = (8, len(RAMPS))
 INSET = 1/8
 
+# Reuse existing paint cells in land_* for the four original Blender kits.
+# Each source ramp chooses (paint family, column) in the shared atlas above.
+# Keep the fallen leaves in straw and ochre, distinct from upright grass.
+RUIN_RAMPS = {
+    "Pebbles": (("DryStone", 4), ("DryStone", 0), ("DryStone", 7), ("DryStone", 1)),
+    "Moss": (("Reeds", 2), ("DryStone", 6), ("Hedge", 3), ("DryStone", 6)),
+    "Grass": (("Tufts", 3), ("Reeds", 2), ("Tufts", 3)),
+    "Leaves": (("Reeds", 4), ("Reeds", 5), ("Tufts", 3)),
+}
+
 
 def field(sheet, index, size):
     """Sample the interior of a painted panel, clear of adjacent swatches."""
@@ -59,7 +69,7 @@ def encode_chart(rgb, profile):
     return [a[64:-64, 64:-64][::-1].copy() for a in encode(padded, profile)]
 
 
-def publish(stem, charts, grid, cell):
+def publish(stem, charts, grid, cell, directory=MAPS):
     columns, rows = grid
     margin = int(INSET * cell)
     output = np.empty((3, rows*cell, columns*cell, 3), dtype=np.uint8)
@@ -77,7 +87,7 @@ def publish(stem, charts, grid, cell):
             np.stack([rgb, normal, orm]), ((0, 0), (margin, margin), (margin, margin), (0, 0)), mode="edge")
     assert count == columns * rows
     for suffix, a in zip(("albedo", "normal", "orm"), output):
-        save_image(MAPS / f"{stem}_{suffix}.png", a)
+        save_image(directory / f"{stem}_{suffix}.png", a)
 
 
 def fence_swatches(sheet, size):
@@ -169,9 +179,89 @@ def fence_uv(family, uv):
     return place(result, slots, FENCE_GRID)
 
 
+def retaining_uv(key, pos, ids, uv):
+    """Keep the carpenter's grain direction, including the broken slats."""
+    x, h, z = pos[ids].transpose(2, 0, 1)
+    post = key.startswith("FencePost")
+    if post and (uv[..., 0] == 0).any():
+        # Only the iron primitive contains nails with uncharted (0, 0)
+        # corners. Project both collars and nail heads onto hammered iron.
+        u = .5 + 7.1*x + 1.9*z
+        v = .5 + .54*(h - .47) - 3.3*z + .48*x
+        return place(np.stack((u, v), axis=-1), np.full(len(ids), 6), FENCE_GRID)
+
+    # Undo make_fence_models.swatch_uv. The last band holds every cut end.
+    strip = (1 - uv[..., 1])*8
+    band = strip.mean(1).astype(int)
+    along = (uv[..., 0] - .035)/.93
+    across = (strip - band[:, None] - .16)/.68
+    # Shift and mirror the knot along successive boards, putting the warm
+    # streak just under the top bevel. Tilt V across the narrow top face
+    # where the source assigned the same v to both edges of the plank.
+    u = np.where((band % 2)[:, None], 1-along, along)
+    u = .81*u + .04 + .015*band[:, None]
+    v = .87 - .76*across + (0 if post else 2.2*z)
+    cut = band == 7
+    if post:
+        u[cut] = .5 + 10*x[cut]
+        v[cut] = .5 + 10*z[cut]
+    else:
+        # Keep the cut, including splintered ends, in one patch of end
+        # grain per rail. Rail spacings come from make_fence_models.
+        center = .1775 + .195*np.rint((h[cut] - .1775)/.195)
+        u[cut] = .5 + 13*z[cut]
+        v[cut] = .5 - 4.5*(h[cut] - center)
+    return place(np.stack((u, v), axis=-1), np.where(cut, 2, 1), FENCE_GRID)
+
+
+def island_u(pos, ids):
+    """Use the full width of a paint cell per blade, pebble or leaf."""
+    # The sculpted parts are disconnected. Give each a full brush field,
+    # even a tiny leaf, without depending on the Blender vertex ordering.
+    root = np.arange(len(pos))
+    while True:
+        near = root.copy()
+        np.minimum.at(near, ids, root[ids].min(1)[:, None])
+        if np.array_equal(near, root):
+            break
+        root = near[near]
+    x, h, z = pos.T
+    projection = x - .33*z + .09*h
+    lo, hi = projection.copy(), projection.copy()
+    np.minimum.at(lo, root, projection)
+    np.maximum.at(hi, root, projection)
+    return .08 + .84*(projection - lo[root])/(hi[root] - lo[root])
+
+
+def ruin_uv(family, pos, ids, uv):
+    x, h, z = pos[ids].transpose(2, 0, 1)
+    if family == "Moss":
+        # Let the brush span neighboring cushions. Too much of the height
+        # ramp here picks out every little dome as a separate bead.
+        u = .5 + .64*x + .29*z + .08*h
+        v = .47 + .24*uv[..., 1] + .16*z - .29*x
+    else:
+        # Preserve the height ramp and the leaf's lighter raised midrib.
+        # The small oblique term gives flat undersides a real tangent frame.
+        u = island_u(pos, ids)[ids]
+        v = uv[..., 1] + .037*z + .016*x
+        if family == "Pebbles":
+            v = .16 + .82*v
+    cells = np.array([tuple(RAMPS).index(row)*LAND_GRID[0] + col
+                      for row, col in RUIN_RAMPS[family]])
+    col = (uv[..., 0]*8).astype(int)
+    assert (col == col[:, :1]).all()
+    return place(np.stack((u, v), axis=-1), cells[col[:, 0]], LAND_GRID)
+
+
 def prepare(name, pos, normals, ids, original):
     key = name.removeprefix("TileDecoration")
     uv = original[ids].astype(float)
+    if key.startswith(("FencePost", "FenceSlats")):
+        return retaining_uv(key, pos, ids, uv)
+    for family in RUIN_RAMPS:
+        if key.startswith(family):
+            return ruin_uv(family, pos, ids, uv)
     for family in FENCES:
         if key.startswith(family):
             if family == "Wattle" and "Section" in key:

@@ -42,6 +42,8 @@ PROFILES = {
     "grass": (5.0, .94, .035, .10, 10, .72),
     "sand": (8.0, .92, .03, .06, 14, .72),
     "soil": (12.0, .90, .05, .12, 12, .72),
+    # Sealed timber on props. Keep the brush marks shallower than ground relief.
+    "wood": (4.5, .82, .025, .045, 12, .70),
     "gravel": (16.0, .88, .06, .16, 10, .72),
     "rock": (16.0, .86, .07, .14, 16, .72),
     "snow": (6.0, .80, .04, .05, 16, .72),

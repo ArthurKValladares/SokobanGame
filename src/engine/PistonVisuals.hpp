@@ -53,6 +53,7 @@ inline void appendPistonVisual(
         .interactionOutline = true,
         .model = parts ? parts->base : manifest.modelForTile(tile),
         .modelRotationQuarterTurns = turns,
+        .effect = RenderSurfaceEffect::PlateEnergy,
     };
     frame.tiles.push_back(base);
     if (!parts) return;

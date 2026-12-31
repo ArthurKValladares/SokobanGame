@@ -20,20 +20,20 @@ local recovery files and are ignored; committed revisions remain in Git history.
 
 | Model family | Registered models | Authoring owner |
 | --- | ---: | --- |
-| Generated PBR variants outside the biome kits | 178 | Canonical sources and surface rules in `tools/pbr_art_pass.json` and `tools/make_pbr_art_pass.py` |
-| Biome walls, fences and land decorations | 488 | The `biome` rule in `tools/make_pbr_art_pass.py` calls `tools/biome_art.py` for 256 walls, 40 fences and 192 decorations |
+| Generated PBR variants outside the biome kits | 71 | Canonical sources and surface rules in `tools/pbr_art_pass.json` and `tools/make_pbr_art_pass.py` |
+| Turret, conveyor, handcar, three rails and movable ice | 7 | [Painted machinery and movable ice](#painted-machinery-and-movable-ice) |
+| Elevator platform, lock plate, pistons and rotators with their moving parts | 15 | [Painted machinery and movable ice](#painted-machinery-and-movable-ice) |
+| Biome walls, fences and land decorations | 560 | The `biome` rule in `tools/make_pbr_art_pass.py` calls `tools/biome_art.py` for 256 walls, 48 fences and 256 decorations |
 | Free-standing scenery | 168 | `tools/make_scenery_models.py` and `tools/paint_scenery_atlas.py`. The canyon hoodoo and basalt steps use the sandstone and basalt wall maps. |
 | Native modular ground | 240 | `assets/custom/source/ground_modules.blend`; normal export through `tools/sculpt_ground_shoulders.py` |
 | Native cliff walls | 12 | `assets/custom/source/cliff_walls.blend`; Blender export and `tools/finalize_cliff_gltf.py` |
-| Tile decorations | 64 | `assets/custom/source/tile_decorations.blend`; `tools/make_tile_decorations.py` and `tools/update_tile_decorations.py` |
 | Underwater decorations | 72 | `tools/make_underwater_decorations.py` (saves `assets/custom/source/underwater_decorations.blend`); shared maps from `tools/paint_underwater_atlas.py` in `assets/custom/pbr/underwater_decorations/` |
-| Modular fences | 8 | `tools/make_fence_models.py` |
 | Quarry-marble stone walls | 8 | `assets/custom/source/stone_walls.blend`; `tools/make_wall_marble_pbr.py` and `tools/finalize_wall_marble_gltf.py` |
 | Energy plates and activation components | 11 | Native PBR and emissive materials from `tools/make_energy_plate_models.py` |
-| Wardrobe | 1 | Native materials from `tools/make_wardrobe_model.mjs` |
+| Wardrobe, lectern, ladder and gameplay edge fence | 4 | [Painted props and characters](#painted-props-and-characters) |
 | Stone | 1 | Artist-painted `assets/custom/source/chunky_boulder.blend` |
 | Round Rock | 1 | Artist-painted `assets/custom/models/round_rock.glb` |
-| Lorekeeper, Paladin, Thief, Druid, Ranger, Cleric and Engineer | 7 | Vendor-authored skinned characters with their original materials |
+| Lorekeeper, Paladin, Thief, Druid, Ranger, Cleric and Engineer | 7 | Vendor rigs with painted finishes from `tools/paint_cast.py` |
 | Force Push, Rotator and Prism pickups | 3 | Geometry and materials from `tools/make_powerup_models.py` |
 | Puzzle selectors | 6 | `tools/make_puzzle_selector_models.py` |
 | Beam emitters, plain and in crystal, and unpowered variants | 24 | `tools/make_beam_emitter_model.py` |
@@ -46,9 +46,8 @@ local recovery files and are ignored; committed revisions remain in Git history.
 | Background islands | 208 | `tools/make_background_islands.py` (16) and `tools/make_background_island_biomes.py` (192); painted by the vertex, no PBR maps |
 | Animation reference rigs | 3 | Vendor animation libraries; neutral preview materials |
 
-The generated group includes BricksA, Glass, Conveyor, Turret, Knight, Witch,
-Bard, Barbarian, furniture and props, rotators, LockPlate, Lectern, Ladder,
-minecart pieces and ElevatorPlatform. Their active paths are
+The generated group includes BricksA, Knight, Witch, Bard, Barbarian,
+furniture and props. Their active paths are
 `custom/pbr/models/<name>.glb`. The generated axe belongs explicitly to
 `Barbarian` attachment slot 0; publication preserves its node and transform.
 
@@ -72,17 +71,135 @@ excludes them. Explicit legacy generation creates distinctly named, unregistered
 native entries. Existing `custom/pbr/models/GroundRockNN.glb` reference artifacts
 remain separate because native-ground migration audits use them as inputs.
 
+## Painted props and characters
+
+Run these from the repository root to rebuild the live models.
+
+```powershell
+python tools/make_wardrobe_model.py
+python tools/make_lectern_model.py
+python tools/make_puzzle_selector_models.py
+python tools/make_ladder_model.py
+python tools/make_edge_fence.py
+python tools/make_powerup_models.py
+```
+
+`tools/painted_props.py` uses `custom/pbr/machinery/props_albedo.png` on UV0
+and the corresponding surface normal and packed maps on UV1. The swatches
+share their tangent frame. The wardrobe and lectern use the same chestnut
+as the wooden machines in `fittings_*`. On the wardrobe each arch carries
+one continuous grain along the bend. Its bevels share the adjoining normals
+so the highlights come from the scene lighting.
+The wardrobe's brass mount is centered over the carpet at 1.15 tile units.
+`appendWardrobeMarker` draws the current destination rig on top in gameplay,
+the editor and the thumbnail studio. The old JavaScript generator builds the
+archived unpainted booth only. The A series of selector models goes directly
+to the three active `PuzzleSelectorA*Detail.glb` files. The B series remains
+in reserve and still goes through the general PBR generator.
+
+The general generator runs `tools/paint_cast.py` for the skinned cast. It
+preserves skeletons and UV1 surface details and fits the paint on UV0 in
+the bind pose. The Paladin, Knight, Barbarian and the Barbarian's axe use
+`cast_albedo.png`. The enemy and attachment share the same albedo override.
+The Thief, Cleric, Druid, Witch, Bard, Ranger, Engineer and Lorekeeper use
+`adventurers_albedo.png`. The Paladin and Cleric keep their original tabard
+emblems. The transparent glass slots keep their own materials. See
+`painted_props.json`, `cast.json` and `adventurers.json` in
+`assets/custom/source/biome/` for the paint prompts.
+
+The original 64 leaf, grass, moss and pebble meshes come from
+`tools/make_tile_decorations.py` and `tools/update_tile_decorations.py`.
+The eight retaining fence parts come from `tools/make_fence_models.py`.
+After a geometry export run `python tools/make_pbr_art_pass.py --biomes-only`
+to fit the land and timber charts, including the original sway weights.
+
+## Painted machinery and movable ice
+
+The following models under `assets/custom/pbr/models` are retained by the
+general PBR pass. Rebuild them from the repository root with Python, NumPy
+and Pillow.
+
+```powershell
+python tools/machinery.py
+python tools/make_turret_model.py
+python tools/make_conveyor_model.py
+python tools/make_minecart_models.py
+python tools/make_movable_ice.py
+python tools/make_beam_emitter_model.py
+python tools/make_elevator_model.py
+python tools/make_piston_models.py
+python tools/make_rotator_models.py
+python tools/make_lock_plate_model.py
+cmake --build --preset dev-all
+```
+
+The shared atlas uses the 4 × 4 paint sheet in `assets/custom/source/biome/machinery.png`.
+Keep its swatches in row order when repainting. The indices in `machinery.py`
+and the tread and ice generators refer to those swatches. The wood grain
+follows the length of each board. The wood profile in `make_terrain_layers.py`
+controls the shallow relief for the fittings and emitter panels. The encoder
+normalizes the height of each swatch separately, so reducing paint contrast
+alone leaves the same bumps. The crosswise slats and
+ivory arrow are on a repeating tread with its own height-derived normals.
+Keep the manifest's fixed `Machinery` material first and scrolling
+`ConveyorTread` second. The handcar carries the plate color on the center
+lamp. Align its wheels with the rail centers at 0.32 and 0.68 of a tile.
+
+Beam emitters share a chestnut housing. The wide back tapers toward a
+convex lens on the south face. Keep the inset top free of symbols. Only
+the raised rim and bezel change from brass to cut amber. The lens and
+three smaller windows use the same color chart, which stops emitting light
+when the board loses power. The lens pole sits 0.39 tiles forward and 0.44
+above the floor, matching `BeamConfig.hpp`. Check all six colors and both
+power states when changing the chart.
+
+Use `PlateEnergy` for the linked devices in gameplay and in the Maker.
+It tints the emissive materials while leaving painted timber and metal
+unchanged. Only the outer gear turns on the rotator. Its twelve bare teeth
+line up after each quarter turn. The wooden hub and arrow stay together.
+The piston's base and contact head are rigid. Stretch only the octagonal
+rod. Keep the four elevator corner inlays aligned with the empty landing.
+The lock plate keeps a closed lock in both states.
+
+Gates use `appendGateEffect` and `mirror_energy.frag.glsl`. Keep the goal
+disc visible through the regular gate and the skull confined to the enemy
+gate's lid. Use `ctest --preset dev -R enemy_gates_gpu` for a rendered check.
+
+The turret has one nozzle and a transverse gas tank. The front rim and tank
+straps set its depth bounds. Keep the center of the nozzle at (0.5, 1, 0.71)
+in normalized game coordinates. If it moves, update the socket in
+`TurretParticleEffect.cpp` and the fallback offsets in `ParticleConfig.hpp`.
+
+Movable ice uses the `Glass` model with about 59% opacity through clear ice
+and denser frost at the corners. The shader blends in a Gaussian blur of
+the opaque scene. The following test renders the block over a stripe and
+checks both the transmitted signal and the spread of the edge. The optional
+output directory keeps the three captures for comparison.
+
+```powershell
+.\out\dev\sokoban_preview_rendering_tests.exe --ice-translucency out/art-pass/ice
+```
+
+To bake selected thumbnails, pass their tile names after the output
+directory. For the existing 825-pixel icons, put `--large` before the
+tile names. The default studio crop is 330 pixels. Inspect the PNGs and copy them to
+`assets/custom/thumbnails` before the next staging build.
+
+```powershell
+.\out\dev\sokoban_preview_rendering_tests.exe --thumbnail-studio out/art-pass/tiles "Turret South" "Conveyor Up" "Ice" "Minecart" "Rail Corner North-East"
+.\out\dev\sokoban_preview_rendering_tests.exe --thumbnail-studio out/art-pass/tiles --large "Green Crystal Beam Emitter South" "Piston Up"
+```
+
 ## Map conventions
 
-The model atlas and belt use five shared runtime images, and terrain adds six:
+The runtime maps under `assets/custom/pbr` include the following files.
 
 | Image | Encoding and use |
 | --- | --- |
 | `surface_normal.png` | Linear tangent-space normals, including flat glass/display cells |
 | `surface_orm.png` | Linear R = conservative micro-cavity AO, G = roughness, B = metallic |
 | `surface_emissive.png` | sRGB display color; black in all other cells |
-| `belt_normal.png` | Repeating linear normals for the scrolling conveyor belt |
-| `belt_orm.png` | Linear rubber response for the scrolling conveyor belt |
+| `machinery/{fittings,tread,ice}_{albedo,normal,orm}.png` | sRGB paint, linear tangent normals and packed linear occlusion, roughness and metallic. Ice albedo carries opacity. |
 | `ground_grass_normal.png`, `ground_grass_orm.png` | Repeating linear data, aligned with grass albedo; roughness around .94 |
 | `ground_rock_normal.png`, `ground_rock_orm.png` | Repeating linear data, aligned with stone slabs; roughness around .86 |
 | `ground_rock_side_normal.png`, `ground_rock_side_orm.png` | Repeating linear data, aligned with sandstone walls; roughness around .88 |
@@ -107,8 +224,7 @@ requirement for retained native ground.
 Stone is matte, wood has restrained grain, fabric has a woven response, leather
 has soft pores, and exposed metal reflects light. Colored plastic and paint stay
 dielectric. The monitor and handheld screen have masked emission; ordinary props
-and clothing do not emit light. Glass has a smoother roughness response, with its
-authored transparency and the engine's special effects intact.
+and clothing do not emit light.
 
 BricksA omits the vendor color image and keeps a white base factor so its gameplay
 tint remains authoritative. Stone uses the artist-authored
@@ -251,8 +367,8 @@ GPU texture residency in that run.
 
 Complete ownership does not mean every model uses the shared atlas. Retained
 models keep their native maps, embedded palettes or uniform materials; the three
-animation reference rigs remain neutral. Glass deliberately stays smooth, and
-emission in the generated atlas is limited to displays. Newly imported vendor
+animation reference rigs remain neutral. Emission in the generated atlas is
+limited to displays. Newly imported vendor
 meshes need an explicit ownership review before joining the registered inventory.
 
 Fallback cubes, portal aperture frames and minecart barriers still

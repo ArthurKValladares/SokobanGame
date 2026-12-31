@@ -1,0 +1,30 @@
+{
+  "tool": "Built-in ImageGen",
+  "reference": "out/style-review/polish/cast.png",
+  "asset": "assets/custom/pbr/cast_albedo.png",
+  "prompt": [
+    "Use case: game texture. Generate ONE square 4x4 game-material texture atlas, full bleed, edge-to-edge, EXACTLY 16 square cells in 4 columns by 4 rows with boundaries exactly at 25%, 50%, 75%. It is an abstract technical color swatch bitmap for UV mapping on a small fantasy game hero, NOT a presentation. No gap, no outlines, no gutters or borders, no words or numbers. Each cell is flat 2-D uniform opaque gouache paint going all the way to the edges. No 3D objects or shapes; no characters or clothing depicted, no hair or fur strands, no lighting around borders. This texture is used as albedo, mapped onto EXISTING sculpted character meshes. Rich colors like the swatches sampled from the reference. The reference is ONLY for color and brush technique. DO NOT show a character. ",
+    "Each swatch consists of broad overlapping softly chiseled brush planes in related tones of the specified color. Brushwork larger than speckle, free, smooth and painterly. Slightly lighter towards top and darker below in every cell. The exact 16 swatches in reading order are essential.",
+    "Row 1, four special materials, starting at the top left:",
+    "1A. dark smoky charcoal with cool violet undertone #403c4a, two very short broken tapered strokes of warm bronze light in its upper third, like reflected light (not symbols).",
+    "1B. soft pewter grey #787680 with a buttery silver-gold soft irregular glint dab in its upper left third, mid grey on the right.",
+    "1C. rich dark walnut brown #754133 with bold overlapping amber painterly dabs towards upper left, into deep warm plum-brown on the bottom right. A loose cluster of big chunky palette knife strokes.",
+    "1D. matte dark blue steel #505269 with a chipped narrow bright ivory glint streak running vertically down the left quarter. ",
+    "Row 2, four simple paint gradients, darker at the bottom:",
+    "2A. nearly black charcoal with a hint of purple #241e2e.",
+    "2B. darker slate grey #5e5b6b.",
+    "2C. frosty silver blue #b8bdcc.",
+    "2D. luminous warm ivory white #ffead3.",
+    "Row 3, four rich warm paint palettes, deeper at the bottom:",
+    "3A. dark russet red leather #a45236.",
+    "3B. bright vermilion crimson red #c23835.",
+    "3C. medium honey chestnut #96583b.",
+    "3D. dark chocolate umber #58312c.",
+    "Row 4, four color gradients:",
+    "4A. peach skin #ecac82.",
+    "4B. deep turquoise blue #248cc8.",
+    "4C. amber brass #c98a45.",
+    "4D. light bright warm yellow gold #fabb50.",
+    "Keep all swatches relatively low-contrast, muted where appropriate, softly painterly, no noise, nothing else."
+  ]
+}

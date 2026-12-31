@@ -300,7 +300,6 @@ RenderTile sunkenMovableTile(const Input& input, std::size_t index)
 {
     const GameState::Movable& movable = input.state.movables[index];
     auto tile = tileVisual(movable.type, movable.cell, input.manifest, input.settings);
-    tile.color = tileColor(movable.type);
     tile.baseElevation -= config::sunkenMovableDepthBelowGround;
     tile.blurBehind = false;
     tile.facetedInteractionOutline = false;
@@ -656,6 +655,8 @@ void appendMinecarts(RenderFrameData& frame, const Input& input)
             .model = input.manifest.modelForTile(TileType::Minecart),
             .renderableId = resolvedEntityId(EntityKind::Minecart, invalidEntityId, index),
             .modelRotationQuarterTurns = tileTypeQuarterTurns(rail).value_or(0),
+            // The center lamp carries the link color. Keep the deck and fittings untinted.
+            .effect = RenderSurfaceEffect::PlateEnergy,
         };
         applyAuthoredTileRotation(cart, input.puzzle.tileRotationQuarterTurns(minecart.cell));
         frame.tiles.push_back(cart);
@@ -1179,7 +1180,7 @@ void appendMovables(RenderFrameData& frame, const Input& input, float turnProgre
         RenderTile tile {
             .cell = movable.cell,
             .position = xy(visual.renderPosition),
-            .color = turret || robot || emitter ? white : tileColor(movable.type),
+            .color = turret || robot || emitter || ice ? white : tileColor(movable.type),
             .baseElevation = visual.renderPosition.z,
             .height = 1.0f,
             .blurBehind = ice || (crystal && !emitter),

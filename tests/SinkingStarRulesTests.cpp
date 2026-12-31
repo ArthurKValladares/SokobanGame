@@ -606,20 +606,20 @@ void testPinkLightTakesWhatAMirrorPutsDown()
     CHECK(preview && preview->entities[0].destination == cell(1, 0, 2));
     CHECK(preview && preview->after.players[0].cell == cell(5, 0, 1));
 
-    // With something at the other end they stay, and also once it is gone.
+    // With something at the other end they come down, and the mirror breaks.
     std::string full(room);
     full.replace(full.find(".p\nabove"), 2, "Rp");
     const Puzzle blocked = lit(full);
     state = after(blocked, "A");
-    CHECK(state.players[0].cell == cell(1, 0, 2));
+    CHECK(state.players[0].cell == cell(1, 0) && state.movables[0].dead);
     CHECK(!state.players[0].tumbling);
     std::ranges::find(state.movables, TileType::Rock, &GameState::Movable::type)->dead = true;
     CHECK(!rules::anythingFalls(blocked, state));
 
-    // Whoever walks onto the mirror has not fallen.
+    // Whoever walks onto the mirror has not fallen. It breaks, and its light is gone.
     const Puzzle walk = lit("hero paladin\nkey m  magic mirror up east\nkey p  pink beam emitter west\nboard\n"
                             "%m....p\nabove\nC......\n");
-    CHECK(after(walk, "R").players[0].cell == cell(1, 0, 2));
+    CHECK(after(walk, "R").players[0].cell == cell(1, 0) && after(walk, "R").movables[0].dead);
 
     // A crystal goes the same way.
     const Puzzle crystal = lit("hero paladin\nkey m  magic mirror up east\nkey c  crystal\n"
@@ -669,7 +669,7 @@ void testTheImageOfAMirrorIsWhereItComesOut()
     const auto preview = rules::previewMirrorActivation(puzzle, rules::initialState(puzzle));
     CHECK(preview && preview->entities[0].destination == cell(1, 0, 3));
     CHECK(preview && preview->entities[0].destination == preview->entities[0].beamSegments.back().to);
-    CHECK(preview && preview->after.players[0].cell == cell(1, 0, 2));
+    CHECK(preview && preview->after.players[0].cell == cell(1, 0, 1));
     CHECK(preview && !preview->entities[0].fallen);
 }
 
@@ -1491,12 +1491,42 @@ void testAMirrorSeesWhoStandsOnAPad()
 
 void testASunkMirrorBreaksUnderWhatFallsOnIt()
 {
-    TEST("a sunk mirror breaks under what is pushed onto it, and a hero can walk over it");
+    TEST("a sunk mirror breaks under a hero and under what is pushed onto it");
     Pond pond;
     pond.mirror.cell = cell(0, 3);
     pond.state.players[0].cell = cell(0, 4);
     const auto walked = rules::step(pond.puzzle, pond.state, Up);
-    CHECK(walked.players[0].cell == cell(0, 3) && !walked.players[0].dead);
+    const auto broken = [](const GameState& state) {
+        return state.movables[thing(state, TileType::MagicMirrorNorthEast)].dead;
+    };
+    CHECK(walked.players[0].cell == cell(0, 3) && walked.players[0].drowned && walked.players[0].dead);
+    CHECK(broken(walked));
+
+    // The key that walks there is not refused, and undo brings both back.
+    GameplaySession session;
+    session.resetToState(pond.state, pond.state.players[0].controller);
+    session.queueMove(Up);
+    GameplayPresentation presentation;
+    presentation.resetEntities(session.state());
+    (void)GameplayLoop::update(pond.puzzle, session, presentation, {}, 5.0f, true);
+    CHECK(session.state().players[0].drowned && broken(session.state()));
+    session.queueUndo();
+    (void)GameplayLoop::update(pond.puzzle, session, presentation, {}, 5.0f, true);
+    CHECK(session.state() == pond.state);
+
+    // The same for a hero that another mirror puts there, and for an enemy.
+    Pond thrown;
+    thrown.crystal.cell = cell(0, 0);
+    thrown.mirror.cell = cell(3, 1);
+    thrown.other.cell = cell(3, 4);
+    thrown.state.players[0].cell = cell(6, 4);
+    const auto swapped = rules::activate(thrown.puzzle, thrown.state);
+    CHECK(swapped && swapped->players[0].cell == cell(3, 1) && swapped->players[0].drowned && broken(*swapped));
+    GameState hunted = pond.state;
+    hunted.enemies.push_back({ .id = 77, .cell = cell(0, 3) });
+    hunted.players[0].cell = cell(6, 4);
+    hunted = rules::settled(pond.puzzle, hunted);
+    CHECK(hunted.enemies[0].fallen && broken(hunted));
 
     Pond pushed;
     pushed.mirror.cell = cell(2, 3);
@@ -1523,6 +1553,85 @@ void testASunkMirrorBreaksUnderWhatFallsOnIt()
     CHECK(after.movables[thing(after, TileType::MagicMirrorNorthEast)].dead);
 }
 
+void testAMirrorOnLandBreaksUnderAHero()
+{
+    TEST("a mirror on land breaks under a hero, who comes down in its place");
+    // Every kind, walked onto from a ledge.
+    for (const std::string_view kind : { "mirror north-east", "magic mirror north-east",
+             "crystal magic mirror north-east", "mirror up west", "magic mirror up west" }) {
+        const Puzzle high = boardOf("hero paladin\nkey m  " + std::string(kind) + R"(
+board
+%%m..
+%%...
+above
+C....
+.....
+)");
+        const GameState start = rules::initialState(high);
+        const GameState walked = after(high, "RR");
+        CHECK(walked.players[0].cell == cell(2, 0) && !walked.players[0].dead);
+        CHECK(walked.movables[0].dead);
+        // The hero goes on from there like from any floor.
+        CHECK(after(high, "RRR").players[0].cell == cell(3, 0));
+
+        // It breaks when the hero comes down, not when the step begins, and undo
+        // brings it back.
+        const GameState over = rules::step(high, after(high, "R"), Right);
+        CHECK(over.movables[0].dead == (over.players[0].cell == cell(2, 0)));
+        GameplaySession session;
+        session.resetToState(start, start.players[0].controller);
+        GameplayPresentation presentation;
+        presentation.resetEntities(session.state());
+        for (int step = 0; step < 2; ++step) {
+            session.queueMove(Right);
+            (void)GameplayLoop::update(high, session, presentation, {}, 5.0f, true);
+        }
+        CHECK(session.state().players[0].cell == cell(2, 0) && session.state().movables[0].dead);
+        session.queueUndo();
+        (void)GameplayLoop::update(high, session, presentation, {}, 5.0f, true);
+        CHECK(!session.state().movables[0].dead && session.state().players[0].cell == cell(1, 0, 2));
+    }
+
+    // An upward mirror puts the hero on top of itself, and bars over it hold them.
+    constexpr std::string_view room = R"(hero paladin
+key m  magic mirror up west
+board
+.....
+.C.m.
+.....
+)";
+    const GameState thrown = after(boardOf(room), "A");
+    CHECK(thrown.players[0].cell == cell(3, 1) && !thrown.players[0].dead && thrown.movables[0].dead);
+    const GameState held = after(boardOf(std::string(room) + "above\n.....\n...:.\n.....\nabove\n.....\n.....\n.....\n"), "A");
+    CHECK(held.players[0].cell == cell(3, 1, 3) && !held.movables[0].dead);
+
+    // Things and enemies stand on a mirror, and it goes with a hero that falls from higher up.
+    const Puzzle flat = boardOf("hero paladin\nkey c  crystal\nkey m  magic mirror north-east\nboard\n....\nCcm.\nabove\n....\n....\nabove\n....\n....\n");
+    GameState state = rules::initialState(flat);
+    const std::size_t mirror = thing(state, TileType::MagicMirrorNorthEast);
+    GameState loaded = state;
+    loaded.movables[thing(state, TileType::Crystal)].cell = cell(2, 1, 2);
+    loaded = rules::settled(flat, loaded);
+    CHECK(loaded.movables[thing(state, TileType::Crystal)].cell == cell(2, 1, 2) && !loaded.movables[mirror].dead);
+    GameState guarded = state;
+    guarded.enemies.push_back({ .id = 77, .cell = cell(2, 1, 2) });
+    guarded = rules::settled(flat, guarded);
+    CHECK(guarded.enemies[0].cell == cell(2, 1, 2) && !guarded.movables[mirror].dead);
+    GameState dropped = state;
+    dropped.players[0].cell = cell(2, 1, 3);
+    dropped = rules::settled(flat, dropped);
+    CHECK(dropped.players[0].cell == cell(2, 1) && !dropped.players[0].dead && dropped.movables[mirror].dead);
+    // Two of them, one on the other, break one after the other.
+    GameState stacked = state;
+    auto second = stacked.movables[mirror];
+    second.id = 78;
+    second.cell = cell(2, 1, 2);
+    stacked.movables.push_back(second);
+    stacked.players[0].cell = cell(2, 1, 3);
+    stacked = rules::settled(flat, stacked);
+    CHECK(stacked.players[0].cell == cell(2, 1) && stacked.movables[mirror].dead && stacked.movables.back().dead);
+}
+
 } // namespace
 
 int main()
@@ -1532,6 +1641,7 @@ int main()
     testWhatMagicDoesNotMoveStaysBehind();
     testAMirrorSeesWhoStandsOnAPad();
     testASunkMirrorBreaksUnderWhatFallsOnIt();
+    testAMirrorOnLandBreaksUnderAHero();
     testAFallTakesOneLayerAtATime();
     testUndoAndCheckpointsDuringAFall();
     testRunningAndTheSpeedOfTime();

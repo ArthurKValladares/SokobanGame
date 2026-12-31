@@ -13,7 +13,7 @@ level, and the checks it has to pass before the owner sees it.
 | [sinking-star-checks.md](sinking-star-checks.md) | Studying more of those puzzles, and checking our rules with them |
 
 **How sure is it?** The owner's rules are settled. The rest is the best guess so far: one person has
-judged nineteen of our 51 levels, and what we take from *Sinking Star* is our own reading of 225
+judged thirty of our 51 levels, and what we take from *Sinking Star* is our own reading of 225
 puzzles and their solutions. Add to this file when the owner judges a level, and keep what they
 said apart from what we concluded.
 
@@ -38,7 +38,13 @@ said apart from what we concluded.
 5. **Use what the game has and the levels do not.** Prefer mechanics and pairs
    of mechanics that few levels use. Tile Usage in the Maker shows the counts,
    and `sokoban_level_tool usage` also says which pairs no level has.
-6. **Keep the way out short.** A gate can lie on the goal itself, so a level needs no
+6. **A new idea before exact movement.** "Building a puzzle around a unique mechanic/novel idea is better
+   than building it around highly specific movement." New 50 was hard "in a bit of an artificial way as it
+   just feels like it needs finnicky movement", and not "about figuring out a unique mechanic".
+7. **Introduce what is not intuitive.** A mechanic nobody would guess, like the raft of New 46, needs an easy
+   level of its own first. And a level that only introduces one, like New 41 and 44, needs a sequence
+   after it that goes deeper each time.
+8. **Keep the way out short.** A gate can lie on the goal itself, so a level needs no
    corridor in front of the goal. The owner had 27 levels changed for that.
 
 ## What the owner has said about our levels
@@ -47,11 +53,26 @@ said apart from what we concluded.
   linked rocks and portals.
 - **Decent, "a bit simpler than the rest":** New 13, portals that turn a push. New 9 was the best
   of the first ten.
+- **The eighth set, best first (2026-12-31):**
+  - New 47, "Great. Super minimal setup that uses every item more than once in interesting ways."
+  - New 48, very good: "uses every item more than once in slightly different ways", around one clear mechanic.
+  - New 43, very good: a very clear idea with some nuance. "I really like that it enables many situations where you
+    can get right next to the exit but not actually get to it if the setup is not right."
+  - New 49, good, and lower only because it is so close to New 47.
+  - New 45, good, but "the rock should have at least one more use to truly make the puzzle shine."
+  - New 46, good, but the raft is "extremely unintuitive" for somebody who has never seen it.
+  - New 44, like New 41 and a bit harder. Both introduce a mechanic, and need more levels after them.
+  - New 41, "an okay easy puzzle": very simple, but the mechanic is the only way through.
+  - New 50, "not bad", but hard through finicky movement.
+  - New 40, "too simple and obvious, almost not a puzzle."
+  - New 42 was not judged. A hero could stand on a mirror in the water there, which was a bug. It has a new
+    board since.
+  - New 51 is "in the bottom third, its too easy and obvious."
 - **"About as hard as levels should be for now":** New 21 to 25.
 - **Obvious:** New 6, 7, 8 and 10. New 1 to 5 were "an okay start", with ideas not explored enough.
 - **Too tight:** "a lot of them feel a bit cramped", after the first twenty.
 
-New 14, 16 to 20 and 26 to 51 have no verdict yet, so they are no examples to copy.
+New 14, 16 to 20, 26 to 39 and 42 have no verdict yet, so they are no examples to copy.
 [level-sets.md](level-sets.md) has the numbers for all of them.
 
 ## How hard is it
@@ -100,8 +121,12 @@ order, the measure has 40 the same way round, and the number of moves 33. The ti
 their own first plays do not tell the two apart (14 and 15 of 19 pairs within a set). It
 was made with these verdicts in sight, so new ones are the real test. It does
 not see whether an idea is new to the player, whether a trick is hard to notice, or
-whether a level is any good. The puzzles of *Sinking Star* show how much that leaves out: their
-middle value is 44, and some of the best ideas in them have less than 30. Differences of less
+whether a level is any good. The owner's order of New 40 to 50 is not the order of the measure: the three
+best have 71, 77 and 45, and New 50 with 85 is second to last. **New 51 is its worst miss:** 87, the highest of
+the set, and "too easy and obvious". Our reading is that its 13 actions are one swap done over and over: fetch a
+rock, bring the next one nearer. Whoever sees it once can do the rest. So read the list of actions, and
+count those that repeat an earlier one as nothing. The puzzles of *Sinking Star* show how much the
+measure leaves out: their middle value is 44, and some of the best ideas in them have less than 30. Differences of less
 than about 10 mean nothing.
 
 ## What makes a puzzle good
@@ -131,7 +156,8 @@ there.
   the middle: one surprise inside 40 moves of something else. (Sinking Star, and our New 6 to 10)
 - **Every piece has a job, and most have two.** Half of their puzzles (109 of 225) have three movable
   pieces or fewer. In 61 of the 135 a piece goes back to a cell that it had left, because it is needed there again.
-  Before you add a piece, try to give one that is there a second job. (Sinking Star)
+  Before you add a piece, try to give one that is there a second job. The owner put New 47 and 48 first for
+  exactly that, and missed it in the rock of New 45. (both)
 - **Join mechanics that act on each other.** Three or four kinds of thing work when each changes
   what another does: in New 18 a lever swaps which of two locks stops the ice, and in New 19 a linked rock
   on the switch holds its twin still. A mechanic that only stands beside the
@@ -139,6 +165,9 @@ there.
 - **The way itself can be the whole puzzle.** 143 of the 225 have neither plates nor gates, and none of the
   49 in Stones has one. Of our 41 levels from New 11 on, 29 have a gate, and then the player knows from the
   start what has to be done: put things on plates. Without one, they also have to find out what is needed. (Sinking Star)
+- **Let the player stand next to the exit and not get in.** In New 43 that happens again and again, and each
+  time it shows what is still wrong with the setup. It is a very good level with 12 moves and a
+  difficulty of 45. (ours)
 - **Use what is dangerous as the thing that helps.** Enemies and turrets hold the Cleric up,
   a closing gate removes what is in the way, a drowned crystal is a boat. The puzzles we remember best
   turn a threat into a tool. (Sinking Star)
@@ -148,7 +177,7 @@ there.
 
 ### The board
 
-- **Bare rooms work, and they need not be small.** The great levels have about 20
+- **Bare rooms work, and they need not be small.** The great levels have about 15
   to 30 floor cells, two or three things to move and two or three plates. The
   difficulty comes from how the pieces interact, not from how many there are. New 21 to 25 have 46
   to 53 open cells with as few pieces, and score as well: in an open room the
@@ -169,8 +198,10 @@ there.
 - **Length is not difficulty.** New 6 and New 8 are longer than New 9 and were
   obvious. About two thirds of the moves in the *Sinking Star* solutions are walking. Count actions
   instead. (both)
-- **The great levels have the most changes, 15 or 16, and a luck of at least 14.** It is a filter
-  and not a proof: New 9 has 5 changes and beat New 6, which had 13. (ours)
+- **Many changes and high luck are no measure of quality.** The first great levels, New 11, 12 and 15, have 15 or 16
+  changes and a luck of at least 14. But New 47 is great with 8 changes and a luck of 10, New 43 very good
+  with 3 and 3, and New 9 with 5 changes beat New 6, which had 13. Do not drop a small board for these numbers
+  when every piece in it works twice. (ours)
 - **The solution should have to go backwards.** In New 5 and New 10, both
   obvious, no push ever takes the rocks further from the plates. In New 11 to
   15 some do, even in the shortest solution. When every push that looks like progress is progress, the
@@ -179,7 +210,7 @@ there.
   because it has 779 arrangements and little that says which is closer. (ours)
 - **A routine that repeats is not depth.** Some ice boards scored very well because
   both blocks had to be taken round the same seven steps. Count how often the
-  same thing goes from the same cell to the same cell, and drop those boards. (ours) A row of the same
+  same thing goes from the same cell to the same cell, and drop those boards. New 51 was such a board. (ours) A row of the same
   key can still be the reward for a setup that was hard to find: Stones 30 and 33 end with eight and ten
   presses that carry a stone all the way across. (Sinking Star)
 
@@ -207,6 +238,8 @@ there.
 - **The same room for another hero.** Hauling 17 and 21 are one board, cell for cell: the
   Thief pulls a way through in 24 moves, and the Knight pushes one in 12. The player knows
   the room, so all there is to learn is the hero. (Sinking Star)
+- **Two levels with the same pieces take from each other.** New 49 is good in itself, and was ranked lower
+  because it is so close to New 47. A second one has to ask something new of them. (ours)
 - **A harder level is an easy one with one thing changed.** That is how their areas grow. Stones 20 to 22 add
   one throw each. In Stones 4 to 7 you stand right, then press in time, then the press moves the heroes too,
   then every stone is thrown twice. Beams 9 is Beams 7 with the light still to be led there. Stones 35 has
@@ -329,8 +362,8 @@ Their saved solutions have 94 moves and 32 changes in the middle, against 67 and
   this.
 - **The idea is needed.** Forbid it and solve again. No solution may be left.
   `needs` does this for pieces, floors and what heroes can do. In a level with a magic mirror near
-  water, look at the mirror itself: pushed in, it is a floor like a rock. In eight of the *Sinking
-  Star* puzzles that is a shorter way than the saved solution.
+  water, look at the mirror itself: pushed in, it goes on throwing what lies in the water, though nobody can
+  stand on it.
 - **Timing is not a way around it.** Where something falls more than one layer, or slides past a Thief,
   a key at the right moment can do more than `solve` knows. The same goes for a magic mirror and
   a stone that skips past it, and for a lily pad that drifts by. Play such a level by hand with slow
@@ -371,6 +404,8 @@ mechanics in the levels here". [sinking-star-checks.md](sinking-star-checks.md) 
 - A gate that closes destroys whatever stands in it, unless it is one that lifts: that one takes it up by a
   layer. A gate can lie on a goal, start open, or be red and open in red light.
 - What stands on a grate is no load for the plate below.
+- A win counts only when every hero stands on an exit and is still alive once everything has stopped moving.
+  Going into a gate on the exit as it closes is a death. (the owner, 2026-12-31)
 
 **Pushing, pulling, swapping**
 
@@ -392,7 +427,8 @@ mechanics in the levels here". [sinking-star-checks.md](sinking-star-checks.md) 
   pushes nothing. An enemy that is turned back does not strike before the next move.
 - Linked things each move if they can. When one is blocked the others still
   move, which is how the distance between them changes.
-- A hero does not walk over an edge or into water. Anything else can take them there.
+- A hero does not walk over an edge or into water, except onto a mirror that has sunk. Anything else can take
+  them there.
 - A thing that falls onto a hero, an enemy or a turret kills it.
 
 **Enemies and turrets**
@@ -421,8 +457,8 @@ mechanics in the levels here". [sinking-star-checks.md](sinking-star-checks.md) 
   arrive on top of them. Beams go the same way as the heroes.
 - What such a mirror moves comes out lying down and falls to its feet, even on a floor. Pink light that
   goes up or down there takes it along. Whoever walks into the same light on a mirror stays.
-- A magic mirror that is pushed into water fills it, like a rock, and goes on working for what lies in the
-  water with it. Something pushed onto it breaks it.
+- A magic mirror that is pushed into water goes on working for what lies in the water with it. It is no floor:
+  whoever steps onto it and whatever is pushed onto it breaks it and sinks. A mirror on land holds.
 - A mirror throws only what it sees. Who stands on top of that stays behind and falls, into the water if a
   crystal in the water was thrown, unless a second mirror one layer up throws them too.
 - A mirror takes a skipping stone in the middle of its skip, and the stone skips on the way the glass turned

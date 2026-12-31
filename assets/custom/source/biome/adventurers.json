@@ -1,0 +1,37 @@
+{
+  "tool": "Built-in ImageGen",
+  "reference": [
+    "assets/custom/pbr/cast_albedo.png",
+    "out/style-review/company/review-overview.png"
+  ],
+  "asset": "assets/custom/pbr/adventurers_albedo.png",
+  "prompt": [
+    "Create ONE SQUARE 4 by 4 game texture atlas with the EXACT layout, technique and stroke scale of the FIRST reference but change ALL 16 colors as specified below. The SECOND reference is for sampling the clothing and hair colors and light ONLY. Output only the abstract swatch sheet, NO characters, objects, UI, letters or symbols.",
+    "Full bleed right up to the edges of the bitmap. Exactly 16 solid square cells in four rows and four columns, boundaries precisely at 25%, 50%, 75%. No gap, seam decoration, outline, gutters, labels or borders. Opaque, flat 2D color samples painted in broad, overlapping, soft and slightly chiseled gouache strokes. Each square is lighter towards top, a little darker below and to the right, with a smooth value transition. Color all the way to edges, no rounded shapes or framing, no repeating patterns, no strand or fabric textures, no grunge or speckles.",
+    "Row ONE, left to right, 4 distinct squares:",
+    "1. Forest emerald green cloth #3c875d shading to deep pine #1c483a below, two adjacent short, tapered, diagonal soft warm yellow-green reflected-light brush marks in the upper left third like the green hood glint in the second reference.",
+    "2. Smoky muted denim blue #577499 into deep stormy blue #324462. Two short broken, parallel diagonal buttery cream-silver glints in upper left third like the blue hood.",
+    "3. MATTE olive moss #aca245 towards top into brown olive #74682b below like the antlered hood. Subtle soft brushwork, no glints.",
+    "4. Muted peacock teal blue #388a99 to deep petrol green #17443f at the bottom, no glints.",
+    "Row TWO, four warm pigmented palettes with expressive strokes of light just in upper left third:",
+    "1. Burnt pumpkin orange #e47730 into deep burnt sienna #aa4928 with chunky angular planes of bright honey orange reflected light in the upper left third like the witch hat.",
+    "2. Auburn brown #a55337 with warm copper #dc7540 angular sunlit planes and a short golden-orange dab in upper left third, into dark red walnut #633436 below.",
+    "3. Warm golden blonde #ffca68 with two neighboring broken cream-yellow luminous diagonal glints in the upper left third. Warmer golden ochre at bottom.",
+    "4. Vivid ginger red #ec551d to deep rust #9d2e13. Two short orange buttery glints in upper left third.",
+    "Row THREE, four gentle matte gradients only, no glints:",
+    "1. Scarlet red ribbon #ee4333 down to rich crimson #a81c25.",
+    "2. Warm rose pink #ffa19e down to deep coral #cf5157.",
+    "3. Warm pale ivory white #fff9f0 down to tan parchment #d9b08c.",
+    "4. Matte peach skin #ffcc9e down to deep peach #cc805f. Extra soft and smooth.",
+    "Row FOUR, four value ramps:",
+    "1. Cool gray silver #bcbcc2 with a small stroke of warm light high at upper left, down to steely dark slate #434350.",
+    "2. Bright golden amber #ffcf65 to dark amber #af6028.",
+    "3. Soft chestnut leather #c37f51 to dark coffee brown #50302b.",
+    "4. Dark muted violet #72548a to very nearly black cool ink #171521 in lower half.",
+    "Keep the swatches softly painterly, the highlights dabs of pigment and everything else low contrast. Nothing else."
+  ],
+  "refinement": {
+    "reference": ["Initial output from the prompt above", "out/style-review/company/review-overview.png"],
+    "prompt": "This is a round of refinement to this exact first 4x4 albedo sheet. Keep its proportions, exact grid, all 16 colors and positions identical, low contrast gouache brush texture. Reference 2 is for the shape of its hood and hair highlights ONLY. Output only the refined abstract 4x4 sheet. The designated bright paint dabs on row 1 squares one (forest green) and two (muted denim blue) and row 2 all four squares are too bright and far apart. Remove the current dabs and repaint smaller, softer, more translucent reflected-light strokes, a closely spaced pair of short parallel tapered brush marks pointing from southwest to northeast within each of these six squares. Both dabs should be centered together at 35% from left and 36% down from the top inside each square, with plenty of the surrounding midtone on ALL sides. NO GLINT should touch the top fifth of its swatch, or extend to an edge. Each glint is about a quarter of a swatch long. Each second mark shorter, fainter and adjacent to the first. Brushstroke edges broken, painterly and irregular, not symbols or slashes. In forest green use a soft pale yellow-green sage for the two marks, NO bright yellow. In denim use soft pale warm silver, not white. In pumpkin orange and auburn brown use slightly wider dabs of warm honey reflected light to suggest broad warm facets. Blonde uses creamy light gold and red uses soft orange glints. Keep the warm tones in the second row. Very important that every glint has space around it, over 20% of a square on top. Leave the bottom two rows and top right two squares completely unmodified. Exactly four columns and four rows of square flat painted color swatches. Edge to edge, no gutters, no borders, no illustrations, no letters, no new points of light."
+  }
+}

@@ -106,15 +106,15 @@ Vec4 colorOf(TileType tile)
     if (tileTypeIsElevator(tile)) {
         return elevatorPlatformColor(Puzzle::Elevator {}.color, 1.0f);
     }
+    if (tileTypeIsPiston(tile)) return { 0.08f, 0.85f, 0.83f, 1.0f };
     // Their textures hold the color.
     if (tileTypeIsPlayerStart(tile) || tile == TileType::Enemy || tileTypeIsTurret(tile) ||
         tileTypeIsRobot(tile) || tile == TileType::Ladder || tile == TileType::LilyPad ||
-        tileTypeIsBeamEmitter(tile)) {
+        tileTypeIsBeamEmitter(tile) || tileTypeIsConveyor(tile)) {
         return { 1.0f, 1.0f, 1.0f, 1.0f };
     }
-    Vec4 color = tileColor(tile);
-    if (tile == TileType::Ice) color.w = config::iceTintAlpha;
-    return color;
+    if (tile == TileType::Ice) return { 1.0f, 1.0f, 1.0f, config::iceTintAlpha };
+    return tileColor(tile);
 }
 
 // Many families carry an orientation in their tile type. Each rotates one
@@ -142,8 +142,10 @@ std::optional<float> pickHeightOf(TileType tile)
 RenderSurfaceEffect surfaceEffectOf(TileType tile)
 {
     if (tileTypeHasSplatTop(tile)) return RenderSurfaceEffect::GroundSplat;
-    return tile == TileType::PressurePlate || tileTypeIsButton(tile) ||
-            tileTypeIsLever(tile) || tile == TileType::End
+    return tileTypeIsPiston(tile) || tileTypeIsRotator(tile) || tileTypeIsLockPlate(tile) ||
+        tile == TileType::PressurePlate || tileTypeIsButton(tile) ||
+        tileTypeIsLever(tile) || tile == TileType::End || tileTypeIsMinecart(tile) ||
+        tileTypeIsElevator(tile)
         ? RenderSurfaceEffect::PlateEnergy : RenderSurfaceEffect::Standard;
 }
 

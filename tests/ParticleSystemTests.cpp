@@ -499,9 +499,9 @@ void testFlameStopsAtWallAndRestartsAfterRotation()
     CHECK(frame.flameVolumes.empty());
 }
 
-void testFlameStartsBetweenTheRenderedBarrelsInEveryDirection()
+void testFlameStartsAtTheRenderedNozzleInEveryDirection()
 {
-    TEST("flame follows the barrel midpoint through rendered scale, rotation and recoil");
+    TEST("flame follows the nozzle center through rendered scale, rotation and recoil");
     const MoveDirection directions[] { MoveDirection::Down, MoveDirection::Left,
         MoveDirection::Up, MoveDirection::Right };
     for (uint32_t turn = 0; turn < 4; ++turn) {
@@ -524,13 +524,12 @@ void testFlameStartsBetweenTheRenderedBarrelsInEveryDirection()
                 continue;
             }
             const Vec3 start = frame.flameVolumes.front().start;
-            // Measured from the front rims of the two authored barrels.
-            const float forward = 0.4979431f * scale;
-            const float lateral = 0.0001996f * scale;
+            // Measured from the center of the nozzle's front rim.
+            const float forward = 0.5f * scale;
             const Vec3 expected {
-                2.62f + static_cast<float>(offset.x) * forward + static_cast<float>(offset.y) * lateral,
-                3.48f + static_cast<float>(offset.y) * forward - static_cast<float>(offset.x) * lateral,
-                1.2f + 0.8496013f * scale,
+                2.62f + static_cast<float>(offset.x) * forward,
+                3.48f + static_cast<float>(offset.y) * forward,
+                1.2f + 0.71f * scale,
             };
             CHECK(length(start - expected) < 0.0001f);
             CHECK(std::ranges::any_of(frame.particles, [&](const auto& particle) {
@@ -611,7 +610,7 @@ void testFlameContactUsesRenderedMuzzleAndTargetTransforms()
     render();
     if (frame.flameVolumes.empty()) return;
     const auto first = frame.flameVolumes.front();
-    CHECK(near(first.start.z, 1.1f + 0.8f * 0.8496013f));
+    CHECK(near(first.start.z, 1.1f + 0.8f * 0.71f));
     CHECK(length(first.end - targetCenter()) < 0.0001f);
 
     // Rendering can move ahead of the gameplay cells. Contact follows the
@@ -865,7 +864,7 @@ void testShotHoldRetainsOnlyRemovedTargets()
     if (!frame.flameVolumes.empty()) {
         CHECK(length(frame.flameVolumes.front().end -
             Vec3 { 4.5f, 0.5f, 1.0f + config::turretTargetElevation }) < 0.0001f);
-        CHECK(near(frame.flameVolumes.front().start.z, 1.1f + 0.8f * 0.8496013f));
+        CHECK(near(frame.flameVolumes.front().start.z, 1.1f + 0.8f * 0.71f));
         CHECK(frame.flameVolumes.front().impactEnd);
     }
     flames.update(puzzle, state, 0.30f);
@@ -1050,7 +1049,7 @@ int main()
     testEffectCpuScopeCoverage();
     testFlameReachesProtectedHeroesBeyondEveryBoardEdge();
     testFlameStopsAtWallAndRestartsAfterRotation();
-    testFlameStartsBetweenTheRenderedBarrelsInEveryDirection();
+    testFlameStartsAtTheRenderedNozzleInEveryDirection();
     testFlameFrontTraversesPortalSegmentsInOrderAndLethalShotsExpire();
     testFlameContactUsesRenderedMuzzleAndTargetTransforms();
     testContactWispsAndSparksStartOnArrivalAndRemainBounded();

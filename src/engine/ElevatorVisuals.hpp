@@ -9,9 +9,7 @@ namespace config {
 
 // A shallow surface on the walker's layer, like a pressure plate.
 inline constexpr float elevatorPlatformHeight = 0.08f;
-// A light tint preserves the platform texture.
-inline constexpr float elevatorTintStrength = 0.45f;
-// Platform brightness while unoccupied.
+// Corner inlay brightness while unoccupied.
 inline constexpr float elevatorIdleBrightness = 0.85f;
 // Travel time per layer, as a fraction of one world step. A platform sets
 // off once the step that called or boarded it has played out, so a long ride
@@ -22,11 +20,8 @@ inline constexpr float elevatorSecondsPerLayerPerStep = 0.6f;
 
 [[nodiscard]] inline Vec4 elevatorPlatformColor(Vec3 linkColor, float brightness)
 {
-    const auto tint = [&](float component) {
-        return (1.0f + (component - 1.0f) * config::elevatorTintStrength) *
-            brightness;
-    };
-    return { tint(linkColor.x), tint(linkColor.y), tint(linkColor.z), 1.0f };
+    // Only the emissive inlays take the landing marks' color.
+    return toVec4(linkColor * brightness, 1.0f);
 }
 
 // The platform drawn for a platform cell at `position` (cell coordinates,
@@ -47,6 +42,7 @@ inline constexpr float elevatorSecondsPerLayerPerStep = 0.6f;
         .height = config::elevatorPlatformHeight,
         .interactionOutline = true,
         .model = model,
+        .effect = RenderSurfaceEffect::PlateEnergy,
     };
 }
 

@@ -1,6 +1,7 @@
 #include "BeamPower.hpp"
 #include "TestHarness.hpp"
 
+#include "engine/BoardSketch.hpp"
 #include "engine/GameplayLoop.hpp"
 #include "engine/RockScratchConfig.hpp"
 #include "engine/TileTypes.hpp"
@@ -2125,8 +2126,72 @@ void testPulledRockLeavesScratchesInMovementOrder()
     CHECK(scratches().rockScratchCount == 0);
 }
 
+// Whether two steps to the right win, the first after `wait` frames, and whether a hero
+// has died some seconds later.
+struct WalkOntoEnd {
+    bool won = false;
+    bool died = false;
+};
+
+WalkOntoEnd walkOntoEnd(const std::string& drawing, int wait, bool draft)
+{
+    const Puzzle puzzle = Puzzle::loadFromDefinition(boardSketch::parse(drawing), "walk onto the goal");
+    GameplaySession session;
+    session.reset(puzzle);
+    GameplayPresentation presentation;
+    presentation.resetEntities(session.state());
+    WalkOntoEnd result;
+    int presses = 2;
+    for (int frame = 0; frame < 600 && !result.won; ++frame) {
+        GameplayLoop::InputFrame input;
+        if (frame >= wait && !session.moving() && presses > 0) {
+            input.right = { true, true };
+            --presses;
+        } else if (frame >= wait && presses > 0 && (frame - wait) % 20 == 0) {
+            input.right = { true, true };
+            --presses;
+        }
+        const auto update = GameplayLoop::update(puzzle, session, presentation, input, 1.0f / 60.0f, draft);
+        result.won = update.puzzleSolved || update.draftSolved;
+        result.died = result.died || rules::anyPlayerDead(session.state());
+    }
+    // Nobody who has won is lost when the board plays on.
+    for (int frame = 0; frame < 600 && result.won; ++frame) {
+        (void)GameplayLoop::update(puzzle, session, presentation, {}, 1.0f / 60.0f, true);
+        result.died = result.died || rules::anyPlayerDead(session.state());
+    }
+    return result;
+}
+
+void testAGateThatShutsOnTheHeroIsNoWin()
+{
+    TEST("a hero that a gate on the goal shuts on has not won");
+    for (const bool draft : { false, true }) {
+        // Off the plate and into its gate with one step.
+        const auto step = walkOntoEnd("key X  gate on goal\nboard\nCPX\n", 0, draft);
+        CHECK(!step.won && step.died);
+
+        // A robot rolls over the plate, so that the gate shuts a moment after the hero is in it.
+        const std::string robot = "key o  robot east\nkey X  gate on goal\nboard\n#o.P...#\n########\n#C.X####\n";
+        bool lost = false;
+        for (int wait = 0; wait < 300; wait += 6) {
+            const auto walked = walkOntoEnd(robot, wait, draft);
+            CHECK(!walked.won);
+            lost = lost || walked.died;
+        }
+        CHECK(lost);
+
+        // One that patrols and does no harm is no reason to wait.
+        const auto safe = walkOntoEnd("key o  robot east\nboard\n#o.....#\n########\n#C.E####\n", 0, draft);
+        CHECK(safe.won && !safe.died);
+        const auto held = walkOntoEnd("key X  gate on goal\nboard\nRP..\nC.X.\n", 0, draft);
+        CHECK(!held.won && !held.died);
+    }
+}
+
 int main()
 {
+    testAGateThatShutsOnTheHeroIsNoWin();
     testEngineerGemInputIsSeparateFromActivate();
     testHeldPinkTeleportRejectsOnlyAfterTheSuccessfulJumpCommits();
     TEST("lecternReadingPausesWithoutSpendingAMove");

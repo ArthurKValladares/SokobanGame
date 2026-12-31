@@ -17,6 +17,7 @@
 #include <filesystem>
 #include <iostream>
 #include <limits>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -38,6 +39,51 @@ struct Bounds {
         std::numeric_limits<float>::lowest(),
     };
 };
+
+// The border pieces and modular fences use the same painted materials as
+// the newer biomes. Check the files once and sharing across every primitive.
+void checkBiomeAtlas(const std::filesystem::path& assets, const RuntimeTextureCatalog& textures,
+    const RuntimeModelTextures& runtime, std::optional<PrimitiveMaterialBinding>& atlas,
+    const std::string& stem)
+{
+    CHECK(runtime.requiredTextures.size() == 3);
+    CHECK(!runtime.primitiveMaterials.empty());
+    for (const auto& binding : runtime.primitiveMaterials) {
+        if (atlas) {
+            CHECK(binding == *atlas);
+            continue;
+        }
+        atlas = binding;
+        CHECK(binding.bindBaseColorTexture);
+        CHECK(binding.normalTextureIndex.has_value());
+        CHECK(binding.metallicRoughnessTextureIndex.has_value());
+        CHECK(binding.occlusionTextureIndex == binding.metallicRoughnessTextureIndex);
+        if (!binding.normalTextureIndex || !binding.metallicRoughnessTextureIndex) continue;
+        const auto checkMap = [&](uint32_t index, const char* suffix, TextureColorSpace space) {
+            const auto& texture = textures.textures().at(index);
+            CHECK(!texture.manifestOwned);
+            CHECK(texture.identity.interpretation.colorSpace == space);
+            const auto* source = std::get_if<ExternalTextureSource>(&texture.identity.source);
+            CHECK(source != nullptr);
+            if (source) {
+                CHECK(source->path == "custom/pbr/biome/" + stem + suffix);
+                CHECK(std::filesystem::is_regular_file(assets / source->path));
+            }
+        };
+        checkMap(binding.textureIndex, "_albedo.png", TextureColorSpace::Srgb);
+        checkMap(binding.normalTextureIndex.value(), "_normal.png", TextureColorSpace::Linear);
+        checkMap(binding.metallicRoughnessTextureIndex.value(), "_orm.png", TextureColorSpace::Linear);
+        const auto& albedo = textures.textures().at(binding.textureIndex);
+        const ImageData image = loadRgbaTextureSource(assets, albedo.identity.source);
+        CHECK(image.width > 0 && image.height > 0);
+        CHECK(image.rgba.size() == static_cast<std::size_t>(image.width) * image.height * 4);
+        bool opaque = true;
+        for (std::size_t alpha = 3; alpha < image.rgba.size(); alpha += 4) {
+            opaque &= image.rgba[alpha] == std::byte { 255 };
+        }
+        CHECK(opaque);
+    }
+}
 
 void checkDecorationMesh(const MeshData& mesh, std::string_view style, std::string_view layout)
 {
@@ -95,14 +141,15 @@ void checkDecorationMesh(const MeshData& mesh, std::string_view style, std::stri
     CHECK(bounds.minimum.z >= -0.0151f);
     CHECK(bounds.minimum.z < 0.0f);
     CHECK(bounds.maximum.z > 0.01f);
-    // The kit's own limits: a sprig of grass, a lump of moss, and a pebble.
+    // The kit's own limits, from tall blades to nearly flat fallen leaves.
     const float maximumHeight = style == "Grass" ? 0.1401f :
-        style == "Moss" ? 0.0501f : 0.0351f;
+        style == "Moss" ? 0.0501f : style == "Leaves" ? 0.0151f : 0.0351f;
     CHECK(bounds.maximum.z <= maximumHeight);
     // The loader keeps a _WIND weight negated in the ground-debris channel.
     // Foliage carries one: something in it sways, grass by nearly the whole
     // of the wind and the crowns of moss by half of it, nothing by more than
-    // the whole, and whatever is in the ground holds still. Stones carry none.
+    // the whole, and whatever is in the ground holds still. Stones and
+    // fallen leaves carry none.
     bool sways = false;
     bool weightsInRange = true;
     bool rootsHoldStill = true;
@@ -113,7 +160,7 @@ void checkDecorationMesh(const MeshData& mesh, std::string_view style, std::stri
     }
     CHECK(weightsInRange);
     CHECK(rootsHoldStill);
-    CHECK(sways == (style != "Pebbles"));
+    CHECK(sways == (style == "Grass" || style == "Moss"));
     // Every authored layout includes north. Additional edges must meet the
     // same tile boundary rather than leaving an inset band of bare ground.
     CHECK(std::abs(bounds.minimum.y + 0.5f) <= 0.0001f);
@@ -145,12 +192,14 @@ void checkDecorationMesh(const MeshData& mesh, std::string_view style, std::stri
     if (mesh.materials.size() == 1) {
         const MeshMaterial& material = mesh.materials[0];
         CHECK(material.alphaMode == MaterialAlphaMode::Opaque);
-        CHECK(material.metallicFactor == 0.0f);
-        const float roughness = style == "Grass" ? 0.85f : style == "Moss" ? 0.94f : 0.91f;
-        // The art pass divides the authored factor by its detail map's centre.
-        CHECK(std::abs(material.roughnessFactor * 0.94f - roughness) < 0.001f);
+        // The aligned packed map contains all three values at full scale.
+        CHECK(material.metallicFactor == 1.0f);
+        CHECK(material.roughnessFactor == 1.0f);
         CHECK(material.baseColorTexture != 0);
         CHECK(material.baseColorUvSet == 0);
+        CHECK(material.normalUvSet == 0);
+        CHECK(material.metallicRoughnessUvSet == 0);
+        CHECK(material.occlusionUvSet == 0);
     }
 }
 
@@ -161,7 +210,8 @@ void testGameReadyTileDecorations()
     const AssetManifest manifest = AssetManifest::loadFromFile(assets / "manifest.json");
     const RuntimeTextureCatalog textures = collectRuntimeTextureCatalog(assets, manifest);
     std::vector<Puzzle::Decoration> decorations;
-    for (const std::string_view style : { "Pebbles", "Grass", "Moss" }) {
+    std::optional<PrimitiveMaterialBinding> atlas;
+    for (const std::string_view style : { "Pebbles", "Grass", "Moss", "Leaves" }) {
         for (const std::string_view layout : { "Edge", "Corner", "Strip", "End" }) {
             for (int variant = 1; variant <= 4; ++variant) {
                 const std::string name = "TileDecoration" + std::string(style) +
@@ -178,7 +228,7 @@ void testGameReadyTileDecorations()
                 CHECK(std::filesystem::is_regular_file(assets / definition.path));
                 // The only external files are the art pass's shared detail atlases.
                 for (const auto& external : resolveGltfExternalFiles(assets, definition.path, name)) {
-                    CHECK(external.parent_path().filename() == "pbr");
+                    CHECK(external.parent_path().filename() == "biome");
                     CHECK(std::filesystem::is_regular_file(assets / external));
                 }
 
@@ -187,26 +237,7 @@ void testGameReadyTileDecorations()
                 CHECK(runtime.preparedBytes > 0);
                 CHECK(runtime.materialMode == ModelMaterialMode::PrimitiveMaterials);
                 CHECK(runtime.primitiveMaterials.size() == 1);
-                // The embedded palette, plus the art pass's detail normal and ORM.
-                CHECK(runtime.requiredTextures.size() == 3);
-                if (runtime.primitiveMaterials.size() == 1) {
-                    const PrimitiveMaterialBinding& binding = runtime.primitiveMaterials[0];
-                    CHECK(binding.bindBaseColorTexture);
-                    CHECK(binding.normalTextureIndex.has_value());
-                    CHECK(binding.metallicRoughnessTextureIndex.has_value());
-                    const RuntimeTextureDefinition& palette = textures.textures()[binding.textureIndex];
-                    CHECK(!palette.manifestOwned);
-                    CHECK(palette.identity.interpretation.colorSpace == TextureColorSpace::Srgb);
-                    CHECK(std::holds_alternative<GltfBufferViewTextureSource>(palette.identity.source));
-                    const ImageData image = loadRgbaTextureSource(assets, palette.identity.source);
-                    CHECK(image.width > 0 && image.height > 0);
-                    CHECK(image.rgba.size() == static_cast<std::size_t>(image.width) * image.height * 4);
-                    bool opaque = true;
-                    for (std::size_t alpha = 3; alpha < image.rgba.size(); alpha += 4) {
-                        opaque &= image.rgba[alpha] == std::byte { 255 };
-                    }
-                    CHECK(opaque);
-                }
+                checkBiomeAtlas(assets, textures, runtime, atlas, "land");
                 const MeshData mesh = loadGltfMesh(assets / definition.path, {
                     .preserveSourceScale = definition.preserveSourceScale,
                     .primitiveMaterials = runtime.primitiveMaterials,
@@ -217,7 +248,7 @@ void testGameReadyTileDecorations()
         }
     }
     TEST("tile decoration puzzle requirements");
-    CHECK(decorations.size() == 48);
+    CHECK(decorations.size() == 64);
     CHECK(std::ranges::count_if(manifest.models(), [](const auto& model) {
         return model.name.starts_with("TileDecoration") &&
             !TileDecorations::isFenceSlats(model.name) && !TileDecorations::isFencePost(model.name);
@@ -403,6 +434,7 @@ void testGameReadyModularFenceDecorations()
     const AssetManifest manifest = AssetManifest::loadFromFile(assets / "manifest.json");
     const RuntimeTextureCatalog textures = collectRuntimeTextureCatalog(assets, manifest);
     std::vector<Puzzle::Decoration> decorations;
+    std::optional<PrimitiveMaterialBinding> atlas;
     for (const std::string_view part : { "Slats", "Post" }) {
         std::array<std::vector<std::array<float, 3>>, 4> variantPositions;
         std::array<std::size_t, 4> variantIndexCounts {};
@@ -420,38 +452,15 @@ void testGameReadyModularFenceDecorations()
             CHECK(std::filesystem::is_regular_file(assets / definition.path));
             // The only external files are the art pass's shared detail atlases.
             for (const auto& external : resolveGltfExternalFiles(assets, definition.path, name)) {
-                CHECK(external.parent_path().filename() == "pbr");
+                CHECK(external.parent_path().filename() == "biome");
                 CHECK(std::filesystem::is_regular_file(assets / external));
             }
             const RuntimeModelTextures& runtime = textures.model(
                 static_cast<uint32_t>(id.index()));
             CHECK(runtime.preparedBytes > 0);
             CHECK(runtime.materialMode == ModelMaterialMode::PrimitiveMaterials);
-            CHECK(!runtime.primitiveMaterials.empty());
-            CHECK(!runtime.requiredTextures.empty());
-            for (const PrimitiveMaterialBinding& binding : runtime.primitiveMaterials) {
-                CHECK(binding.normalTextureIndex.has_value());
-                CHECK(binding.metallicRoughnessTextureIndex.has_value());
-            }
-            for (uint32_t texture : runtime.requiredTextures) {
-                const RuntimeTextureDefinition& palette = textures.textures()[texture];
-                // The art pass's shared detail normal and ORM atlases are linear
-                // files; only the embedded colour palettes are checked here.
-                if (palette.identity.interpretation.colorSpace != TextureColorSpace::Srgb) {
-                    continue;
-                }
-                CHECK(!palette.manifestOwned);
-                CHECK(palette.identity.interpretation.colorSpace == TextureColorSpace::Srgb);
-                CHECK(std::holds_alternative<GltfBufferViewTextureSource>(palette.identity.source));
-                const ImageData image = loadRgbaTextureSource(assets, palette.identity.source);
-                CHECK(image.width > 0 && image.height > 0);
-                CHECK(image.rgba.size() == static_cast<std::size_t>(image.width) * image.height * 4);
-                bool opaque = true;
-                for (std::size_t alpha = 3; alpha < image.rgba.size(); alpha += 4) {
-                    opaque &= image.rgba[alpha] == std::byte { 255 };
-                }
-                CHECK(opaque);
-            }
+            CHECK(runtime.primitiveMaterials.size() == (part == "Post" ? 2 : 1));
+            checkBiomeAtlas(assets, textures, runtime, atlas, "fence");
             const MeshData mesh = loadGltfMesh(assets / definition.path, {
                 .preserveSourceScale = definition.preserveSourceScale,
                 .primitiveMaterials = runtime.primitiveMaterials,

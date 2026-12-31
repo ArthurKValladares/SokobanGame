@@ -115,21 +115,21 @@ vec3 mappedSurfaceNormal(Material material)
 
 vec3 gaussianBlurredScene(vec2 uv)
 {
-    const float weights[5] = float[5](1.0, 4.0, 6.0, 4.0, 1.0);
+    // A 9x9 Gaussian (sigma 2). The linear scene sampler combines texels
+    // 1+2 and 3+4 on each side, so 25 reads cover the entire footprint.
+    // Spacing single texel reads apart leaves copies of thin edges in ice.
+    const float weights[5] = float[5](0.0939128, 0.3040054, 0.2041637, 0.3040054, 0.0939128);
+    const float offsets[5] = float[5](-0.8235537, -0.3518334, 0.0, 0.3518334, 0.8235537);
     vec2 viewportSize = vec2(textureSize(sceneColor, 0));
-    vec2 texel = abs(draw.materialOptions.w) / viewportSize;
+    vec2 radius = abs(draw.materialOptions.w) / viewportSize;
     vec3 result = vec3(0.0);
-    float totalWeight = 0.0;
-
-    for (int y = -2; y <= 2; ++y) {
-        for (int x = -2; x <= 2; ++x) {
-            float weight = weights[x + 2] * weights[y + 2];
-            result += texture(sceneColor, uv + vec2(float(x), float(y)) * texel).rgb * weight;
-            totalWeight += weight;
+    for (int y = 0; y < 5; ++y) {
+        for (int x = 0; x < 5; ++x) {
+            vec2 offset = vec2(offsets[x], offsets[y]) * radius;
+            result += texture(sceneColor, uv + offset).rgb * (weights[x] * weights[y]);
         }
     }
-
-    return result / totalWeight;
+    return result;
 }
 
 float bayer8x8(ivec2 pixel)

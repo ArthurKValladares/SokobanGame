@@ -22,10 +22,10 @@ inline constexpr float linkedObjectAuraWispStrength = 0.42f;
 // Per-tile render scales live in assets/manifest.json (tile entries).
 inline constexpr float conveyorTileHeight = 0.12f;
 
-// Multiplies the glass model's own authored 0.5 BLEND alpha, so 1.0 here is
-// a half-opaque block over the blurred scene behind it.
+// Preserve the ice texture's authored opacity from the clear core to the frosted corners.
 inline constexpr float iceTintAlpha = 1.0f;
-inline constexpr float iceBlurRadiusPixels = 3.0f;
+// Half-width of the nine-texel kernel in gaussianBlurredScene.
+inline constexpr float iceBlurRadiusPixels = 4.0f;
 
 inline constexpr Vec4 tileGridLineColor { 0.26f, 0.27f, 0.29f, 0.42f };
 inline constexpr float tileGridLineWidth = 1.25f;

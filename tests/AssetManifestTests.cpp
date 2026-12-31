@@ -893,6 +893,25 @@ void testRealManifestFile()
     CHECK_MESSAGE(
         manifest.model(turret).materialMode == sokoban::ModelMaterialMode::Auto,
         "turret uses its authored glTF material without a manifest override");
+    // Check the actual rim after loading. A change to the tank or feet can
+    // shift the normalized barrel even when the emitter hasn't moved.
+    const auto& turretModel = manifest.model(turret);
+    const auto turretMesh = sokoban::loadGltfMesh(*root / turretModel.path, {
+        .preserveAspectRatio = turretModel.preserveAspectRatio,
+        .preserveSourceScale = turretModel.preserveSourceScale,
+        .rotateHalfTurn = turretModel.rotateHalfTurn,
+    });
+    std::array<bool, 4> rimQuadrants {};
+    for (const auto& vertex : turretMesh.vertices) {
+        const auto& p = vertex.position;
+        if (std::abs(p.y - 1.0f) > .0001f) continue;
+        const float x = p.x - .5f;
+        const float z = p.z - .71f;
+        const float radius = std::hypot(x, z);
+        CHECK_MESSAGE(radius > .10f && radius < .19f, "one open rim surrounds the flame socket");
+        rimQuadrants[(x > 0 ? 1 : 0) + (z > 0 ? 2 : 0)] = true;
+    }
+    CHECK(std::ranges::all_of(rimQuadrants, [](bool present) { return present; }));
     const sokoban::RuntimeTextureCatalog runtimeTextures =
         sokoban::collectRuntimeTextureCatalog(*root, manifest);
     const std::array<std::pair<std::string_view, std::string_view>, 6> cliffShapes {{
@@ -1055,14 +1074,39 @@ void testRealManifestFile()
             &texture.identity.source);
         CHECK_MESSAGE(
             external != nullptr &&
-                external->path.filename() == "engineer_texture.png",
-            "turret glTF resolves its own engineer texture");
+                external->path.filename() == "fittings_albedo.png",
+            "turret glTF resolves the painted machinery atlas");
         CHECK_MESSAGE(
             texture.identity.interpretation.magFilter ==
                     sokoban::TextureMagnificationFilter::Linear &&
                 texture.identity.interpretation.minFilter ==
                     sokoban::TextureMinificationFilter::LinearMipmapLinear,
             "turret glTF sampler settings survive runtime discovery");
+    }
+    const auto& belt = runtimeTextures.model(static_cast<uint32_t>(manifest.modelIdByName("Conveyor").index()));
+    CHECK(belt.primitiveMaterials.size() == 2);
+    if (belt.primitiveMaterials.size() == 2 && !turretTextures.primitiveMaterials.empty()) {
+        const auto& frame = belt.primitiveMaterials[0];
+        const auto& tread = belt.primitiveMaterials[1];
+        CHECK(frame.flags == sokoban::PrimitiveMaterialNone);
+        CHECK(frame.textureIndex == turretTextures.primitiveMaterials[0].textureIndex);
+        CHECK(tread.flags == sokoban::PrimitiveMaterialScrollV);
+        CHECK(tread.normalTextureIndex && tread.metallicRoughnessTextureIndex &&
+            tread.occlusionTextureIndex == tread.metallicRoughnessTextureIndex);
+        const auto& texture = runtimeTextures.textures().at(tread.textureIndex);
+        const auto* source = std::get_if<sokoban::ExternalTextureSource>(&texture.identity.source);
+        CHECK(source && source->path.filename() == "tread_albedo.png");
+        CHECK(texture.identity.interpretation.wrapV == sokoban::TextureAddressMode::Repeat);
+    }
+    const auto& ice = runtimeTextures.model(static_cast<uint32_t>(manifest.modelIdByName("Glass").index()));
+    CHECK(ice.primitiveMaterials.size() == 1);
+    if (!ice.primitiveMaterials.empty()) {
+        const auto& frost = ice.primitiveMaterials.front();
+        CHECK(frost.bindBaseColorTexture && frost.normalTextureIndex &&
+            frost.metallicRoughnessTextureIndex && frost.occlusionTextureIndex);
+        const auto& texture = runtimeTextures.textures().at(frost.textureIndex);
+        const auto* source = std::get_if<sokoban::ExternalTextureSource>(&texture.identity.source);
+        CHECK(source && source->path.filename() == "ice_albedo.png");
     }
 
     const sokoban::RenderModel witch = manifest.modelIdByName("Witch");
