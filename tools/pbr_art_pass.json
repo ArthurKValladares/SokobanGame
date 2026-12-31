@@ -2531,6 +2531,34 @@
         "Arrow": "paint"
       },
       "note": "Native pickup geometry and materials authored by tools/make_powerup_models.py."
+    },    {
+      "name": "PowerupPrism",
+      "ownership": "generated",
+      "source": "custom/models/powerup_prism.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "materials": {
+        "LeatherSides": "leather",
+        "LeatherTop": "leather",
+        "LeatherSeam": "leather",
+        "Straps": "leather",
+        "SwordBorder": "brass",
+        "Blade": "steel",
+        "BladeEdge": "steel",
+        "Gem": "glass",
+        "Dial": "brass",
+        "Arrow": "paint",
+        "PrismPlate": "brass",
+        "PrismEdge": "glass",
+        "PrismGlass": "glass",
+        "RayWhite": "paint",
+        "RayRed": "paint",
+        "RayGreen": "paint",
+        "RayYellow": "paint",
+        "RayOrange": "paint"
+      },
+      "note": "Native pickup geometry and materials authored by tools/make_powerup_models.py."
     },
     {
       "name": "Thief",
@@ -9100,6 +9128,26 @@
       "preserve_factors": true,
       "materials": {
         "Frame": "steel",
+        "Recess": "ceramic",
+        "Glass": "glass",
+        "Edge": "steel",
+        "Backing": "ceramic",
+        "Jewel": "glass",
+        "Star": "glass",
+        "Plinth": "ceramic",
+        "PlinthTop": "ceramic",
+        "Inlay": "ceramic"
+      },
+      "note": "Native procedural PBR and emissive materials with an embedded glass texture; regenerate with make_mirror_models.py."
+    },    {
+      "name": "CrystalMagicMirror",
+      "ownership": "generated",
+      "source": "custom/models/crystal_magic_mirror.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "materials": {
+        "Frame": "ceramic",
         "Recess": "ceramic",
         "Glass": "glass",
         "Edge": "steel",

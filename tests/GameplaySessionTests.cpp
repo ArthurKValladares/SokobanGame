@@ -4,6 +4,7 @@
 #include "BeamPower.hpp"
 #include "TestHarness.hpp"
 
+#include "engine/GameplayConfig.hpp"
 #include "engine/GameplaySession.hpp"
 #include "engine/PlayerProfile.hpp"
 #include "engine/TileTypes.hpp"
@@ -357,8 +358,11 @@ void testCombinedPowerupsUseOneActivationAndUndo()
         CHECK(session.state().players == ready.players);
         for (const auto& unit : session.state().movables) {
             if (unit.type == TileType::Gem) continue;
-            CHECK(unit.cell.x == (blocked ? 3 : 4));
-            CHECK(unit.quarterTurns == 2);
+            // The rock turns with the emitter, unless that is taken from under it.
+            // Then it falls in the next action.
+            const bool launched = !blocked && unit.type != TileType::Rock;
+            CHECK(unit.cell == cell(launched ? 4 : 3, 0, unit.type == TileType::Rock ? 2 : 1));
+            CHECK(unit.quarterTurns == (launched || blocked ? 2 : 0));
         }
         CHECK(!rules::previewActivation(puzzle, session.state()));
 
@@ -3150,9 +3154,9 @@ void testStreamCarriesPadAndRiderThroughRestoreAndUndo()
     session.reset(puzzle);
     const auto initial = session.state();
     CHECK(session.tryStartNextAction(puzzle, {}));
-    CHECK(session.activeActionDuration() == session.stepDurationSeconds() * 2.0f);
+    CHECK(session.activeActionDuration() == session.stepDurationSeconds() * config::lilyPadMovementDurationMultiplier);
     CHECK(session.activeAction().after.movables[0].cell == cell(2, 0, 1));
-    CHECK(session.activeAction().after.players[0].cell == cell(2, 0, 2));
+    CHECK(session.activeAction().after.players[0].cell == cell(2, 0, 1));
     CHECK(session.state() == initial);
     session.advanceActiveAction(session.stepDurationSeconds());
     CHECK(!session.activeActionComplete());
@@ -3162,10 +3166,10 @@ void testStreamCarriesPadAndRiderThroughRestoreAndUndo()
     CHECK(restored.restore(puzzle, session.snapshot()));
     CHECK(restored.state() == session.state());
     CHECK(restored.tryStartNextAction(puzzle, {}));
-    CHECK(restored.activeActionDuration() == restored.stepDurationSeconds() * 2.0f);
+    CHECK(restored.activeActionDuration() == restored.stepDurationSeconds() * config::lilyPadMovementDurationMultiplier);
     finishAction(restored);
     CHECK(restored.state().movables[0].cell == cell(3, 0, 1));
-    CHECK(restored.state().players[0].cell == cell(3, 0, 2));
+    CHECK(restored.state().players[0].cell == cell(3, 0, 1));
     CHECK(!restored.state().movables[0].fallen);
     CHECK(!restored.state().players[0].dead);
     CHECK(!restored.tryStartNextAction(puzzle, {}));
@@ -3173,7 +3177,7 @@ void testStreamCarriesPadAndRiderThroughRestoreAndUndo()
     CHECK(restored.tryStartNextAction(puzzle, {}));
     finishAction(restored);
     CHECK(restored.state().movables[0].cell == cell(2, 0, 1));
-    CHECK(restored.state().players[0].cell == cell(2, 0, 2));
+    CHECK(restored.state().players[0].cell == cell(2, 0, 1));
     CHECK(!restored.tryStartNextAction(puzzle, {}));
 }
 
@@ -3185,10 +3189,10 @@ void testFollowingStreamPadsShareTheSlowerMovementClock()
     session.reset(puzzle);
     session.setStepDurationSeconds(0.10f);
     CHECK(session.tryStartNextAction(puzzle, {}));
-    CHECK(session.activeActionDuration() == 0.20f);
+    CHECK(std::abs(session.activeActionDuration() - 0.32f) < 0.0001f);
     CHECK(session.activeAction().after.movables[0].cell == cell(2, 0, 1));
     CHECK(session.activeAction().after.movables[1].cell == cell(3, 0, 1));
-    CHECK(session.activeAction().after.players[0].cell == cell(2, 0, 2));
+    CHECK(session.activeAction().after.players[0].cell == cell(2, 0, 1));
     CHECK(session.inFlight().size() == 1);
     CHECK(!session.tryStartNextAction(puzzle, {}));
     finishAction(session);
@@ -3211,18 +3215,23 @@ void testRockWakeHandsPadToTheStreamClock()
     CHECK(session.tryStartNextAction(puzzle, {}));
     CHECK(session.inFlight().size() == 2);
     if (session.inFlight().size() != 2) return;
-    const auto& travel = session.inFlight().back();
-    CHECK(travel.legs.size() > 1);
-    if (travel.legs.size() < 2) return;
-    CHECK(travel.legs.front().movables[0].cell == cell(3, 1, 1));
-    CHECK(!travel.legs.front().movables[0].sliding);
-    CHECK(travel.legDurationsSeconds.front() == .5f);
-    CHECK(travel.plan.after.movables[0].cell == cell(3, 1, 1));
-    CHECK(travel.plan.after.movables[1].cell == cell(7, 3, 1));
-    CHECK(travel.plan.after.movables[2].cell == cell(3, 1, 2));
-
-    finishAction(session);
-    finishAction(session);
+    // The stone gives the pad a push as it goes past, at its own speed.
+    CHECK(session.inFlight().back().legs.size() == 1);
+    CHECK(session.inFlight().back().plan.durationSeconds == .125f);
+    CHECK(session.inFlight().back().plan.after.movables[0].cell == cell(3, 2, 1));
+    CHECK(session.inFlight().back().plan.after.movables[0].sliding == MoveDirection::Up);
+    // Then the pad drifts one tile on its own clock, .8 seconds.
+    float padSeconds = 0.0f;
+    while (session.state().movables[0].cell == cell(3, 2, 1) && padSeconds < 2.0f) {
+        while (session.tryStartNextAction(puzzle, {})) {}
+        session.advanceActiveAction(.125f);
+        while (session.activeActionComplete()) session.completeActiveAction();
+        padSeconds += .125f;
+    }
+    CHECK(padSeconds == 1.25f);
+    CHECK(!session.state().movables[0].sliding);
+    CHECK(session.state().movables[1].cell == cell(7, 3, 1));
+    CHECK(session.state().movables[2].cell == cell(3, 1, 1));
     CHECK(session.state().movables[0].cell == cell(3, 1, 1));
     CHECK(session.playerMoveCount() == 1);
     CHECK(session.undoCount() == 1);
@@ -3230,9 +3239,9 @@ void testRockWakeHandsPadToTheStreamClock()
     CHECK(restored.restore(puzzle, session.snapshot()));
     CHECK(restored.state() == session.state());
     CHECK(session.tryStartNextAction(puzzle, {}));
-    CHECK(session.activeActionDuration() == .5f);
+    CHECK(std::abs(session.activeActionDuration() - .8f) < .0001f);
     CHECK(session.activeAction().after.movables[0].cell == cell(4, 1, 1));
-    CHECK(session.activeAction().after.movables[2].cell == cell(4, 1, 2));
+    CHECK(session.activeAction().after.movables[2].cell == cell(4, 1, 1));
     finishAction(session);
     CHECK(session.playerMoveCount() == 1);
 }
@@ -3287,25 +3296,61 @@ void testRoundRockMixedSkipAndPadRideUseActualLegTimes()
     session.advanceActiveAction(.25f);
     session.completeActiveAction();
     CHECK(session.inFlight().size() == 1);
-    const auto& travel = session.inFlight().front();
-    CHECK(travel.legs.size() == 3);
-    CHECK(travel.legDurationsSeconds == std::vector<float>({ .125f, .5f, .5f }));
-    CHECK(travel.mechanicalDurationSeconds == 1.125f);
-    CHECK(travel.stateAtCurrentProgress().movables[0].cell == cell(2, 0, 1));
+    CHECK(session.inFlight().front().legDurationsSeconds == std::vector<float>({ .125f }));
     session.advanceActiveAction(.125f);
-    CHECK(travel.stateAtCurrentProgress().movables[0].cell == cell(3, 0, 2));
-    CHECK(travel.stateAtCurrentProgress().movables[1].cell == cell(3, 0, 1));
-    session.advanceActiveAction(.25f);
-    CHECK(travel.stateAtCurrentProgress().movables[0].cell == cell(3, 0, 2));
-    session.advanceActiveAction(.25f);
-    CHECK(travel.stateAtCurrentProgress().movables[0].cell == cell(4, 0, 2));
-    CHECK(travel.stateAtCurrentProgress().movables[1].sliding.has_value());
-    session.advanceActiveAction(.5f);
     session.completeActiveAction();
-    CHECK(session.state().movables[0].cell == cell(4, 0, 2));
+    CHECK(session.state().movables[0].cell == cell(3, 0, 1));
+    CHECK(session.state().movables[1].cell == cell(3, 0, 1));
+    // The pad takes the stone on, one tile at a time.
+    CHECK(session.tryStartNextAction(puzzle, {}));
+    CHECK(std::abs(session.activeActionDuration() - .8f) < .0001f);
+    finishAction(session);
+    CHECK(session.state().movables[0].cell == cell(4, 0, 1));
+    CHECK(session.state().movables[1].sliding.has_value());
+    CHECK(session.tryStartNextAction(puzzle, {}));
+    finishAction(session);
+    CHECK(session.state().movables[0].cell == cell(4, 0, 1));
     CHECK(session.state().movables[1].cell == cell(4, 0, 1));
     CHECK(!session.state().movables[1].sliding);
     CHECK(session.undoCount() == 1);
+}
+
+void testKeysPressedOnADriftingPadCountFromTheNextTile()
+{
+    TEST("keysPressedOnADriftingPadCountFromTheNextTile");
+    // The hero rides along the shore. A key pressed on the way steps off beside the
+    // next tile, and one that waits on the shore boards the pad when it comes by.
+    const Puzzle riding = makePuzzle({ { "WWWWWW", "......" }, { "$     ", "      " }, { "C     ", "      " } });
+    const Puzzle waiting = makePuzzle({ { "WWWWWW", "......" }, { "$     ", "  C   " } });
+    for (const bool boards : { false, true }) {
+        const Puzzle& puzzle = boards ? waiting : riding;
+        GameState initial = rules::initialState(puzzle);
+        initial.movables[0].sliding = MoveDirection::Right;
+        GameplaySession session;
+        session.resetToState(initial, initial.players[0].controller);
+        session.setStepDurationSeconds(.25f);
+        CHECK(session.tryStartNextAction(puzzle, {}));
+        finishAction(session);
+        CHECK(session.tryStartNextAction(puzzle, {}));
+        session.advanceActiveAction(.25f);
+        session.queueMove(boards ? MoveDirection::Up : MoveDirection::Down);
+        CHECK(!session.tryStartNextAction(puzzle, {}));
+        finishAction(session);
+        CHECK(session.state().movables[0].cell == cell(2, 0, 1));
+        CHECK(session.tryStartNextAction(puzzle, {}));
+        CHECK(session.activeAction().after.players[0].cell == cell(2, boards ? 0 : 1, 1));
+        finishAction(session);
+        CHECK(!session.state().players[0].dead);
+        CHECK(session.playerMoveCount() == 1);
+        for (int tick = 0; tick < 40; ++tick) {
+            while (session.tryStartNextAction(puzzle, {})) {}
+            session.advanceActiveAction(.125f);
+            while (session.activeActionComplete()) session.completeActiveAction();
+        }
+        CHECK(!session.moving());
+        CHECK(session.state().movables[0].cell == cell(5, 0, 1));
+        CHECK(session.state().players[0].cell == (boards ? cell(5, 0, 1) : cell(2, 1, 1)));
+    }
 }
 
 void testRoundRockTurretReactionFiresAtFastLegBoundary()
@@ -3327,7 +3372,7 @@ void testRoundRockTurretReactionFiresAtFastLegBoundary()
     CHECK(session.tryStartNextAction(puzzle, {}));
     CHECK(session.inFlight().size() == 1);
     const auto& travel = session.inFlight().front();
-    CHECK(travel.legs.size() == 3);
+    CHECK(travel.legs.size() == 2);
     CHECK(travel.turretShots.size() == 1);
     CHECK(session.takeReadyTurretShots().empty());
     session.advanceActiveAction(.124f);
@@ -3364,7 +3409,7 @@ void testFreeRoundRockReservesPathAlongsideSlowerPadRider()
     CHECK(session.inFlight().size() == 1);
     const auto& travel = session.inFlight().front();
     CHECK(travel.legs.size() > 3);
-    CHECK(plans::stepDurationWeight(&puzzle, travel.plan.before, travel.legs.front()) == 2.0f);
+    CHECK(plans::stepDurationWeight(&puzzle, travel.plan.before, travel.legs.front()) == .5f);
     CHECK(travel.legDurationsSeconds.size() == travel.legs.size());
     session.advanceActiveAction(.75f);
     // The source cell's normal step claim would have expired by now. The
@@ -3377,9 +3422,9 @@ void testFreeRoundRockReservesPathAlongsideSlowerPadRider()
     CHECK(session.state().players[0].cell == cell(1, 2, 1));
 }
 
-void testPadCoastAndOrdinarySlideKeepTheirLegClocksWithoutRoundRock()
+void testPadCoastAndOrdinarySlideGoAtTheirOwnSpeed()
 {
-    TEST("padCoastAndOrdinarySlideKeepTheirLegClocksWithoutRoundRock");
+    TEST("padCoastAndOrdinarySlideGoAtTheirOwnSpeed");
     const Puzzle puzzle = makePuzzle({
         { "WWW.....", "........", "........" },
         { " $      ", " I     #", "C       " },
@@ -3389,27 +3434,130 @@ void testPadCoastAndOrdinarySlideKeepTheirLegClocksWithoutRoundRock()
     GameplaySession session;
     session.resetToState(initial, initial.players[0].controller);
     session.setStepDurationSeconds(.25f);
-    CHECK(session.tryStartNextAction(puzzle, {}));
-    CHECK(session.inFlight().size() == 1);
-    const auto& travel = session.inFlight().front();
-    CHECK(travel.legs.size() == 5);
-    CHECK(travel.legDurationsSeconds ==
-        std::vector<float>({ .5f, .5f, .25f, .25f, .25f }));
-    CHECK(travel.mechanicalDurationSeconds == 1.75f);
-    session.advanceActiveAction(.25f);
-    CHECK(travel.stateAtCurrentProgress().movables[0].cell == cell(1, 0, 1));
-    session.advanceActiveAction(.25f);
-    CHECK(travel.stateAtCurrentProgress().movables[0].cell == cell(2, 0, 1));
-    CHECK(travel.stateAtCurrentProgress().movables[0].sliding.has_value());
-    session.advanceActiveAction(.5f);
-    CHECK(!travel.stateAtCurrentProgress().movables[0].sliding);
-    CHECK(travel.stateAtCurrentProgress().movables[1].cell == cell(3, 1, 1));
-    session.advanceActiveAction(.25f);
-    CHECK(travel.stateAtCurrentProgress().movables[1].cell == cell(4, 1, 1));
+    // The ice takes .25 seconds for a tile and the pad .8, and neither waits.
+    const auto playFor = [&](int quarters) {
+        for (int quarter = 0; quarter < quarters; ++quarter) {
+            while (session.tryStartNextAction(puzzle, {})) {}
+            session.advanceActiveAction(.25f);
+            while (session.anyActionComplete()) session.completeActiveAction();
+        }
+    };
+    playFor(1);
+    CHECK(session.state().movables[1].cell == cell(2, 1, 1));
+    CHECK(session.state().movables[0].cell == cell(1, 0, 1));
+    playFor(1);
+    CHECK(session.state().movables[1].cell == cell(3, 1, 1));
+    CHECK(session.state().movables[0].cell == cell(1, 0, 1));
+    playFor(2);
+    CHECK(session.state().movables[1].cell == cell(5, 1, 1));
+    CHECK(session.state().movables[0].cell == cell(2, 0, 1));
+    playFor(4);
+    CHECK(!session.state().movables[0].sliding);
+}
+
+// Plays one push to the right and one Activate some time after the push has begun,
+// a hundredth of a second at a time.
+GameplaySession activateAfterPush(const Puzzle& puzzle, float pressedAt)
+{
+    GameplaySession session;
+    session.reset(puzzle);
+    session.setStepDurationSeconds(.25f);
+    session.queueMove(MoveDirection::Right);
+    float time = 0.0f;
+    bool pressed = false;
+    for (int frame = 0; frame < 400; ++frame) {
+        while (session.anyActionComplete()) session.completeActiveAction();
+        if (!pressed && time >= pressedAt) {
+            session.queueActivate();
+            pressed = true;
+        }
+        while (session.tryStartNextAction(puzzle, {})) {}
+        const float dt = session.moving() ? std::min(.01f, session.timeToNextCompletion()) : .01f;
+        session.advanceActiveAction(dt);
+        time += dt;
+    }
+    CHECK(!session.moving());
+    return session;
+}
+
+void testMagicMirrorTakesAStoneOutOfItsSkip()
+{
+    TEST("magicMirrorTakesAStoneOutOfItsSkip");
+    const std::string mirror(1, tileTypeToChar(TileType::MagicMirrorNorthEast));
+    const std::string stone(1, tileTypeToChar(TileType::SkippingCrystal));
+    const Puzzle puzzle = makePuzzle({
+        { "..........", "..WWWWWWW.", "......W...", "......W..." },
+        { "          ", "C" + stone + "        ", "          ", "    " + mirror + "     " },
+    });
+    // It is over the tile in front of the mirror from 0.375 s to 0.5 s, on its way there.
+    for (const auto& [pressedAt, end] : { std::pair { .30f, cell(9, 1, 1) }, { .40f, cell(6, 0, 1) },
+             { .48f, cell(6, 0, 1) }, { .55f, cell(9, 1, 1) } }) {
+        GameplaySession session = activateAfterPush(puzzle, pressedAt);
+        CHECK(session.state().movables[0].cell == end);
+        CHECK(!session.state().movables[0].sliding);
+        CHECK(!session.state().movables[0].fallen);
+        GameplaySession restored;
+        CHECK(restored.restore(puzzle, session.snapshot()));
+        while (session.undoCount() > 0) {
+            session.queueUndo();
+            runUntilIdle(session, puzzle);
+        }
+        CHECK(session.state() == rules::initialState(puzzle));
+    }
+}
+
+void testMagicMirrorTakesAStoneOnTheTileItIsPushedTo()
+{
+    TEST("magicMirrorTakesAStoneOnTheTileItIsPushedTo");
+    const std::string mirror(1, tileTypeToChar(TileType::MagicMirrorNorthEast));
+    const std::string stone(1, tileTypeToChar(TileType::SkippingCrystal));
+    const Puzzle puzzle = makePuzzle({
+        { "..........", "..WWWWWWW.", "....W.....", "....W....." },
+        { "          ", "C" + stone + "        ", "          ", "  " + mirror + "       " },
+    });
+    // The skip that the push has planned does not begin.
+    GameplaySession session = activateAfterPush(puzzle, .15f);
+    CHECK(session.state().movables[0].cell == cell(4, 0, 1));
+    GameplaySession restored;
+    CHECK(restored.restore(puzzle, session.snapshot()));
+    while (session.undoCount() > 0) {
+        session.queueUndo();
+        runUntilIdle(session, puzzle);
+    }
+    CHECK(session.state() == rules::initialState(puzzle));
+}
+
+void testMagicMirrorPutsSomethingInTheWayOfASkip()
+{
+    TEST("magicMirrorPutsSomethingInTheWayOfASkip");
+    const std::string mirror(1, tileTypeToChar(TileType::MagicMirrorNorthEast));
+    const std::string stone(1, tileTypeToChar(TileType::SkippingCrystal));
+    const std::string crystal(1, tileTypeToChar(TileType::Crystal));
+    const Puzzle puzzle = makePuzzle({
+        { "..........", "..WWWW....", "..........", ".........." },
+        { "          ", "C" + stone + "        ", "          ", "      " + mirror + " " + crystal + " " },
+    });
+    GameplaySession session = activateAfterPush(puzzle, .30f);
+    const auto at = [&](TileType type) {
+        return *std::ranges::find(session.state().movables, type, &GameState::Movable::type);
+    };
+    CHECK(at(TileType::Crystal).cell == cell(6, 1, 1));
+    CHECK(xy(at(TileType::SkippingCrystal).cell) == xy(cell(5, 1, 1)));
+    CHECK(at(TileType::SkippingCrystal).fallen);
+    GameplaySession restored;
+    CHECK(restored.restore(puzzle, session.snapshot()));
+    while (session.undoCount() > 0) {
+        session.queueUndo();
+        runUntilIdle(session, puzzle);
+    }
+    CHECK(session.state() == rules::initialState(puzzle));
 }
 
 int main()
 {
+    testMagicMirrorTakesAStoneOutOfItsSkip();
+    testMagicMirrorTakesAStoneOnTheTileItIsPushedTo();
+    testMagicMirrorPutsSomethingInTheWayOfASkip();
     testEngineerGemInventoryCommitsRestoresUndoesAndRestarts();
     testCrumblingFloorCommitRestoreUndoAndRestart();
     testUndoRockLeavingCrumblingFloor();
@@ -3429,9 +3577,10 @@ int main()
     testPaladinPushesFloatingClericOverWater();
     testPaladinCanShoveClericFromBankToBank();
     testPaladinShovesKnightThroughPlanningAndUndo();
-    testPadCoastAndOrdinarySlideKeepTheirLegClocksWithoutRoundRock();
+    testPadCoastAndOrdinarySlideGoAtTheirOwnSpeed();
     testFreeRoundRockReservesPathAlongsideSlowerPadRider();
     testRoundRockMixedSkipAndPadRideUseActualLegTimes();
+    testKeysPressedOnADriftingPadCountFromTheNextTile();
     testRoundRockTurretReactionFiresAtFastLegBoundary();
     testChainedSlideCannotLandOnAMovingPadsOldTop();
     testRockWakeHandsPadToTheStreamClock();

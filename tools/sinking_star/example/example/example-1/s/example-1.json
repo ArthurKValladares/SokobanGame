@@ -1,0 +1,15 @@
+{
+ "moves": ["pusher:E", "pusher:E", "pusher:W", "pusher:W", "pusher:S", "pusher:S"],
+ "frames": [
+  [{"id": 1, "t": "Guy", "p": [1, 1, 0], "d": 0, "k": "pusher", "group": 1}, {"id": 2, "t": "Rock", "p": [3, 1, 0], "d": 0, "k": "stone"}, {"id": 3, "t": "Switch", "p": [4, 1, 0]}, {"id": 4, "t": "Gate", "p": [1, 0, 0], "open": false}, {"id": 5, "t": "Door", "p": [1, -1, 0]}],
+  [{"id": 1, "t": "Guy", "p": [2, 1, 0], "d": 0, "k": "pusher", "group": 1}, {"id": 2, "t": "Rock", "p": [3, 1, 0], "d": 0, "k": "stone"}, {"id": 3, "t": "Switch", "p": [4, 1, 0]}, {"id": 4, "t": "Gate", "p": [1, 0, 0], "open": false}, {"id": 5, "t": "Door", "p": [1, -1, 0]}],
+  [{"id": 1, "t": "Guy", "p": [3, 1, 0], "d": 0, "k": "pusher", "group": 1}, {"id": 2, "t": "Rock", "p": [4, 1, 0], "d": 0, "k": "stone"}, {"id": 3, "t": "Switch", "p": [4, 1, 0]}, {"id": 4, "t": "Gate", "p": [1, 0, 0], "open": true}, {"id": 5, "t": "Door", "p": [1, -1, 0]}],
+  [{"id": 1, "t": "Guy", "p": [2, 1, 0], "d": 0, "k": "pusher", "group": 1}, {"id": 2, "t": "Rock", "p": [4, 1, 0], "d": 0, "k": "stone"}, {"id": 3, "t": "Switch", "p": [4, 1, 0]}, {"id": 4, "t": "Gate", "p": [1, 0, 0], "open": true}, {"id": 5, "t": "Door", "p": [1, -1, 0]}],
+  [{"id": 1, "t": "Guy", "p": [1, 1, 0], "d": 0, "k": "pusher", "group": 1}, {"id": 2, "t": "Rock", "p": [4, 1, 0], "d": 0, "k": "stone"}, {"id": 3, "t": "Switch", "p": [4, 1, 0]}, {"id": 4, "t": "Gate", "p": [1, 0, 0], "open": true}, {"id": 5, "t": "Door", "p": [1, -1, 0]}],
+  [{"id": 1, "t": "Guy", "p": [1, 0, 0], "d": 0, "k": "pusher", "group": 1}, {"id": 2, "t": "Rock", "p": [4, 1, 0], "d": 0, "k": "stone"}, {"id": 3, "t": "Switch", "p": [4, 1, 0]}, {"id": 4, "t": "Gate", "p": [1, 0, 0], "open": true}, {"id": 5, "t": "Door", "p": [1, -1, 0]}],
+  [{"id": 1, "t": "Guy", "p": [1, -1, 0], "d": 0, "k": "pusher", "group": 1}, {"id": 2, "t": "Rock", "p": [4, 1, 0], "d": 0, "k": "stone"}, {"id": 3, "t": "Switch", "p": [4, 1, 0]}, {"id": 4, "t": "Gate", "p": [1, 0, 0], "open": true}, {"id": 5, "t": "Door", "p": [1, -1, 0]}]
+ ],
+ "groups": [
+  {"name": "pusher", "toid": 1}
+ ]
+}

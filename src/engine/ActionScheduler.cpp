@@ -116,6 +116,24 @@ float ActionScheduler::endAfterLegs(std::size_t actionId, std::size_t legs)
     return seconds;
 }
 
+std::vector<ActionPlan> ActionScheduler::dropConsequences(std::size_t actionId)
+{
+    std::vector<ActionPlan> dropped;
+    const InFlight* source = find(actionId);
+    if (!source || source->causalGroup == 0) return dropped;
+    const std::size_t group = source->causalGroup;
+    for (InFlight& action : inFlight_) {
+        if (action.id <= actionId || action.causalGroup != group || action.elapsedSeconds >= 0.0f) continue;
+        reservations_.release(action.id);
+        dropped.push_back(std::move(action.plan));
+        action.id = 0;
+    }
+    if (dropped.empty()) return dropped;
+    std::erase_if(inFlight_, [](const InFlight& action) { return action.id == 0; });
+    ++stateRevision_;
+    return dropped;
+}
+
 const GameState& ActionScheduler::InFlight::stateAtCurrentProgress() const
 {
     const std::size_t done = completedLegs();

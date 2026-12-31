@@ -678,6 +678,7 @@ void testRealManifestFile()
     };
     checkPowerup(sokoban::TileType::PowerupForcePush, "PowerupForcePush", "custom/pbr/models/PowerupForcePush.glb");
     checkPowerup(sokoban::TileType::PowerupRotator, "PowerupRotator", "custom/pbr/models/PowerupRotator.glb");
+    checkPowerup(sokoban::TileType::PowerupPrism, "PowerupPrism", "custom/pbr/models/PowerupPrism.glb");
     CHECK_MESSAGE(
         manifest.characterModel(sokoban::CharacterType::Witch) ==
             manifest.modelIdByName("Witch"),

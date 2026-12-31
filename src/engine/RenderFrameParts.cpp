@@ -455,7 +455,7 @@ float lilyPadBob(Vec2 position, float timeSeconds)
 
 float lilyPadRideOffset(Vec2 position, float floatingAmount, float timeSeconds)
 {
-    return -1.0f + config::lilyPadRideHeight +
+    return config::lilyPadRideHeight +
         floatingAmount * (-config::waterDepthBelowGround + lilyPadBob(position, timeSeconds));
 }
 
@@ -476,13 +476,14 @@ void applyLilyPadVisual(RenderFrameData::Tile& tile, float timeSeconds,
     tile.color = { 1.0f, 1.0f, 1.0f, tile.color.w };
 }
 
-void aimEmitterUp(RenderFrameData::Tile& tile, TileType type)
+void aimEmitterVertically(RenderFrameData::Tile& tile, TileType type)
 {
-    if (!beamEmitterShinesUp(type)) return;
+    const int vertical = beamEmitterVertical(type);
+    if (vertical == 0) return;
     tile.modelTransform = RenderFrameData::ModelTransform {
         .translation = { tile.position.x + tile.size.x * 0.5f, tile.position.y + tile.size.y * 0.5f,
             tile.baseElevation + tile.height * 0.5f },
-        .rotationRadians = { 1.57079632679f, 0.0f, 0.0f },
+        .rotationRadians = { static_cast<float>(vertical) * 1.57079632679f, 0.0f, 0.0f },
         .scale = { tile.size.x, tile.size.y, tile.height },
         .pivot = { 0.5f, 0.5f, 0.5f },
     };

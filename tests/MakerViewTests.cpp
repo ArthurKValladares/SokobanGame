@@ -1108,10 +1108,10 @@ void testPaletteVariantCatalog()
     // Those in crystal have the same choices, among themselves.
     CHECK(tileFamily(TileType::CrystalBeamEmitterRedWest) == TileType::CrystalBeamEmitterGreenNorth);
     CHECK(tileVariants(TileType::CrystalBeamEmitterGreenNorth).size() == 24);
-    for (const auto tile : { TileType::CrystalBeamEmitterPinkEast, TileType::CrystalBeamEmitterPinkUp })
+    for (const auto tile : { TileType::CrystalBeamEmitterPinkEast, TileType::CrystalBeamEmitterPinkUp, TileType::BeamEmitterPinkDown })
         for (const auto swatch : beamSwatches(tile)) {
-            CHECK(tileTypeIsCrystalBeamEmitter(swatch));
-            CHECK(beamEmitterShinesUp(swatch) == beamEmitterShinesUp(tile));
+            CHECK(tileTypeIsCrystalBeamEmitter(swatch) == tileTypeIsCrystalBeamEmitter(tile));
+            CHECK(beamEmitterVertical(swatch) == beamEmitterVertical(tile));
         }
 }
 
@@ -1296,7 +1296,8 @@ void testPaletteSelectsDistinctObjectsAndRotators(const FontAtlas& font)
             CHECK(draw({ .position = point, .pressedAt = point, .releasedAt = point }).tile == expected[i]);
         }
     };
-    const std::array crystals { TileType::Crystal, TileType::SkippingCrystal, TileType::Tree };
+    const std::array crystals { TileType::Crystal, TileType::SkippingCrystal, TileType::Tree,
+        TileType::CrystalMagicMirrorNorthWest };
     const std::array gems { TileType::Gem };
     const std::array receivers { TileType::GemReceiver };
     const std::array rotators { TileType::RotatorClockwise, TileType::RotatorCounterClockwise };
@@ -2673,6 +2674,8 @@ void testOverworldMakerControls(const FontAtlas& font)
     CHECK(search("carry collect pickup").tile == TileType::Engineer);
     CHECK(search("powerup force push").tile == TileType::PowerupForcePush);
     CHECK(search("powerup rotator").tile == TileType::PowerupRotator);
+    CHECK(search("powerup color").tile == TileType::PowerupPrism);
+    CHECK(search("lantern downward").tile == TileType::BeamEmitterGreenDown);
     CHECK(search("orange distance").tile == TileType::BeamEmitterOrangeNorth);
     CHECK(search("purple endpoint").tile == TileType::BeamEmitterPinkNorth);
     CHECK(search("cyan push").tile == TileType::BeamEmitterBlueNorth);

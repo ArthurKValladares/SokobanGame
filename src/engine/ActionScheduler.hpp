@@ -240,6 +240,10 @@ public:
     // to plan again. Returns when, on the action's own clock.
     float endAfterLegs(std::size_t actionId, std::size_t legs);
 
+    // Drops what is to begin once this action is over, for the same reason. Returns
+    // what was planned.
+    [[nodiscard]] std::vector<ActionPlan> dropConsequences(std::size_t actionId);
+
     void setStepDurationSeconds(float seconds);
 
     [[nodiscard]] const GameState& state() const { return state_; }

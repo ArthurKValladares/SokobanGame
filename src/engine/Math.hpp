@@ -479,6 +479,31 @@ inline constexpr Quat quatIdentity {};
     return v + t * q.w + cross(axis, t);
 }
 
+// The inverse of quatFromEulerXyz.
+[[nodiscard]] inline Vec3 eulerXyzFromQuat(Quat q)
+{
+    const Vec3 x = rotate(q, { 1.0f, 0.0f, 0.0f });
+    const Vec3 y = rotate(q, { 0.0f, 1.0f, 0.0f });
+    const Vec3 z = rotate(q, { 0.0f, 0.0f, 1.0f });
+    const float pitch = std::asin(std::clamp(-x.z, -1.0f, 1.0f));
+    // Straight up or down, a turn about x and one about z are the same.
+    if (std::abs(x.z) > 0.99999f) return { std::atan2(-z.y, y.y), pitch, 0.0f };
+    return { std::atan2(y.z, z.z), pitch, std::atan2(x.y, x.x) };
+}
+
+// The rotation that takes the x, y and z axes to these three, which stand
+// square to each other like them.
+[[nodiscard]] inline Quat quatFromAxes(Vec3 x, Vec3 y, Vec3 z)
+{
+    const float w = 1.0f + x.x + y.y + z.z;
+    if (w > 0.01f) return normalize(Quat { y.z - z.y, z.x - x.z, x.y - y.x, w });
+    if (x.x >= y.y && x.x >= z.z) {
+        return normalize(Quat { 1.0f + x.x - y.y - z.z, x.y + y.x, z.x + x.z, y.z - z.y });
+    }
+    if (y.y >= z.z) return normalize(Quat { x.y + y.x, 1.0f - x.x + y.y - z.z, y.z + z.y, z.x - x.z });
+    return normalize(Quat { z.x + x.z, y.z + z.y, 1.0f - x.x - y.y + z.z, x.y - y.x });
+}
+
 // Shortest-arc interpolation.
 //
 // Deliberately does NOT clamp t: this is the mathematical operation, and a

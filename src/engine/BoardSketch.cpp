@@ -882,6 +882,8 @@ char BoardStateDrawing::symbolAt(const GameState& state, GridPosition3 cell)
     }
     for (const auto& unit : state.movables) {
         if (unit.dead || unit.fallen || unit.cell != cell) continue;
+        // A pad shows when nothing is on it.
+        if (unit.type == TileType::LilyPad && rules::liveUnitAt(state, cell)) continue;
         const auto index = static_cast<std::size_t>(&unit - state.movables.data());
         // A hero that turned to crystal is a unit that the board began without.
         const auto color = index < puzzle_.movableTiles().size() ? puzzle_.movableLinkColor(index) : std::nullopt;

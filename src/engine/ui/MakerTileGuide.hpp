@@ -98,6 +98,7 @@ inline constexpr std::array<JoinedWallEntry, joinedWallFamilyCount> joinedWalls 
         tile = group->variants().front();
     }
     if (beamEmitterUpTiles.contains(tile)) tile = beamEmitterUpTiles.first;
+    if (beamEmitterDownTiles.contains(tile)) tile = beamEmitterDownTiles.first;
     if (tileTypeIsCrystalBeamEmitter(tile)) {
         return { tr(MakerGuideText::CrystalBeamEmitterDescription),
                  tr(MakerGuideText::CrystalBeamEmitterPlacement),
@@ -203,6 +204,10 @@ inline constexpr std::array<JoinedWallEntry, joinedWallFamilyCount> joinedWalls 
         return { tr(MakerGuideText::BeamEmitterUpDescription),
                  tr(MakerGuideText::BeamEmitterUpPlacement),
                  "light ray beamcaster lantern vertical upward ceiling" };
+    case TileType::BeamEmitterGreenDown:
+        return { tr(MakerGuideText::BeamEmitterDownDescription),
+                 tr(MakerGuideText::BeamEmitterDownPlacement),
+                 "light ray beamcaster lantern vertical downward floor" };
     case TileType::Gem:
         return { tr(MakerGuideText::GemDescription),
                  tr(MakerGuideText::GemPlacement),
@@ -218,6 +223,12 @@ inline constexpr std::array<JoinedWallEntry, joinedWallFamilyCount> joinedWalls 
             tr(MakerGuideText::PowerupRotatorDescription),
             tr(MakerGuideText::PowerupRotatorPlacement),
             "powerup pickup collect beam emitter rotate aim turn light upgrade"
+        };
+    case TileType::PowerupPrism:
+        return {
+            tr(MakerGuideText::PowerupPrismDescription),
+            tr(MakerGuideText::PowerupPrismPlacement),
+            "powerup pickup collect beam emitter color paint light upgrade"
         };
     case TileType::SkippingCrystal:
         return { tr(MakerGuideText::SkippingCrystalDescription),
@@ -255,6 +266,10 @@ inline constexpr std::array<JoinedWallEntry, joinedWallFamilyCount> joinedWalls 
         return { tr(MakerGuideText::MagicMirrorNorthWestDescription),
                  tr(MakerGuideText::MagicMirrorNorthWestPlacement),
                  "reflection clone copy duplicate swap enchanted beam light" };
+    case TileType::CrystalMagicMirrorNorthWest:
+        return { tr(MakerGuideText::CrystalMagicMirrorNorthWestDescription),
+                 tr(MakerGuideText::MagicMirrorNorthWestPlacement),
+                 "reflection clone copy duplicate swap enchanted beam light organic" };
     case TileType::PlainMirrorUpNorth:
         return { tr(MakerGuideText::MirrorUpDescription),
                  tr(MakerGuideText::MirrorUpPlacement),

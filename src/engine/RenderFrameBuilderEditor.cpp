@@ -923,7 +923,7 @@ private:
         if (tile == TileType::PressurePlate && tileTypeIsWater(tileIn(board.definition, local))) {
             visual.baseElevation += config::plateHeightAboveWaterBed;
         }
-        aimEmitterUp(visual, tile);
+        aimEmitterVertically(visual, tile);
         visual.pickOnly = placement.pickOnly;
         visual.isEditorPreview = placement.preview;
         if (!board.edited) {

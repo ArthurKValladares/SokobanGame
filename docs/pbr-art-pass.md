@@ -34,11 +34,11 @@ local recovery files and are ignored; committed revisions remain in Git history.
 | Stone | 1 | Artist-painted `assets/custom/source/chunky_boulder.blend` |
 | Round Rock | 1 | Artist-painted `assets/custom/models/round_rock.glb` |
 | Lorekeeper, Paladin, Thief, Druid, Ranger, Cleric and Engineer | 7 | Vendor-authored skinned characters with their original materials |
-| Force Push and Rotator pickups | 2 | Geometry and materials from `tools/make_powerup_models.py` |
+| Force Push, Rotator and Prism pickups | 3 | Geometry and materials from `tools/make_powerup_models.py` |
 | Puzzle selectors | 6 | `tools/make_puzzle_selector_models.py` |
 | Beam emitters, plain and in crystal, and unpowered variants | 24 | `tools/make_beam_emitter_model.py` |
 | Gem and receiver variants | 3 | `tools/make_gem_models.py` |
-| Mirrors | 2 | `tools/make_mirror_models.py` |
+| Mirrors | 3 | `tools/make_mirror_models.py` |
 | Crystal and Skipping Crystal | 2 | `tools/make_crystals.py` |
 | Tree and its roots | 2 | `tools/make_tree_model.py` |
 | Lily Pad | 1 | `tools/make_lily_pad_model.py` |

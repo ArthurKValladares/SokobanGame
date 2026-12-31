@@ -861,6 +861,16 @@ if(NOT SOKOBAN_HEADLESS_TESTS_ONLY)
     )
     sokoban_enable_warnings(sokoban_level_tool)
     sokoban_enable_lto(sokoban_level_tool)
+    # Plays another game's puzzles with our rules, for tools/sinking_star/sinking_star.py.
+    add_executable(sokoban_sinking_star_check tools/sinking_star/SinkingStarCheck.cpp)
+    target_link_libraries(sokoban_sinking_star_check PRIVATE Sokoban::core sokoban_json)
+    set_target_properties(sokoban_sinking_star_check PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/tools/$<CONFIG>"
+    )
+    # The search for the moments goes one call deeper with every key, and some solutions have 500.
+    target_link_options(sokoban_sinking_star_check PRIVATE "$<$<CXX_COMPILER_ID:MSVC>:/STACK:268435456>")
+    sokoban_enable_warnings(sokoban_sinking_star_check)
+    sokoban_enable_lto(sokoban_sinking_star_check)
 endif()
 
 # Compile filled SVG paths once. The resulting immutable tables are linked
@@ -2353,6 +2363,18 @@ if(SOKOBAN_BUILD_TESTS)
         SOURCES tests/LevelToolTests.cpp
         DEFINITIONS SOKOBAN_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
     )
+    if(TARGET sokoban_sinking_star_check)
+        # Two small boards of our own in the format of those puzzles.
+        foreach(check compare play)
+            add_test(NAME sinking_star_${check} COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/tools/sinking_star/sinking_star.py"
+                --puzzles "${CMAKE_CURRENT_SOURCE_DIR}/tools/sinking_star/example"
+                --program "$<TARGET_FILE:sokoban_sinking_star_check>" ${check})
+        endforeach()
+        # Whether a puzzle that was studied is recognized.
+        add_test(NAME sinking_star_study COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/sinking_star/test_study.py")
+    endif()
     sokoban_add_test(NAME board_solver
         LIBS sokoban_level_tools
         SOURCES tests/BoardSolverTests.cpp

@@ -181,6 +181,11 @@ void rotateUnit(GameState& state, UnitAt unit, int turns)
 // Puts a unit where its fall ended, sunk or dead as the fall says.
 void landUnit(GameState& state, UnitAt unit, const FallResult& fall)
 {
+    if (fall.fallen && unit.kind == EntityKind::Movable) {
+        for (auto& mirror : state.movables) {
+            if (mirror.fallen && mirror.cell == fall.cell && tileTypeIsMirror(mirror.type)) mirror.dead = true;
+        }
+    }
     visitUnit(state, unit, [&](auto& stored) {
         stored.cell = fall.cell;
         if constexpr (requires { stored.fallen; }) {
@@ -515,7 +520,8 @@ private:
 // on a mirror that turns pink light up or down: the light takes it from there. When orange light finds no room below, the unit falls
 // on in the ordinary way, onto the first thing that holds it. When anything is at
 // the end of a pink beam, the only way along the light is blocked, and the unit
-// stays where it is, in mid-air. Only live units occupy a cell: what sank fills
+// stays where it is, in mid-air. Orange light holds a unit up over open water, where
+// a fall of two layers has nowhere to end. Only live units occupy a cell: what sank fills
 // the water below its own cell, so a fall ends in that cell and not above it.
 //
 // `layers` is how far to follow it. A jump by light counts as one layer.
@@ -610,7 +616,8 @@ FallResult fallTarget(
             if (goesOverSupport()) continue;
             return {
                 .cell = current,
-                .fallen = !floats && isUnfilledWater(puzzle, state, current),
+                .fallen = !floats && isUnfilledWater(puzzle, state, current) &&
+                    light.stepDistance(current) <= 1,
                 .jumps = std::move(jumps),
             };
         }
@@ -697,11 +704,19 @@ FallResult playerFallTarget(
 FallResult movableFallTarget(const Puzzle& puzzle, const GameState& state,
     std::size_t movableIndex, GridPosition3 position, int layers = allLayers)
 {
-    return fallTarget(puzzle, state, position, [&](GridPosition3 below) {
+    const bool floats = state.movables[movableIndex].type == TileType::LilyPad;
+    FallResult fall = fallTarget(puzzle, state, position, [&](GridPosition3 below) {
         return liveIndexAt(state.movables, below, movableIndex) ||
             liveIndexAt(state.players, below) || liveIndexAt(state.enemies, below);
-    }, FallingLight(puzzle, state, { EntityKind::Movable, movableIndex }), layers,
-        state.movables[movableIndex].type == TileType::LilyPad);
+    }, FallingLight(puzzle, state, { EntityKind::Movable, movableIndex }), layers, floats);
+    // A mirror under water does not hold what comes down on it, and breaks. Whoever
+    // walks still finds a step there.
+    if (const auto* sunk = fallenMovableAt(state, fall.cell); sunk && !floats && fall.supported &&
+        !fall.falling && !fall.held && tileTypeIsMirror(sunk->type) &&
+        !elevatorPlatformAt(puzzle, state, fall.cell)) {
+        fall.fallen = true;
+    }
+    return fall;
 }
 
 FallResult enemyFallTarget(
@@ -1045,6 +1060,15 @@ GameState initialState(const Puzzle& puzzle)
         state.enemies.push_back({ .id = nextId++, .cell = position,
             .quarterTurns = static_cast<uint8_t>(puzzle.tileRotationQuarterTurns(position)) });
     }
+    // A drawing has one thing in a cell, so what starts on a pad is drawn above it.
+    for (const GameState::Movable& pad : state.movables) {
+        if (!isThinFloor(pad)) continue;
+        for (GridPosition3 cell = pad.cell; ++cell.z < static_cast<int>(puzzle.depth());) {
+            const auto rider = liveUnitAt(state, cell);
+            if (!rider) break;
+            setUnitCell(state, *rider, { cell.x, cell.y, cell.z - 1 });
+        }
+    }
     state.elevators.reserve(puzzle.elevators().size());
     for (const Puzzle::Elevator& elevator : puzzle.elevators()) {
         state.elevators.push_back({
@@ -1191,7 +1215,7 @@ std::optional<MoveDirection> conveyorDirectionAt(
     if (const auto belt = conveyorDirectionForTile(puzzle.tileAt(position))) {
         return belt;
     }
-    return fallenMovableAt(state, position) == nullptr
+    return fallenMovableAt(state, position) == nullptr && !lilyPadAt(state, position)
         ? waterStreamDirectionAt(puzzle, position) : std::nullopt;
 }
 
@@ -1537,7 +1561,21 @@ std::optional<TileType> supportingTileAt(
     return puzzle.supportingTileAt(position);
 }
 
+std::optional<std::size_t> lilyPadAt(const GameState& state, GridPosition3 cell)
+{
+    const auto pad = std::ranges::find_if(state.movables, [&](const GameState::Movable& movable) {
+        return movable.cell == cell && isThinFloor(movable) && isLive(movable);
+    });
+    return pad != state.movables.end()
+        ? std::optional(static_cast<std::size_t>(pad - state.movables.begin())) : std::nullopt;
+}
+
 bool isUnfilledWater(const Puzzle& puzzle, const GameState& state, GridPosition3 position)
+{
+    return isOpenWater(puzzle, state, position) && !lilyPadAt(state, position);
+}
+
+bool isOpenWater(const Puzzle& puzzle, const GameState& state, GridPosition3 position)
 {
     if (!puzzle.inBounds(position) || elevatorPlatformAt(puzzle, state, position)) {
         return false;
@@ -1568,7 +1606,7 @@ bool lilyPadDrivenByRock(const Puzzle& puzzle,
         !isLive(fromPad) || !isLive(toPad)) {
         return false;
     }
-    const bool fromWater = isUnfilledWater(puzzle, before, fromPad.cell);
+    const bool fromWater = isOpenWater(puzzle, before, fromPad.cell);
     if (fromPad.cell == toPad.cell) {
         return fromWater && fromPad.sliding && !toPad.sliding &&
             !isUnfilledStream(puzzle, before, fromPad.cell);
@@ -1625,27 +1663,6 @@ bool lilyPadDrivenByRock(const Puzzle& puzzle,
     for (std::size_t index = 0; index < before.movables.size(); ++index) {
         if (movedRock(index, padDirections->second) &&
             puzzle.movablesAreLinked(index, padIndex)) return true;
-    }
-
-    // A wake may start and spend its momentum in the same step when the pad
-    // lands in a current. Its source is the skipping stone beside the old pad.
-    if (fromWater && isUnfilledStream(puzzle, after, toPad.cell) &&
-        !isUnfilledStream(puzzle, before, fromPad.cell)) {
-        const auto wakeSource = movementTarget(
-            fromPad.cell, oppositeDirection(padDirections->first));
-        const auto padTravel = directionOffset(padDirections->first);
-        const std::size_t count = std::min(before.movables.size(), after.movables.size());
-        for (std::size_t index = 0; index < count; ++index) {
-            const auto& rock = after.movables[index];
-            if (!tileTypeIsSkippingStone(rock.type) || !isLive(rock) || !rock.sliding ||
-                rock.cell != wakeSource || rock.cell == before.movables[index].cell) {
-                continue;
-            }
-            const auto rockTravel = directionOffset(*rock.sliding);
-            if (rockTravel.x * padTravel.x + rockTravel.y * padTravel.y == 0) {
-                return true;
-            }
-        }
     }
 
     // A Knight chain or a Bard shove can transmit a rock's force through
@@ -1819,6 +1836,17 @@ static bool isObjectStuckInTerrain(
         cellIsBeamTerrain(puzzle, state, cell) && !liveIndexAt(state.players, cell);
 }
 
+// Whether someone in `cell` is inside terrain that no green light reaches.
+// They live, and wait there until it does.
+static bool isStuckWithoutLight(
+    const Puzzle& puzzle, const GameState& state, GridPosition3 cell)
+{
+    if (staticCellAllowsEntity(puzzle, cell) || !cellIsBeamTerrain(puzzle, state, cell)) return false;
+    const auto unit = liveUnitAt(state, cell);
+    return unit && unitIsOrganic(state, *unit) &&
+        !beamLights(traceBeams(puzzle, state), cell, BeamColor::Green);
+}
+
 static bool isTreeAt(const GameState& state, GridPosition3 cell)
 {
     const GameState::Movable* object = movableAt(state, cell);
@@ -1864,11 +1892,17 @@ bool enemyReaches(
     return besideCell(enemy, hero) && !closedBetween(puzzle, state, enemy, hero);
 }
 
-bool isUnitLocked(const Puzzle& puzzle, const GameState& state, GridPosition3 cell)
+// Whether something other than missing light keeps what is in `cell` there.
+static bool isHeldInPlace(const Puzzle& puzzle, const GameState& state, GridPosition3 cell)
 {
     const auto* plate = puzzle.lockPlateAt(cell);
     return (plate && isLockPlateEnabled(puzzle, state, *plate)) || isTreeAt(state, cell) ||
         isObjectStuckInTerrain(puzzle, state, cell);
+}
+
+bool isUnitLocked(const Puzzle& puzzle, const GameState& state, GridPosition3 cell)
+{
+    return isHeldInPlace(puzzle, state, cell) || isStuckWithoutLight(puzzle, state, cell);
 }
 
 bool isRotatorEngaged(
@@ -2001,8 +2035,36 @@ UnitSet applyRotatorActivations(
 std::vector<UnitAt> platformRiders(const Puzzle& puzzle, const GameState& state, std::size_t index)
 {
     const auto& movable = state.movables[index];
-    return tileTypeIsMovableObject(movable.type)
-        ? stackAbove(puzzle, state, movable.cell) : std::vector<UnitAt> {};
+    if (!tileTypeIsMovableObject(movable.type)) return {};
+    std::vector<UnitAt> riders;
+    if (isThinFloor(movable)) {
+        riders = liveUnitsAt(state, movable.cell);
+        if (riders.empty()) return riders;
+    }
+    const auto higher = stackAbove(puzzle, state, movable.cell);
+    riders.insert(riders.end(), higher.begin(), higher.end());
+    return riders;
+}
+
+// What comes down after a unit that falls.
+std::vector<UnitAt> stackOn(const Puzzle& puzzle, const GameState& state, UnitAt unit)
+{
+    return unit.kind == EntityKind::Movable && isThinFloor(state.movables[unit.index])
+        ? platformRiders(puzzle, state, unit.index) : stackAbove(puzzle, state, unitCell(state, unit));
+}
+
+// Whether nothing is where a rider would go along to. `ahead` is what moves on
+// before it and so is not in the way.
+bool riderHasRoom(
+    const Puzzle& puzzle, const GameState& state, UnitAt rider, std::span<const UnitAt> riders,
+    GridPosition3 from, GridPosition3 to, std::span<const UnitAt> ahead)
+{
+    const GridPosition3 target = riderLanding(from, to, unitCell(state, rider));
+    if (!cellAllowsEntity(puzzle, state, target)) return false;
+    const auto occupant = liveUnitAt(state, target);
+    return (!occupant || contains(riders, *occupant) || contains(ahead, *occupant) ||
+               target == from) &&
+        !fallenMovableAt(state, target) && !fallenEnemyAt(state, target);
 }
 
 // Whether what a unit carries has room to go along to `to`, at the height that
@@ -2015,16 +2077,10 @@ bool ridersCanMove(
 {
     return std::ranges::all_of(riders, [&](UnitAt rider) {
         const GridPosition3 cell = unitCell(state, rider);
-        const GridPosition3 target = riderLanding(from, to, cell);
-        if (isUnitLocked(puzzle, state, cell) ||
-            (!teleport && crossesClosedEdge(puzzle, state, cell, target, rider.kind)) ||
-            !cellAllowsEntity(puzzle, state, target)) {
-            return false;
-        }
-        const auto occupant = liveUnitAt(state, target);
-        return (!occupant || contains(riders, *occupant) || contains(ahead, *occupant) ||
-                   target == from) &&
-            !fallenMovableAt(state, target) && !fallenEnemyAt(state, target);
+        return !isHeldInPlace(puzzle, state, cell) &&
+            (teleport || !crossesClosedEdge(
+                puzzle, state, cell, riderLanding(from, to, cell), rider.kind)) &&
+            riderHasRoom(puzzle, state, rider, riders, from, to, ahead);
     });
 }
 
@@ -2053,7 +2109,7 @@ std::vector<UnitAt> dropCarrierThroughLight(
 {
     if (!fall.supported || !contains(fall.jumps, BeamColor::Pink, &LightJump::color)) return {};
     const GridPosition3 cell = unitCell(state, unit);
-    auto riders = stackAbove(puzzle, state, cell);
+    auto riders = stackOn(puzzle, state, unit);
     if (riders.empty() || !ridersCanMove(puzzle, state, riders, cell, fall.cell, true)) return {};
     impacts.record(state, unit, fall, riders, cell);
     for (const UnitAt rider : riders) {
@@ -2101,7 +2157,7 @@ UnitSet dropUnsupported(const Puzzle& puzzle, GameState& state, FallImpacts& imp
         const GridPosition3 from = unitCell(state, unit);
         const FallResult fall = nextFall(puzzle, state, unit);
         if (fall.restsAt(from)) continue;
-        const auto riders = stackAbove(puzzle, state, from);
+        const auto riders = stackOn(puzzle, state, unit);
         if (const auto carried = dropCarrierThroughLight(puzzle, state, unit, fall, impacts);
             !carried.empty()) {
             for (const UnitAt each : carried) moved.add(each);
@@ -2188,6 +2244,7 @@ std::optional<UnitAt> unitInsideGate(
     const Puzzle& puzzle, const GameState& state, GridPosition3 gate)
 {
     if (const auto occupant = liveUnitAt(state, gate)) return occupant;
+    if (const auto pad = lilyPadAt(state, gate)) return UnitAt { EntityKind::Movable, *pad };
     if (!puzzle.gateHoldsWater(gate)) return std::nullopt;
     const auto* sunken = fallenMovableAt(state, { gate.x, gate.y, gate.z + 1 });
     return sunken ? std::optional(UnitAt { EntityKind::Movable,
@@ -2284,14 +2341,6 @@ SupportChanges applySupportChanges(
         }
         if (const auto unit = overloadedUnit(puzzle, state)) {
             crush(*unit);
-            changed = true;
-        }
-        // A unit is inside terrain only by a green beam's power. When that
-        // beam no longer lights the cell the terrain closes on it, as a gate
-        // does. A death can release a plate and so move a gate that was
-        // holding another beam back, which is why this is in the loop.
-        for (const UnitAt lost : unitsLostInTerrain(puzzle, state)) {
-            crush(lost);
             changed = true;
         }
     }
@@ -2758,7 +2807,8 @@ std::optional<GridPosition3> endCell(
     }
     // One that sank is itself the floor of its cell.
     const auto& carrier = state.movables[*support];
-    return GridPosition3 { carrier.cell.x, carrier.cell.y, carrier.cell.z + (carrier.fallen ? 0 : 1) };
+    return GridPosition3 { carrier.cell.x, carrier.cell.y,
+        carrier.cell.z + (carrier.fallen || isThinFloor(carrier) ? 0 : 1) };
 }
 
 bool isAtUnlockedEnd(const Puzzle& puzzle, const GameState& state)
@@ -2868,15 +2918,22 @@ void clericGravityProtection(const Puzzle& puzzle, const GameState& state,
             }));
     }
     std::ranges::fill(protectedPlayers, 0);
-    for (const auto& cleric : state.players) {
+    for (std::size_t clericIndex = 0; clericIndex < state.players.size(); ++clericIndex) {
+        const auto& cleric = state.players[clericIndex];
         if (cleric.dead || !hasAbility(puzzle, cleric, CharacterAbility::ProtectionAura)) {
             continue;
         }
+        // Clerics who act as one keep each other's auras up.
+        const EntityId controller = playerControllerId(state, clericIndex);
         bool active = false;
-        for (std::size_t i = 0; i < state.players.size(); ++i) {
-            if (attackedPlayers[i] && inClericAura(cleric, state.players[i])) {
-                active = true;
-                break;
+        for (std::size_t other = 0; other < state.players.size() && !active; ++other) {
+            const auto& linked = state.players[other];
+            if (linked.dead || playerControllerId(state, other) != controller ||
+                !hasAbility(puzzle, linked, CharacterAbility::ProtectionAura)) {
+                continue;
+            }
+            for (std::size_t i = 0; i < state.players.size() && !active; ++i) {
+                active = attackedPlayers[i] && inClericAura(linked, state.players[i]);
             }
         }
         if (!active) {
@@ -2985,7 +3042,7 @@ bool hasPendingMotionBesidesFalls(const Puzzle& puzzle, const GameState& state, 
             patrols = includeRobots && tileTypeIsRobot(unit.type);
         }
         return isLive(unit) && !isUnitLocked(puzzle, state, unit.cell) &&
-            (patrols || unit.sliding || conveyorDirectionAt(puzzle, state, unit.cell));
+            (patrols || unit.sliding || beltUnder(puzzle, state, unit));
     };
     return std::ranges::any_of(state.players, moves) ||
         std::ranges::any_of(state.movables, moves) ||
@@ -3066,9 +3123,53 @@ struct ReflectionBoard {
     const Puzzle& puzzle;
     const GameState& state;
 
-    [[nodiscard]] bool admits(GridPosition3 cell) const
+    // What has sunk lies in the cell of the water, though its record keeps the one
+    // above. A mirror down there works in the water, and one above does not see in.
+    [[nodiscard]] bool inWater(GridPosition3 cell) const
     {
-        return cellAllowsEntity(puzzle, state, cell);
+        return puzzle.inBounds(cell) && tileTypeIsWater(puzzle.tileAt(cell));
+    }
+
+    [[nodiscard]] static GridPosition3 above(GridPosition3 cell) { return { cell.x, cell.y, cell.z + 1 }; }
+
+    [[nodiscard]] static bool sunk(const GameState& state, UnitAt unit)
+    {
+        return unit.kind == EntityKind::Movable && state.movables[unit.index].fallen;
+    }
+
+    [[nodiscard]] bool admits(GridPosition3 cell, bool fromWater) const
+    {
+        return inWater(cell) ? fromWater : cellAllowsEntity(puzzle, state, cell);
+    }
+
+    [[nodiscard]] std::optional<UnitAt> unitIn(GridPosition3 cell) const
+    {
+        if (!inWater(cell)) return liveUnitAt(state, cell);
+        if (const auto* movable = fallenMovableAt(state, above(cell))) {
+            return UnitAt { EntityKind::Movable, static_cast<std::size_t>(movable - state.movables.data()) };
+        }
+        if (const auto* enemy = fallenEnemyAt(state, above(cell))) {
+            return UnitAt { EntityKind::Enemy, static_cast<std::size_t>(enemy - state.enemies.data()) };
+        }
+        return std::nullopt;
+    }
+
+    // Whether a unit other than `self` is in the way there.
+    [[nodiscard]] bool otherUnitIn(GridPosition3 cell, UnitAt self) const
+    {
+        if (!inWater(cell)) return otherUnitAt(state, cell, self);
+        const auto unit = unitIn(cell);
+        return unit && *unit != self;
+    }
+
+    // Where a mirror in the cell, one that is not magic, sends light on to.
+    [[nodiscard]] std::optional<LightDirection> turned(GridPosition3 cell, GridPosition3 direction) const
+    {
+        if (!inWater(cell)) return turnedByMirror(puzzle, state, cell, LightDirection(direction));
+        const auto* mirror = fallenMovableAt(state, above(cell));
+        return mirror && tileTypeIsMirror(mirror->type)
+            ? turnedByMirror(rotateTileType(mirror->type, mirror->quarterTurns), LightDirection(direction))
+            : std::nullopt;
     }
 
     // Takes the ray one step on. False when a platform lies in between.
@@ -3108,6 +3209,7 @@ struct MirrorHit {
     int distance = 0;
     // An equally near unit across the other face wants the same reflection.
     bool conflict = false;
+    bool fromWater = false;
 };
 
 // Follows a ray out of a mirror to the first unit, at most `reach` steps.
@@ -3120,17 +3222,22 @@ std::optional<MirrorSight> firstUnitSeen(const ReflectionBoard& board, GridPosit
 {
     const Puzzle& puzzle = board.puzzle;
     const GameState& state = board.state;
+    const bool fromWater = board.inWater(mirror);
     ReflectionRay ray { puzzle, mirror, face };
     for (int step = 1; step <= reach; ++step) {
-        if (!board.advance(ray) || !puzzle.inStandingBounds(ray.cell) || !board.admits(ray.cell)) {
+        if (!board.advance(ray) || !puzzle.inStandingBounds(ray.cell) ||
+            !board.admits(ray.cell, fromWater)) {
             return std::nullopt;
         }
-        const auto unit = liveUnitAt(state, ray.cell);
+        const auto unit = board.unitIn(ray.cell);
         if (!unit) continue;
-        const bool magic = magicMirrorTileAt(puzzle, state, ray.cell).has_value();
-        if (magic && pastMagicMirrors) return std::nullopt;
-        const auto onward = magic ? std::nullopt
-            : turnedByMirror(puzzle, state, ray.cell, LightDirection(ray.direction));
+        const bool magic = board.inWater(ray.cell)
+            ? unit->kind == EntityKind::Movable && tileTypeIsMagicMirror(state.movables[unit->index].type)
+            : magicMirrorTileAt(puzzle, state, ray.cell).has_value();
+        const auto onward = board.turned(ray.cell, ray.direction);
+        // One in crystal is seen from behind, like any unit. Into its glass there
+        // is nobody to see.
+        if (magic && (onward || (pastMagicMirrors && !unitIsOrganic(state, *unit)))) return std::nullopt;
         if (!onward) return MirrorSight { *unit, step };
         ray.direction = onward->offset;
     }
@@ -3149,27 +3256,32 @@ std::vector<MirrorHit> mirrorHits(const ReflectionBoard& board)
     const int farthest = 4 * static_cast<int>(puzzle.width() + puzzle.height() + puzzle.depth());
     std::vector<MirrorHit> hits;
     for (const GameState::Movable& mirror : state.movables) {
-        if (!isLive(mirror) || !tileTypeIsMagicMirror(mirror.type) ||
+        if (mirror.dead || !tileTypeIsMagicMirror(mirror.type) ||
             !puzzle.inStandingBounds(mirror.cell)) {
             continue;
         }
+        GridPosition3 cell = mirror.cell;
+        if (mirror.fallen) --cell.z;
+        const bool fromWater = board.inWater(cell);
+        if (mirror.fallen != fromWater) continue;
         const MirrorFaces faces = *mirrorFaces(rotateTileType(mirror.type, mirror.quarterTurns));
         const std::size_t first = hits.size();
         for (const auto& [input, output] : { std::pair { faces.first, faces.second },
                  std::pair { faces.second, faces.first } }) {
-            const auto seen = firstUnitSeen(board, mirror.cell, input, farthest, false);
+            const auto seen = firstUnitSeen(board, cell, input, farthest, false);
             // A unit seen through both faces is reflected through the first.
             if (!seen || !unitIsOrganic(state, seen->unit) || unitCell(state, seen->unit).z < 0 ||
+                !(isLive(state, seen->unit) || ReflectionBoard::sunk(state, seen->unit)) ||
                 (hits.size() > first && hits.back().unit == seen->unit)) {
                 continue;
             }
             const auto rival =
-                firstUnitSeen(board, mirror.cell, output, seen->distance, true);
+                firstUnitSeen(board, cell, output, seen->distance, true);
             if (rival && rival->unit != seen->unit && rival->distance < seen->distance) {
                 continue;
             }
-            hits.push_back({ seen->unit, mirror.cell, input, output, seen->distance,
-                rival && rival->unit != seen->unit });
+            hits.push_back({ seen->unit, cell, input, output, seen->distance,
+                rival && rival->unit != seen->unit, fromWater });
         }
     }
     std::ranges::stable_sort(hits, {}, [](const MirrorHit& hit) { return gridOrder(hit.cell); });
@@ -3178,12 +3290,12 @@ std::vector<MirrorHit> mirrorHits(const ReflectionBoard& board)
 
 struct ReflectedPath {
     GridPosition3 cell {};
+    // It lies in the water below that cell.
+    bool sunk = false;
     std::vector<MirrorBeamSegment> beamSegments;
     // Activation cannot commit this path. Warning previews still draw it.
     bool blocked = false;
-    // The images of what points along x, along y and up.
-    std::array<GridPosition3, 3> axes {
-        GridPosition3 { 1, 0, 0 }, GridPosition3 { 0, 1, 0 }, GridPosition3 { 0, 0, 1 } };
+    ReflectedAxes axes = unreflectedAxes;
 };
 
 // Where a mirror sends what it sees, following chains of mirrors.
@@ -3191,6 +3303,7 @@ ReflectedPath reflectedPath(const ReflectionBoard& board, const MirrorHit& hit)
 {
     const Puzzle& puzzle = board.puzzle;
     const GameState& state = board.state;
+    const bool sunk = ReflectionBoard::sunk(state, hit.unit);
     ReflectedPath path { .blocked = hit.conflict };
     const auto change = [&](auto&& image) {
         for (GridPosition3& axis : path.axes) axis = image(axis);
@@ -3213,7 +3326,7 @@ ReflectedPath reflectedPath(const ReflectionBoard& board, const MirrorHit& hit)
         if (step == hit.distance) break;
         const GridPosition3 arrival = input.ray.direction;
         if (const auto onward =
-                turnedByMirror(puzzle, state, input.ray.cell, LightDirection(arrival))) {
+                board.turned(input.ray.cell, arrival)) {
             input.finishRun();
             input.ray.direction = onward->offset;
             const GridPosition3 normal { onward->offset.x - arrival.x,
@@ -3248,7 +3361,7 @@ ReflectedPath reflectedPath(const ReflectionBoard& board, const MirrorHit& hit)
         }
         // A mirror turns a reflection that comes to its front. Its back is in the
         // way like any other unit.
-        if (const auto onward = turnedByMirror(puzzle, state, cell, LightDirection(direction))) {
+        if (const auto onward = board.turned(cell, direction)) {
             output.finishRun();
             const GridPosition3 normal { onward->offset.x - direction.x,
                 onward->offset.y - direction.y, onward->offset.z - direction.z };
@@ -3260,12 +3373,19 @@ ReflectedPath reflectedPath(const ReflectionBoard& board, const MirrorHit& hit)
             continue;
         }
         // There is no bottom to land on under the board.
-        path.blocked = path.blocked || !board.admits(cell) || otherUnitAt(state, cell, hit.unit) || cell.z < 0;
+        path.blocked = path.blocked || !board.admits(cell, hit.fromWater) ||
+            board.otherUnitIn(cell, hit.unit) || cell.z < 0;
     }
     output.finishRun();
     path.beamSegments.insert(
         path.beamSegments.end(), output.runs.begin(), output.runs.end());
     path.cell = output.ray.cell;
+    if (board.inWater(path.cell)) {
+        // Only what lies in the water already stays under it.
+        path.sunk = true;
+        path.blocked = path.blocked || !sunk;
+        ++path.cell.z;
+    }
     return path;
 }
 
@@ -3303,7 +3423,25 @@ void turnAsImage(GameState::Movable& movable, const ReflectedPath& path)
     }
     const TileType turning = movable.crystalOrigin && movable.crystalOrigin->turret
         ? *movable.crystalOrigin->turret : movable.type;
-    if (const auto authored = tileDirection(turning)) {
+    if (tileTypeIsMirror(movable.type)) {
+        // Both faces of the image, in either order.
+        const auto sideOf = [](GridPosition3 face) {
+            return face.y != 0 ? (face.y < 0 ? MoveDirection::Up : MoveDirection::Down)
+                               : (face.x < 0 ? MoveDirection::Left : MoveDirection::Right);
+        };
+        const auto facesAfter = [&](int turns) {
+            const auto faces = *mirrorFaces(rotateTileType(movable.type, movable.quarterTurns + turns));
+            return std::pair { sideOf(faces.first), sideOf(faces.second) };
+        };
+        const auto [first, second] = facesAfter(0);
+        const std::pair image { imageOf(path, first), imageOf(path, second) };
+        for (int turns = 1; turns < 4; ++turns) {
+            const auto turned = facesAfter(turns);
+            if (turned != image && std::pair { turned.second, turned.first } != image) continue;
+            movable.quarterTurns = addQuarterTurns(movable.quarterTurns, turns);
+            break;
+        }
+    } else if (const auto authored = tileDirection(turning)) {
         const MoveDirection heading = rotateDirection(*authored, movable.quarterTurns);
         movable.quarterTurns = addQuarterTurns(
             movable.quarterTurns, quarterTurnsBetween(heading, imageOf(path, heading)));
@@ -3315,7 +3453,7 @@ bool liveCellsAreUnique(const Puzzle& puzzle, const GameState& state)
 {
     const auto shared = [&](const auto& units) {
         return std::ranges::any_of(units, [&](const auto& unit) {
-            return isLive(unit) &&
+            return isLive(unit) && !isThinFloor(unit) &&
                 liveIndexAt(units, unit.cell, static_cast<std::size_t>(&unit - units.data()));
         });
     };
@@ -3323,7 +3461,7 @@ bool liveCellsAreUnique(const Puzzle& puzzle, const GameState& state)
         return false;
     }
     return std::ranges::none_of(state.movables, [&](const GameState::Movable& movable) {
-        const auto hero = isLive(movable)
+        const auto hero = isLive(movable) && !isThinFloor(movable)
             ? liveIndexAt(state.players, movable.cell) : std::nullopt;
         // An Engineer may stand on a gem.
         return hero && (movable.type != TileType::Gem ||
@@ -3361,76 +3499,77 @@ ActivationSignals activationSignals(const Puzzle& puzzle, const GameState& state
 }
 
 // Force Push moves across fixed terrain without treating the intervening
-// cells as swept volume. The first cell that admits a movable is mandatory:
-// another movable there joins the cascade, while a hero or enemy blocks it.
-bool forcePushMovable(
-    const Puzzle& puzzle, GameState& state, std::size_t index,
-    MoveDirection direction, std::vector<std::size_t>& moved,
+// cells as swept volume. The first cell that admits the unit is mandatory: another
+// movable or hero there joins the cascade, while an enemy blocks it. What
+// stands on a unit stays where it is, and comes down when that is gone.
+bool forcePushUnit(
+    const Puzzle& puzzle, GameState& state, UnitAt unit,
+    MoveDirection direction, std::vector<UnitAt>& moved,
     std::span<const EntityId> alreadyMoved, const PressurePlateActivityTracker& plateActivity)
 {
-    auto& movable = state.movables[index];
-    if (!isLive(movable) || isUnitLocked(puzzle, state, movable.cell) ||
-        contains(moved, index) ||
-        contains(alreadyMoved, unitId(state, { EntityKind::Movable, index }))) return false;
-    const UnitAt unit { EntityKind::Movable, index };
-    const GridPosition3 from = movable.cell;
-    const auto riders = platformRiders(puzzle, state, index);
+    const GridPosition3 from = unitCell(state, unit);
+    if (unit.kind == EntityKind::Enemy || !isLive(state, unit) || isUnitLocked(puzzle, state, from) ||
+        contains(moved, unit) || contains(alreadyMoved, unitId(state, unit))) return false;
+    // A pad goes with what is on it.
+    const auto riders = unit.kind == EntityKind::Movable && isThinFloor(state.movables[unit.index])
+        ? platformRiders(puzzle, state, unit.index) : std::vector<UnitAt> {};
     const auto recordMoved = [&] {
-        moved.push_back(index);
+        moved.push_back(unit);
         for (const UnitAt rider : riders) {
-            if (rider.kind == EntityKind::Movable && !contains(moved, rider.index)) {
-                moved.push_back(rider.index);
-            }
+            if (!contains(moved, rider)) moved.push_back(rider);
         }
+        plateActivity.observe(state);
     };
     const bool organic = unitIsOrganic(state, unit);
     const auto fixedAt = [&](GridPosition3 cell) {
         return (!cellAllowsEntity(puzzle, state, cell) &&
                    !(organic && beamAdmits(puzzle, state, from, cell))) ||
-            (liveIndexAt(state.movables, cell) && isUnitLocked(puzzle, state, cell));
+            (liveUnitAt(state, cell) && isUnitLocked(puzzle, state, cell));
     };
+    const int stepDistance = unitStepDistance(puzzle, state, unit);
     GridPosition3 target;
     if (const auto jump = unitTeleportTarget(puzzle, state, unit, direction)) {
         if (jump->lethal) {
             loseToVoid(state, unit, riders, jump->cell);
             recordMoved();
-            plateActivity.observe(state);
             return true;
         }
         target = jump->cell;
         if (target == from || fixedAt(target) || liveUnitAt(state, target)) return false;
     } else {
-        const int stepDistance = unitStepDistance(puzzle, state, unit);
         target = movementTarget(from, direction, stepDistance);
         while (puzzle.inStandingBounds(target) && fixedAt(target)) {
             target = movementTarget(target, direction, stepDistance);
         }
     }
-    if (!puzzle.inStandingBounds(target) || liveIndexAt(state.players, target) ||
-        liveIndexAt(state.enemies, target)) return false;
-    if (const auto blocker = liveIndexAt(state.movables, target);
-        blocker && !forcePushMovable(
+    if (!puzzle.inStandingBounds(target)) return false;
+    if (const auto blocker = liveUnitAt(state, target);
+        blocker && !forcePushUnit(
             puzzle, state, *blocker, direction, moved, alreadyMoved, plateActivity)) return false;
     if (!ridersCanMove(puzzle, state, riders, from, target, true)) return false;
-    movable.cell = target;
-    const FallResult fall = movableFallTarget(puzzle, state, index, target, noLayer);
-    movable.sliding = keepsHeading(puzzle, state, movable, fall) ||
-            (fall.restsAt(target) && !fall.held &&
-                (movable.type == TileType::Ice || isIceFloor(puzzle, state, target)) &&
-                canStartSlide(puzzle, state, target, direction,
-                    unitStepDistance(puzzle, state, unit), unit))
-        ? std::optional(direction) : std::nullopt;
-    recordMoved();
+    setUnitCell(state, unit, target);
+    if (unit.kind == EntityKind::Movable) {
+        auto& movable = state.movables[unit.index];
+        const FallResult fall = movableFallTarget(puzzle, state, unit.index, target, noLayer);
+        movable.sliding = keepsHeading(puzzle, state, movable, fall) ||
+                (fall.restsAt(target) && !fall.held &&
+                    (movable.type == TileType::Ice || isIceFloor(puzzle, state, target)) &&
+                    canStartSlide(puzzle, state, target, direction, stepDistance, unit))
+            ? std::optional(direction) : std::nullopt;
+    } else {
+        stopUnit(state, unit);
+    }
     for (const UnitAt rider : riders) {
         carryRider(puzzle, state, rider, riderLanding(from, target, unitCell(state, rider)));
         stopUnit(state, rider);
     }
-    plateActivity.observe(state);
+    recordMoved();
     return true;
 }
 
 struct ForcePushResult {
-    std::vector<EntityId> movables;
+    // Movables and heroes.
+    std::vector<EntityId> units;
     std::vector<EntityId> players;
 };
 
@@ -3442,31 +3581,33 @@ ForcePushResult applyForcePushes(
         const auto& player = before.players[actor];
         if (player.dead || !hasAbility(puzzle, player, CharacterAbility::ForcePush)) continue;
         const auto direction = playerFacing(player);
-        const auto index = liveIndexAt(before.movables, movementTarget(player.cell, direction));
+        const auto unit = liveUnitAt(before, movementTarget(player.cell, direction));
         // Mirrors and earlier successful casters own their already-displaced
         // targets. They cannot receive a second displacement in this action.
-        if (!index || after.movables[*index] != before.movables[*index] ||
-            contains(result.movables, unitId(before, { EntityKind::Movable, *index }))) continue;
+        if (!unit || unit->kind == EntityKind::Enemy || contains(result.units, unitId(before, *unit)) ||
+            (unit->kind == EntityKind::Movable
+                ? after.movables[unit->index] != before.movables[unit->index]
+                : after.players[unit->index] != before.players[unit->index])) continue;
         GameState trial = after;
-        std::vector<std::size_t> moved;
+        std::vector<UnitAt> moved;
         bool trialSignalsChanged = false;
         const PressurePlateActivityTracker tracker { puzzle, before, &trialSignalsChanged };
-        if (!forcePushMovable(puzzle, trial, *index, direction, moved, result.movables, tracker) ||
+        if (!forcePushUnit(puzzle, trial, *unit, direction, moved, result.units, tracker) ||
             !liveCellsAreUnique(puzzle, trial)) continue;
         // Wait for the entire cascade so a following rock can fall into
         // the hole left by the one ahead of it.
-        for (const auto movedIndex : moved) {
-            const auto from = after.movables[movedIndex].cell;
-            if (from != trial.movables[movedIndex].cell) {
+        for (const UnitAt movedUnit : moved) {
+            const auto from = unitCell(after, movedUnit);
+            if (from != unitCell(trial, movedUnit)) {
                 crumbleFloorOnDeparture(puzzle, trial, from);
             }
         }
         after = std::move(trial);
         signalChanged = signalChanged || trialSignalsChanged;
         result.players.push_back(unitId(before, { EntityKind::Player, actor }));
-        for (const auto movedIndex : moved) {
-            const auto id = unitId(after, { EntityKind::Movable, movedIndex });
-            if (!contains(result.movables, id)) result.movables.push_back(id);
+        for (const UnitAt movedUnit : moved) {
+            const auto id = unitId(after, movedUnit);
+            if (!contains(result.units, id)) result.units.push_back(id);
         }
     }
     return result;
@@ -3511,6 +3652,25 @@ bool applyRotatorPowerups(const Puzzle& puzzle, const GameState& before, GameSta
         rotated = true;
     }
     return rotated;
+}
+
+// Changes the color of the lamp in front of each hero that has a Prism. A lamp
+// that Force Push launched in this same activation changes as well.
+bool applyPrisms(const Puzzle& puzzle, const GameState& before, GameState& after)
+{
+    bool changed = false;
+    for (const auto& player : before.players) {
+        if (player.dead || !hasAbility(puzzle, player, CharacterAbility::Prism)) continue;
+        const auto index = liveIndexAt(before.movables, movementTarget(player.cell, playerFacing(player)));
+        if (!index) continue;
+        const TileType lamp = before.movables[*index].type;
+        // For two heroes at one lamp it is one change.
+        const TileType painted = prismaticLamp(lamp);
+        if (painted == lamp) continue;
+        after.movables[*index].type = painted;
+        changed = true;
+    }
+    return changed;
 }
 
 struct Reflections {
@@ -3642,12 +3802,21 @@ std::optional<Reflections> reflectUnits(
                     if (auto* gems = gemsCarriedBy(copy)) gems->clear();
                 }
                 images[index].cell = path.cell;
+                if constexpr (std::is_same_v<std::remove_cvref_t<decltype(images[index])>, GameState::Movable>) {
+                    images[index].fallen = path.sunk;
+                }
                 if constexpr (requires { images[index].enteredWardrobe; }) {
                     images[index].enteredWardrobe.reset();
                 }
                 turnAsImage(images[index], path);
-                images[index].tumbling = path.axes[2] != GridPosition3 { 0, 0, 1 };
+                images[index].tumbling = !path.sunk && path.axes[2] != unreflectedAxes[2];
                 stopUnit(after, { kind, index });
+                if constexpr (std::is_same_v<std::remove_cvref_t<decltype(images[index])>, GameState::Movable>) {
+                    // Taken out of its skip, a stone skips on the way the glass turned it.
+                    if (sources[source].sliding && tileTypeIsSkippingStone(sources[source].type)) {
+                        images[index].sliding = imageOf(path, *sources[source].sliding);
+                    }
+                }
                 result.moved.push_back({ kind, index });
                 result.entities.push_back({
                     .player = kind == EntityKind::Player,
@@ -3659,6 +3828,7 @@ std::optional<Reflections> reflectUnits(
                     .enemyIndex = kind == EntityKind::Enemy ? source : 0,
                     .start = sources[source].cell,
                     .destination = path.cell,
+                    .axes = path.axes,
                     .beamSegments = std::move(path.beamSegments),
                 });
                 ++reflection;
@@ -3672,6 +3842,20 @@ std::optional<Reflections> reflectUnits(
     uniteImages(after.players, EntityKind::Player, result);
     uniteImages(after.movables, EntityKind::Movable, result);
     uniteImages(after.enemies, EntityKind::Enemy, result);
+    for (const UnitAt unit : result.moved) {
+        if (unit.kind != EntityKind::Movable) continue;
+        auto& stone = after.movables[unit.index];
+        // Nothing else has room in the water that one of them lies in.
+        if (stone.fallen && std::ranges::count_if(after.movables, [&](const auto& other) {
+                return other.fallen && !other.dead && other.cell == stone.cell;
+            }) > 1) {
+            return std::nullopt;
+        }
+        if (stone.sliding && !keepsHeading(puzzle, after, stone,
+                movableFallTarget(puzzle, after, unit.index, stone.cell, noLayer))) {
+            stone.sliding.reset();
+        }
+    }
     return result;
 }
 
@@ -3730,23 +3914,25 @@ std::optional<MirrorActivationPreview> attemptActivation(
     standUpAtRest(puzzle, after);
     // Nothing is reflected into the void.
     if (std::ranges::any_of(reflections.moved, [&](UnitAt unit) {
-            return !unitFallTarget(puzzle, after, unit, unitCell(after, unit)).supported;
+            return !ReflectionBoard::sunk(after, unit) &&
+                !unitFallTarget(puzzle, after, unit, unitCell(after, unit)).supported;
         })) {
         return std::nullopt;
     }
 
     ForcePushResult force;
-    bool rotatedEmitters = false;
+    bool changedEmitters = false;
     std::vector<char> elevatorRides;
     if (usePowerups) {
         elevatorRides = elevatorsUnderHeroes(puzzle, state);
         force = applyForcePushes(puzzle, state, after, pressurePlateActivityChanged);
-        rotatedEmitters = applyRotatorPowerups(puzzle, state, after);
+        changedEmitters = applyRotatorPowerups(puzzle, state, after);
+        changedEmitters = applyPrisms(puzzle, state, after) || changedEmitters;
     }
     (void)collectPowerups(puzzle, after);
     const bool rides = contains(elevatorRides, char { true });
     const bool switched = signals.pulse || signals.toggled || rides;
-    if ((entities.empty() && !switched && force.players.empty() && !rotatedEmitters) ||
+    if ((entities.empty() && !switched && force.players.empty() && !changedEmitters) ||
         !liveCellsAreUnique(puzzle, after) || (!switched && after == state)) {
         return std::nullopt;
     }
@@ -3801,9 +3987,9 @@ std::optional<MirrorActivationPreview> attemptActivation(
         .entities = std::move(entities),
         .pressurePlateActivityChanged =
             pressurePlateActivityChanged || reactions.pressurePlateActivityChanged,
-        .forcePushedMovables = std::move(force.movables),
+        .forcePushedUnits = std::move(force.units),
         .forcePushPlayers = std::move(force.players),
-        .rotatedEmitters = rotatedEmitters,
+        .rotatedEmitters = changedEmitters,
         .pistonChanges = std::move(pistonChanges),
         .lightMoves = std::move(impacts.lightMoves),
         .turretShots = std::move(reactions.turretShots),
@@ -3862,6 +4048,8 @@ InvalidMirrorPreview previewInvalidMirrors(
             // occupied. Warning ghosts describe the attempt, never a state
             // that activation is allowed to commit.
             entity.destination = path.cell;
+            entity.fallen = path.sunk;
+            entity.axes = path.axes;
             entity.beamSegments = std::move(path.beamSegments);
             result.entities.push_back(std::move(entity));
         }
@@ -4486,8 +4674,23 @@ private:
         if (!board_.gates().empty()) gatesAtStart_ = gateOpenness(board_, after_);
     }
 
+    // The light at the start of the micro-step counts: a hero in rock and the
+    // lamp that shines on them can move together.
+    void findStuck()
+    {
+        stuck_.clear();
+        for (const UnitAt unit : unitsStuckInTerrain(board_, after_)) stuck_.push_back(unitCell(after_, unit));
+    }
+
+    [[nodiscard]] bool isUnitLocked(
+        const Puzzle& puzzle, const GameState& state, GridPosition3 cell) const
+    {
+        return isHeldInPlace(puzzle, state, cell) || contains(stuck_, cell);
+    }
+
     [[nodiscard]] bool resolveMicroStep()
     {
+        findStuck();
         deriveIntents();
         markContested();
         const bool moved = resolveMoves();
@@ -4589,7 +4792,7 @@ private:
             Status& status = status_[i];
             const GridPosition3 origin = status.origin;
             const auto carrier = carrierBeneath(before, origin);
-            if (!carrier) continue;
+            if (!carrier || *carrier == unit) continue;
             const Status& under = statusOf(*carrier);
             const GridPosition3 cell = unitCell(after_, unit);
             if (!under.movedThisMicro || !under.bardDirection || !carries(*carrier, cell)) continue;
@@ -4623,6 +4826,7 @@ private:
             return UnitAt { EntityKind::Movable,
                 static_cast<std::size_t>(raft - state.movables.data()) };
         }
+        if (const auto pad = lilyPadAt(state, cell)) return UnitAt { EntityKind::Movable, *pad };
         const GridPosition3 below { cell.x, cell.y, cell.z - 1 };
         return board_.hasGrate(below) ? std::nullopt : liveUnitAt(state, below);
     }
@@ -4630,7 +4834,8 @@ private:
     [[nodiscard]] bool carries(UnitAt carrier, GridPosition3 rider) const
     {
         const GridPosition3 cell = unitCell(after_, carrier);
-        const bool raft = carrier.kind == EntityKind::Movable && isRaft(carrier.index);
+        const bool raft = carrier.kind == EntityKind::Movable &&
+            (isRaft(carrier.index) || isLilyPad(carrier.index));
         return rider == GridPosition3 { cell.x, cell.y, cell.z + (raft ? 0 : 1) };
     }
 
@@ -4695,7 +4900,7 @@ private:
     }
 
     // A bard moves everything alive around it, and what blocks can be, but not
-    // the mirrors, the lamps and the gems. Heroes that walk by themselves in
+    // the mirrors, the lamps and the gems, unless in crystal. Heroes that walk by themselves in
     // this step do not need it.
     [[nodiscard]] bool followsBard(UnitAt unit) const
     {
@@ -4703,7 +4908,7 @@ private:
         if (unit.kind == EntityKind::Player) return !movementIntentForPlayer(unit.index);
         if (unit.kind == EntityKind::Enemy) return true;
         const TileType type = after_.movables[unit.index].type;
-        return !tileTypeIsMirror(type) && type != TileType::Gem &&
+        return (!tileTypeIsMirror(type) || tileTypeIsOrganic(type)) && type != TileType::Gem &&
             (!tileTypeIsBeamEmitter(type) || tileTypeIsCrystalBeamEmitter(type));
     }
 
@@ -4825,7 +5030,9 @@ private:
             if (status.consumed < rates_.slide) {
                 status.intent = sliding;
             }
-        } else if (const auto belt = conveyorDirectionAt(board_, after_, cell)) {
+        } else if (const auto belt = unit.kind == EntityKind::Movable
+                ? beltUnder(board_, after_, after_.movables[unit.index])
+                : conveyorDirectionAt(board_, after_, cell)) {
             if (status.consumed < rates_.conveyor && !waitsForStreamRide(index)) {
                 status.intent = belt;
             }
@@ -4881,14 +5088,11 @@ private:
         if (!status.inputDriven) {
             status.target = attempted.cell;
         } else {
-            const auto boarding = lilyPadBoardTarget(playerIndex, direction, status.stepDistance);
-            if (!boarding && hasAbility(board_, after_.players[playerIndex], CharacterAbility::Swap)) {
+            if (hasAbility(board_, after_.players[playerIndex], CharacterAbility::Swap)) {
                 status.witchSwapTarget =
                     visibleUnitForWitch(board_, after_, playerIndex, direction, status.stepDistance);
             }
-            if (boarding) {
-                status.target = boarding;
-            } else if (status.witchSwapTarget) {
+            if (status.witchSwapTarget) {
                 // Swapping transports both units without crossing any edge.
                 status.target = unitCell(after_, *status.witchSwapTarget);
                 return;
@@ -4937,29 +5141,6 @@ private:
             !board_.portalCrossing(cell, directionOffset(*status.intent))) {
             status.target.reset();
         }
-    }
-
-    [[nodiscard]] std::optional<GridPosition3> lilyPadBoardTarget(
-        std::size_t playerIndex, MoveDirection direction, int stepDistance) const
-    {
-        const GridPosition3 from = after_.players[playerIndex].cell;
-        // Boarding is a local shore step. An occupied portal exit retains
-        // the ordinary portal collision rules.
-        if (board_.portalCrossing(from, directionOffset(direction))) {
-            return std::nullopt;
-        }
-        const GridPosition3 adjacent = movementTarget(from, direction, stepDistance);
-        const auto pad = liveIndexAt(after_.movables, adjacent);
-        const auto support = supportingTileAt(board_, after_, adjacent);
-        if (!pad || !isLilyPad(*pad) || elevatorPlatformAt(board_, after_, adjacent) ||
-            !support || !tileTypeIsWater(*support)) {
-            return std::nullopt;
-        }
-        const GridPosition3 top { adjacent.x, adjacent.y, adjacent.z + 1 };
-        if (!cellAllowsEntity(board_, after_, top) || anyUnitIn(after_, top)) {
-            return std::nullopt;
-        }
-        return top;
     }
 
     void markContested()
@@ -5058,13 +5239,9 @@ private:
         if (!tileTypeIsSkippingStone(after_.movables[index].type)) {
             return std::nullopt;
         }
-        const auto pad = liveIndexAt(after_.movables, target);
-        if (!pad || !isLilyPad(*pad) || !isUnfilledWater(board_, after_, target) ||
-            isUnitLocked(board_, after_, target)) {
-            return std::nullopt;
-        }
-        ++target.z;
-        return cellAllowsEntity(board_, after_, target) && !anyUnitIn(after_, target)
+        const auto pad = lilyPadAt(after_, target);
+        return pad && isOpenWater(board_, after_, target) && !isUnitLocked(board_, after_, target) &&
+                cellAllowsEntity(board_, after_, target) && !liveUnitAt(after_, target)
             ? pad : std::nullopt;
     }
 
@@ -5080,14 +5257,15 @@ private:
                  ? std::array { MoveDirection::Up, MoveDirection::Down }
                  : std::array { MoveDirection::Left, MoveDirection::Right }) {
             const auto neighbor = movementTarget(cell, side);
-            const auto pad = liveIndexAt(after_.movables, neighbor);
-            if (!pad || !isLilyPad(*pad) || !isUnfilledWater(board_, after_, neighbor) ||
+            const auto pad = lilyPadAt(after_, neighbor);
+            if (!pad || !isOpenWater(board_, after_, neighbor) ||
                 isUnitLocked(board_, after_, neighbor) || floatingPadStreamAt(neighbor)) {
                 continue;
             }
+            // It drifts off as the stone goes on, on its own clock.
             after_.movables[*pad].sliding = side;
             status_[*pad].active = true;
-            status_[*pad].done = false;
+            status_[*pad].done = true;
         }
     }
 
@@ -5156,8 +5334,6 @@ private:
 
     struct Shove {
         MoveDirection direction = MoveDirection::Up;
-        // A rock's force never beaches a leaf.
-        bool byRock = false;
     };
 
     // Moves one movable a step when nothing stands in its way.
@@ -5173,7 +5349,7 @@ private:
         if (!displacementOpen(unit, shove.direction, to, after_) ||
             (!to.lethal &&
                 (liveUnitAt(after_, to.cell) ||
-                    (shove.byRock && isLilyPad(index) && !isUnfilledWater(board_, after_,
+                    (isLilyPad(index) && !isUnfilledWater(board_, after_,
                         movableFallTarget(board_, after_, index, to.cell).cell)) ||
                     !canCarryPlatformRiders(index, to)))) {
             return false;
@@ -5213,7 +5389,6 @@ private:
             const MoveDirection direction = *status_[source].displacedDirection;
             members.clear();
             bool conflictingDirections = false;
-            bool rockDriven = false;
             for (std::size_t index = 0; index < movableCount_; ++index) {
                 if (!board_.movablesAreLinked(source, index)) {
                     continue;
@@ -5222,7 +5397,6 @@ private:
                 members.push_back(index);
                 if (const auto displaced = status_[index].displacedDirection) {
                     conflictingDirections = conflictingDirections || *displaced != direction;
-                    rockDriven = rockDriven || tileTypeIsStone(after_.movables[index].type);
                 }
             }
             if (conflictingDirections) {
@@ -5235,7 +5409,7 @@ private:
             });
             for (const std::size_t index : members) {
                 const UnitAt member { EntityKind::Movable, index };
-                if (tryShove(index, { .direction = direction, .byRock = rockDriven }) ||
+                if (tryShove(index, { .direction = direction }) ||
                     (isLive(after_, member) && canDisplaceThisMicro(member) &&
                         pushByLight(unitCell(after_, member), direction, 1))) {
                     anyMovement = true;
@@ -5267,9 +5441,10 @@ private:
             return Attempt::Settled;
         }
         const auto boardingPad = roundRockPadAt(index, target);
-        const bool afloat = movable.sliding && isUnfilledWater(board_, after_, movable.cell);
-        const bool skipping = afloat && tileTypeIsSkippingStone(movable.type);
-        const bool coasting = afloat && isLilyPad(index);
+        const bool skipping = movable.sliding && tileTypeIsSkippingStone(movable.type) &&
+            isUnfilledWater(board_, after_, movable.cell);
+        const bool coasting = movable.sliding && isLilyPad(index) &&
+            isOpenWater(board_, after_, movable.cell);
         if ((skipping || coasting) && !boardingPad) {
             if (const auto blocker = liveUnitAt(after_, target)) {
                 if (!statusOf(*blocker).resolved) {
@@ -5279,11 +5454,15 @@ private:
                 return Attempt::Settled;
             }
         }
-        // Water currents and stone impulses stop on the water side of the
-        // bank. A hero's ordinary shove can still beach an idle leaf.
+        // A pad never leaves the water, whatever moves it.
         const bool padCurrent = isLilyPad(index) && !status.bardDriven && !movable.sliding &&
             floatingPadStreamAt(movable.cell);
-        if ((padCurrent || coasting) && !isUnfilledWater(board_, after_,
+        if (isLilyPad(index)) {
+            // The pad ahead may still drift on.
+            const auto ahead = lilyPadAt(after_, target);
+            if (ahead && *ahead != index && !status_[*ahead].resolved) return Attempt::Waiting;
+        }
+        if (isLilyPad(index) && !isUnfilledWater(board_, after_,
                 movableFallTarget(board_, after_, index, target).cell)) {
             stopForThisStep(index);
             return Attempt::Settled;
@@ -5421,6 +5600,36 @@ private:
         return riders;
     }
 
+    // The part of that stack that comes along to `to`. When a hero walks, what
+    // has no room there stays behind, with all that stands on it: a low arch
+    // takes the top off a stack.
+    [[nodiscard]] std::vector<UnitAt> comingAlong(const GameState& board, UnitAt unit,
+        GridPosition3 from, GridPosition3 to, bool teleport,
+        std::span<const UnitAt> ahead = {}) const
+    {
+        std::vector<UnitAt> riders = ridersOf(unit);
+        if (!heroWalks_ || teleport) return riders;
+        const auto left = std::ranges::find_if(riders, [&](UnitAt rider) {
+            const GridPosition3 target = riderLanding(from, to, unitCell(board, rider));
+            return !riderHasRoom(board_, board, rider, riders, from, to, ahead) &&
+                columnResolved(target);
+        });
+        riders.erase(left, riders.end());
+        return riders;
+    }
+
+    // Whether everything from `cell` down has had its turn, so that nothing
+    // carries away what is there.
+    [[nodiscard]] bool columnResolved(GridPosition3 cell) const
+    {
+        for (; cell.z > 0; --cell.z) {
+            const auto unit = liveUnitAt(after_, cell);
+            if (!unit) return true;
+            if (!statusOf(*unit).resolved) return false;
+        }
+        return true;
+    }
+
     [[nodiscard]] bool canCarryPlatformRiders(std::size_t index, const Displacement& to) const
     {
         const auto riders = ridersOf({ EntityKind::Movable, index });
@@ -5433,12 +5642,9 @@ private:
         if (riders.empty() || to.lethal) {
             return true;
         }
-        GridPosition3 target = to.cell;
-        if (roundRockPadAt(index, target)) {
-            ++target.z;
-        }
-        return !anyMovedThisMicro(riders) && ridersCanMove(board_, after_, riders,
-            cell, target, to.teleports);
+        return !anyMovedThisMicro(riders) && ridersCanMove(board_, after_,
+            comingAlong(after_, { EntityKind::Movable, index }, cell, to.cell, to.teleports),
+            cell, to.cell, to.teleports);
     }
 
     // `ahead` is what the hero's own push takes out of its way.
@@ -5453,7 +5659,9 @@ private:
         const int capacity = heroAbilities(board_, after_, playerIndex).pushPower;
         return riders.size() <= static_cast<std::size_t>(capacity) &&
             !anyMovedThisMicro(riders) &&
-            ridersCanMove(board_, board, riders, cell, to, teleport, ahead);
+            ridersCanMove(board_, board,
+                comingAlong(board, { EntityKind::Player, playerIndex }, cell, to, teleport, ahead),
+                cell, to, teleport, ahead);
     }
 
     // Moves one pushed unit and the stack it carries on a scratch board.
@@ -5467,9 +5675,10 @@ private:
             if (!canCarryPlayerRiders(trial, unit.index, destination, teleport)) {
                 return false;
             }
-            riders = ridersOf(unit);
+            riders = comingAlong(trial, unit, from, destination, teleport);
         } else if (unit.kind == EntityKind::Movable) {
-            riders = platformRiders(board_, trial, unit.index);
+            riders = heroWalks_ ? comingAlong(trial, unit, from, destination, teleport)
+                                : platformRiders(board_, trial, unit.index);
             if (anyMovedThisMicro(riders) ||
                 !ridersCanMove(board_, trial, riders, from, destination, teleport)) {
                 return false;
@@ -5488,19 +5697,16 @@ private:
         GameState& trial, UnitAt unit, MoveDirection direction) const
     {
         const Displacement to = displacementOf(unit, direction);
-        GridPosition3 target = to.cell;
-        const bool boardingPad = unit.kind == EntityKind::Movable &&
-            roundRockPadAt(unit.index, target).has_value();
+        const GridPosition3 target = to.cell;
         if (isUnitLocked(board_, trial, unitCell(trial, unit)) ||
             !displacementOpen(unit, direction, to, trial) ||
-            (!to.lethal && liveUnitAt(trial, target) && !boardingPad)) {
+            (!to.lethal && liveUnitAt(trial, target))) {
             return false;
         }
         if (to.lethal) {
             loseToVoid(trial, unit, stackCarriedBy(board_, trial, unit), target);
             return true;
         }
-        if (boardingPad) ++target.z;
         return previewShove(trial, unit, target, to.teleports);
     }
 
@@ -5722,6 +5928,14 @@ private:
 
     [[nodiscard]] Attempt resolvePlayer(std::size_t playerIndex)
     {
+        heroWalks_ = playerStatus(playerIndex).inputDriven;
+        const Attempt attempt = resolveHero(playerIndex);
+        heroWalks_ = false;
+        return attempt;
+    }
+
+    [[nodiscard]] Attempt resolveHero(std::size_t playerIndex)
+    {
         Status& status = playerStatus(playerIndex);
         // Nobody walks to their death by falling or by water.
         if (status.inputDriven &&
@@ -5905,7 +6119,7 @@ private:
             return true;
         }
         const auto enemy = liveIndexAt(after_.enemies, to.cell);
-        return (!liveIndexAt(after_.movables, to.cell) || roundRockPadAt(index, to.cell)) &&
+        return !liveIndexAt(after_.movables, to.cell) &&
             !liveIndexAt(after_.players, to.cell, playerIndex) &&
             (!enemy || canPushEnemy(*enemy, direction)) &&
             canCarryPlatformRiders(index, to);
@@ -5925,14 +6139,14 @@ private:
         playerStatus(playerIndex).done = true;
     }
 
-    // Moves a hero that something else moves.
+    // Moves a hero that something else moves. They keep looking the same way.
     void applyDisplacedPlayer(
         std::size_t playerIndex, MoveDirection direction, const Displacement& to)
     {
         if (to.lethal) {
             losePlayerToVoid(playerIndex, direction, to.cell);
         } else {
-            applyPlayerMove(playerIndex, direction, to.cell, to.stepDistance, to.teleports);
+            applyPlayerMove(playerIndex, direction, to.cell, to.stepDistance, to.teleports, false);
         }
     }
 
@@ -6203,7 +6417,8 @@ private:
         const auto bring = [&](std::size_t playerIndex, GridPosition3 entry) {
             if (!canCarryPlayerRiders(trial, playerIndex, entry)) return false;
             const GridPosition3 from = after_.players[playerIndex].cell;
-            for (const auto rider : stackAbove(board_, after_, from)) {
+            for (const auto rider : comingAlong(
+                     trial, { EntityKind::Player, playerIndex }, from, entry, false)) {
                 setUnitCell(trial, rider, riderLanding(from, entry, unitCell(trial, rider)));
             }
             return true;
@@ -6292,28 +6507,18 @@ private:
         for (std::size_t link = chain.size(); link-- > 0;) {
             const UnitAt unit = chain[link];
             const Displacement& to = push.to[link];
-            GridPosition3 destination = to.cell;
-            const bool boardingPad = unit.kind == EntityKind::Movable && !to.teleports &&
-                roundRockPadAt(unit.index, destination).has_value();
+            const GridPosition3 destination = to.cell;
             if (isUnitLocked(board_, trial, unitCell(trial, unit)) ||
                 (unit.kind != EntityKind::Enemy && !canDisplaceThisMicro(unit)) ||
                 !displacementOpen(unit, direction, to, trial) ||
-                (!to.lethal && liveUnitAt(trial, destination) && !boardingPad)) {
+                (!to.lethal && liveUnitAt(trial, destination))) {
                 return std::nullopt;
             }
             if (to.lethal) {
                 loseToVoid(trial, unit, stackCarriedBy(board_, trial, unit), destination);
                 continue;
             }
-            if (boardingPad) ++destination.z;
-            const bool rockDrivenPad = unit.kind == EntityKind::Movable && isLilyPad(unit.index) &&
-                std::ranges::any_of(chain | std::views::take(link), [&](UnitAt pusher) {
-                    return pusher.kind == EntityKind::Movable &&
-                        tileTypeIsStone(trial.movables[pusher.index].type);
-                });
-            if ((rockDrivenPad && !isUnfilledWater(board_, trial,
-                                      movableFallTarget(board_, trial, unit.index, destination).cell)) ||
-                !previewShove(trial, unit, destination, to.teleports)) {
+            if (!previewShove(trial, unit, destination, to.teleports)) {
                 return std::nullopt;
             }
         }
@@ -6843,13 +7048,10 @@ private:
             return;
         }
         const GridPosition3 from = movable.cell;
-        GridPosition3 target = to.cell;
+        const GridPosition3 target = to.cell;
         const bool padCoasting = isLilyPad(index) && movable.sliding.has_value();
-        const auto riders = ridersOf({ EntityKind::Movable, index });
+        const auto riders = comingAlong(after_, unit, from, target, to.teleports);
         const auto boardingPad = roundRockPadAt(index, target);
-        if (boardingPad) {
-            ++target.z;
-        }
         const PortalPassage passage = to.teleports
             ? PortalPassage { .direction = direction }
             : passPortal(unit, direction, target, to.stepDistance);
@@ -6861,7 +7063,7 @@ private:
         // Finish the push at the first current tile even if either source
         // has movement budget left. Later stream motion is ambient.
         status.interceptedByStream = padInStream && !ridingStream;
-        const bool coasting = padCoasting && isUnfilledWater(board_, after_, target);
+        const bool coasting = padCoasting && isOpenWater(board_, after_, target);
         const bool slippery = passage.carriesMomentum || movable.type == TileType::Ice ||
             isIceFloor(board_, after_, target);
         const bool slides = !boardingPad && !padInStream && (skipping || coasting ||
@@ -6871,7 +7073,7 @@ private:
         movable.sliding = slides ? std::optional(passage.direction) : std::nullopt;
         if (boardingPad) {
             auto& pad = after_.movables[*boardingPad];
-            if (isUnfilledWater(board_, after_, pad.cell)) {
+            if (isOpenWater(board_, after_, pad.cell)) {
                 const bool boardingOnStream = floatingPadStreamAt(pad.cell);
                 pad.sliding = boardingOnStream ? std::nullopt : std::optional(passage.direction);
                 Status& padStatus = status_[*boardingPad];
@@ -6968,13 +7170,14 @@ private:
         MoveDirection direction,
         GridPosition3 target,
         int stepDistance = 1,
-        bool beamTeleport = false)
+        bool beamTeleport = false,
+        bool turns = true)
     {
         const UnitAt unit { EntityKind::Player, playerIndex };
         GameState::Player& player = after_.players[playerIndex];
         Status& status = statusOf(unit);
         const GridPosition3 from = player.cell;
-        const auto riders = ridersOf(unit);
+        const auto riders = comingAlong(after_, unit, from, target, beamTeleport);
         const PortalPassage passage = beamTeleport
             ? PortalPassage { .direction = direction }
             : passPortal(unit, direction, target, stepDistance);
@@ -6999,7 +7202,9 @@ private:
             player.sliding.reset();
         }
         ++status.consumed;
-        applyRiderMoves(riders, from, target, facePlayer(playerIndex, passage.direction));
+        const MoveDirection facing = turns ? passage.direction
+            : rotateDirection(playerFacing(player), passage.quarterTurns);
+        applyRiderMoves(riders, from, target, facePlayer(playerIndex, facing));
     }
 
     // Thieves drag whatever is immediately behind them into the cell they
@@ -7033,6 +7238,7 @@ private:
         }
 
         applyPlayerMove(playerIndex, direction, target, status.stepDistance);
+        heroWalks_ = false;
         noteWalk(playerIndex);
         if (pulled) {
             // A follower enters the vacated tile normally; only crossing its
@@ -7096,6 +7302,9 @@ private:
     std::vector<char> clericAttackProtection_;
     FallImpacts fallImpacts_;
     bool suppressBardInfluences_ = false;
+    std::vector<GridPosition3> stuck_;
+    // While a hero that walks by itself has its turn.
+    bool heroWalks_ = false;
     bool playerPushedAlly_ = false;
     // Which rotators had every linked plate pressed when the step began. A
     // rotator activates on the step that presses its last plate, never on a

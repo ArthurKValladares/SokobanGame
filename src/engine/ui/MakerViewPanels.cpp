@@ -98,15 +98,19 @@ std::string_view variantLabel(TileType tile)
     case TileType::RailStraightEastWest:
     case TileType::RailStopEastWest: return tr(MakerText::EastWest);
     case TileType::MagicMirrorNorthWest:
+    case TileType::CrystalMagicMirrorNorthWest:
     case TileType::PlainMirrorNorthWest:
     case TileType::RailCornerNorthWest: return tr(MakerText::NorthWest);
     case TileType::MagicMirrorNorthEast:
+    case TileType::CrystalMagicMirrorNorthEast:
     case TileType::PlainMirrorNorthEast:
     case TileType::RailCornerNorthEast: return tr(MakerText::NorthEast);
     case TileType::MagicMirrorSouthWest:
+    case TileType::CrystalMagicMirrorSouthWest:
     case TileType::PlainMirrorSouthWest:
     case TileType::RailCornerSouthWest: return tr(MakerText::SouthWest);
     case TileType::MagicMirrorSouthEast:
+    case TileType::CrystalMagicMirrorSouthEast:
     case TileType::PlainMirrorSouthEast:
     case TileType::RailCornerSouthEast: return tr(MakerText::SouthEast);
     default: break;

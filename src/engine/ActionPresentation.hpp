@@ -5,6 +5,7 @@
 #include "engine/EntityId.hpp"
 #include "engine/Math.hpp"
 
+#include <array>
 #include <optional>
 #include <vector>
 
@@ -79,6 +80,16 @@ struct ActionControlTrack {
     bool operator==(const ActionControlTrack&) const = default;
 };
 
+// A mirror puts the target down on its side or on its head, from which it gets up.
+struct ActionOverturnTrack {
+    EntityTarget target;
+    // The images of the x, y and z axes in the mirrors.
+    std::array<GridPosition3, 3> axes {};
+    float startSeconds = 0.0f;
+
+    bool operator==(const ActionOverturnTrack&) const = default;
+};
+
 // Recorded with a gameplay action. Forward playback and undo both seek this
 // exact transaction; reversing an action never reconstructs mechanic-specific
 // animation ordering from state snapshots.
@@ -87,6 +98,7 @@ struct ActionPresentationTimeline {
     std::vector<ActionMotionTrack> motions;
     std::vector<ActionAnimationTrack> animations;
     std::vector<ActionControlTrack> controls;
+    std::vector<ActionOverturnTrack> overturned;
 
     [[nodiscard]] bool empty() const
     {

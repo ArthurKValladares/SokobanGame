@@ -198,13 +198,13 @@ void testRemovingAGemWithdrawsGreenSupportAcrossThePuzzle()
     GameState before = rules::initialState(puzzle);
     before.players.push_back({ .id = 50, .cell = cell(3, 3),
         .character = CharacterType::Rogue, .controller = 50 });
-    CHECK(rules::unitsLostInTerrain(puzzle, before).empty());
+    CHECK(rules::unitsStuckInTerrain(puzzle, before).empty());
     const auto off = rules::scopedStepWithEvents(puzzle, before, MoveDirection::Right,
         {}, { .actors = { before.players[0].id } });
     CHECK(!rules::beamsPowered(puzzle, off.state));
-    CHECK(off.state.players[1].dead);
+    CHECK(!rules::anyPlayerDead(off.state));
     CHECK(off.state.players[1].cell == cell(3, 3));
-    CHECK(!off.state.players[0].dead);
+    CHECK(rules::unitsStuckInTerrain(puzzle, off.state).size() == 1);
     CHECK(off.pressurePlateActivityChanged);
 }
 
@@ -825,7 +825,7 @@ void testAHeroInAGreenBeamWalksThroughTerrainItCrosses()
     // wall; from the lit cell under it there is no way either, since the
     // mirror fills that cell. Put the hero in the lit wall and walk it out.
     climbing.players[0].cell = cell(2, 1);
-    CHECK(rules::unitsLostInTerrain(puzzle4, climbing).empty());
+    CHECK(rules::unitsStuckInTerrain(puzzle4, climbing).empty());
     climbing = rules::step(puzzle4, climbing, MoveDirection::Up);
     CHECK(climbing.players[0].cell == cell(2, 0));
     CHECK(!climbing.players[0].dead);
@@ -892,9 +892,9 @@ void testThePowerFollowsEveryGreenBeamAndEveryHero()
     CHECK(!together.players[1].dead);
 }
 
-void testTerrainClosesOnAHeroWhenItsBeamIsCut()
+void testTerrainHoldsAHeroWhenItsBeamIsCut()
 {
-    TEST("terrainClosesOnAHeroWhenItsBeamIsCut");
+    TEST("terrainHoldsAHeroWhenItsBeamIsCut");
     //   row 0:  . Q . .        a second hero above a rock
     //   row 1:  . R . .
     //   row 2:  E . # .        the first hero is inside the wall
@@ -908,7 +908,7 @@ void testTerrainClosesOnAHeroWhenItsBeamIsCut()
     GameState state = rules::initialState(puzzle);
     state.players.push_back({ .id = 50, .cell = cell(2, 2),
         .character = CharacterType::Rogue, .controller = 50 });
-    CHECK(rules::unitsLostInTerrain(puzzle, state).empty());
+    CHECK(rules::unitsStuckInTerrain(puzzle, state).empty());
     // A step that leaves the beam alone leaves the hero alone.
     const GameState waited = rules::step(puzzle, state);
     CHECK(!waited.players[1].dead);
@@ -919,35 +919,41 @@ void testTerrainClosesOnAHeroWhenItsBeamIsCut()
     CHECK(cut.state.movables[movableAt(cut.state, cell(1, 2))].type == TileType::Rock);
     CHECK(cut.state.players[0].cell == cell(1, 1));
     CHECK(!rules::beamLights(rules::traceBeams(puzzle, cut.state), cell(2, 2), BeamColor::Green));
-    CHECK(cut.state.players[1].dead);
+    CHECK(!rules::anyPlayerDead(cut.state));
     CHECK(cut.state.players[1].cell == cell(2, 2));
-    CHECK(!cut.state.players[0].dead);
     CHECK(cut.pressurePlateActivityChanged);
-    CHECK(rules::unitsLostInTerrain(puzzle, cut.state).empty()); // the dead are not asked again
+    CHECK((rules::unitsStuckInTerrain(puzzle, cut.state) ==
+        std::vector<rules::UnitAt> { { EntityKind::Player, 1 } }));
+    // They cannot leave by themselves, not into the open either, and with the
+    // light back they can.
+    const rules::StepScope inTheWall { .actors = { state.players[1].id } };
+    CHECK(rules::scopedStep(puzzle, cut.state, MoveDirection::Right, {}, inTheWall).players[1].cell == cell(2, 2));
+    GameState litAgain = cut.state;
+    litAgain.movables[movableAt(litAgain, cell(1, 2))].dead = true;
+    CHECK(rules::scopedStep(puzzle, litAgain, MoveDirection::Right, {}, inTheWall).players[1].cell == cell(3, 2));
 
     // The same when only the pusher is in the action's scope: the hero in
-    // the wall is scenery to it, and dies of it all the same.
+    // the wall is scenery to it, and waits there all the same.
     const rules::StepResult scoped = rules::scopedStepWithEvents(
         puzzle, state, MoveDirection::Down, {}, { .actors = { state.players[0].id } });
-    CHECK(scoped.state.players[1].dead);
     CHECK(scoped.state == cut.state);
 
     // An emitter that sinks, turns away or is pushed aside does the same.
     GameState turned = state;
     turned.movables[movableAt(turned, cell(0, 2))].quarterTurns = 1;
-    CHECK((rules::unitsLostInTerrain(puzzle, turned) ==
+    CHECK((rules::unitsStuckInTerrain(puzzle, turned) ==
         std::vector<rules::UnitAt> { { EntityKind::Player, 1 } }));
-    CHECK(rules::step(puzzle, turned).players[1].dead);
+    CHECK(!rules::step(puzzle, turned).players[1].dead);
     GameState sunk = state;
     sunk.movables[movableAt(sunk, cell(0, 2))].fallen = true;
-    CHECK((rules::unitsLostInTerrain(puzzle, sunk) ==
+    CHECK((rules::unitsStuckInTerrain(puzzle, sunk) ==
         std::vector<rules::UnitAt> { { EntityKind::Player, 1 } }));
 
     // Heroes on open ground are never the beam's to lose.
     GameState outside = state;
     outside.players[1].cell = cell(3, 2);
     outside.movables[movableAt(outside, cell(0, 2))].fallen = true;
-    CHECK(rules::unitsLostInTerrain(puzzle, outside).empty());
+    CHECK(rules::unitsStuckInTerrain(puzzle, outside).empty());
 }
 
 Layers bluePushLayers(int count, int rocks = 0)
@@ -2000,7 +2006,8 @@ void testLitSkippingCrystalsHopTwoTilesOverWater()
             state = rules::step(puzzle, state);
             if (state.movables[crystal].cell.x != stops.back()) stops.push_back(state.movables[crystal].cell.x);
         }
-        CHECK(state.movables[crystal].fallen);
+        // At the end of the way orange light still holds it up over the water.
+        CHECK(state.movables[crystal].fallen == !lit);
         CHECK(stops == (lit ? std::vector { 4, 6, 8 } : std::vector { 3, 4, 5, 6, 7, 8, 9 }));
     }
 }
@@ -2082,6 +2089,26 @@ void testOrangeBeamsFollowTheSamePathsAsGreenBeams()
     CHECK(rules::traceBeams(portal, state) == expected);
 }
 
+void testOrangeLightHoldsUpOverWater()
+{
+    TEST("orange light holds heroes up over water while it is on them");
+    Layers layers { { "..WWWW." }, { "C      " } };
+    place(layers, cell(6, 0), emitter(MoveDirection::Left, BeamColor::Orange));
+    const Puzzle puzzle = makePuzzle(layers);
+    GameState state = rules::initialState(puzzle);
+    for (const int x : { 2, 4 }) {
+        state = rules::step(puzzle, state, MoveDirection::Right);
+        CHECK(state.players[0].cell == cell(x, 0));
+        CHECK(!state.players[0].dead);
+        CHECK(!rules::hasPendingMotion(puzzle, state));
+    }
+    CHECK(rules::step(puzzle, state, MoveDirection::Left).players[0].cell == cell(2, 0));
+    // Without the light it is water like any other.
+    state.movables[movableAt(state, cell(6, 0))].dead = true;
+    const GameState dark = rules::step(puzzle, state);
+    CHECK(dark.players[0].drowned);
+}
+
 void testOrangeStepsUseLadderAndLilyPadEndpoints()
 {
     TEST("orangeStepsUseLadderAndLilyPadEndpoints");
@@ -2104,7 +2131,7 @@ void testOrangeStepsUseLadderAndLilyPadEndpoints()
         GameState state = rules::initialState(puzzle);
         state.players[0].cell = cell(1, 2);
         const GameState after = rules::step(puzzle, state, MoveDirection::Right);
-        CHECK(after.players[0].cell == cell(3, 2, 2));
+        CHECK(after.players[0].cell == cell(3, 2, ladder ? 2 : 1));
         CHECK(!after.players[0].dead);
         if (!ladder) CHECK(after.movables[movableAt(state, cell(3, 2))].cell == cell(3, 2));
     }
@@ -2186,6 +2213,8 @@ void testWitchInLitTerrainLeavesObjectsStuckInIt()
     for (const auto& definition : tileTypeDefinitions()) {
         const TileType type = definition.type;
         if (!tileTypeIsMovableObject(type) || tileTypeIsBeamEmitter(type)) continue;
+        // A pad is never away from the water.
+        if (type == TileType::LilyPad) continue;
         // Nothing moves a tree, and the front of a mirror sends her look elsewhere.
         if (type == TileType::Tree || (tileTypeIsMirror(type) && definition.name.ends_with("West"))) continue;
         for (const TileType stand : { TileType::Wall, TileType::Air }) {
@@ -2209,7 +2238,9 @@ void testWitchInLitTerrainLeavesObjectsStuckInIt()
             CHECK(after.players[0].dead == (type == TileType::TurretEast));
             CHECK(!after.movables[subject].dead);
 
-            const bool stuck = stand == TileType::Wall && !tileTypeIsOrganic(type);
+            // Light that a mirror turns has no power on it.
+            const bool stuck = stand == TileType::Wall &&
+                (!tileTypeIsOrganic(type) || type == TileType::CrystalMagicMirrorNorthEast);
             CHECK(rules::isUnitLocked(puzzle, after, cell(2, 2)) == stuck);
             if (!stuck) continue;
             // Heroes that move units, each trying to take it to the left, where
@@ -2675,21 +2706,21 @@ void testGreenLetsEveryPushedOrganicUnitIntoTerrain()
     }
 }
 
-void testTerrainClosesOnEveryOrganicUnitWhenTheLightGoes()
+void testTerrainHoldsEveryOrganicUnitWhenTheLightGoes()
 {
-    TEST("terrainClosesOnEveryOrganicUnitWhenTheLightGoes");
+    TEST("terrainHoldsEveryOrganicUnitWhenTheLightGoes");
     for (const Subject& subject : organicSubjects) {
         const Puzzle puzzle = Lane(subject).put(3, TileType::Wall)
             .light(2, BeamColor::Green).light(3, BeamColor::Green).load();
         const GameState before = laneState(puzzle);
         const GameState inside = pushRight(puzzle, before);
-        CHECK(rules::unitsLostInTerrain(puzzle, inside).empty());
+        CHECK(rules::unitsStuckInTerrain(puzzle, inside).empty());
         CHECK(!find(before, rules::step(puzzle, inside), subject).dead);
         GameState dark = inside;
         dark.movables[movableAt(dark, cell(3, 0))].quarterTurns = 1;
-        CHECK(rules::unitsLostInTerrain(puzzle, dark).size() == 1);
+        CHECK(rules::unitsStuckInTerrain(puzzle, dark).size() == 1);
         const Found lost = find(before, rules::step(puzzle, dark), subject);
-        CHECK(lost.dead);
+        CHECK(!lost.dead);
         CHECK(lost.cell == cell(3, 2));
     }
 }
@@ -3126,13 +3157,14 @@ void testRotatorTurnsCrossingBeamsAndTheirWholeStacks()
     expected.players.back().facing = MoveDirection::Down;
     CHECK(rules::activate(board, before) == expected);
 
-    TEST("Turning a green beam away immediately removes its protection");
+    TEST("Turning a green beam away leaves who is in rock there");
     layers[1][1][3] = '#';
     const auto wall = makePuzzle(layers);
     before.players.push_back({ .id = 52, .cell = cell(3, 1), .controller = 52 });
-    CHECK(rules::unitsLostInTerrain(wall, before).empty());
+    CHECK(rules::unitsStuckInTerrain(wall, before).empty());
     const auto cast = rules::activate(wall, before);
-    CHECK(cast && cast->players.back().dead && !cast->players.front().dead);
+    CHECK(cast && !rules::anyPlayerDead(*cast));
+    CHECK(cast && rules::unitsStuckInTerrain(wall, *cast).size() == 1);
 }
 
 void testRotatorSamplesEachHerosFacingBeforeTurningStacks()
@@ -4022,7 +4054,7 @@ int main()
     testABeamFollowsItsEmitter();
     testAHeroInAGreenBeamWalksThroughTerrainItCrosses();
     testThePowerFollowsEveryGreenBeamAndEveryHero();
-    testTerrainClosesOnAHeroWhenItsBeamIsCut();
+    testTerrainHoldsAHeroWhenItsBeamIsCut();
     testBlueBeamsAddToEachHerosExistingPushPower();
     testBluePowerRaisesTheActualPushLimitAndExpiresOutsideTheLight();
     testBluePowerCanPushAnEnemyOrAnIndependentlyControlledHero();
@@ -4054,6 +4086,7 @@ int main()
     testGreenAndOrangePowersComposeAtTheDestination();
     testOrangeStepDistanceAppliesToSlidesAndConveyors();
     testOrangeBeamsFollowTheSamePathsAsGreenBeams();
+    testOrangeLightHoldsUpOverWater();
     testOrangeStepsUseLadderAndLilyPadEndpoints();
     testOrangeStepsRetainOriginPortalTravel();
     testAShovedHeroGoesByItsOwnOrangeLight();
@@ -4070,7 +4103,7 @@ int main()
     testPinkActsOnSlidesAndBeltsAsOnWalks();
     testUnitsKnowWhetherTheyAreOrganic();
     testGreenLetsEveryPushedOrganicUnitIntoTerrain();
-    testTerrainClosesOnEveryOrganicUnitWhenTheLightGoes();
+    testTerrainHoldsEveryOrganicUnitWhenTheLightGoes();
     testOrangeLengthensEveryMoveOfEveryOrganicUnit();
     testPinkTakesEveryPushedOrganicUnitToTheEndpoint();
     testBlueOnAPushedUnitCarriesThePushFurther();

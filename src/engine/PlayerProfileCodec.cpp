@@ -180,12 +180,23 @@ void fields(Archive& json, Field<Archive, ActionControlTrack>& control)
 }
 
 template <class Archive>
+void fields(Archive& json, Field<Archive, ActionOverturnTrack>& track)
+{
+    json("target", track.target);
+    json("x", track.axes[0]);
+    json("y", track.axes[1]);
+    json("z", track.axes[2]);
+    json("startSeconds", track.startSeconds);
+}
+
+template <class Archive>
 void fields(Archive& json, Field<Archive, ActionPresentationTimeline>& timeline)
 {
     json("durationSeconds", timeline.durationSeconds);
     json("motions", timeline.motions);
     json("animations", timeline.animations);
     json("controls", timeline.controls);
+    json.optional("overturned", timeline.overturned);
     json.check(timeline.durationSeconds >= 0.0f, "'durationSeconds' cannot be negative");
     const auto checkInside = [&](const auto& tracks) {
         for (const auto& track : tracks) {
@@ -196,6 +207,10 @@ void fields(Archive& json, Field<Archive, ActionPresentationTimeline>& timeline)
     };
     checkInside(timeline.motions);
     checkInside(timeline.controls);
+    for (const ActionOverturnTrack& track : timeline.overturned) {
+        json.check(track.startSeconds >= 0.0f && track.startSeconds <= timeline.durationSeconds + 0.0001f,
+            "has a track outside its duration");
+    }
     for (const ActionAnimationTrack& track : timeline.animations) checkInside(track.segments);
 }
 

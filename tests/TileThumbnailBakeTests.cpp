@@ -72,6 +72,7 @@ const AssetManifest& testManifest(bool components = false)
         { "name": "Engineer", "path": "engineer.glb", "geometry": "skinned" },
         { "name": "PowerupForcePush", "path": "powerup_force_push.glb", "preserveSourceScale": true },
         { "name": "PowerupRotator", "path": "powerup_rotator.glb", "preserveSourceScale": true },
+        { "name": "PowerupPrism", "path": "powerup_prism.glb", "preserveSourceScale": true },
         { "name": "Wardrobe", "path": "wardrobe.glb", "preserveSourceScale": true },
         { "name": "Robot", "path": "robot.glb", "geometry": "skinned", "preserveSourceScale": true },
         { "name": "CliffWallIslandA", "path": "cliff_a.glb", "preserveSourceScale": true },
@@ -94,6 +95,7 @@ const AssetManifest& testManifest(bool components = false)
         { "tile": "Piston Up", "model": "PistonUp" },
         { "tile": "Force Push", "model": "PowerupForcePush" },
         { "tile": "Rotator", "model": "PowerupRotator" },
+        { "tile": "Prism", "model": "PowerupPrism" },
         { "tile": "Robot North", "model": "Robot" },
         { "tile": "Robot East", "model": "Robot" },
         { "tile": "Robot South", "model": "Robot" },
@@ -194,6 +196,7 @@ void testDrawablePaletteTilesAreBaked()
     CHECK(tileThumbnails::shouldBake(TileType::Cleric));
     CHECK(tileThumbnails::shouldBake(TileType::PowerupForcePush));
     CHECK(tileThumbnails::shouldBake(TileType::PowerupRotator));
+    CHECK(tileThumbnails::shouldBake(TileType::PowerupPrism));
 }
 
 // Pass active gameplay effects to check that studio lighting is independent.
@@ -856,17 +859,18 @@ void testGroundIsBakedThroughTheSplatPath()
     }
 }
 
-void testUpwardLampsPointUp()
+void testVerticalLampsPointUpAndDown()
 {
-    TEST("upwardLampsPointUp");
-    for (const TileType lamp : { TileType::BeamEmitterGreenUp, TileType::BeamEmitterPinkUp }) {
+    TEST("verticalLampsPointUpAndDown");
+    for (const TileType lamp : { TileType::BeamEmitterGreenUp, TileType::BeamEmitterPinkUp,
+             TileType::BeamEmitterGreenDown, TileType::BeamEmitterRedDown }) {
         const auto tile = tileThumbnails::buildBakeFrame(lamp, testManifest(), testSettings()).tiles.back();
         const auto transform = IsoScenePreparer::modelTransformPoints(tile);
         // A lamp that shines down the board, at no turns, shines along local +Y.
         const Vec3 front = transform.yPoint - transform.origin;
         CHECK(std::abs(front.x) < 0.0001f);
         CHECK(std::abs(front.y) < 0.0001f);
-        CHECK(front.z > 0.5f);
+        CHECK(front.z * static_cast<float>(beamEmitterVertical(lamp)) > 0.5f);
     }
 }
 
@@ -1827,7 +1831,7 @@ int main()
     testEnemyGateBakesDistinctFramedEnergyAndFadesInGameplay();
     testGroundIsBakedThroughTheSplatPath();
     testMirrorsBakeAtTheirOwnOrientation();
-    testUpwardLampsPointUp();
+    testVerticalLampsPointUpAndDown();
     testLecternsBakeAllCardinalDirections();
     testConveyorsBakeRotatedAndAtBeltHeight();
     testSubjectMatchesTheTileTheEditorDraws();

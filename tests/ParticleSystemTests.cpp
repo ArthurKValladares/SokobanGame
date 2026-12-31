@@ -212,7 +212,8 @@ void testFlamesOnlyAcquireOrganicTargets()
         flames.update(puzzle, state, 0.08f);
         RenderFrameData frame;
         flames.appendRenderData(frame, flameEffects());
-        if (tileTypeIsOrganic(definition.type)) {
+        // A mirror turns the fire or stops it, also one in crystal.
+        if (tileTypeIsOrganic(definition.type) && !tileTypeIsMirror(definition.type)) {
             CHECK(std::ranges::any_of(frame.flameVolumes, [](const auto& volume) {
                 return near(volume.end.x, 4.5f) && volume.impactEnd;
             }));

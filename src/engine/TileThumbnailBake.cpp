@@ -59,7 +59,7 @@ RenderFrameData buildBakeFrame(
     subject.baseElevation = 0.0f;
     subject.showGrid = false;
     subject.affectsCameraFit = true;
-    renderFrameParts::aimEmitterUp(subject, tile);
+    renderFrameParts::aimEmitterVertically(subject, tile);
     if (tile == TileType::Ladder) {
         // Centre the narrow wall-mounted section in the crop.
         subject.position.y += 0.38f;

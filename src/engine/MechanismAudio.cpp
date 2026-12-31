@@ -215,7 +215,7 @@ private:
         rules::forEachPair(leg.before.movables, leg.after.movables,
             [&](std::size_t index, const auto& before, const auto& after) {
                 if (tileTypeIsBeamEmitter(before.type) && rules::isLive(before) &&
-                    before.quarterTurns != after.quarterTurns) {
+                    (before.quarterTurns != after.quarterTurns || before.type != after.type)) {
                     add(rules::targetAt(leg.before.movables, index), GameplaySound::RotatorTurn,
                         toVec3(before.cell), leg.startSeconds);
                 }

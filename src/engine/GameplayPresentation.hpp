@@ -47,6 +47,18 @@ public:
         float arcHeight = 0.0f;
         bool moving = false;
         ActivatedTurn activatedTurn {};
+        // How a mirror put it down, until it has got up from that.
+        struct Overturned {
+            rules::ReflectedAxes axes = rules::unreflectedAxes;
+            float elapsedSeconds = 0.0f;
+            bool hurries = false;
+            // An undo lays it down again, by its own clock.
+            bool rewinds = false;
+
+            // From 0, as the mirror put it down, to 1, upright.
+            [[nodiscard]] float risen() const;
+        };
+        std::optional<Overturned> overturned;
         // Signed physical tread travel, independent of idle/world clocks.
         // Per-action deltas make seeks idempotent and let deferred slide
         // continuations inherit the phase reached by their cause.
@@ -123,6 +135,8 @@ public:
         animationCatalog_ = catalog;
     }
     void resetEntities(const GameState& state);
+    // Mirrors have put these down on their sides or on their heads.
+    void overturn(std::span<const ActionOverturnTrack> tracks);
     void advanceClocks(float dt, bool reversed);
     void updateCameraPitch(
         float targetDegrees,
@@ -350,6 +364,7 @@ private:
 
     // The parts of beginAction.
     void scheduleFloorBreaks(const GameplaySession::Action& action, float elapsedSeconds);
+    void clearOverturned();
     void releaseShoves(const GameplaySession::Action& action);
     void startRobotTreads(const GameplaySession::Action& action, const GameState& worldState);
     void faceHeroes(const GameplaySession::Action& action);

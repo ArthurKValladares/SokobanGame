@@ -26,7 +26,7 @@ inline constexpr std::array beamColors { BeamColor::Green,
 // family of their own.
 [[nodiscard]] constexpr bool aimsToTheSide(TileType tile)
 {
-    return tileTypeIsBeamEmitter(tile) && !beamEmitterShinesUp(tile);
+    return tileTypeIsBeamEmitter(tile) && beamEmitterVertical(tile) == 0;
 }
 
 // Palette families affect presentation only. Every option still chooses an
@@ -105,11 +105,11 @@ inline constexpr auto lonelyVariants = [] {
     TileType tile)
 {
     const auto turns = tileTypeQuarterTurns(tile).value_or(0);
-    const bool up = beamEmitterShinesUp(tile);
+    const int vertical = beamEmitterVertical(tile);
     const bool crystal = tileTypeIsCrystalBeamEmitter(tile);
     std::array<TileType, beamColors.size()> result {};
     for (std::size_t index = 0; index < result.size(); ++index)
-        result[index] = up ? beamEmitterUpTile(beamColors[index], crystal)
+        result[index] = vertical != 0 ? beamEmitterVerticalTile(beamColors[index], vertical, crystal)
                            : beamEmitterTile(beamColors[index], turns, crystal);
     return result;
 }

@@ -131,7 +131,7 @@ inline void applyAuthoredTileRotation(RenderFrameData::Tile& tile, uint32_t quar
 
 // The model of an emitter lies on its back when it shines up. Call it when the
 // tile has its final place.
-void aimEmitterUp(RenderFrameData::Tile& tile, TileType type);
+void aimEmitterVertically(RenderFrameData::Tile& tile, TileType type);
 
 // One layer of the woven roots under a tree. The pieces fit on each other, so a
 // column of them has no seams.
@@ -259,7 +259,7 @@ uint32_t waterStreamFlowForCell(GridPosition3 cell, TileAt tileAt)
 
 // A shared world-space phase lets the leaf and every rider bob together.
 [[nodiscard]] float lilyPadBob(Vec2 position, float timeSeconds);
-// How far a leaf lifts what stands on it above the cell on top of its own.
+// How far a leaf lifts what stands on it above the bottom of its own cell.
 [[nodiscard]] float lilyPadRideOffset(Vec2 position, float floatingAmount, float timeSeconds);
 void applyLilyPadVisual(RenderFrameData::Tile& tile, float timeSeconds,
     float floatingAmount = 1.0f);
@@ -290,7 +290,8 @@ void applyEditorLilyPadSupport(RenderFrameData::Tile& tile, TileType type,
         GridPosition3 supportCell = tile.cell;
         while (const auto pad = lilyPadSupportCellFor(supportCell, tileAt)) {
             const bool floating = tileTypeIsWater(tileAt({ pad->x, pad->y, pad->z - 1 }));
-            tile.baseElevation += lilyPadRideOffset(toVec2(*pad), floating ? 1.0f : 0.0f, timeSeconds);
+            // What starts on a pad is drawn one cell above it.
+            tile.baseElevation += -1.0f + lilyPadRideOffset(toVec2(*pad), floating ? 1.0f : 0.0f, timeSeconds);
             supportCell = *pad;
         }
     }

@@ -1110,15 +1110,16 @@ clicks reject land, dry air, and obstructed pad positions. Drag to paint a
 stream, and press `R` to rotate its exit direction. With a locked layer,
 streams require the water layer and pads require the layer immediately above.
 
-Lily pads are pushable floating blocks. Place heroes or other units on the
-layer above the pad. Heroes can
-also step onto floating pads from an ordinary shore and step off onto land.
-Pads float without filling the water, and carry their stacked riders when moved. Paint
+Lily pads float level with the shore. Heroes step onto and off them, and push
+things onto, across and off them. Nobody pushes the pad itself: currents, wakes
+and stones that land on it move it, with everything on it, and it never leaves
+the water. In the editor, place what stands on a pad on the layer above it; it
+comes down onto the pad when the level starts. Paint
 **Water Stream** on the water layer and press `R` to rotate its exit direction.
 Streams automatically curve when a neighboring stream feeds in from either
 side, supporting all four corners in both directions. At junctions with
 multiple incoming directions the stream keeps its authored straight exit.
-Streams carry floating pads at half the conveyor movement speed, stop when the pad
+Streams carry floating pads at 0.8 seconds a tile, stop when the pad
 or a rider is blocked, and leave ordinary water's sinking rules intact.
 A pushed or drifting pad caught by a stream follows the current from that tile.
 The current's moving foam strokes and wavelets blend into the surrounding water shader;
@@ -1160,7 +1161,7 @@ Shoreline waves gather around exposed object edges with the same animated
 foam used along land borders.
 
 A round rock that meets a lily pad boards it and carries the pad along in the
-same direction at a quarter of its skipping speed. The pad stops in the last
+same direction at 0.8 seconds a tile. The pad stops in the last
 water tile before shore or when blocked, with the rock staying aboard.
 A skipping rock also pushes a pad in an
 adjacent tile sideways, away from the rock's path. The pad drifts perpendicular
@@ -1293,7 +1294,16 @@ the reflection of another mirror. They differ in what Activate does. The **Magic
 silver frame around glass that glows in bands of color, reflects organic
 units when a hero activates it. The plain **Mirror** has a wooden frame around flat pale glass, and
 Activate does nothing to it. The back of a mirror of either kind is in the way
-like a rock. A mirror that sinks still turns the light that shines through the water.
+like a rock. A mirror that sinks still turns the light that shines through the water,
+and a Magic Mirror there still reflects what lies in the water with it. A mirror only takes what
+it sees: whoever stands on top of that stays behind and falls.
+
+The **Crystal Magic Mirror** has a frame of orange crystal and is a magic mirror
+that is organic as well. Other magic mirrors reflect it when they see its back, and turn
+it as its image. Into its glass they see nobody, so two that face each other do nothing.
+Light has its power on it when it ends at its back: orange doubles its
+step and green lets it into the rock behind it. Light that its glass turns does nothing to
+it. The Bard moves it too.
 
 Each kind also comes as a **vertical mirror**, an open cube with a slanted
 pane: Mirror Up, Mirror Down, Magic Mirror Up and Magic Mirror Down. One of its
@@ -1304,7 +1314,8 @@ or a hole gives: ground, crumbling floor and elevator platforms stop it. A unit 
 arrives where there is no floor falls to whatever is below, which can be the
 top of the mirror.
 What stands on a unit that a mirror takes away stays behind and falls. The ghost shows
-where the mirror puts a unit, before it falls from there.
+where the mirror puts a unit and how it lies there, before it falls. The unit comes out the
+same way, on its side, and then gets up. It can be told to walk meanwhile.
 
 A grate is a thin sheet of bars at the top of its cell. Units walk on it as on ground,
 and one unit has room in the cell below the bars: it walks or is pushed in from the
@@ -1316,8 +1327,8 @@ green light along the way lets a unit through as it does through ground. In
 [vertical_mirrors.scr](docs/examples/vertical_mirrors.scr), step right once,
 activate the mirror to arrive on the grate above it, and walk right to the goal.
 
-Characters (heroes and enemies), Crystal, Skipping Crystal, Crystal Beam Emitters and
-turrets are organic;
+Characters (heroes and enemies), Crystal, Skipping Crystal, Crystal Beam Emitters,
+Crystal Magic Mirrors and turrets are organic;
 organic-only effects share this classification: magic mirrors, beam powers and
 turret fire. Magic mirrors
 reflect only organic units from their current position. Other objects can block their
@@ -1404,27 +1415,32 @@ light redirected through mirrors and portals. The emitter and everything
 stacked on it turn together. A beam that crosses itself still turns its
 emitter only once.
 
-**Force Push** launches the adjacent movable the hero faces. The hero stays in
-place, and the target jumps forward to the first cell where it can land,
-passing over walls and other invalid cells. If another movable occupies that
+**Prism** changes the color of the emitter on the tile in front of the hero: red
+to green, green to yellow, yellow to orange and orange to red. Blue and pink-purple
+ones stay as they are.
+
+**Force Push** launches the adjacent movable or hero that the hero faces. The hero
+stays in place, and the target jumps forward to the first cell where it can land,
+passing over walls and other invalid cells. If another movable or hero occupies that
 landing cell, it is Force Pushed first, so a line of blocks can jump together.
+What stands on the target stays where it is and falls. An enemy is in the way.
 A push with no valid destination leaves the entire chain unchanged.
 
 Heroes keep their powerups through wardrobe changes and mirror copies for
 the rest of the puzzle. Undoing a pickup puts it back on the floor. Restart
-restores the original pickups. Choose **Rotator** or **Force Push** in the
-Maker's Powerups palette, or place `@powerup {"cell":[x,y,z],"type":"rotator"}`
-or `@powerup {"cell":[x,y,z],"type":"force-push"}` over a `D` grid cell or
+restores the original pickups. Choose **Rotator**, **Force Push** or **Prism** in the
+Maker's Powerups palette, or place `@powerup {"cell":[x,y,z],"type":"rotator"}`,
+or the same with `"force-push"` or `"prism"`, over a `D` grid cell or
 under a hero or object.
 
 In [rotator.scr](docs/examples/rotator.scr), walk right three times, down
 once, then right into the crossing beams. Press **Activate** to launch the
-blue emitter and its rock over the wall and turn both emitters to the right.
+blue emitter over the wall and turn both emitters to the right.
 Follow the cleared passage down to the green beam and walk through the wall.
 [force_push.scr](docs/examples/force_push.scr) shows a two-rock chain.
 
 Everything organic standing in a beam has that color's power: heroes, enemies,
-Crystals, Skipping Crystals and turrets, including a unit a Druid turned into a
+Crystals, Skipping Crystals, Crystal Magic Mirrors and turrets, including a unit a Druid turned into a
 crystal. It has it whether it moves itself or something moves it: a push, a
 pull, a bard's pulse, a robot, a piston, a linked object or a Force Push. Rocks,
 ice, mirrors, gems and every other object move the same in any light. What a
@@ -1443,15 +1459,17 @@ same way; a rock still meets it. A Witch standing in there can swap places with
 a rock or any other object, which is then stuck: nothing moves it out of the
 terrain again, with or without the light, and it stops the beam like any rock.
 If the light leaves terrain while an organic unit is inside it (a rock pushed across the beam, an emitter or a
-mirror moved or turned, a gate closing on it) the terrain closes on the unit
-and kills it, as a closing gate would.
+mirror moved or turned), the unit lives and is stuck there: nothing moves it until
+green light shines on it again. A gate that closes on a unit still kills it.
 
 Each orange beam lighting a hero doubles that hero's step distance: one
 beam gives two tiles, two give four, three give eight, and so on. A step
 checks only its origin and destination, ignoring terrain, units, hazards
 and devices between them. The ordinary destination rules still apply,
 including pushing a rock there when the hero has enough pushing power.
-Leaving the orange light restores the ordinary one-tile step. Orange and
+A leap may end over water, and orange light holds heroes, enemies, crystals and turrets up
+there for as long as it shines. It does not hold anything over a gap or a hole. Leaving the
+orange light restores the ordinary one-tile step. Orange and
 green powers combine when both colors light the hero.
 
 A crystal, an enemy, a turret or a shoved hero goes twice as far for each
@@ -2822,10 +2840,10 @@ In a board file an emitter is the turret that faces the same way
 (`n`, `e`, `s` or `w`) plus a
 `@beam {"cell":[x,y,z],"color":"green"}` (or `"orange"`, `"pink"`, `"blue"`,
 `"yellow"` or `"red"`) record before the layers; the color names the beam
-and its power. The editor writes these records automatically. **Beam Emitter Up** is one
-brush for a lamp that lies on its back and shines straight up. Its record adds
-`"facing":"up"`. The **Crystal Beam Emitter** brushes have the same colors and
-directions, and their records add `"crystal":true`.
+and its power. The editor writes these records automatically. **Beam Emitter Up** and **Beam
+Emitter Down** are one brush each, for a lamp that shines straight up or down. Their
+records add `"facing":"up"` or `"facing":"down"`. The **Crystal Beam Emitter** brushes have the
+same colors and directions but down, and their records add `"crystal":true`.
 In Maker, Connect a regular gate to a red beam emitter in either order to
 color that gate red. The gate keeps its existing pressure-plate connections;
 the emitter supplies the color without becoming a signal source.
@@ -2847,6 +2865,7 @@ writes these records automatically. In saves, recorded solutions and
 `assets/manifest.json` a magic mirror keeps the name it had before there were
 two kinds, `Mirror North-West` and so on, and a plain one is
 `Plain Mirror North-West`; the editors show them as Magic Mirror and Mirror.
+A Crystal Magic Mirror is the same symbol with `"kind":"crystal"` in that record.
 A vertical mirror of either kind has a record too:
 `@mirror {"cell":[x,y,z],"facing":"up","kind":"magic"}`, with `"down"` and
 `"plain"` for the others. Its symbol gives the side it looks to: `1` north, `2`

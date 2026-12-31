@@ -393,8 +393,16 @@ GameplayLoop::UpdateResult GameplayLoop::update(
                 return !action.plan.reversed && !action.silentReset &&
                     action.elapsedSeconds >= action.plan.durationSeconds;
             });
+        // A hero that the swap makes is only there once it has committed.
+        std::vector<ActionOverturnTrack> overturned;
+        for (const auto& action : session.inFlight()) {
+            if (action.plan.reversed || action.elapsedSeconds < action.plan.durationSeconds) continue;
+            const auto& tracks = action.plan.presentation.overturned;
+            overturned.insert(overturned.end(), tracks.begin(), tracks.end());
+        }
         session.completeActiveAction(&result.crystalPuffs);
         presentation.finishAction(session.state());
+        presentation.overturn(overturned);
         // finishAction synchronizes structural changes and committed positions.
         // The committed state deliberately excludes actions that are still in
         // flight, so restore their exact samples before this frame is rendered.

@@ -754,6 +754,20 @@ void testActivePuzzleCheckpointRoundTrip()
             (void)sokoban::decodePlayerProfile(invalid.dump());
         }, "checkpoint rejects invalid curved motion height");
     }
+    {
+        auto overturned = profile;
+        auto& timeline = overturned.activePuzzle->session.undoStack[0].presentation;
+        timeline.overturned = { { .target = timeline.motions[0].target,
+            .axes = { sokoban::GridPosition3 { 0, 0, 1 }, { 0, 1, 0 }, { 1, 0, 0 } }, .startSeconds = 0.0f } };
+        const auto saved = nlohmann::json::parse(overturned.serialize());
+        CHECK_MESSAGE(sokoban::decodePlayerProfile(saved.dump()) == overturned,
+            "undo keeps how a mirror laid a unit down");
+        nlohmann::json late = saved;
+        late["progress"]["activePuzzle"]["session"]["undoStack"][0]
+            ["presentation"]["overturned"][0]["startSeconds"] = 1000.0;
+        checkThrows([&] { (void)sokoban::decodePlayerProfile(late.dump()); },
+            "checkpoint rejects laying a unit down after the action");
+    }
     auto missingControls = current;
     missingControls["progress"]["activePuzzle"]["session"]["undoStack"][0]["presentation"].erase("controls");
     checkThrows([&] { (void)sokoban::decodePlayerProfile(missingControls.dump()); },

@@ -120,6 +120,7 @@ enum class CharacterAbility : uint16_t {
     Crystallize = 1 << 8,
     ForcePush = 1 << 9,
     Rotator = 1 << 10,
+    Prism = 1 << 11,
 };
 
 struct CharacterAbilities {
@@ -150,7 +151,7 @@ struct CharacterAbilities {
 // Saved additive grants use one byte for push power, then the ability flags.
 struct CharacterAbilityGrants {
     static constexpr uint8_t unlimitedPush = 255;
-    static constexpr uint32_t maxPacked = (1U << 19) - 1;
+    static constexpr uint32_t maxPacked = (1U << 20) - 1;
 
     uint8_t pushPower = 0;
     uint16_t flags = 0;

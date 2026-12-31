@@ -2980,6 +2980,11 @@
       "preserveSourceScale": true
     },
     {
+      "name": "PowerupPrism",
+      "path": "custom/pbr/models/PowerupPrism.glb",
+      "preserveSourceScale": true
+    },
+    {
       "name": "EdgeFence",
       "path": "custom/pbr/models/EdgeFence.glb",
       "preserveSourceScale": true
@@ -7502,6 +7507,11 @@
       "preserveSourceScale": true
     },
     {
+      "name": "CrystalMagicMirror",
+      "path": "custom/pbr/models/CrystalMagicMirror.glb",
+      "preserveSourceScale": true
+    },
+    {
       "name": "MirrorUp",
       "path": "custom/pbr/models/MirrorUp.glb",
       "preserveSourceScale": true
@@ -8724,6 +8734,22 @@
       "model": "MagicMirror"
     },
     {
+      "tile": "Crystal Magic Mirror North-West",
+      "model": "CrystalMagicMirror"
+    },
+    {
+      "tile": "Crystal Magic Mirror North-East",
+      "model": "CrystalMagicMirror"
+    },
+    {
+      "tile": "Crystal Magic Mirror South-West",
+      "model": "CrystalMagicMirror"
+    },
+    {
+      "tile": "Crystal Magic Mirror South-East",
+      "model": "CrystalMagicMirror"
+    },
+    {
       "tile": "Enemy",
       "model": "Barbarian",
       "scale": 1.100000023841858
@@ -8920,6 +8946,10 @@
     {
       "tile": "Rotator",
       "model": "PowerupRotator"
+    },
+    {
+      "tile": "Prism",
+      "model": "PowerupPrism"
     },
     {
       "tile": "Rotator Clockwise",
@@ -9283,6 +9313,30 @@
     },
     {
       "tile": "Red Beam Emitter Up",
+      "model": "BeamEmitterRed"
+    },
+    {
+      "tile": "Green Beam Emitter Down",
+      "model": "BeamEmitterGreen"
+    },
+    {
+      "tile": "Orange Beam Emitter Down",
+      "model": "BeamEmitterOrange"
+    },
+    {
+      "tile": "Pink Beam Emitter Down",
+      "model": "BeamEmitterPink"
+    },
+    {
+      "tile": "Blue Beam Emitter Down",
+      "model": "BeamEmitterBlue"
+    },
+    {
+      "tile": "Yellow Beam Emitter Down",
+      "model": "BeamEmitterYellow"
+    },
+    {
+      "tile": "Red Beam Emitter Down",
       "model": "BeamEmitterRed"
     },
     {

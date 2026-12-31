@@ -3268,6 +3268,20 @@
       }
     },
     {
+      "name": "PowerupPrism",
+      "source": "custom/models/powerup_prism.glb",
+      "output": "custom/pbr/models/PowerupPrism.glb",
+      "triangles": 423,
+      "source_vertices": 1269,
+      "output_vertices": 1269,
+      "surface_triangles": {
+        "brass": 144,
+        "glass": 15,
+        "leather": 204,
+        "paint": 60
+      }
+    },
+    {
       "name": "Thief",
       "source": "KayKit Adventurers 2.0/Characters/gltf/Rogue_Hooded.glb",
       "output": "custom/pbr/models/Thief.glb",
@@ -10124,6 +10138,19 @@
         "ceramic": 253,
         "glass": 79,
         "steel": 739
+      }
+    },
+    {
+      "name": "CrystalMagicMirror",
+      "source": "custom/models/crystal_magic_mirror.glb",
+      "output": "custom/pbr/models/CrystalMagicMirror.glb",
+      "triangles": 1071,
+      "source_vertices": 3213,
+      "output_vertices": 3213,
+      "surface_triangles": {
+        "ceramic": 855,
+        "glass": 79,
+        "steel": 137
       }
     },
     {

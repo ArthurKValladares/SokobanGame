@@ -297,58 +297,156 @@ frame 0.0319221
 frame 0.0196555
 frame 0.0166023
 frame 0.0178625
-frame 0.0177241
-frame 0.0174506
-frame 0.0194142
-frame 0.0164215
-frame 0.0154206
-frame 0.0181211
-frame 0.0181865
-frame 0.0188537
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
+frame 0.0166667
 frame 0.0161965 Dd
-frame 0.0165688 d
-frame 0.0159422 d
-frame 0.0158993 d
-frame 0.017956 d
-frame 0.0168114 d
-frame 0.0167372 d
-frame 0.017607 d
-frame 0.0164485 d
-frame 0.0184089 d
-frame 0.0178017 d
-frame 0.0181212 d
-frame 0.0177651 d
-frame 0.0203046 d
-frame 0.0161541 d
-frame 0.0187696 d
-frame 0.0309109 d
-frame 0.0178164 d
-frame 0.0174288 d
-frame 0.0178719 d
-frame 0.0178103 d
-frame 0.0179904 d
-frame 0.0180007 d
-frame 0.0197359 d
-frame 0.01755 d
-frame 0.0195838 d
-frame 0.0200134 d
-frame 0.0181616 d
-frame 0.0168448 d
-frame 0.0176012 d
-frame 0.0170295 d
-frame 0.0160747 d
-frame 0.0165886 d
-frame 0.0160033 d
-frame 0.0173788 d
-frame 0.0162427 d
-frame 0.0165785 d
-frame 0.0161795 d
-frame 0.018271 d
-frame 0.0170314 d
-frame 0.0180996
-frame 0.016666668
-frame 0.016666668
-frame 0.016666668
-frame 0.016666668
+frame 0.0166667 d
+frame 0.0166667 d
+frame 0.0166667 d
+frame 0.0166667 d
+frame 0.0166667 d
+frame 0.0166667 d
+frame 0.0166667 d
+frame 0.0166667 d
+frame 0.0166667 d
+frame 0.0166667 d
+frame 0.0166667 d
+frame 0.0166667 d
+frame 0.0166667 d
+frame 0.0166667 d
+frame 0.0166667 d
+frame 0.0166667 d
+frame 0.0166667 d
+frame 0.0166667 d
+frame 0.0166667 d
+frame 0.0166667 d
+frame 0.0166667 d
+frame 0.0166667 d
+frame 0.0166667 d
+frame 0.0166667 d
+frame 0.0166667 d
+frame 0.0166667 d
+frame 0.0166667 d
+frame 0.0166667 d
+frame 0.0166667 d
+frame 0.0166667 d
 win 9
 state {"activeButtons":[],"activeHeroController":1,"activeLevers":[],"automaticMotionPaused":false,"elevators":[],"enemies":[],"minecarts":[],"movables":[{"cell":[11,14,2],"dead":false,"fallen":false,"id":2,"quarterTurns":0,"sliding":null,"type":"Round Rock"},{"cell":[12,9,2],"dead":false,"fallen":false,"id":3,"quarterTurns":0,"sliding":null,"type":"Lily Pad"}],"players":[{"cell":[12,10,2],"character":"paladin","controller":1,"dead":false,"drowned":false,"facing":1,"id":1,"quarterTurns":0,"sliding":null}],"wardrobes":[]}

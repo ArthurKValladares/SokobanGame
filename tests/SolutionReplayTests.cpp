@@ -643,15 +643,15 @@ void testTimedSolveReplaysAndStoresWhileCurrentKeepsMoving()
     CHECK(solution::puzzleDigest(definition) == solution::puzzleDigest(circlingPadDefinition));
     const std::vector<PlayerInput> inputs { PlayerInput::Right, PlayerInput::Right };
 
-    constexpr std::size_t winningFrameCount = 18;
+    constexpr std::size_t winningFrameCount = 28;
     std::vector<solution::TimedFrame> frames(winningFrameCount + 1);
     for (auto& frame : frames) {
         frame.elapsedSeconds = 1.0f / 32.0f;
     }
-    frames[2].input.right.pressed = true;
+    frames[12].input.right.pressed = true;
     // The second press queues while the hero's first move and the pad's ride
     // are both in flight.
-    frames[6].input.right.pressed = true;
+    frames[16].input.right.pressed = true;
     frames.back().input.left.pressed = true;
 
     GameplaySession session;
@@ -662,7 +662,7 @@ void testTimedSolveReplaysAndStoresWhileCurrentKeepsMoving()
         const auto update = GameplayLoop::update(puzzleBoard, session, presentation,
             frames[frame].input, frames[frame].elapsedSeconds, true);
         CHECK(update.draftSolved == (frame + 1 == winningFrameCount));
-        if (frame == 6) {
+        if (frame == 16) {
             CHECK(session.inFlight().size() == 2);
         }
     }
@@ -686,9 +686,9 @@ void testTimedSolveReplaysAndStoresWhileCurrentKeepsMoving()
     changed.run.finalState.movables[0].cell = { 0, 1, 1 };
     const auto wrongState = solution::replay(puzzleBoard, changed);
     CHECK(!wrongState.passed);
-    CHECK(wrongState.message.find("frame 18") != std::string::npos);
+    CHECK(wrongState.message.find("frame 28") != std::string::npos);
     changed = parsed;
-    changed.run.frames[6].input.right.pressed = false;
+    changed.run.frames[16].input.right.pressed = false;
     CHECK(!solution::replay(puzzleBoard, changed).passed);
     changed = parsed;
     ++changed.run.inputCount;
@@ -1040,15 +1040,15 @@ void testCampaignTimedSolveStopsOnWinningCommit()
 {
     TEST("campaign timed replay stops at the winning commit during continuous motion");
     const auto puzzleBoard = Puzzle::loadFromDefinition(circlingPadDefinition, "campaign current");
-    constexpr std::size_t winningFrameCount = 31;
+    constexpr std::size_t winningFrameCount = 51;
     std::vector<solution::TimedFrame> frames(winningFrameCount + 1);
     for (auto& frame : frames) {
         frame.elapsedSeconds = 1.0f / 32.0f;
     }
-    frames[15].input.right.pressed = true;
-    frames[19].input.right.pressed = true;
-    // The hero reaches the End at 31/32 second. The pad's next leg ends
-    // at one second, also within the last frame.
+    frames[35].input.right.pressed = true;
+    frames[39].input.right.pressed = true;
+    // The hero reaches the End at 51/32 seconds. The pad's second leg ends
+    // at 1.6 seconds, also within the last frame.
     frames[winningFrameCount - 1].elapsedSeconds *= 2.0f;
     frames.back().input.left.pressed = true;
 

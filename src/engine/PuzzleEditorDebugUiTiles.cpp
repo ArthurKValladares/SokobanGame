@@ -284,6 +284,9 @@ constexpr TileNote tileNotes[] {
     { is<TileType::PowerupRotator>,
         "Stand in a beam and press Activate. Every emitter lighting you "
         "turns to face your direction. Anything stacked on it turns with it." },
+    { is<TileType::PowerupPrism>,
+        "Press Activate while facing an adjacent beam emitter to change its "
+        "color: red, green, yellow, orange, and red again. Blue and pink stay." },
     { is<TileType::PowerupForcePush>,
         "Press Activate while facing an adjacent movable object to launch "
         "it to the first cell where it can land, even over walls." },

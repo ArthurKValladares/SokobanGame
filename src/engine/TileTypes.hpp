@@ -47,6 +47,8 @@ inline constexpr std::array beamEmitterTiles {
 };
 // The same six colors shining straight up.
 inline constexpr TileRun beamEmitterUpTiles { TileType::BeamEmitterGreenUp, TileType::BeamEmitterRedUp };
+// And straight down.
+inline constexpr TileRun beamEmitterDownTiles { TileType::BeamEmitterGreenDown, TileType::BeamEmitterRedDown };
 // All of these again, in a frame of crystal.
 inline constexpr std::array crystalBeamEmitterTiles {
     TileRun { TileType::CrystalBeamEmitterGreenNorth, TileType::CrystalBeamEmitterGreenWest },
@@ -68,8 +70,8 @@ inline constexpr std::array<std::string_view, beamEmitterTiles.size()> beamColor
         if (beamEmitterTiles[color].contains(tile) || crystalBeamEmitterTiles[color].contains(tile))
             return static_cast<BeamColor>(color);
     }
-    for (const TileRun up : { beamEmitterUpTiles, crystalBeamEmitterUpTiles }) {
-        if (up.contains(tile)) return static_cast<BeamColor>(up.indexOf(tile));
+    for (const TileRun run : { beamEmitterUpTiles, crystalBeamEmitterUpTiles, beamEmitterDownTiles }) {
+        if (run.contains(tile)) return static_cast<BeamColor>(run.indexOf(tile));
     }
     return std::nullopt;
 }
@@ -85,9 +87,12 @@ inline constexpr std::array<std::string_view, beamEmitterTiles.size()> beamColor
     return TileRun { TileType::CrystalBeamEmitterGreenNorth, TileType::CrystalBeamEmitterRedUp }.contains(tile);
 }
 
-[[nodiscard]] constexpr bool beamEmitterShinesUp(TileType tile)
+// +1 for a lamp that shines straight up, -1 for one that shines straight down,
+// 0 for all else.
+[[nodiscard]] constexpr int beamEmitterVertical(TileType tile)
 {
-    return beamEmitterUpTiles.contains(tile) || crystalBeamEmitterUpTiles.contains(tile);
+    if (beamEmitterUpTiles.contains(tile) || crystalBeamEmitterUpTiles.contains(tile)) return 1;
+    return beamEmitterDownTiles.contains(tile) ? -1 : 0;
 }
 
 // The emitter of `color` casting `quarterTurns` clockwise turns from north.
@@ -97,9 +102,41 @@ inline constexpr std::array<std::string_view, beamEmitterTiles.size()> beamColor
     return tiles[static_cast<std::size_t>(color)][quarterTurns % 4];
 }
 
-[[nodiscard]] constexpr TileType beamEmitterUpTile(BeamColor color, bool crystal = false)
+// The lamp of `color` that shines up, or down. There is none in crystal that
+// shines down.
+[[nodiscard]] constexpr TileType beamEmitterVerticalTile(BeamColor color, int vertical, bool crystal = false)
 {
-    return (crystal ? crystalBeamEmitterUpTiles : beamEmitterUpTiles)[static_cast<std::size_t>(color)];
+    const TileRun& run = vertical > 0 ? (crystal ? crystalBeamEmitterUpTiles : beamEmitterUpTiles)
+                                      : beamEmitterDownTiles;
+    return run[static_cast<std::size_t>(color)];
+}
+
+// The same lamp in another color.
+[[nodiscard]] constexpr TileType beamEmitterInColor(TileType lamp, BeamColor color)
+{
+    const bool crystal = tileTypeIsCrystalBeamEmitter(lamp);
+    if (const int vertical = beamEmitterVertical(lamp)) return beamEmitterVerticalTile(color, vertical, crystal);
+    for (const auto* colors : { &beamEmitterTiles, &crystalBeamEmitterTiles }) {
+        for (const TileRun& run : *colors) {
+            if (run.contains(lamp))
+                return beamEmitterTile(color, static_cast<uint32_t>(run.indexOf(lamp)), crystal);
+        }
+    }
+    return lamp;
+}
+
+// The colors that a Prism takes a lamp through, round and round. Blue and pink
+// are not among them.
+inline constexpr std::array prismColors { BeamColor::Red, BeamColor::Green, BeamColor::Yellow, BeamColor::Orange };
+
+// What a Prism makes of `lamp`: the lamp itself when its color is not in the round.
+[[nodiscard]] constexpr TileType prismaticLamp(TileType lamp)
+{
+    const auto color = beamColorForTile(lamp);
+    for (std::size_t i = 0; color && i < prismColors.size(); ++i) {
+        if (prismColors[i] == *color) return beamEmitterInColor(lamp, prismColors[(i + 1) % prismColors.size()]);
+    }
+    return lamp;
 }
 
 [[nodiscard]] constexpr std::string_view beamColorName(BeamColor color)
@@ -118,6 +155,9 @@ inline constexpr std::array<std::string_view, beamEmitterTiles.size()> beamColor
 // The two kinds of mirror share everything but what Activate does: only a
 // magic mirror reflects organic units. tileTypeIsMirror is true of both.
 inline constexpr TileRun magicMirrorTiles { TileType::MagicMirrorNorthWest, TileType::MagicMirrorSouthEast };
+// A magic mirror in crystal is organic: another one reflects it.
+inline constexpr TileRun crystalMagicMirrorTiles {
+    TileType::CrystalMagicMirrorNorthWest, TileType::CrystalMagicMirrorSouthEast };
 inline constexpr TileRun plainMirrorTiles { TileType::PlainMirrorNorthWest, TileType::PlainMirrorSouthEast };
 
 // Vertical mirrors, by what their second face looks at: up, then down.
@@ -130,7 +170,8 @@ inline constexpr TileRun plainVerticalMirrorTiles { plainMirrorUpTiles.first, pl
 
 [[nodiscard]] constexpr bool tileTypeIsMagicMirror(TileType tile)
 {
-    return magicMirrorTiles.contains(tile) || magicVerticalMirrorTiles.contains(tile);
+    return magicMirrorTiles.contains(tile) || crystalMagicMirrorTiles.contains(tile) ||
+        magicVerticalMirrorTiles.contains(tile);
 }
 [[nodiscard]] constexpr bool tileTypeIsPlainMirror(TileType tile)
 {
@@ -152,10 +193,12 @@ inline constexpr TileRun plainVerticalMirrorTiles { plainMirrorUpTiles.first, pl
 }
 
 // The mirror of the other kind with the same faces. Any other tile is
-// returned as it is, as is a mirror already of the kind asked for.
+// returned as it is, as is a mirror already of the kind asked for. One in
+// crystal has no other frame here: it becomes the ordinary magic mirror.
 [[nodiscard]] constexpr TileType magicMirrorTileFor(TileType tile)
 {
     if (plainVerticalMirrorTiles.contains(tile)) return magicVerticalMirrorTiles[plainVerticalMirrorTiles.indexOf(tile)];
+    if (crystalMagicMirrorTiles.contains(tile)) return magicMirrorTiles[crystalMagicMirrorTiles.indexOf(tile)];
     return plainMirrorTiles.contains(tile) ? magicMirrorTiles[plainMirrorTiles.indexOf(tile)] : tile;
 }
 
@@ -545,6 +588,17 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
     TileTypeDefinition { TileType::CrystalBeamEmitterBlueUp, '\xf1', "Blue Crystal Beam Emitter Up", { 0.08f, 0.95f, 1.0f, 1.0f }, {}, TileProperty::Organic },
     TileTypeDefinition { TileType::CrystalBeamEmitterYellowUp, '\xf2', "Yellow Crystal Beam Emitter Up", { 1.0f, 0.92f, 0.06f, 1.0f }, {}, TileProperty::Organic },
     TileTypeDefinition { TileType::CrystalBeamEmitterRedUp, '\xf3', "Red Crystal Beam Emitter Up", { 1.0f, 0.06f, 0.04f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::BeamEmitterGreenDown, '\xf4', "Green Beam Emitter Down", { 0.20f, 1.0f, 0.42f, 1.0f } },
+    TileTypeDefinition { TileType::BeamEmitterOrangeDown, '\xf5', "Orange Beam Emitter Down", { 1.0f, 0.42f, 0.08f, 1.0f } },
+    TileTypeDefinition { TileType::BeamEmitterPinkDown, '\xf6', "Pink Beam Emitter Down", { 1.0f, 0.12f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::BeamEmitterBlueDown, '\xf7', "Blue Beam Emitter Down", { 0.08f, 0.95f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::BeamEmitterYellowDown, '\xf8', "Yellow Beam Emitter Down", { 1.0f, 0.92f, 0.06f, 1.0f } },
+    TileTypeDefinition { TileType::BeamEmitterRedDown, '\xf9', "Red Beam Emitter Down", { 1.0f, 0.06f, 0.04f, 1.0f } },
+    TileTypeDefinition { TileType::PowerupPrism, '\xfa', "Prism", { 1.0f, 1.0f, 1.0f, 1.0f }, {}, TileProperty::Plate },
+    TileTypeDefinition { TileType::CrystalMagicMirrorNorthWest, '\xfb', "Crystal Magic Mirror North-West", { 1.0f, 1.0f, 1.0f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::CrystalMagicMirrorNorthEast, '\xfc', "Crystal Magic Mirror North-East", { 1.0f, 1.0f, 1.0f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::CrystalMagicMirrorSouthWest, '\xfd', "Crystal Magic Mirror South-West", { 1.0f, 1.0f, 1.0f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::CrystalMagicMirrorSouthEast, '\xfe', "Crystal Magic Mirror South-East", { 1.0f, 1.0f, 1.0f, 1.0f }, {}, TileProperty::Organic },
 };
 
 [[nodiscard]] constexpr const auto& tileTypeDefinitions() { return tileTypeDefinitionTable; }
@@ -598,6 +652,8 @@ inline constexpr std::array tileRings {
     TileRing { { TileType::StreamUp, TileType::StreamRight, TileType::StreamDown, TileType::StreamLeft } },
     TileRing { { TileType::MagicMirrorNorthWest, TileType::MagicMirrorNorthEast,
         TileType::MagicMirrorSouthEast, TileType::MagicMirrorSouthWest } },
+    TileRing { { TileType::CrystalMagicMirrorNorthWest, TileType::CrystalMagicMirrorNorthEast,
+        TileType::CrystalMagicMirrorSouthEast, TileType::CrystalMagicMirrorSouthWest } },
     TileRing { { TileType::PlainMirrorNorthWest, TileType::PlainMirrorNorthEast,
         TileType::PlainMirrorSouthEast, TileType::PlainMirrorSouthWest } },
     TileRing { { TileType::MagicMirrorUpNorth, TileType::MagicMirrorUpEast,
@@ -694,6 +750,7 @@ struct PowerupDefinition {
 inline constexpr std::array powerupDefinitions {
     PowerupDefinition { TileType::PowerupForcePush, "force-push", CharacterAbility::ForcePush },
     PowerupDefinition { TileType::PowerupRotator, "rotator", CharacterAbility::Rotator },
+    PowerupDefinition { TileType::PowerupPrism, "prism", CharacterAbility::Prism },
 };
 
 [[nodiscard]] constexpr const PowerupDefinition* powerupDefinition(TileType type)

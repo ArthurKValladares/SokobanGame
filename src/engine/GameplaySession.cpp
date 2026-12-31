@@ -212,6 +212,26 @@ bool reachedByFalling(const Puzzle& puzzle, GameState from, const GameState& tar
     return false;
 }
 
+// The same for what an activation leaves travelling as well: a stone that a mirror
+// took out of its skip goes on in the same entry.
+bool reachedByTravelling(const Puzzle& puzzle, GameState from, const GameState& target,
+    const rules::StepRates& rates)
+{
+    for (std::size_t left = GameplaySession::maxCheckpointReplaySteps; left > 0; --left) {
+        if (from == target) return true;
+        GameState next = from;
+        if (rules::anythingFalls(puzzle, from)) {
+            next = rules::fallWithEvents(puzzle, from).state;
+        } else if (plans::anySlideMomentum(from)) {
+            next = rules::scopedStep(puzzle, from, std::nullopt, rates,
+                { .actors = plans::slidingEntities(from) });
+        }
+        if (next == from) return false;
+        from = std::move(next);
+    }
+    return false;
+}
+
 // Replays the entry forward under `scope` and reports whether it lands exactly
 // where it claims to, for some input the player could have given.
 bool replayMatches(
@@ -323,8 +343,8 @@ bool matchesForwardTransition(
     if (const std::optional<GameState> reflected =
             rules::activate(puzzle, action.before)) {
         if (action.playerMoveCountAfter == action.playerMoveCountBefore &&
-            (action.after == *reflected || reachedByFalling(puzzle,
-                rules::previewActivation(puzzle, action.before, true)->after, action.after))) {
+            (action.after == *reflected || reachedByTravelling(puzzle,
+                rules::previewActivation(puzzle, action.before, true)->after, action.after, rates))) {
             return true;
         }
     }
@@ -457,6 +477,7 @@ void GameplaySession::clearTransientState()
     robotPatrolActions_.clear();
     failedAmbientAttempt_.valid = false;
     failedFallAttempt_.valid = false;
+    activationWait_.valid = false;
     midAirSwap_.reset();
     caughtSlide_.reset();
     caughtSlides_.clear();
@@ -722,6 +743,22 @@ bool moveBetweenOverworldSelectors(
         });
 }
 
+// A slide can stop at what a mirror is still putting down, and be over before the
+// mirror is. Then the mirror comes after it in the history, though it was first.
+bool matchesAfterLaterMirror(
+    const Puzzle& puzzle, const GameState& initial,
+    GameplaySession::Action slide, const GameplaySession::Action& later, const rules::StepRates& rates)
+{
+    if (!rules::activate(puzzle, later.before) ||
+        later.playerMoveCountBefore != later.playerMoveCountAfter) {
+        return false;
+    }
+    const StateDelta mirrored = StateDelta::between(later.before, later.after);
+    mirrored.applyTo(slide.before);
+    mirrored.applyTo(slide.after);
+    return matchesForwardTransition(puzzle, initial, slide, rates);
+}
+
 // Older checkpoints may contain a zero-move party step between adjacent flags.
 bool matchesLegacyOverworldReturn(const Puzzle& puzzle, const ActionPlan& action)
 {
@@ -759,7 +796,8 @@ bool GameplaySession::restore(
         snapshot.activeHeroController) return false;
     const GameState* expectedState = &initial;
     int expectedMoveCount = 0;
-    for (const Action& action : snapshot.undoStack) {
+    for (std::size_t index = 0; index < snapshot.undoStack.size(); ++index) {
+        const Action& action = snapshot.undoStack[index];
         if (action.reversed ||
             !validPersistentCells(puzzle, action.before) ||
             !validPersistentCells(puzzle, action.after) ||
@@ -768,7 +806,9 @@ bool GameplaySession::restore(
             action.before != *expectedState ||
             action.playerMoveCountBefore != expectedMoveCount ||
             (!(allowOverworldReturns && matchesLegacyOverworldReturn(puzzle, action)) &&
-             !matchesForwardTransition(puzzle, initial, action, stepRates_))) {
+             !matchesForwardTransition(puzzle, initial, action, stepRates_) &&
+             !(index + 1 < snapshot.undoStack.size() && matchesAfterLaterMirror(
+                 puzzle, initial, action, snapshot.undoStack[index + 1], stepRates_)))) {
             return false;
         }
         expectedState = &action.after;
@@ -940,15 +980,102 @@ bool GameplaySession::waitsToCatch(const Puzzle& puzzle, MoveDirection input, En
             return dragged && dragged->cell != unit.cell;
         });
         if (!catches) continue;
-        if (done + 1 < action.legs.size()) {
-            CaughtSlide caught { .planned = action.plan };
-            caughtSlide_ = action.id;
-            caught.endSeconds = scheduler_.endAfterLegs(action.id, done + 1);
-            caughtSlides_.push_back(std::move(caught));
-        }
+        catchAfterLeg(action, done);
         return true;
     }
     return false;
+}
+
+void GameplaySession::catchAfterLeg(const ActionScheduler::InFlight& action, std::size_t leg)
+{
+    if (leg + 1 >= action.legs.size()) {
+        // A push, and the slide that it starts has still to begin.
+        const std::size_t push = action.id;
+        for (Action& slide : scheduler_.dropConsequences(push)) {
+            caughtSlide_ = push;
+            caughtSlides_.push_back({ .planned = std::move(slide), .endSeconds = -1.0f });
+        }
+        return;
+    }
+    CaughtSlide caught { .planned = action.plan };
+    caughtSlide_ = action.id;
+    caught.endSeconds = scheduler_.endAfterLegs(action.id, leg + 1);
+    caughtSlides_.push_back(std::move(caught));
+}
+
+bool GameplaySession::waitsToActivate(const Puzzle& puzzle)
+{
+    const GameState& current = planningState();
+    for (const ActionScheduler::InFlight& action : scheduler_.inFlight()) {
+        const std::size_t done = action.completedLegs();
+        if (action.elapsedSeconds < 0.0f || action.plan.reversed || done >= action.legs.size()) continue;
+        const GameState& from = stateBeforeLeg(action.plan, action.legs, done);
+        const GameState& to = action.legs[done];
+        const auto arrives = [&](const auto& unit) {
+            const auto* before = rules::findUnit(from.movables, unit.id);
+            // From its first tile on, on which the push has put it.
+            return before && (before->sliding || unit.sliding || rules::lilyPadAt(from, before->cell)) &&
+                rules::isLive(unit) && before->cell != unit.cell;
+        };
+        if (std::ranges::none_of(to.movables, arrives)) continue;
+        GameState arrived = current;
+        StateDelta::between(from, to).applyTo(arrived);
+        const auto activation = rules::previewActivation(puzzle, arrived, /*leavesFalling=*/true);
+        if (!activation) continue;
+        // It takes the unit itself, or puts something down on it or in its way.
+        const auto passes = [&](EntityId id, GridPosition3 cell) {
+            return std::ranges::any_of(scheduler_.inFlight(), [&](const ActionScheduler::InFlight& each) {
+                const auto still = std::span(each.legs).subspan(std::min(each.completedLegs(), each.legs.size()));
+                return std::ranges::any_of(still, [&](const GameState& leg) {
+                    const auto* later = rules::findUnit(leg.movables, id);
+                    return later && xy(later->cell) == xy(cell) && std::abs(later->cell.z - cell.z) <= 1;
+                });
+            });
+        };
+        const bool catches = std::ranges::any_of(to.movables, [&](const auto& unit) {
+            if (!arrives(unit)) return false;
+            const auto* taken = rules::findUnit(activation->after.movables, unit.id);
+            if (!taken || taken->cell != unit.cell || taken->type != unit.type) return true;
+            return std::ranges::any_of(activation->entities, [&](const auto& image) {
+                return passes(unit.id, image.destination);
+            });
+        });
+        const auto takesRider = [&](const auto& units) {
+            return std::ranges::any_of(units, [&](const auto& unit) {
+                const auto carried = rules::lilyPadAt(to, unit.cell);
+                return carried && rules::isLive(unit) && from.movables[*carried].cell != unit.cell &&
+                    contains(activation->entities, unit.cell, &rules::MirrorEntityPreview::start);
+            });
+        };
+        if (!catches && !takesRider(to.players) && !takesRider(to.enemies)) continue;
+        catchAfterLeg(action, done);
+        return true;
+    }
+    return false;
+}
+
+bool GameplaySession::waitsForPad(const Puzzle& puzzle, MoveDirection input, EntityId controller) const
+{
+    const GameState& current = planningState();
+    return std::ranges::any_of(scheduler_.inFlight(), [&](const ActionScheduler::InFlight& action) {
+        const std::size_t done = action.completedLegs();
+        if (action.elapsedSeconds < 0.0f || action.plan.reversed || done >= action.legs.size()) return false;
+        const GameState& from = stateBeforeLeg(action.plan, action.legs, done);
+        const GameState& to = action.legs[done];
+        for (std::size_t i = 0; i < std::min(from.movables.size(), to.movables.size()); ++i) {
+            const auto& pad = from.movables[i];
+            const auto& there = to.movables[i];
+            if (pad.type != TileType::LilyPad || !rules::isLive(pad) || pad.cell == there.cell) continue;
+            for (std::size_t hero = 0; hero < current.players.size(); ++hero) {
+                const auto& player = current.players[hero];
+                if (player.dead || rules::playerControllerId(current, hero) != controller) continue;
+                if (player.cell == pad.cell && hero < to.players.size() &&
+                    to.players[hero].cell == there.cell) return true;
+                if (rules::heroMovementTarget(puzzle, current, hero, input).cell == there.cell) return true;
+            }
+        }
+        return false;
+    });
 }
 
 bool GameplaySession::resumeCaughtSlide(const Puzzle& puzzle)
@@ -1381,7 +1508,8 @@ GameplaySession::StartOutcome GameplaySession::tryStartPlayerStep(
             }
         }
     }
-    if (tryingPressedKey_ && moving() && waitsToCatch(puzzle, input, controller)) {
+    if (tryingPressedKey_ && moving() &&
+        (waitsForPad(puzzle, input, controller) || waitsToCatch(puzzle, input, controller))) {
         return StartOutcome::Refused;
     }
     const PlanningStamp stamp = planningStamp(puzzle);
@@ -1727,7 +1855,7 @@ GameplaySession::StartOutcome GameplaySession::planAmbientMotion(const Puzzle& p
             current,
             { firstStreamActor, conveyorActors.end() },
             stepRates_,
-            stepDurationSeconds_ * config::waterStreamMovementDurationMultiplier)) {
+            stepDurationSeconds_ * config::lilyPadMovementDurationMultiplier)) {
         return beginUncountedAction(puzzle, std::move(*ride));
     }
 
@@ -1767,7 +1895,16 @@ GameplaySession::StartOutcome GameplaySession::planAmbientMotion(const Puzzle& p
 GameplaySession::StartOutcome GameplaySession::tryStartActivationAction(
     const Puzzle& puzzle)
 {
-    const PlanningStamp stamp = planningStamp(puzzle);
+    PlanningStamp stamp = planningStamp(puzzle);
+    if (moving()) {
+        // Asked in every frame while the key waits, and it follows every mirror.
+        if (!activationWait_.valid || !(activationWait_.stamp == stamp)) {
+            const bool waits = waitsToActivate(puzzle);
+            stamp = planningStamp(puzzle);
+            activationWait_ = { stamp, waits, true };
+        }
+        if (activationWait_.waits) return StartOutcome::Refused;
+    }
     if (failedActivationAttempt_.valid && failedActivationAttempt_.stamp == stamp) {
         return failedActivationAttempt_.outcome;
     }
@@ -1971,6 +2108,11 @@ void GameplaySession::setActionPresentation(
     // stroke finishes rather than letting two actions drive the same head.
     const float pistonDelay = std::max(
         pistonBoundary(presentation) - pistonBoundary(action->plan.presentation), 0.0f);
+    // The plan knows how mirrors put things down, and the timeline when.
+    presentation.overturned = std::move(action->plan.presentation.overturned);
+    for (ActionOverturnTrack& track : presentation.overturned) {
+        track.startSeconds = std::min(track.startSeconds, presentation.durationSeconds);
+    }
     action->plan.presentation = std::move(presentation);
     // Initial/rest animation tracks can make a timeline structurally non-empty
     // without giving it any playback time. Keep the mechanic's planned duration

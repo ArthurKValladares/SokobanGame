@@ -646,7 +646,7 @@ void testASwapIntoPinkLightTakesTwoSteps()
         if (!saved && game.session.state().players[0].tumbling) saved = game.session.snapshot();
         game.run();
     }
-    CHECK(overMirror > 0.0f && overMirror < 1.0f);
+    CHECK(overMirror > 0.15f && overMirror < 0.3f);
     CHECK(game.session.state().players[0].cell == cell(5, 0, 1));
     game.run({ .undoPressed = true }, 1.0f);
     CHECK(game.session.state() == start);
@@ -671,6 +671,98 @@ void testTheImageOfAMirrorIsWhereItComesOut()
     CHECK(preview && preview->entities[0].destination == preview->entities[0].beamSegments.back().to);
     CHECK(preview && preview->after.players[0].cell == cell(1, 0, 2));
     CHECK(preview && !preview->entities[0].fallen);
+}
+
+void testAReflectionIsTurnedAsInTheMirror()
+{
+    TEST("a vertical mirror lays its image on its side, with the head toward where it came from");
+    const std::string_view above = "\nabove\n.....\n.....\n.....\n";
+    const auto axesIn = [&](std::string_view mirror, std::string_view board) {
+        const std::string drawing = "hero knight\nkey m  magic mirror " + std::string(mirror) + "\nboard\n" +
+            std::string(board) + std::string(above);
+        const Puzzle puzzle = boardOf(drawing);
+        const auto preview = rules::previewMirrorActivation(puzzle, rules::initialState(puzzle));
+        CHECK(preview.has_value());
+        return preview ? preview->entities[0] : rules::MirrorEntityPreview {};
+    };
+    CHECK(axesIn("up east", ".....\n.mC..\n.....").axes[2] == cell(1, 0, 0));
+    CHECK(axesIn("up west", ".....\n..Cm.\n.....").axes[2] == cell(-1, 0, 0));
+    CHECK(axesIn("up north", "..C..\n..m..\n.....").axes[2] == cell(0, -1, 0));
+    CHECK(axesIn("up south", ".....\n..m..\n..C..").axes[2] == cell(0, 1, 0));
+    const auto level = axesIn("south-east", ".....\n.mC..\n.....");
+    CHECK(level.axes[2] == cell(0, 0, 1) && !level.overturned());
+
+    // Down, the feet are toward where it came from.
+    const Puzzle down = boardOf("hero knight\nkey m  magic mirror down east\nkey g  grate floor\nboard\n...%%\nabove\n"
+                                "..g%%\nabove\n..m.C\nabove\n.....\n");
+    const auto preview = rules::previewMirrorActivation(down, rules::initialState(down));
+    CHECK(preview && preview->entities[0].overturned());
+    CHECK(preview && preview->entities[0].axes[2] == cell(-1, 0, 0));
+}
+
+constexpr std::string_view upwardMirror =
+    "hero knight\nkey m  magic mirror up east\nboard\n.....\n.mC..\n.....\n"
+    "above\n.....\n.....\n.....\nabove\n.....\n.....\n.....\n";
+
+void testAHeroGetsUpAfterAVerticalMirror()
+{
+    TEST("a hero lies as the image did, then gets up, waits for nothing, and undo lays it down again");
+    Game game(boardOf(upwardMirror));
+    const auto pose = [&] { return game.presentation.players()[0].motion.overturned; };
+    CHECK(!pose());
+    game.run({ .interactPressed = true });
+    CHECK(pose() && pose()->risen() == 0.0f);
+    CHECK(pose() && pose()->axes[2] == cell(1, 0, 0));
+    float seconds = 0.0f;
+    float risen = 0.0f;
+    for (; pose() && seconds < 2.0f; seconds += 0.01f) {
+        CHECK(pose()->risen() >= risen);
+        risen = pose()->risen();
+        game.run();
+    }
+    CHECK(seconds > 0.25f && seconds < 0.35f);
+    CHECK(risen > 0.9f);
+
+    // Backwards it lies again when it leaves.
+    const GameState start = rules::initialState(game.puzzle);
+    game.run({ .undoPressed = true });
+    float lowest = 1.0f;
+    for (int frame = 0; frame < 100 && game.session.moving(); ++frame) {
+        if (pose()) lowest = std::min(lowest, pose()->risen());
+        game.run();
+    }
+    CHECK(lowest < 0.1f);
+    CHECK(!pose());
+    CHECK(game.session.state() == start);
+
+    // A key that is pressed meanwhile is taken as soon as the short fall is over.
+    Game walk(boardOf(upwardMirror));
+    walk.run({ .interactPressed = true });
+    while (walk.session.moving() || rules::anythingFalls(walk.puzzle, walk.session.state())) walk.run();
+    CHECK(walk.presentation.players()[0].motion.overturned.has_value());
+    const float busy = walk.secondsFor({ .right = { true, true } });
+    CHECK(walk.session.state().players[0].cell.x == 2);
+    CHECK(!walk.presentation.players()[0].motion.overturned);
+    Game rested(boardOf(upwardMirror));
+    rested.run({ .interactPressed = true });
+    for (int frame = 0; frame < 100; ++frame) rested.run();
+    CHECK(std::abs(busy - rested.secondsFor({ .right = { true, true } })) < 0.005f);
+}
+
+void testAHeroThatAMirrorMakesLiesToo()
+{
+    TEST("a hero that did not exist before the swap comes out lying as well");
+    Game game(boardOf("hero knight\nkey m  magic mirror up east\nkey n  magic mirror up west\nboard\n.mCn.\n"
+                      "above\n.....\nabove\n.....\n"));
+    game.run({ .interactPressed = true });
+    CHECK(game.session.state().players.size() == 2);
+    const auto& heroes = game.presentation.players();
+    CHECK(heroes.size() == 2);
+    for (const auto& hero : heroes) {
+        CHECK(hero.motion.overturned.has_value());
+        const int side = hero.motion.renderPosition.x < 2.0f ? 1 : -1;
+        CHECK(hero.motion.overturned && hero.motion.overturned->axes[2] == cell(side, 0, 0));
+    }
 }
 
 void testRootsEncloseWhatIsUnderATree()
@@ -823,6 +915,125 @@ above
     if (trace.segments.empty()) return;
     CHECK(trace.segments[0].from == cell(2, 0, 1));
     CHECK(trace.segments[0].direction == rules::LightDirection(GridPosition3 { 0, 0, 1 }));
+}
+
+void testALampThatShinesDown()
+{
+    TEST("a lamp can shine straight down");
+    // It stands on a grate, and its light goes down through the bars.
+    const Puzzle puzzle = loadWithBeamPower(boardSketch::parse(R"(key d  green beam emitter down
+key f  grate floor
+board
+.....
+above
+C....
+above
+..f..
+above
+..d..
+)"), "lamp down");
+    const auto trace = rules::traceBeams(puzzle, rules::initialState(puzzle));
+    CHECK(!trace.segments.empty());
+    for (const auto& segment : trace.segments)
+        CHECK(segment.direction == rules::LightDirection(GridPosition3 { 0, 0, -1 }));
+    CHECK(rules::beamLights(trace, cell(2, 0, 1), BeamColor::Green));
+    CHECK(!rules::beamLights(trace, cell(2, 0, 4), BeamColor::Green));
+}
+
+void testACrystalMagicMirrorIsReflectedAndLit()
+{
+    TEST("a magic mirror in crystal is reflected by others, and light has its power on it");
+    constexpr std::string_view power = "key r  gem on gem receiver\n";
+    const auto lit = [&](std::string_view drawing) { return boardOf(std::string(power) + std::string(drawing)); };
+    const auto facing = [](const GameState::Movable& mirror) {
+        return rotateTileType(mirror.type, mirror.quarterTurns);
+    };
+
+    // Seen from behind, it goes to its image and turns as that does.
+    const Puzzle pair = boardOf("key m  magic mirror south-west\nkey c  crystal magic mirror south-east\n"
+                                "board\n......m\n.......\n.......\n......c\n.C.....\n");
+    const auto thrown = after(pair, "A");
+    CHECK(thrown.movables[0].cell == cell(6, 0));
+    CHECK(thrown.movables[1].cell == cell(3, 0));
+    CHECK(facing(thrown.movables[1]) == TileType::CrystalMagicMirrorNorthWest);
+
+    // One that is nearer keeps a hero from being seen through the other face.
+    const Puzzle nearer = boardOf("key m  magic mirror south-west\nkey c  crystal magic mirror south-east\n"
+                                  "board\n...C..m\n.......\n......c\n.......\n");
+    const auto nearest = after(nearer, "A");
+    CHECK(nearest.players[0].cell == cell(3, 0));
+    CHECK(nearest.movables[1].cell == cell(4, 0));
+
+    // Two that face each other see nobody.
+    const Puzzle facingPair = boardOf("key a  crystal magic mirror south-west\nkey b  crystal magic mirror north-east\n"
+                                      "board\n...a...\n.......\n...b...\nC......\n");
+    const auto still = after(facingPair, "A");
+    CHECK(still.movables[0].cell == cell(3, 0));
+    CHECK(still.movables[1].cell == cell(3, 2));
+
+    // Orange light on its back makes it go two tiles for a push. The light it
+    // turns has no power on it, and none at all has power on a plain one.
+    const auto pushed = [&](std::string_view kind, std::string_view way) {
+        const Puzzle board = lit("hero paladin\nkey o  orange beam emitter east\nkey c  " + std::string(kind) +
+            " mirror " + std::string(way) + "\nboard\n......r.\n........\no.C.c...\n........\n........\n");
+        return after(board, "R").movables.back().cell;
+    };
+    CHECK(pushed("crystal magic", "north-east") == cell(6, 2));
+    CHECK(pushed("crystal magic", "north-west") == cell(5, 2));
+    CHECK(pushed("magic", "north-east") == cell(5, 2));
+
+    // Green light on its back lets it into the rock behind it, and on.
+    const Puzzle rock = lit("hero paladin\nkey g  green beam emitter west\nkey c  crystal magic mirror south-west\n"
+                            "board\n.###.cC..g\n.........r\n");
+    CHECK(after(rock, "LL").movables[0].cell == cell(3, 0));
+    const auto through = after(rock, "LLLL");
+    CHECK(through.movables[0].cell == cell(1, 0));
+    CHECK(through.players[0].cell == cell(2, 0));
+}
+
+void testThePrismPaintsTheLampAhead()
+{
+    TEST("a Prism takes the lamp ahead from red to green, yellow and orange, and round");
+    for (const bool crystal : { false, true }) {
+        const std::string kind = crystal ? "crystal beam emitter" : "beam emitter";
+        for (const std::string facing : { "north", "up", "down" }) {
+            if (crystal && facing == "down") continue; // There is no such lamp.
+            const Puzzle puzzle = loadWithBeamPower(boardSketch::parse("key r  red " + kind + " " + facing +
+                "\nkey p  prism\nboard\n......\nCp.r..\n......\n"), "prism");
+            const auto before = after(puzzle, "R");
+            CHECK(before.collectedPowerups.size() == 1);
+            CHECK(before.players[0].abilityGrants.flags == static_cast<uint16_t>(CharacterAbility::Prism));
+            // Nothing is in front yet.
+            CHECK(!rules::activate(puzzle, before));
+            auto state = after(puzzle, "RR");
+            const auto lamp = state.movables[0];
+            for (const BeamColor color : { BeamColor::Green, BeamColor::Yellow, BeamColor::Orange, BeamColor::Red }) {
+                const auto next = rules::activate(puzzle, state);
+                CHECK(next.has_value());
+                if (!next) return;
+                state = *next;
+                CHECK(beamColorForTile(state.movables[0].type) == color);
+                // Nothing else about it changes.
+                auto same = state.movables[0];
+                same.type = lamp.type;
+                CHECK(same == lamp);
+            }
+        }
+    }
+    // Blue and pink are not in the round, and the light has to be in front.
+    for (const std::string color : { "blue", "pink" }) {
+        const Puzzle puzzle = loadWithBeamPower(boardSketch::parse("key r  " + color +
+            " beam emitter north\nkey p  prism\nboard\n......\nCp.r..\n......\n"), "prism");
+        CHECK(!rules::activate(puzzle, after(puzzle, "RR")));
+    }
+
+    // With Force Push it is one action: the lamp flies off in its new color.
+    const Puzzle both = loadWithBeamPower(boardSketch::parse(
+        "key r  red beam emitter north\nkey p  prism\nkey f  force push\nboard\n......\nCpfr..\n......\n"), "both");
+    const auto pushed = rules::activate(both, after(both, "RR"));
+    CHECK(pushed.has_value());
+    CHECK(pushed && pushed->movables[0].cell == cell(4, 1));
+    CHECK(pushed && beamColorForTile(pushed->movables[0].type) == BeamColor::Green);
 }
 
 void testACrystalLampIsACrystalThatShines()
@@ -1168,10 +1379,159 @@ void testWhatIsLeftOfACaughtSlideGoesOn()
     CHECK(game.session.state() == rules::initialState(game.puzzle));
 }
 
+// Where in the list the thing of that type is.
+std::size_t thing(const GameState& state, TileType type)
+{
+    return static_cast<std::size_t>(
+        std::ranges::find(state.movables, type, &GameState::Movable::type) - state.movables.begin());
+}
+
+// A pond with a mirror and a crystal in it, both sunk, and the hero on the crystal.
+struct Pond {
+    Puzzle puzzle = boardOf(R"(hero paladin
+key c  crystal
+key m  magic mirror north-east
+board
+=======
+=======
+=======
+=======
+Ccmm...
+)");
+    GameState state = rules::initialState(puzzle);
+    GameState::Movable& crystal = state.movables[thing(state, TileType::Crystal)];
+    GameState::Movable& mirror = state.movables[thing(state, TileType::MagicMirrorNorthEast)];
+    GameState::Movable& other = state.movables[thing(state, TileType::MagicMirrorNorthEast) + 1];
+
+    Pond()
+    {
+        crystal.cell = cell(3, 1);
+        mirror.cell = cell(3, 3);
+        crystal.fallen = mirror.fallen = true;
+    }
+};
+
+void testAMirrorWorksUnderWater()
+{
+    TEST("a mirror that has sunk moves a crystal that has sunk, and who stands on it falls in");
+    Pond pond;
+    pond.other.cell = cell(6, 4);
+    pond.state.players[0].cell = cell(3, 1);
+    const auto swapped = rules::activate(pond.puzzle, pond.state);
+    CHECK(swapped.has_value());
+    if (!swapped) return;
+    const auto& crystal = swapped->movables[thing(*swapped, TileType::Crystal)];
+    CHECK(crystal.cell == cell(5, 3) && crystal.fallen);
+    const auto& hero = swapped->players[0];
+    CHECK(hero.cell == cell(3, 1) && hero.drowned && hero.dead);
+
+    // Each works only where it is: one in the water sees nobody above it, and one above
+    // sees nothing in it.
+    pond.crystal.cell = cell(0, 0);
+    pond.state.players[0].cell = cell(3, 4);
+    CHECK(!rules::activate(pond.puzzle, pond.state));
+    Pond above;
+    above.crystal.cell = cell(4, 3);
+    above.mirror.fallen = false;
+    above.mirror.cell = cell(4, 4);
+    above.other.cell = cell(6, 4);
+    CHECK(!rules::activate(above.puzzle, above.state));
+}
+
+void testTwoMirrorsMoveACrystalAndWhoStandsOnIt()
+{
+    TEST("a second mirror above the water takes along who stands on a crystal in it");
+    Pond pond;
+    pond.other.cell = cell(3, 3);
+    pond.state.players[0].cell = cell(3, 1);
+    const auto swapped = rules::activate(pond.puzzle, pond.state);
+    CHECK(swapped.has_value());
+    if (!swapped) return;
+    const auto& crystal = swapped->movables[thing(*swapped, TileType::Crystal)];
+    CHECK(crystal.cell == cell(5, 3) && crystal.fallen);
+    CHECK(swapped->players[0].cell == cell(5, 3) && !swapped->players[0].dead);
+}
+
+void testWhatMagicDoesNotMoveStaysBehind()
+{
+    TEST("a mirror on a crystal that goes under water stays there, and sinks");
+    Pond pond;
+    pond.other.cell = cell(3, 1);
+    const auto swapped = rules::activate(pond.puzzle, pond.state);
+    CHECK(swapped.has_value());
+    if (!swapped) return;
+    const auto left = std::ranges::find(swapped->movables, pond.other.id, &GameState::Movable::id);
+    CHECK(left->cell == cell(3, 1) && left->fallen && !left->dead);
+    CHECK(swapped->movables[thing(*swapped, TileType::Crystal)].cell == cell(5, 3));
+}
+
+void testAMirrorSeesWhoStandsOnAPad()
+{
+    TEST("a mirror sees who stands on a lily pad, and puts it back onto the pad");
+    std::vector<std::vector<std::string>> layers {
+        { ".....", ".....", ".....", ".....", "..W.." },
+        { "C    ", "     ", "  3  ", "     ", "  $  " },
+        { "     ", "     ", "     ", "     ", "     " },
+    };
+    layers[2][4][2] = tileTypeToChar(TileType::Crystal);
+    const Puzzle puzzle = Puzzle::loadFromLayers(layers, "mirror and pad");
+    const auto before = rules::initialState(puzzle);
+    const auto crystal = thing(before, TileType::Crystal);
+    const auto pad = thing(before, TileType::LilyPad);
+    CHECK(before.movables[crystal].cell == cell(2, 4) && before.movables[pad].cell == cell(2, 4));
+    const auto swapped = rules::activate(puzzle, before);
+    CHECK(swapped.has_value());
+    if (!swapped) return;
+    CHECK(swapped->movables[crystal].cell == cell(0, 2));
+    CHECK(swapped->movables[pad] == before.movables[pad]);
+    const auto back = rules::activate(puzzle, *swapped);
+    CHECK(back.has_value());
+    if (back) CHECK(back->movables[crystal].cell == cell(2, 4) && !back->movables[crystal].fallen);
+}
+
+void testASunkMirrorBreaksUnderWhatFallsOnIt()
+{
+    TEST("a sunk mirror breaks under what is pushed onto it, and a hero can walk over it");
+    Pond pond;
+    pond.mirror.cell = cell(0, 3);
+    pond.state.players[0].cell = cell(0, 4);
+    const auto walked = rules::step(pond.puzzle, pond.state, Up);
+    CHECK(walked.players[0].cell == cell(0, 3) && !walked.players[0].dead);
+
+    Pond pushed;
+    pushed.mirror.cell = cell(2, 3);
+    pushed.crystal.cell = cell(1, 3);
+    GameState state = pushed.state;
+    auto& stone = state.movables[thing(state, TileType::MagicMirrorNorthEast) + 1];
+    stone.cell = cell(1, 3);
+    const EntityId pushedId = stone.id;
+    state.players[0].cell = cell(0, 3);
+    // The hero needs a floor of its own.
+    auto floor = stone;
+    floor.id = 99;
+    floor.type = TileType::Crystal;
+    floor.fallen = true;
+    floor.cell = cell(0, 3);
+    state.movables.push_back(floor);
+    const auto after = rules::step(pushed.puzzle, state, Right);
+    // The list may have moved since `stone` was taken.
+    const auto now = std::ranges::find(after.movables, pushedId, &GameState::Movable::id);
+    CHECK(now != after.movables.end());
+    if (now == after.movables.end()) return;
+    CHECK(after.players[0].cell == cell(1, 3));
+    CHECK(now->cell == cell(2, 3) && now->fallen && !now->dead);
+    CHECK(after.movables[thing(after, TileType::MagicMirrorNorthEast)].dead);
+}
+
 } // namespace
 
 int main()
 {
+    testAMirrorWorksUnderWater();
+    testTwoMirrorsMoveACrystalAndWhoStandsOnIt();
+    testWhatMagicDoesNotMoveStaysBehind();
+    testAMirrorSeesWhoStandsOnAPad();
+    testASunkMirrorBreaksUnderWhatFallsOnIt();
     testAFallTakesOneLayerAtATime();
     testUndoAndCheckpointsDuringAFall();
     testRunningAndTheSpeedOfTime();
@@ -1194,12 +1554,18 @@ int main()
     testPinkLightTakesWhatAMirrorPutsDown();
     testASwapIntoPinkLightTakesTwoSteps();
     testTheImageOfAMirrorIsWhereItComesOut();
+    testAReflectionIsTurnedAsInTheMirror();
+    testAHeroGetsUpAfterAVerticalMirror();
+    testAHeroThatAMirrorMakesLiesToo();
     testRootsEncloseWhatIsUnderATree();
     testATurretTurnsWithTheBard();
     testWhatFallsTogetherStaysLevelInASwap();
     testAnEnemyGateCanCountOnePartOfTheBoard();
     testAPlateUnderWaterIsPressedByWhatSinks();
     testALampThatShinesUp();
+    testALampThatShinesDown();
+    testACrystalMagicMirrorIsReflectedAndLit();
+    testThePrismPaintsTheLampAhead();
     testACrystalLampIsACrystalThatShines();
     testActivateBringsSomeoneIntoTheLineOfATurret();
     testAnEnemyInTheAirDoesNotStrike();

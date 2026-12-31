@@ -3597,8 +3597,12 @@ void verifyWaterEntryRipples(SDL_Window* window, const std::filesystem::path& ro
         }
     }
     writeRgbaPng(evidence / "tile_round_rock.png", crop.width, crop.height, cropped);
-    verify(rippleImageDifference(baseline,
-            capture(makeFrame(0.55f, true, 2.82f))).weight == 0.0,
+    const ImageData elsewhere = capture(makeFrame(0.55f, true, 2.82f));
+    const auto elsewhereDifference = rippleImageDifference(baseline, elsewhere);
+    saveRippleEvidence(evidence / "other-elevation.png", elsewhere);
+    std::cout << "Ripple at another elevation: weight=" << elsewhereDifference.weight
+              << ", peak=" << elsewhereDifference.peak << '\n';
+    verify(elsewhereDifference.weight == 0.0,
         "Water-entry ripple leaked onto water at another elevation");
     const ImageData land = capture(makeFrame(std::nullopt, false));
     verify(rippleImageDifference(land, capture(makeFrame(0.55f, false))).weight == 0.0,

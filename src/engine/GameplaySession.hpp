@@ -386,6 +386,17 @@ private:
     // into reach, as a Thief does who drags a stone that is skipping past. The slide
     // then ends there, and the key goes before what is left of it.
     [[nodiscard]] bool waitsToCatch(const Puzzle& puzzle, MoveDirection input, EntityId controller);
+    // The same for Activate: a mirror takes a stone out of its skip, or puts somebody
+    // down on a lily pad that drifts by.
+    [[nodiscard]] bool waitsToActivate(const Puzzle& puzzle);
+    // A pad is on its way to the next tile with one of these heroes, or to the tile that
+    // one of them wants to step onto. A key that is pressed meanwhile counts from there.
+    [[nodiscard]] bool waitsForPad(const Puzzle& puzzle, MoveDirection input, EntityId controller) const;
+    // Whether a pad is taking one of these heroes to the next tile. A key that is
+    // pressed on the way counts from there.
+    [[nodiscard]] bool ridesPad(EntityId controller) const;
+    // Ends that slide once its leg `leg` is over.
+    void catchAfterLeg(const ActionScheduler::InFlight& action, std::size_t leg);
     // What a caught slide leaves moving goes on when the key turns out to have to wait.
     [[nodiscard]] bool resumeCaughtSlide(const Puzzle& puzzle);
     struct PlanningStamp {
@@ -432,6 +443,13 @@ private:
     // does not wait for a key.
     std::vector<EntityId> fallenLayer_;
     FailedPlanningAttempt failedActivationAttempt_;
+    // Whether Activate waits for what slides, as asked at `stamp`.
+    struct ActivationWait {
+        PlanningStamp stamp {};
+        bool waits = false;
+        bool valid = false;
+    };
+    ActivationWait activationWait_;
     mutable const Puzzle* previewPuzzleBoard_ = nullptr;
     mutable std::array<uint64_t, 2> previewRevisions_ {};
     mutable std::array<std::optional<rules::MirrorActivationPreview>, 2>

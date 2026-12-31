@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Author the Force Push and Rotator pickups on matching buckled packs.
+"""Author the Force Push, Rotator and Prism pickups on matching buckled packs.
 
-The ivory sword and luminous circular arrow distinguish the shallow leather
+The ivory sword, luminous circular arrow and glass prism with its fan of
+colored light distinguish the shallow leather
 packs from the game's high camera. Coordinates are in the
 engine's unit tile (x east, y south, z up); load with preserveSourceScale.
 Only standard-library Python and the shared procedural geometry helpers are used.
@@ -175,7 +176,36 @@ def rotator():
     return meshes, materials
 
 
+def color_prism():
+    # The rays have the colors of the round that a lamp goes through.
+    rays = (("RayRed", (.95, .07, .05)), ("RayGreen", (.16, .85, .32)),
+            ("RayYellow", (.98, .84, .07)), ("RayOrange", (.98, .40, .06)))
+    meshes, materials = leather_pack({
+        "PrismPlate": material("PrismPlate", (.018, .042, .085), .36, .44),
+        "PrismEdge": material("PrismEdge", (.56, .74, .80), .18, .24),
+        "PrismGlass": material("PrismGlass", (.86, .96, 1.0), .04, .14, .22),
+        "RayWhite": material("RayWhite", (.98, .98, .94), .0, .30, .45),
+        **{name: material(name, color, .0, .30, .45) for name, color in rays},
+    })
+    plate = rounded_rectangle(.415, .230, .07)
+    prism(meshes["Brass"], plate, .294, .312)
+    prism(meshes["PrismPlate"], [(x * .95, y * .91) for x, y in plate], .312, .322)
+    # White light comes in from the left and leaves in four colors.
+    prism(meshes["RayWhite"], [(-.385, .052), (-.385, .012), (-.10, -.022), (-.10, .012)], .322, .334)
+    for i, (name, _) in enumerate(rays):
+        top, bottom = -.165 + i * .0825, -.165 + (i + 1) * .0825
+        prism(meshes[name], [(.06, top * .20), (.385, top + .004),
+                             (.385, bottom - .004), (.06, bottom * .20)], .322, .334)
+    triangle = [(-.165, .150), (0, -.170), (.165, .150)]
+    prism(meshes["PrismEdge"], triangle, .322, .362)
+    ring(meshes["PrismGlass"], [(x * .86, y * .86 + .007) for x, y in triangle], .362,
+         [(x * .52, y * .52 + .014) for x, y in triangle], .388)
+    cap(meshes["PrismGlass"], [(x * .52, y * .52 + .014) for x, y in triangle], .388)
+    return meshes, materials
+
+
 if __name__ == "__main__":
-    for name, generate in (("force_push", force_push), ("rotator", rotator)):
+    for name, generate in (("force_push", force_push), ("rotator", rotator),
+                           ("prism", color_prism)):
         write_glb(OUTPUT_DIRECTORY / f"powerup_{name}.glb", *generate(),
                   generator="tools/make_powerup_models.py")

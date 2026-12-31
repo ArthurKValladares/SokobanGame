@@ -4,6 +4,7 @@ For an agent, or anyone at a terminal, who makes levels without the Maker's
 window. [level-design.md](level-design.md) says what makes a level good and
 [level-decorating.md](level-decorating.md) how to dress it. This
 says how to draw one, check it, play it, look at it and hand it over.
+[sinking-star-checks.md](sinking-star-checks.md) does the same for the saved puzzles of *Sinking Star*.
 
 Two programs do it. Both come out of an ordinary build:
 
@@ -260,7 +261,7 @@ the `dev` build. Name the levels that you want to know about.
 
 It cannot do two things. A board with a robot is refused, as it never rests. And
 each move waits for the one before to end, so a solution that needs a step at the
-right moment, onto a moving lily pad say, is not found. Then it says "no solution
+right moment, onto a moving lily pad or for a mirror that takes a stone in mid-skip, is not found. Then it says "no solution
 found" and not "cannot be solved".
 
 ## In the code

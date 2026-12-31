@@ -202,6 +202,11 @@ ActionPresentationTimeline concatenateTimelines(
         earlier.controls.push_back(shifted);
     }
 
+    for (ActionOverturnTrack track : later.overturned) {
+        track.startSeconds += offset;
+        earlier.overturned.push_back(track);
+    }
+
     for (const ActionAnimationTrack& track : later.animations) {
         const auto existing = std::ranges::find(
             earlier.animations, track.target, &ActionAnimationTrack::target);

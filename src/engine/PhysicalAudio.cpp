@@ -140,7 +140,7 @@ std::vector<WaterContact> waterSkipContacts(const Puzzle& puzzle, const ActionPl
         // Portal mouths and mounted landings do not strike exposed water.
         if (std::abs(track.to.x - static_cast<float>(cell.x)) > 0.001f ||
             std::abs(track.to.y - static_cast<float>(cell.y)) > 0.001f ||
-            !overWater(puzzle, action.before, cell)) {
+            !overWater(puzzle, action.before, cell) || rules::lilyPadAt(action.before, cell)) {
             continue;
         }
         contacts.push_back({

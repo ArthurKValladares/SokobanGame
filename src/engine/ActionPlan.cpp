@@ -161,6 +161,47 @@ void addChanged(
     return found;
 }
 
+// What slides at its own speed: stones that skip, then everything on the ground, then
+// pads that coast, with what rides on them.
+enum class SlideClock : uint8_t { Skip, Ground, Pad };
+
+template <class Unit>
+[[nodiscard]] SlideClock slideClockOf(const GameState& state, const Unit& unit)
+{
+    if (rules::lilyPadAt(state, unit.cell)) return SlideClock::Pad;
+    if constexpr (requires { unit.type; }) {
+        if (tileTypeIsSkippingStone(unit.type)) return SlideClock::Skip;
+    }
+    return SlideClock::Ground;
+}
+
+template <class Visit>
+void forEachSlider(const GameState& state, const std::vector<EntityId>& among, Visit&& visit)
+{
+    rules::forEachUnit(state, [&](EntityId id, const auto& unit) {
+        if (isLive(unit) && unit.sliding && contains(among, id)) visit(id, slideClockOf(state, unit));
+    });
+}
+
+[[nodiscard]] bool slidesOnSeveralClocks(
+    const GameState& state, const std::vector<EntityId>& among)
+{
+    std::optional<SlideClock> first;
+    bool several = false;
+    forEachSlider(state, among, [&](EntityId, SlideClock clock) {
+        several = several || first.value_or(clock) != clock;
+        first = clock;
+    });
+    return several;
+}
+
+[[nodiscard]] bool anyPadDriftsWithin(const GameState& state, const std::vector<EntityId>& among)
+{
+    bool drifts = false;
+    forEachSlider(state, among, [&](EntityId, SlideClock clock) { drifts |= clock == SlideClock::Pad; });
+    return drifts;
+}
+
 [[nodiscard]] bool anyFallsWithin(const Puzzle& puzzle, const GameState& state,
     const std::vector<EntityId>& closure)
 {
@@ -177,7 +218,8 @@ void addChanged(
     const rules::StepRates& rates,
     float stepDurationSeconds,
     const rules::StepScope& scope,
-    bool chainSlides)
+    bool chainSlides,
+    int maxLegs = plans::maxChainedSteps)
 {
     rules::StepResult first = rules::scopedStepWithEvents(
         puzzle, state, playerInput, rates, scope);
@@ -221,8 +263,12 @@ void addChanged(
 
         // What slides over an edge ends the chain: it comes down on its own
         // clock, and whatever still slides goes on beside it.
-        while (static_cast<int>(planned.legs.size()) < plans::maxChainedSteps &&
+        // So does whatever starts to slide on another clock, as a pad does that a
+        // stone has skipped past. A pad that a stone lands on goes tile by tile too.
+        while (static_cast<int>(planned.legs.size()) < maxLegs &&
             anySlideMomentumWithin(planned.legs.back(), chainScope.actors) &&
+            !slidesOnSeveralClocks(planned.legs.back(), chainScope.actors) &&
+            !anyPadDriftsWithin(planned.legs.back(), chainScope.actors) &&
             !anyFallsWithin(puzzle, planned.legs.back(), chainScope.actors)) {
             const GameState& current = planned.legs.back();
             rules::StepResult step = rules::scopedStepWithEvents(
@@ -280,7 +326,8 @@ void addChanged(
     const GameState& state,
     const rules::StepRates& rates,
     float stepDurationSeconds,
-    bool chainSlides = false)
+    bool chainSlides = false,
+    int maxLegs = plans::maxChainedSteps)
 {
     std::erase(actors, invalidEntityId);
     if (actors.empty()) {
@@ -290,7 +337,36 @@ void addChanged(
     }
     return planScoped(puzzle, state, std::nullopt, rates, stepDurationSeconds,
         { .actors = std::move(actors), .deferLilyPadStreamRides = chainSlides,
-            .leavesFalling = true }, chainSlides);
+            .leavesFalling = true }, chainSlides, maxLegs);
+}
+
+// The slide of what goes at one speed. Beside something that slides at another, only a
+// stone is planned to its end, as long as it meets none of that on its way: the rest
+// goes on tile by tile, so that each sees where the others are by then. A pad always
+// does: a hero on it can step off or use a mirror at every tile.
+[[nodiscard]] std::optional<plans::PlannedAction> planSlidesOnOneClock(
+    const Puzzle& puzzle,
+    const GameState& state,
+    const std::vector<EntityId>& sliders,
+    const rules::StepRates& rates,
+    float stepDurationSeconds)
+{
+    if (sliders.empty()) return std::nullopt;
+    const std::vector<EntityId> all = plans::slidingEntities(state);
+    std::optional<SlideClock> clock;
+    forEachSlider(state, sliders, [&](EntityId, SlideClock its) { clock = its; });
+    if (clock != SlideClock::Pad && !slidesOnSeveralClocks(state, all)) {
+        return planMotionOf(sliders, puzzle, state, rates, stepDurationSeconds, true);
+    }
+    if (clock == SlideClock::Skip) {
+        auto whole = planMotionOf(sliders, puzzle, state, rates, stepDurationSeconds, true);
+        if (!whole) return whole;
+        const auto changed = StateDelta::changedEntityIds(whole->action.before, whole->action.after);
+        if (std::ranges::none_of(all, [&](EntityId id) {
+                return !contains(sliders, id) && contains(changed, id);
+            })) return whole;
+    }
+    return planMotionOf(sliders, puzzle, state, rates, stepDurationSeconds, true, 1);
 }
 
 // Everyone still alive in one authored hero's control group. A missing
@@ -439,7 +515,8 @@ bool stoneSkipsWater(const Puzzle& puzzle, const GameState& state,
     const GameState::Movable& before, const GameState::Movable& after)
 {
     const auto overWater = [&](GridPosition3 cell) {
-        return tileTypeIsWater(rules::supportingTileAt(puzzle, state, cell).value_or(TileType::Air));
+        return tileTypeIsWater(rules::supportingTileAt(puzzle, state, cell).value_or(TileType::Air)) &&
+            !rules::lilyPadAt(state, cell);
     };
     return tileTypeIsSkippingStone(before.type) && isLive(before) &&
         (before.sliding || after.sliding) &&
@@ -488,7 +565,7 @@ float stepDurationWeight(
     if (onlyLiftsMoved(before, after)) return 0.0f;
     for (std::size_t index = 0; index < before.movables.size(); ++index) {
         if (rules::lilyPadDrivenByRock(*puzzle, before, after, index)) {
-            return config::rockDrivenLilyPadMovementDurationMultiplier;
+            return config::lilyPadMovementDurationMultiplier;
         }
     }
     if (anyPlayerMoved(before, after)) return 1.0f;
@@ -498,11 +575,8 @@ float stepDurationWeight(
         const auto& from = before.movables[index];
         const auto& to = after.movables[index];
         if (!tileTypeIsSkippingStone(from.type) || !isLive(from) || from == to) continue;
-        // A mounted rock occupies the cell above the moving leaf. The pickup
-        // leg itself remains a skip; the following legs travel with the leaf.
-        const auto below = rules::liveIndexAt(
-            before.movables, { from.cell.x, from.cell.y, from.cell.z - 1 });
-        if (below && before.movables[*below].type == TileType::LilyPad) return 1.0f;
+        // The leg onto a pad is still a skip, and the ones after it go with the pad.
+        if (rules::lilyPadAt(before, from.cell)) return 1.0f;
         skipping = skipping || stoneSkipsWater(*puzzle, before, from, to);
     }
     return skipping ? 0.5f : 1.0f;
@@ -599,6 +673,26 @@ std::optional<PlannedAction> planFalls(const Puzzle& puzzle, const GameState& st
         { .leavesFalling = true, .onlyFalls = true, .staying = std::move(staying) }, false);
     if (!planned) return std::nullopt;
     planned->action.durationSeconds = secondsPerLayer;
+    // What a mirror put on a floor is seen there before light takes it along.
+    const auto takenFromFloor = [&](const PlannedAction::LightCue& cue) {
+        if (cue.move.color != BeamColor::Pink) return false;
+        bool overturned = false;
+        GameState upright = state;
+        const auto standUp = [&](auto& units) {
+            for (auto& unit : units) {
+                if (unit.id != cue.move.target.id || unit.cell != cue.move.from) continue;
+                overturned = std::exchange(unit.tumbling, false);
+            }
+        };
+        standUp(upright.players);
+        standUp(upright.movables);
+        standUp(upright.enemies);
+        return overturned && !rules::isFalling(puzzle, upright, cue.move.target.id);
+    };
+    if (std::ranges::any_of(planned->lightMoves, takenFromFloor)) {
+        planned->action.durationSeconds =
+            std::max(secondsPerLayer, 2.0f * config::overturnedInLightSeconds);
+    }
     return planned;
 }
 
@@ -609,7 +703,18 @@ std::optional<PlannedAction> planSlides(
     const rules::StepRates& rates,
     float stepDurationSeconds)
 {
-    return planMotionOf(std::move(sliders), puzzle, state, rates, stepDurationSeconds, true);
+    if (!slidesOnSeveralClocks(state, sliders)) {
+        // Something else may still slide beside it on another clock.
+        return planSlidesOnOneClock(puzzle, state, sliders, rates, stepDurationSeconds);
+    }
+    for (const SlideClock clock : { SlideClock::Skip, SlideClock::Ground, SlideClock::Pad }) {
+        std::vector<EntityId> together;
+        forEachSlider(state, sliders, [&](EntityId id, SlideClock its) {
+            if (its == clock) together.push_back(id);
+        });
+        if (auto planned = planSlidesOnOneClock(puzzle, state, together, rates, stepDurationSeconds)) return planned;
+    }
+    return std::nullopt;
 }
 
 std::optional<PlannedAction> planConveyorRides(
@@ -670,17 +775,17 @@ namespace {
 std::vector<EntityId> surfaceRiders(
     const Puzzle& puzzle, const GameState& state, bool streamsOnly)
 {
-    const auto driven = [&](GridPosition3 cell) {
-        if (streamsOnly && (!rules::waterStreamDirectionAt(puzzle, cell) ||
-                rules::conveyorDirectionForTile(puzzle.tileAt(cell)))) {
+    const auto driven = [&](const auto& unit) {
+        if (streamsOnly && (!rules::waterStreamDirectionAt(puzzle, unit.cell) ||
+                rules::conveyorDirectionForTile(puzzle.tileAt(unit.cell)))) {
             return false;
         }
-        return rules::conveyorDirectionAt(puzzle, state, cell).has_value();
+        return rules::beltUnder(puzzle, state, unit).has_value();
     };
     std::vector<EntityId> ids;
     rules::forEachUnit(state, [&](EntityId id, const auto& unit) {
         // Momentum overrides the belt, so a sliding rider is not a rider yet.
-        if (isLive(unit) && !unit.sliding && driven(unit.cell)) ids.push_back(id);
+        if (isLive(unit) && !unit.sliding && driven(unit)) ids.push_back(id);
     });
     return ids;
 }
@@ -702,7 +807,7 @@ ActionPlan fromMirrorPreview(
     const rules::MirrorActivationPreview& preview,
     float stepDurationSeconds)
 {
-    return {
+    ActionPlan plan {
         .before = before,
         .after = preview.after,
         // Physical device shoves and powerups have travel; mirror-only
@@ -713,6 +818,18 @@ ActionPlan fromMirrorPreview(
         .playerPushing = !preview.forcePushPlayers.empty(),
         .rotatedEmitters = preview.rotatedEmitters,
     };
+    const GameState& after = preview.after;
+    for (const rules::MirrorEntityPreview& entity : preview.entities) {
+        if (!entity.overturned()) continue;
+        plan.presentation.overturned.push_back({
+            .target = entity.player ? rules::targetAt(after.players, entity.resultIndex)
+                : entity.enemy ? rules::targetAt(after.enemies, entity.resultIndex)
+                               : rules::targetAt(after.movables, entity.resultIndex),
+            .axes = entity.axes,
+            .startSeconds = plan.durationSeconds,
+        });
+    }
+    return plan;
 }
 
 std::optional<ActionPlan> restart(
@@ -736,7 +853,7 @@ std::optional<ActionPlan> restart(
 
 ActionPlan inverted(const ActionPlan& plan)
 {
-    return {
+    ActionPlan undo {
         .before = plan.after,
         .after = plan.before,
         .playerPushing = plan.playerPushing,
@@ -748,6 +865,13 @@ ActionPlan inverted(const ActionPlan& plan)
         .playerMoveCountAfter = plan.playerMoveCountBefore,
         .presentation = plan.presentation,
     };
+    // Forward, a unit gets up in its own time, and the action can be over at
+    // once. To see it lie down again takes some.
+    for (const ActionOverturnTrack& track : undo.presentation.overturned) {
+        undo.presentation.durationSeconds = std::max(
+            undo.presentation.durationSeconds, track.startSeconds + config::overturnedRiseSeconds);
+    }
+    return undo;
 }
 
 } // namespace sokoban::plans

@@ -309,7 +309,8 @@ private:
     {
         teleports_.resize(before_.players.size());
         for (std::size_t index = 0; index < teleports_.size(); ++index) {
-            teleports_[index] = forcedJump(before_.players[index].cell, heroWalkedTo(index));
+            teleports_[index] = launched(rules::idAt(before_.players, index), before_.players[index].cell, heroWalkedTo(index))
+                ? std::optional(BeamColor::Blue) : forcedJump(before_.players[index].cell, heroWalkedTo(index));
             if (!teleports_[index]) teleports_[index] = ownTeleport(index);
             if (!teleports_[index]) teleports_[index] = lightJump(before_.players, index, heroWalkedTo(index));
         }
@@ -427,6 +428,12 @@ private:
         return std::nullopt;
     }
 
+    // Force Push sends it more than one cell, over what is between.
+    [[nodiscard]] bool launched(EntityId id, GridPosition3 before, GridPosition3 after) const
+    {
+        return forced_ && contains(forced_->forcePushedUnits, id) && gridDistance(xy(before), xy(after)) > 1;
+    }
+
     // What rides on a movable that Force Push sends more than one cell jumps
     // with it.
     [[nodiscard]] std::optional<BeamColor> forcedJump(GridPosition3 before, GridPosition3 after) const
@@ -436,7 +443,7 @@ private:
         rules::forEachPair(before_.movables, after_.movables,
             [&](std::size_t index, const auto& carrier, const auto& carrierAfter) {
                 if (rules::isLive(carrier) && xy(carrier.cell) == xy(before) && carrier.cell.z < before.z &&
-                    contains(forced_->forcePushedMovables, rules::idAt(before_.movables, index)) &&
+                    contains(forced_->forcePushedUnits, rules::idAt(before_.movables, index)) &&
                     carrierAfter.cell - carrier.cell == after - before) {
                     jump = BeamColor::Blue;
                 }
@@ -816,9 +823,7 @@ private:
         if (step.before.type == TileType::Gem && (step.before.dead || step.after.dead)) return;
         addRide(step);
         if (!step.moves()) return;
-        const bool forced = forced_ && contains(forced_->forcePushedMovables, step.target.id) &&
-            gridDistance(xy(step.before.cell), xy(step.walkedTo)) > 1;
-        const auto jump = forced ? std::optional(BeamColor::Blue)
+        const auto jump = launched(step.target.id, step.before.cell, step.walkedTo) ? std::optional(BeamColor::Blue)
                                  : lightJump(before_.movables, step.index, step.walkedTo);
         addWalk(step, skipsOverWater(step) ? 0.16f : 0.0f,
             jump ? jump : carriersTeleport(step.before.cell, step.walkedTo));
@@ -836,8 +841,7 @@ private:
             (!overWater(from) && !overWater(step.walkedTo))) {
             return false;
         }
-        const auto below = rules::liveIndexAt(before_.movables, { from.x, from.y, from.z - 1 });
-        return !below || before_.movables[*below].type != TileType::LilyPad;
+        return !rules::lilyPadAt(before_, from);
     }
 
     void addEnemy(const UnitStep<GameState::Enemy>& step)

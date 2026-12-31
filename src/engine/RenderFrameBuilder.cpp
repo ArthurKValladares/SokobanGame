@@ -125,38 +125,37 @@ uint32_t movableModelQuarterTurns(const GameState::Movable& movable)
 
 // ------------------------------------------------------- Riding on platforms
 
-// The lily pad under `cell` at the start or the end of the motions under way,
-// with nothing between them but more units. A chained action's committed and
+// The lily pad in `cell` at the start or the end of the motions under way, or below
+// it with nothing between them but more units. A chained action's committed and
 // projected cells can be many hops away from the current motion, so each unit
 // counts where its own motion starts or ends.
 std::optional<std::size_t> supportingLilyPad(const Input& input, GridPosition3 cell, bool end)
 {
-    const auto unitIn = [&](const auto& units, const auto& visuals) {
+    const auto unitIn = [&](const auto& units, const auto& visuals, bool pads = false) {
         for (std::size_t index = 0; index < units.size(); ++index) {
             const auto* visual = entryAt(visuals, index);
-            if (rules::isLive(units[index]) &&
+            if (rules::isLive(units[index]) && rules::isThinFloor(units[index]) == pads &&
                 (visual ? motionEndpointCell(motionOf(*visual), end) : units[index].cell) == cell) {
                 return std::optional { index };
             }
         }
         return std::optional<std::size_t> {};
     };
-    for (--cell.z; cell.z >= 0; --cell.z) {
-        if (const auto movable = unitIn(input.state.movables, input.presentation.movables())) {
-            if (input.state.movables[*movable].type == TileType::LilyPad) return movable;
-        } else if (!unitIn(input.state.enemies, input.presentation.enemies()) &&
-            !unitIn(input.state.players, input.presentation.players())) {
-            break;
+    for (;;) {
+        if (const auto pad = unitIn(input.state.movables, input.presentation.movables(), true)) return pad;
+        if (--cell.z < 0 || (!unitIn(input.state.movables, input.presentation.movables()) &&
+                !unitIn(input.state.enemies, input.presentation.enemies()) &&
+                !unitIn(input.state.players, input.presentation.players()))) {
+            return std::nullopt;
         }
     }
-    return std::nullopt;
 }
 
 // One on water, zero on land, and in between while the pad moves between them.
 float lilyPadFloatingAmount(const Input& input, std::size_t index)
 {
     const auto floats = [&](const GameState& state, GridPosition3 cell) {
-        return rules::isUnfilledWater(input.puzzle, state, cell) ? 1.0f : 0.0f;
+        return rules::isOpenWater(input.puzzle, state, cell) ? 1.0f : 0.0f;
     };
     const auto* visual = entryAt(input.presentation.movables(), index);
     if (!visual) return floats(input.state, input.state.movables[index].cell);
@@ -170,21 +169,16 @@ float lilyPadFloatingAmount(const Input& input, std::size_t index)
 float riderElevationOffset(const Input& input, const EntityVisual& motion)
 {
     const auto offsetFor = [&](bool end) {
-        GridPosition3 cell = motionEndpointCell(motion, end);
+        const GridPosition3 cell = motionEndpointCell(motion, end);
         // Walking on and off the shallow platform blends the height of its
         // deck. During the ride both motion endpoints share the lift's cell.
         for (const auto& lift : input.presentation.elevators()) {
             if (motionEndpointCell(lift, end) == cell) return config::elevatorPlatformHeight;
         }
-        float offset = 0.0f;
-        while (const auto index = supportingLilyPad(input, cell, end)) {
-            const auto* pad = entryAt(input.presentation.movables(), *index);
-            if (!pad) break;
-            offset += lilyPadRideOffset(xy(pad->renderPosition),
-                lilyPadFloatingAmount(input, *index), input.presentation.worldAnimationTimeSeconds());
-            cell = motionEndpointCell(*pad, end);
-        }
-        return offset;
+        const auto index = supportingLilyPad(input, cell, end);
+        const auto* pad = index ? entryAt(input.presentation.movables(), *index) : nullptr;
+        return pad ? lilyPadRideOffset(xy(pad->renderPosition), lilyPadFloatingAmount(input, *index),
+            input.presentation.worldAnimationTimeSeconds()) : 0.0f;
     };
     const float start = offsetFor(false);
     const float end = offsetFor(true);
@@ -192,11 +186,8 @@ float riderElevationOffset(const Input& input, const EntityVisual& motion)
     if (!motion.moving || std::abs(end - start) <= 0.0001f) {
         return lerp(start, end, progress);
     }
-    // Boarding may step up one logical cell even though the thin leaf is
-    // just below the bank. Blend the actual support heights so the grid's
-    // horizontal-then-vertical track cannot dip the rider under water.
-    // Boarding can also be a stone's arced hop. Keep only its authored
-    // lift while collapsing the leaf's extra logical layer to its surface.
+    // The thin leaf lies just below the bank, and boarding it can be the arced hop
+    // of a stone. Blend the heights of what holds it, with the lift of that arc.
     const float arcLift = 4.0f * motion.arcHeight * progress * (1.0f - progress);
     return lerp(motion.animationStart.z + start, motion.animationEnd.z + end, progress) -
         motion.renderPosition.z + arcLift;
@@ -320,7 +311,7 @@ RenderTile sunkenMovableTile(const Input& input, std::size_t index)
         tile.animationInstanceId = tile.renderableId;
         tile.animationTimeSeconds = visual ? visual->robotDriveTimeSeconds : 0.0f;
     }
-    aimEmitterUp(tile, movable.type);
+    aimEmitterVertically(tile, movable.type);
     return tile;
 }
 
@@ -694,7 +685,7 @@ void appendWaterAndLadders(RenderFrameData& frame, const Input& input)
     const auto surfaceTileAt = [&](GridPosition3 cell) {
         const TileType tile = boardTileAt(cell);
         return tileTypeIsWaterStream(tile) &&
-                !rules::isUnfilledWater(puzzle, input.state, { cell.x, cell.y, cell.z + 1 })
+                !rules::isOpenWater(puzzle, input.state, { cell.x, cell.y, cell.z + 1 })
             ? TileType::Water : tile;
     };
     puzzle.forEachCell([&](GridPosition3 cell) {
@@ -1018,6 +1009,64 @@ RenderTile actorTile(const Input& input, GridPosition3 cell, const ActorVisual& 
     return tile;
 }
 
+// The turn from standing upright, with this heading, to the image of that in the
+// mirrors. An image has its left and right exchanged, which no turn does, so
+// this has the heading and the head of the image and leaves its sides.
+Quat overturnedBy(const rules::ReflectedAxes& axes, float yaw)
+{
+    const auto image = [&](Vec3 v) {
+        return toVec3(axes[0]) * v.x + toVec3(axes[1]) * v.y + toVec3(axes[2]) * v.z;
+    };
+    const Vec3 heading { -std::sin(yaw), std::cos(yaw), 0.0f };
+    const Vec3 ahead = image(heading);
+    const Vec3 up = toVec3(axes[2]);
+    return quatFromAxes(cross(ahead, up), ahead, up) *
+        conjugate(quatFromAxisAngle({ 0.0f, 0.0f, 1.0f }, yaw));
+}
+
+float drawnYaw(const RenderTile& tile)
+{
+    return static_cast<float>(tile.modelRotationQuarterTurns) * quarterTurnRadians +
+        tile.modelRotationOffsetRadians;
+}
+
+// Turns a finished tile about the middle of its cell.
+void turnTile(RenderTile& tile, Quat turn)
+{
+    const Vec3 middle { tile.position.x + tile.size.x * 0.5f, tile.position.y + tile.size.y * 0.5f,
+        tile.baseElevation + 0.5f };
+    const Vec3 base { middle.x, middle.y, tile.baseElevation };
+    const Quat yaw = quatFromAxisAngle({ 0.0f, 0.0f, 1.0f }, drawnYaw(tile));
+    // A lamp that shines up has a transform of its own already.
+    const Quat own = tile.modelTransform ? quatFromEulerXyz(tile.modelTransform->rotationRadians) : yaw;
+    const Vec3 pivot = tile.modelTransform ? tile.modelTransform->pivot : Vec3 { 0.5f, 0.5f, 0.0f };
+    const Vec3 at = tile.modelTransform ? tile.modelTransform->translation : base;
+    tile.modelTransform = RenderFrameData::ModelTransform {
+        .translation = middle + rotate(turn, at - middle),
+        .rotationRadians = eulerXyzFromQuat(turn * own),
+        .scale = { tile.size.x, tile.size.y, tile.height },
+        .pivot = pivot,
+    };
+}
+
+// Lays down what a mirror has put on its side, as far as it has not got up yet.
+void layDown(RenderTile& tile, const EntityVisual& motion, bool turnsWithImage)
+{
+    if (!motion.overturned) return;
+    const auto& axes = motion.overturned->axes;
+    float yaw = drawnYaw(tile);
+    if (turnsWithImage) {
+        // A unit faces the way of its image, unless that is up or down. These
+        // axes only swap and flip, so the way back is the transpose.
+        const Vec3 now { -std::sin(yaw), std::cos(yaw), 0.0f };
+        const Vec3 before { dot(toVec3(axes[0]), now), dot(toVec3(axes[1]), now), dot(toVec3(axes[2]), now) };
+        if (std::abs(before.z) < 0.01f) yaw = std::atan2(-before.x, before.y);
+    }
+    const Quat lying = overturnedBy(axes, yaw) *
+        quatFromAxisAngle({ 0.0f, 0.0f, 1.0f }, yaw - drawnYaw(tile));
+    turnTile(tile, slerp(lying, quatIdentity, motion.overturned->risen()));
+}
+
 // Scales a unit's tile and stands it on what carries it.
 void placeUnit(RenderTile& tile, const Input& input, TileType type, const EntityVisual& motion)
 {
@@ -1074,6 +1123,7 @@ void appendHeroes(RenderFrameData& frame, const Input& input, float turnProgress
         tile.modelRotationOffsetRadians =
             input.presentation.shoveFacingOffsetRadians(motion.target.id) + unfinishedTurn;
         placeUnit(tile, input, TileType::Player, motion);
+        layDown(tile, motion, true);
         frame.tiles.push_back(tile);
     }
 }
@@ -1099,6 +1149,7 @@ void appendEnemies(RenderFrameData& frame, const Input& input, float turnProgres
             ? static_cast<float>(projected->quarterTurns) * quarterTurnRadians + *carried
             : yawRadians(visual.orientation);
         placeUnit(tile, input, TileType::Enemy, visual.motion);
+        layDown(tile, visual.motion, false);
         frame.tiles.push_back(tile);
     }
 }
@@ -1178,8 +1229,9 @@ void appendMovables(RenderFrameData& frame, const Input& input, float turnProgre
             applyLilyPadVisual(tile, input.presentation.worldAnimationTimeSeconds(),
                 lilyPadFloatingAmount(input, index));
         }
-        aimEmitterUp(tile, movable.type);
-        tile.baseElevation += riderElevationOffset(input, visual);
+        aimEmitterVertically(tile, movable.type);
+        if (movable.type != TileType::LilyPad) tile.baseElevation += riderElevationOffset(input, visual);
+        layDown(tile, visual, true);
         if (const std::optional<Vec3> linkColor = input.puzzle.movableLinkColor(index)) {
             appendLinkedObjectAura(frame, tile, *linkColor);
         }
@@ -1333,9 +1385,25 @@ void appendMirrorBeamRibbons(RenderFrameData& frame, const MirrorBeam& beam, flo
     });
 }
 
-void appendMirrorBeams(RenderFrameData& frame, const FrameArray<MirrorBeam>& beams, Vec4 halo, Vec4 core)
+// What goes from mirror to mirror under water is drawn on its surface, as the water
+// would hide it.
+Vec3 onWater(const Puzzle& puzzle, Vec3 point)
 {
-    for (const MirrorBeam& beam : beams) {
+    const auto near = [](float value) { return static_cast<int>(std::lround(value)); };
+    const GridPosition3 cell { near(point.x), near(point.y), near(point.z) };
+    if (!puzzle.inBounds(cell) || !tileTypeIsWater(puzzle.tileAt(cell))) return point;
+    constexpr float overTheSurface = 0.05f;
+    point.z = static_cast<float>(cell.z) + 1.0f - config::waterDepthBelowGround + overTheSurface -
+        config::mirrorBeamElevation;
+    return point;
+}
+
+void appendMirrorBeams(RenderFrameData& frame, const Puzzle& puzzle, const FrameArray<MirrorBeam>& beams,
+    Vec4 halo, Vec4 core)
+{
+    for (MirrorBeam beam : beams) {
+        beam.from = onWater(puzzle, beam.from);
+        beam.to = onWater(puzzle, beam.to);
         appendMirrorBeamRibbons(frame, beam, config::mirrorBeamHaloWidth, halo);
         appendMirrorBeamRibbons(frame, beam, config::mirrorBeamCoreWidth, core);
     }
@@ -1439,7 +1507,11 @@ void appendMirrorGhost(RenderFrameData& frame, const Input& input, const MirrorP
             preview.enemy ? preview.enemy->clipTimeSeconds : 0.0f);
     } else {
         ghost.model = input.manifest.modelForTile(type);
-        ghost.modelRotationQuarterTurns = movableModelQuarterTurns(state.movables[entity.movableIndex]);
+        // It faces the way of its image. A refused one never got that far.
+        const auto* image = &result != &state ? entryAt(result.movables, entity.resultIndex) : nullptr;
+        ghost.modelRotationQuarterTurns = movableModelQuarterTurns(
+            image && image->type == type ? *image : state.movables[entity.movableIndex]);
+        ghost.modelRotationOffsetRadians = config::mirrorModelRotationOffset(type);
         if (tileTypeIsRobot(type)) {
             ghost.animation = robotDriveAnimation(input.manifest);
             ghost.animationInstanceId = mirrorGhostAnimationInstance(
@@ -1450,33 +1522,17 @@ void appendMirrorGhost(RenderFrameData& frame, const Input& input, const MirrorP
     }
     applyTileScale(ghost, input.settings.tileScale(type));
 
-    // A ghost over a lily pad floats with it, and a reflected pad floats itself.
-    const auto supportedPose = [&](const GameState& board, GridPosition3 destination) {
-        RenderTile pose = ghost;
-        pose.cell = destination;
-        pose.position = toVec2(destination);
-        pose.baseElevation = 0.0f;
-        applyEditorLilyPadSupport(pose, type, [&](GridPosition3 cell) {
-            if (const auto unit = rules::liveUnitAt(board, cell)) {
-                return unit->kind == EntityKind::Player ? TileType::Player
-                    : unit->kind == EntityKind::Enemy ? TileType::Enemy : board.movables[unit->index].type;
-            }
-            if (!input.puzzle.inBounds(cell)) return TileType::Air;
-            const TileType tile = input.puzzle.tileAt(cell);
-            // A filled water cell presents a dry support surface.
-            return tileTypeIsWater(tile) &&
-                    !rules::isUnfilledWater(input.puzzle, board, { cell.x, cell.y, cell.z + 1 })
-                ? TileType::Ground : tile;
-        }, input.presentation.worldAnimationTimeSeconds());
-        return pose;
+    // A ghost over a lily pad floats with it.
+    const auto liftedBy = [&](const GameState& board, GridPosition3 cell) {
+        while (!rules::lilyPadAt(board, cell)) {
+            if (--cell.z < 0 || !rules::liveUnitAt(board, cell)) return 0.0f;
+        }
+        return lilyPadRideOffset(toVec2(cell), 1.0f, input.presentation.worldAnimationTimeSeconds());
     };
-    const RenderTile from = supportedPose(result, entity.destination);
-    const RenderTile to = preview.follows && resultAfter
-        ? supportedPose(*resultAfter, preview.after->destination) : from;
-    ghost.baseElevation += lerp(from.baseElevation, to.baseElevation, preview.progress);
-    ghost.modelRotationOffsetRadians =
-        lerp(from.modelRotationOffsetRadians, to.modelRotationOffsetRadians, preview.progress);
-    ghost.pickHeight = from.pickHeight;
+    const float from = liftedBy(result, entity.destination);
+    ghost.baseElevation += lerp(from, preview.follows && resultAfter
+        ? liftedBy(*resultAfter, preview.after->destination) : from, preview.progress);
+    if (nearest.overturned()) turnTile(ghost, overturnedBy(nearest.axes, drawnYaw(ghost)));
     frame.tiles.push_back(ghost);
 }
 
@@ -1559,7 +1615,7 @@ void appendValidMirrorPreview(RenderFrameData& frame, const Input& input,
                 activationAfter ? &activationAfter->after : nullptr, config::mirrorGhostColor);
         }
     }
-    appendMirrorBeams(frame, beams, config::mirrorBeamHaloColor, config::mirrorBeamCoreColor);
+    appendMirrorBeams(frame, input.puzzle, beams, config::mirrorBeamHaloColor, config::mirrorBeamCoreColor);
 }
 
 // The route of a refused reflection only moves at its two ends.
@@ -1611,7 +1667,7 @@ void appendInvalidMirrorPreview(RenderFrameData& frame, const Input& input,
             addBeam(beams, beam);
         }
     }
-    appendMirrorBeams(frame, beams, config::mirrorInvalidBeamHaloColor, config::mirrorInvalidBeamCoreColor);
+    appendMirrorBeams(frame, input.puzzle, beams, config::mirrorInvalidBeamHaloColor, config::mirrorInvalidBeamCoreColor);
     for (const MirrorEntity& entity : refused.entities) {
         MirrorPreview preview = previewOf(input, entity, refusedAfter.entities);
         preview.progress = preview.motion ? motionProgress(*preview.motion) : progress;

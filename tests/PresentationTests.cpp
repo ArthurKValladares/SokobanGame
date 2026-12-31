@@ -14,6 +14,7 @@
 #include "engine/LinkColors.hpp"
 #include "engine/MinecartGateVisuals.hpp"
 #include "engine/MoodLibrary.hpp"
+#include "engine/GameplayConfig.hpp"
 #include "engine/GameplayLoop.hpp"
 #include "engine/GameplayPresentation.hpp"
 #include "engine/ParticleConfig.hpp"
@@ -5980,7 +5981,7 @@ void testWaterStreamsAndFloatingLilyPadPresentation()
 
     const auto padTile = [](const RenderFrameData& rendered) {
         return std::ranges::find_if(rendered.tiles, [](const auto& tile) {
-            return tile.cell.z == 1 && tile.cell.x == 0 && !tile.pickOnly;
+            return tile.cell.z == 1 && tile.cell.x == 0 && !tile.pickOnly && !tile.isPrimaryPlayer;
         });
     };
     const auto heroTile = [](const RenderFrameData& rendered) {
@@ -6033,10 +6034,10 @@ void testWaterStreamsAndFloatingLilyPadPresentation()
     for (const auto faceIndex : scene.pickFaceIndices) {
         const auto& face = scene.isoFaces[faceIndex];
         if (face.cell != GridPosition3 { 0, 0, 1 }) continue;
-        foundLeafPickFace = true;
-        for (const auto point : face.worldVertices) {
-            CHECK(point.z <= pad->baseElevation + config::lilyPadPickHeight + 0.0001f);
-        }
+        // The hero on it is in the same cell.
+        foundLeafPickFace |= std::ranges::all_of(face.worldVertices, [&](const auto& point) {
+            return point.z <= pad->baseElevation + config::lilyPadPickHeight + 0.0001f;
+        });
     }
     CHECK(foundLeafPickFace);
     const auto padTransform = IsoScenePreparer::modelTransformPoints(*pad);
@@ -6046,62 +6047,12 @@ void testWaterStreamsAndFloatingLilyPadPresentation()
             face.streamDirection == 2;
     }));
 
-    // Every thin pad in a support chain collapses its own logical height.
-    // Both leaves and the hero must retain contact while the bottom leaf bobs.
-    const Puzzle stackedPuzzle = Puzzle::loadFromLayers({
-        { "WW" }, { "$ " }, { "$ " }, { "C " },
-    }, "stacked floating lily pads");
-    const GameState stacked = rules::initialState(stackedPuzzle);
-    GameplayPresentation stackedPresentation;
-    stackedPresentation.resetEntities(stacked);
-    stackedPresentation.advanceClocks(0.6f, false);
-    const auto checkStackContact = [](const RenderFrameData& rendered) {
-        const auto atLayer = [&](int z) {
-            return std::ranges::find_if(rendered.tiles, [&](const auto& tile) {
-                return tile.cell.x == 0 && tile.cell.z == z && !tile.pickOnly &&
-                    !tile.isEditorPreview;
-            });
-        };
-        const auto lower = atLayer(1);
-        const auto upper = atLayer(2);
-        const auto rider = atLayer(3);
-        CHECK(lower != rendered.tiles.end() && upper != rendered.tiles.end() &&
-            rider != rendered.tiles.end());
-        if (lower != rendered.tiles.end() && upper != rendered.tiles.end() &&
-            rider != rendered.tiles.end()) {
-            CHECK(near(upper->baseElevation - lower->baseElevation, config::lilyPadRideHeight));
-            CHECK(near(rider->baseElevation - upper->baseElevation, config::lilyPadRideHeight));
-        }
-    };
-    checkStackContact(RenderFrameBuilder::buildGameplay({
-        .manifest = testManifest(), .puzzle = stackedPuzzle, .state = stacked,
-        .projectedState = stacked, .presentation = stackedPresentation, .settings = {},
-    }));
-    PuzzleEditor stackedEditor;
-    TemporaryEditorProject stackedProject;
-    const auto stackedPath = stackedProject.source / "stacked.scr";
-    {
-        // Existing puzzles and gameplay can contain stacked leaves even
-        // though new editor placements require direct water support.
-        std::ofstream output(stackedPath);
-        for (const auto& line : Puzzle::serializeLayerRows({
-                { "WW" }, { "$ " }, { "$ " }, { "C " },
-            })) {
-            output << line << '\n';
-        }
-    }
-    CHECK(stackedEditor.loadDocument(stackedPath, false));
-    checkStackContact(RenderFrameBuilder::buildEditor({
-        .manifest = testManifest(), .editor = stackedEditor, .settings = {},
-        .worldAnimationTimeSeconds = 0.6f,
-    }));
-
     const Puzzle bankPuzzle = Puzzle::loadFromLayers({
         { ".W" }, { "C$" }, { "  " },
     }, "lily pad boarding height");
     const GameState bank = rules::initialState(bankPuzzle);
     GameState boarded = bank;
-    boarded.players[0].cell = { 1, 0, 2 };
+    boarded.players[0].cell = { 1, 0, 1 };
     GameplayPresentation bankPresentation;
     bankPresentation.resetEntities(bank);
     GameplaySession::Action boarding { .before = bank, .after = boarded, .durationSeconds = 1.0f };
@@ -6335,14 +6286,14 @@ void testForcePushPresentationKeepsTheCasterStationary()
     const auto undo = plans::inverted(action);
     CHECK(undo.presentation == action.presentation);
 
-    // A hero standing on the block travels through the same discontinuity,
-    // rather than walking over the wall while its support phases beneath it.
-    before.players.push_back({ .id = 50, .cell = { 1, 0, 2 },
+    // A hero in the block's place jumps the wall the same way, and does not walk.
+    before.movables[0].cell = { 5, 0, 1 };
+    before.players.push_back({ .id = 50, .cell = { 1, 0, 1 },
         .character = CharacterType::Rogue, .controller = 50 });
-    const auto withRider = rules::previewActivation(puzzleBoard, before);
-    CHECK(withRider.has_value());
-    if (!withRider) return;
-    auto ride = plans::fromMirrorPreview(before, *withRider);
+    const auto withHero = rules::previewActivation(puzzleBoard, before);
+    CHECK(withHero.has_value());
+    if (!withHero) return;
+    auto ride = plans::fromMirrorPreview(before, *withHero);
     presentation.resetEntities(before);
     ride.presentation = presentation.buildActionPresentation(ride, &puzzleBoard);
     CHECK(std::ranges::any_of(ride.presentation.motions, [](const auto& motion) {
@@ -6388,7 +6339,9 @@ void testRotatorTurnsBothEmittersAndTheirRidersTogether()
                 if (tile == frame.tiles.end()) continue;
                 // South to west is a quarter turn. East to west and the
                 // rock above it take the same half turn, even in mid-jump.
-                const float angle = unit.type == TileType::BeamEmitterBlueSouth ? pi * 0.25f : pi * 0.5f;
+                // Force Push takes the emitter from under the rock, which then stays as it is.
+                const float angle = unit.type == TileType::BeamEmitterBlueSouth ? pi * 0.25f
+                    : forcePush && unit.type == TileType::Rock ? 0.0f : pi * 0.5f;
                 CHECK(near(tile->modelRotationOffsetRadians, sign * angle));
             }
             BeamEffectSystem beams;
@@ -7059,9 +7012,9 @@ GameplaySession::Action roundRockSkipTimeline(std::size_t hops, float hopSeconds
     return action;
 }
 
-void testRoundRockSkipsArcAndLilyPadRidesTakeFourTimesAsLong()
+void testRoundRockSkipsArcAndLilyPadRidesTakeLonger()
 {
-    TEST("roundRockSkipsArcAndLilyPadRidesTakeFourTimesAsLong");
+    TEST("roundRockSkipsArcAndLilyPadRidesTakeLonger");
     const Puzzle puzzleBoard = Puzzle::loadFromLayers({ { ".WWWWW." }, { "C      " } },
         "round rock hop and ride timing");
     auto action = roundRockSkipTimeline(1, 0.25f);
@@ -7069,18 +7022,18 @@ void testRoundRockSkipsArcAndLilyPadRidesTakeFourTimesAsLong()
         .cell = { 3, 0, 1 } });
     action.after.movables.push_back(action.before.movables.back());
     GameState mounted = action.after;
-    mounted.movables[0].cell = { 3, 0, 2 };
+    mounted.movables[0].cell = { 3, 0, 1 };
     mounted.movables[0].sliding.reset();
     mounted.movables[1].sliding = MoveDirection::Right;
     GameState ridden = mounted;
     ridden.movables[0].cell.x = 4;
     ridden.movables[1].cell.x = 4;
     const auto durations = plans::legDurations(&puzzleBoard, action.before,
-        std::array { action.after, mounted, ridden }, 1.5f);
+        std::array { action.after, mounted, ridden }, 2.1f);
     CHECK(durations.size() == 3);
     CHECK(near(durations[0], 0.25f));
     CHECK(near(durations[1], 0.25f));
-    CHECK(near(durations[2], 1.0f));
+    CHECK(near(durations[2], 1.6f));
 
     GameplayPresentation presentation;
     presentation.resetEntities(action.before);
@@ -7102,10 +7055,10 @@ void testRoundRockSkipsArcAndLilyPadRidesTakeFourTimesAsLong()
         return motion.arcHeight == 0.0f;
     }));
     presentation.beginAction(ride, mounted);
-    presentation.seekAction(ride, 0.5f);
+    presentation.seekAction(ride, 0.8f);
     CHECK(near(presentation.movables()[0].renderPosition.x, 3.5f));
     CHECK(near(presentation.movables()[1].renderPosition.x, 3.5f));
-    CHECK(near(presentation.movables()[0].renderPosition.z, 2.0f));
+    CHECK(near(presentation.movables()[0].renderPosition.z, 1.0f));
     presentation.scheduleRoundRockSkips(puzzleBoard, ride, 1.0f);
     RenderFrameData frame;
     presentation.appendWaterRippleRenderData(frame);
@@ -7117,13 +7070,13 @@ void testRoundRockRenderedChainUsesEachHopsLilyPadSupport()
     TEST("roundRockRenderedChainUsesEachHopsLilyPadSupport");
     const Puzzle puzzleBoard = Puzzle::loadFromLayers({ { ".WWWW." }, { "C     " } },
         "round rock rendered pickup chain");
-    auto action = roundRockSkipTimeline(1, 1.5f);
+    auto action = roundRockSkipTimeline(1, 2.1f);
     action.before.movables.push_back({ .id = 8, .type = TileType::LilyPad,
         .cell = { 3, 0, 1 } });
     GameState skipped = action.before;
     skipped.movables[0].cell.x = 2;
     GameState mounted = skipped;
-    mounted.movables[0].cell = { 3, 0, 2 };
+    mounted.movables[0].cell = { 3, 0, 1 };
     mounted.movables[0].sliding.reset();
     mounted.movables[1].sliding = MoveDirection::Right;
     GameState ridden = mounted;
@@ -7166,7 +7119,7 @@ void testRoundRockRenderedChainUsesEachHopsLilyPadSupport()
             pickupPad->baseElevation + config::lilyPadRideHeight, 0.5f);
         CHECK(near(pickupRock->baseElevation, linearBoardingHeight + 0.16f));
     }
-    for (float seconds : { 0.75f, 1.0f, 1.5f }) {
+    for (float seconds : { 0.75f, 1.3f, 2.1f }) {
         const auto frame = frameAt(seconds);
         const auto rock = tileFor(frame, 7);
         const auto pad = tileFor(frame, 8);
@@ -7180,9 +7133,9 @@ void testRoundRockRenderedChainUsesEachHopsLilyPadSupport()
     }
 }
 
-void testConcurrentRoundRockSkipKeepsFourTimesThePadRideSpeed()
+void testConcurrentRoundRockSkipKeepsItsOwnSpeedBesideAPad()
 {
-    TEST("concurrentRoundRockSkipKeepsFourTimesThePadRideSpeed");
+    TEST("concurrentRoundRockSkipKeepsItsOwnSpeedBesideAPad");
     const Puzzle puzzleBoard = Puzzle::loadFromLayers({ { ".WWW.", ".WWW." },
         { "C    ", "     " } }, "parallel round rock skip and ride");
     GameState before = stateWithPlayer({ 0, 0, 1 });
@@ -7191,7 +7144,7 @@ void testConcurrentRoundRockSkipKeepsFourTimesThePadRideSpeed()
           .sliding = MoveDirection::Right },
         { .id = 8, .type = TileType::LilyPad, .cell = { 1, 1, 1 },
           .sliding = MoveDirection::Right },
-        { .id = 9, .type = TileType::RoundRock, .cell = { 1, 1, 2 } },
+        { .id = 9, .type = TileType::RoundRock, .cell = { 1, 1, 1 } },
     };
     GameState first = before;
     for (auto& movable : first.movables) ++movable.cell.x;
@@ -7203,11 +7156,13 @@ void testConcurrentRoundRockSkipKeepsFourTimesThePadRideSpeed()
     presentation.resetEntities(before);
     action.presentation = presentation.buildActionPresentation(action,
         std::vector<GameState> { first, after }, &puzzleBoard);
+    // The pads take a second for a tile here, and the stone half a step.
+    constexpr float hopSeconds = 0.5f / config::lilyPadMovementDurationMultiplier;
     std::size_t freeTracks = 0;
     for (const auto& motion : action.presentation.motions) {
         if (motion.target != EntityTarget { EntityKind::Movable, 7 }) continue;
-        CHECK(near(motion.startSeconds, 0.25f * static_cast<float>(freeTracks)));
-        CHECK(near(motion.durationSeconds, 0.25f));
+        CHECK(near(motion.startSeconds, hopSeconds * static_cast<float>(freeTracks)));
+        CHECK(near(motion.durationSeconds, hopSeconds));
         CHECK(motion.arcHeight > 0.0f);
         ++freeTracks;
     }
@@ -7226,20 +7181,20 @@ void testConcurrentRoundRockSkipKeepsFourTimesThePadRideSpeed()
             return tile.renderableId == id && !tile.pickOnly && !tile.isEditorPreview;
         });
     };
-    for (const float seconds : { 0.125f, 0.25f, 0.5f, 0.75f, 1.5f }) {
+    for (const float seconds : { hopSeconds * 0.5f, 0.25f, 0.5f, 0.75f, 1.5f }) {
         const auto frame = frameAt(seconds);
         const auto free = tileFor(frame, 7);
         const auto pad = tileFor(frame, 8);
         const auto rider = tileFor(frame, 9);
         CHECK(free != frame.tiles.end() && pad != frame.tiles.end() && rider != frame.tiles.end());
         if (free == frame.tiles.end() || pad == frame.tiles.end() || rider == frame.tiles.end()) continue;
-        CHECK(near(free->position.x, 1.0f + std::min(seconds * 4.0f, 2.0f)));
+        CHECK(near(free->position.x, 1.0f + std::min(seconds / hopSeconds, 2.0f)));
         CHECK(near(pad->position.x, 1.0f + seconds));
         CHECK(near(rider->position.x, pad->position.x));
         CHECK(near(rider->baseElevation - pad->baseElevation, config::lilyPadRideHeight));
         CHECK(std::abs(pad->baseElevation - 0.82f) < 0.015f);
         CHECK(free->baseElevation >= 1.0f);
-        if (seconds == 0.125f) CHECK(near(free->baseElevation, 1.16f));
+        if (seconds == hopSeconds * 0.5f) CHECK(near(free->baseElevation, 1.16f));
     }
 }
 
@@ -9986,9 +9941,9 @@ int main()
     testPushedActorsFallThroughTheBoardAndReappearOnUndo();
     testWaterRipplesFollowPlayerAndEnemySurfaceContact();
     testWaterRippleScheduleHasAFixedBudget();
-    testRoundRockSkipsArcAndLilyPadRidesTakeFourTimesAsLong();
+    testRoundRockSkipsArcAndLilyPadRidesTakeLonger();
     testRoundRockRenderedChainUsesEachHopsLilyPadSupport();
-    testConcurrentRoundRockSkipKeepsFourTimesThePadRideSpeed();
+    testConcurrentRoundRockSkipKeepsItsOwnSpeedBesideAPad();
     testRoundRockImpactRingsFollowContactsAndClearWithReset();
     testLongRoundRockSkipRetainsItsEarliestPendingContacts();
     testRockScratchesClipPhysicalTracksToGround();

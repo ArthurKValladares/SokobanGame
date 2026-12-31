@@ -425,8 +425,7 @@ void testClosedPistonCircuitRecordsStrokesWithIdenticalWorldEndpoints()
     paint(definition, source, TileType::Air);
     for (const auto cell : { first, second, third }) paint(definition, cell, TileType::PressurePlate);
     // The authored hero starts on the last source. Initial device settlement
-    // pushes it Left onto the circuit entrance, giving a reachable facing
-    // without changing state or inventing checkpoint history in the test.
+    // pushes it onto the circuit entrance. It still looks down, as it did.
     paint(definition, third, TileType::Player);
     definition.plates.push_back({ .cell = third, .tile = TileType::PressurePlate });
     definition.pistons.front().pressurePlates = { first };
@@ -442,7 +441,7 @@ void testClosedPistonCircuitRecordsStrokesWithIdenticalWorldEndpoints()
     presentation.resetEntities(session.state());
     const auto ready = session.state();
     CHECK(ready.players.front().cell == hero);
-    CHECK(ready.players.front().facing == MoveDirection::Left);
+    CHECK(ready.players.front().facing == MoveDirection::Down);
     const auto historySize = session.snapshot().undoStack.size();
     const auto planned = plans::planPlayerStep(puzzle, ready, MoveDirection::Down, {}, 0.2f);
     CHECK(planned.has_value());

@@ -498,6 +498,14 @@ RenderAssetRequirements puzzleAssetRequirements(
             if (movable.type == TileType::Tree) requireTree();
             if (tileTypeIsBeamEmitter(movable.type)) {
                 requirements.requireModel(beamEmitterModel(manifest, movable.type, false));
+                // A Prism can give it these colors during play.
+                if (sokoban::contains(puzzle.powerups(), TileType::PowerupPrism, &Puzzle::Powerup::type)) {
+                    TileType painted = prismaticLamp(movable.type);
+                    for (; painted != movable.type; painted = prismaticLamp(painted)) {
+                        requirements.requireModel(manifest.modelForTile(painted));
+                        requirements.requireModel(beamEmitterModel(manifest, painted, false));
+                    }
+                }
             }
         }
     }

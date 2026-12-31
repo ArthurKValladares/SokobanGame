@@ -2007,6 +2007,7 @@ void testOrganicPropertyIdentifiesCharactersCrystalsAndTurrets()
     };
     for (const auto& definition : tileTypeDefinitions()) {
         const bool expected = tileTypeIsCrystalBeamEmitter(definition.type) ||
+            crystalMagicMirrorTiles.contains(definition.type) ||
             std::ranges::find(organicTypes, definition.type) != organicTypes.end();
         CHECK(tileTypeIsOrganic(definition.type) == expected);
         CHECK(tileTypeHasProperty(definition.type, TileProperty::Organic) == expected);

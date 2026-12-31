@@ -63,6 +63,12 @@ bool hasMagicMirror(const Puzzle& puzzle)
     return std::ranges::any_of(puzzle.movableTiles(), [](const auto& thing) { return tileTypeIsMagicMirror(thing.type); });
 }
 
+bool usesPowerups(const Puzzle& puzzle, const GameState::Player& hero)
+{
+    return std::ranges::any_of(powerupDefinitions,
+        [&](const auto& powerup) { return hasAbility(puzzle, hero, powerup.ability); });
+}
+
 // A hero uses some powers where it looks. It also turns what it carries on its
 // head, for which a thing that has a direction must first get up there.
 bool headingsMatterOn(const Puzzle& puzzle)
@@ -74,7 +80,7 @@ bool headingsMatterOn(const Puzzle& puzzle)
             return tileTypeIsVerticalMirror(thing.type);
         })) return true;
     const auto usesHeading = [&](const auto& hero) {
-        return hasAbility(puzzle, hero, CharacterAbility::ForcePush) || hasAbility(puzzle, hero, CharacterAbility::Rotator);
+        return usesPowerups(puzzle, hero);
     };
     if (std::ranges::any_of(rules::initialState(puzzle).players, usesHeading)) return true;
     int highest = std::numeric_limits<int>::min();
@@ -96,7 +102,7 @@ bool canActivateOtherwise(const Puzzle& puzzle)
             return tileTypeIsButton(plate) || tileTypeIsLever(plate);
         }) ||
         std::ranges::any_of(rules::initialState(puzzle).players, [&](const auto& hero) {
-            return hasAbility(puzzle, hero, CharacterAbility::ForcePush) || hasAbility(puzzle, hero, CharacterAbility::Rotator);
+            return usesPowerups(puzzle, hero);
         });
 }
 

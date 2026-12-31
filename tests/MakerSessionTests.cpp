@@ -2581,7 +2581,7 @@ void testInspectPlacedTileVariants()
     CHECK(maker.inspectTile(beam));
     CHECK(maker.tileProperties()->stack == (std::vector<TileType> {
         TileType::BeamEmitterGreenEast, TileType::PortalEast }));
-    CHECK(maker.tileProperties()->variants.size() == 60);
+    CHECK(maker.tileProperties()->variants.size() == 66);
     CHECK(!maker.setInspectedTileVariant(TileType::Rock));
     CHECK(!maker.setInspectedTileVariant(TileType::BeamEmitterGreenEast));
     CHECK(!maker.setInspectedTileRotation(1));

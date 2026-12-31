@@ -126,17 +126,23 @@ void traceEmitter(
         // No emitter is in its own light, also not one that light goes through.
         const MeetingResult result = cell == state.movables[emitter].cell
             ? MeetingResult { Meeting::Stopped, emitter } : meet(puzzle, state, cell, direction);
-        switch (result.meeting) {
-        case Meeting::Lit:
-        case Meeting::LitTerrain:
+        // A mirror in crystal is in the light that ends at its back, not in the light it turns.
+        const bool litMirror = result.meeting == Meeting::Stopped && result.movable &&
+            crystalMagicMirrorTiles.contains(state.movables[*result.movable].type);
+        if (litMirror || result.meeting == Meeting::Lit || result.meeting == Meeting::LitTerrain) {
             trace.cells.push_back({
                 .cell = cell,
                 .color = color,
                 .direction = direction,
                 // The run still being followed is the next one finished.
                 .segment = trace.segments.size(),
-                .terrain = result.meeting == Meeting::LitTerrain,
+                .terrain = result.meeting == Meeting::LitTerrain ||
+                    (litMirror && cellIsBeamTerrain(puzzle, state, cell)),
             });
+        }
+        switch (result.meeting) {
+        case Meeting::Lit:
+        case Meeting::LitTerrain:
             break;
         case Meeting::Turned:
             finish(cell, {}, BeamEnd::Mirror, result.movable);
@@ -220,7 +226,7 @@ void traceBeams(const Puzzle& puzzle, const GameState& state, BeamTrace& trace)
         }
         const auto direction = beamEmitterDirection(movable);
         traceEmitter(puzzle, state, index, *color,
-            direction ? LightDirection(*direction) : LightDirection(GridPosition3 { 0, 0, 1 }), trace);
+            direction ? LightDirection(*direction) : LightDirection(GridPosition3 { 0, 0, beamEmitterVertical(movable.type) }), trace);
     }
 }
 
@@ -380,6 +386,9 @@ std::optional<HeroMovementTarget> beamTeleportTarget(
         }
 
         const BeamSegment& terminal = trace.segments[lastRun];
+        // The back of a mirror in crystal is lit, but nobody else arrives there.
+        if (terminal.end == BeamEnd::Blocked && terminal.endMovable && index < lastCell &&
+            trace.cells[lastCell].cell == terminal.to) --lastCell;
         HeroMovementTarget candidate { .cell = from, .teleportBeam = BeamColor::Pink };
         std::size_t distance = forward ? lastCell - index : index - firstCell;
         if (forward && terminal.loops) {
@@ -447,7 +456,12 @@ bool beamAdmits(const BeamTrace& trace, GridPosition3 from, GridPosition3 to)
 {
     return beamLights(trace, from, BeamColor::Green) &&
         std::ranges::any_of(trace.cells, [&](const BeamCell& lit) {
-            return lit.color == BeamColor::Green && lit.terrain && lit.cell == to;
+            if (lit.color != BeamColor::Green) return false;
+            // What stops the light, a mirror in crystal, takes the light along.
+            const BeamSegment& run = trace.segments[lit.segment];
+            const bool ahead = lit.cell == from && run.end == BeamEnd::Blocked &&
+                run.endMovable && run.to == from && from + lit.direction.offset == to;
+            return ahead || (lit.terrain && lit.cell == to);
         });
 }
 
@@ -500,7 +514,7 @@ bool beamsChanged(
     return traceBeams(puzzle, before).cells != traceBeams(puzzle, after).cells;
 }
 
-std::vector<UnitAt> unitsLostInTerrain(const Puzzle& puzzle, const GameState& state)
+std::vector<UnitAt> unitsStuckInTerrain(const Puzzle& puzzle, const GameState& state)
 {
     std::vector<UnitAt> lost;
     std::optional<BeamTrace> trace;

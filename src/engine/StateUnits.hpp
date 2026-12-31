@@ -73,18 +73,39 @@ template <Unit T>
     }
 }
 
-// The first live unit of one kind in `cell`.
+// A lily pad is a thin floor on the water. It shares its cell with what stands on it,
+// and is in nobody's way.
+template <Unit T>
+[[nodiscard]] constexpr bool isThinFloor(const T& unit)
+{
+    if constexpr (requires { unit.type; }) return unit.type == TileType::LilyPad;
+    else return false;
+}
+
+// The first live unit of one kind that fills `cell`.
 template <Unit T>
 [[nodiscard]] std::optional<std::size_t> liveIndexAt(
     const std::vector<T>& units, GridPosition3 cell,
     std::optional<std::size_t> ignored = std::nullopt)
 {
     for (std::size_t i = 0; i < units.size(); ++i) {
-        if (i != ignored && units[i].cell == cell && isLive(units[i])) {
+        if (i != ignored && units[i].cell == cell && isLive(units[i]) && !isThinFloor(units[i])) {
             return i;
         }
     }
     return std::nullopt;
+}
+
+// What takes a unit along from below: a belt, or for a pad the current it floats on.
+template <Unit T>
+[[nodiscard]] std::optional<MoveDirection> beltUnder(
+    const Puzzle& puzzle, const GameState& state, const T& unit)
+{
+    if (isThinFloor(unit) && isOpenWater(puzzle, state, unit.cell) &&
+        !conveyorDirectionForTile(puzzle.tileAt(unit.cell))) {
+        return waterStreamDirectionAt(puzzle, unit.cell);
+    }
+    return conveyorDirectionAt(puzzle, state, unit.cell);
 }
 
 // A unit by its place in the state.

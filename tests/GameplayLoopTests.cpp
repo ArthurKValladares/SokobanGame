@@ -153,9 +153,9 @@ void testRobotHalfSpeedAndFreeDwellFollowSimulationTime()
     CHECK(presentation.movables()[0].robotDriveSamples.size() <= 1);
 }
 
-void testWaterStreamCarriesPadAndRiderAtHalfSpeedWhileBeltsKeepTheirSpeed()
+void testWaterStreamCarriesPadAndRiderWhileBeltsKeepTheirSpeed()
 {
-    TEST("waterStreamCarriesPadAndRiderAtHalfSpeedWhileBeltsKeepTheirSpeed");
+    TEST("waterStreamCarriesPadAndRiderWhileBeltsKeepTheirSpeed");
     const Puzzle puzzle = makePuzzle({
         { "W\"WWW", "....." },
         { " $   ", "R>   " },
@@ -173,25 +173,25 @@ void testWaterStreamCarriesPadAndRiderAtHalfSpeedWhileBeltsKeepTheirSpeed()
 
     (void)GameplayLoop::update(puzzle, session, presentation, {}, 0.125f, true);
     CHECK(session.state().movables[0].cell == GridPosition3({ 1, 0, 1 }));
-    CHECK(session.state().players[0].cell == GridPosition3({ 1, 0, 2 }));
-    CHECK(std::abs(presentation.movables()[0].renderPosition.x - 1.5f) < 0.0001f);
-    CHECK(std::abs(presentation.players()[0].motion.renderPosition.x - 1.5f) < 0.0001f);
+    CHECK(session.state().players[0].cell == GridPosition3({ 1, 0, 1 }));
+    CHECK(std::abs(presentation.movables()[0].renderPosition.x - 1.3125f) < 0.0001f);
+    CHECK(std::abs(presentation.players()[0].motion.renderPosition.x - 1.3125f) < 0.0001f);
     CHECK(session.state().movables[1].cell == GridPosition3({ 2, 1, 1 }));
     CHECK(std::abs(presentation.movables()[1].renderPosition.x - 2.0f) < 0.0001f);
     CHECK(session.inFlight().size() == 1);
 
-    (void)GameplayLoop::update(puzzle, session, presentation, {}, 0.125f, true);
+    (void)GameplayLoop::update(puzzle, session, presentation, {}, 0.3f, true);
     CHECK(session.state().movables[0].cell == GridPosition3({ 2, 0, 1 }));
-    CHECK(session.state().players[0].cell == GridPosition3({ 2, 0, 2 }));
+    CHECK(session.state().players[0].cell == GridPosition3({ 2, 0, 1 }));
     CHECK(std::abs(presentation.movables()[0].renderPosition.x - 2.0f) < 0.0001f);
     CHECK(std::abs(presentation.players()[0].motion.renderPosition.x - 2.0f) < 0.0001f);
     CHECK(!session.moving());
     CHECK(session.playerMoveCount() == 0);
 }
 
-void testWaterStreamCornersKeepHalfSpeedThroughLongFrameCatchUp()
+void testWaterStreamCornersKeepTheirSpeedThroughLongFrameCatchUp()
 {
-    TEST("waterStreamCornersKeepHalfSpeedThroughLongFrameCatchUp");
+    TEST("waterStreamCornersKeepTheirSpeedThroughLongFrameCatchUp");
     const Puzzle puzzle = makePuzzle({
         { "W\",WW", "WW,WW", "WWWWW" },
         { " $   ", "     ", "     " },
@@ -209,13 +209,13 @@ void testWaterStreamCornersKeepHalfSpeedThroughLongFrameCatchUp()
     catchUpPresentation.resetEntities(catchUp.state());
 
     for (int frame = 0; frame < 5; ++frame) {
-        (void)GameplayLoop::update(puzzle, split, splitPresentation, {}, 0.125f, true);
+        (void)GameplayLoop::update(puzzle, split, splitPresentation, {}, 0.2f, true);
     }
-    (void)GameplayLoop::update(puzzle, catchUp, catchUpPresentation, {}, 0.625f, true);
+    (void)GameplayLoop::update(puzzle, catchUp, catchUpPresentation, {}, 1.0f, true);
     // Two stream tiles have committed, and the third is halfway through.
     // A current changes direction on the corner without adding a pause.
     CHECK(split.state().movables[0].cell == GridPosition3({ 2, 1, 1 }));
-    CHECK(split.state().players[0].cell == GridPosition3({ 2, 1, 2 }));
+    CHECK(split.state().players[0].cell == GridPosition3({ 2, 1, 1 }));
     CHECK(std::abs(splitPresentation.movables()[0].renderPosition.x - 2.0f) < 0.0001f);
     CHECK(std::abs(splitPresentation.movables()[0].renderPosition.y - 1.5f) < 0.0001f);
     CHECK(std::abs(splitPresentation.players()[0].motion.renderPosition.y - 1.5f) < 0.0001f);
@@ -227,35 +227,13 @@ void testWaterStreamCornersKeepHalfSpeedThroughLongFrameCatchUp()
     CHECK(std::abs(catchUpPresentation.players()[0].motion.renderPosition.y -
         splitPresentation.players()[0].motion.renderPosition.y) < 0.0001f);
 
-    (void)GameplayLoop::update(puzzle, split, splitPresentation, {}, 0.125f, true);
-    (void)GameplayLoop::update(puzzle, catchUp, catchUpPresentation, {}, 0.125f, true);
+    (void)GameplayLoop::update(puzzle, split, splitPresentation, {}, 0.21f, true);
+    (void)GameplayLoop::update(puzzle, catchUp, catchUpPresentation, {}, 0.21f, true);
     CHECK(split.state().movables[0].cell == GridPosition3({ 2, 2, 1 }));
-    CHECK(split.state().players[0].cell == GridPosition3({ 2, 2, 2 }));
+    CHECK(split.state().players[0].cell == GridPosition3({ 2, 2, 1 }));
     CHECK(catchUp.state() == split.state());
     CHECK(!split.moving());
     CHECK(!catchUp.moving());
-}
-
-void testPushingALilyPadAndRiderKeepsTheOrdinaryStepSpeed()
-{
-    TEST("pushingALilyPadAndRiderKeepsTheOrdinaryStepSpeed");
-    const Puzzle puzzle = makePuzzle({ { "..WWW" }, { "C$   " }, { " C   " } });
-    GameplaySession session;
-    session.reset(puzzle);
-    session.setStepDurationSeconds(0.125f);
-    GameplayPresentation presentation;
-    presentation.resetEntities(session.state());
-
-    (void)GameplayLoop::update(puzzle, session, presentation,
-        { .right = { .pressed = true } }, 0.0625f, true);
-    CHECK(std::abs(presentation.movables()[0].renderPosition.x - 1.5f) < 0.0001f);
-    CHECK(std::abs(presentation.players()[1].motion.renderPosition.x - 1.5f) < 0.0001f);
-    (void)GameplayLoop::update(puzzle, session, presentation, {}, 0.0625f, true);
-    CHECK(session.state().movables[0].cell == GridPosition3({ 2, 0, 1 }));
-    CHECK(session.state().players[0].cell == GridPosition3({ 1, 0, 1 }));
-    CHECK(session.state().players[1].cell == GridPosition3({ 2, 0, 2 }));
-    CHECK(!session.moving());
-    CHECK(session.playerMoveCount() == 1);
 }
 
 void testOpposingDirectionsAreNeutral()
@@ -1914,7 +1892,7 @@ void testRoundRockDrivenPadsCoastSlowlyAndStayBeforeShore()
         session.setStepDurationSeconds(0.25f);
         GameplayPresentation presentation;
         presentation.resetEntities(session.state());
-        (void)GameplayLoop::update(puzzle, session, presentation, {}, 0.25f, true);
+        (void)GameplayLoop::update(puzzle, session, presentation, {}, 0.4f, true);
         CHECK(std::abs(presentation.movables()[0].renderPosition.x - 1.5f) < 0.0001f);
         if (rider == 1) {
             CHECK(std::abs(presentation.movables()[1].renderPosition.x - 1.5f) < 0.0001f);
@@ -1922,7 +1900,7 @@ void testRoundRockDrivenPadsCoastSlowlyAndStayBeforeShore()
         if (rider == 2) {
             CHECK(std::abs(presentation.players()[1].motion.renderPosition.x - 1.5f) < 0.0001f);
         }
-        (void)GameplayLoop::update(puzzle, session, presentation, {}, 0.25f, true);
+        (void)GameplayLoop::update(puzzle, session, presentation, {}, 0.4f, true);
         CHECK(std::abs(presentation.movables()[0].renderPosition.x - 2.0f) < 0.0001f);
         (void)GameplayLoop::update(puzzle, session, presentation, {}, 3.0f, true);
         CHECK(!session.moving());
@@ -1930,11 +1908,11 @@ void testRoundRockDrivenPadsCoastSlowlyAndStayBeforeShore()
         CHECK(!session.state().movables[0].sliding);
         CHECK(!session.state().movables[0].fallen);
         if (rider == 1) {
-            CHECK(session.state().movables[1].cell == GridPosition3({ 4, 0, 2 }));
+            CHECK(session.state().movables[1].cell == GridPosition3({ 4, 0, 1 }));
             CHECK(!session.state().movables[1].fallen);
         }
         if (rider == 2) {
-            CHECK(session.state().players[1].cell == GridPosition3({ 4, 0, 2 }));
+            CHECK(session.state().players[1].cell == GridPosition3({ 4, 0, 1 }));
             CHECK(!session.state().players[1].dead);
         }
     }
@@ -2219,9 +2197,8 @@ int main()
     testPortalCrossingsReachTheLivePresentation();
     testRobotCarriesHeroWithSmoothMotionAndFrameCatchUp();
     testRobotHalfSpeedAndFreeDwellFollowSimulationTime();
-    testWaterStreamCarriesPadAndRiderAtHalfSpeedWhileBeltsKeepTheirSpeed();
-    testWaterStreamCornersKeepHalfSpeedThroughLongFrameCatchUp();
-    testPushingALilyPadAndRiderKeepsTheOrdinaryStepSpeed();
+    testWaterStreamCarriesPadAndRiderWhileBeltsKeepTheirSpeed();
+    testWaterStreamCornersKeepTheirSpeedThroughLongFrameCatchUp();
     testOpposingDirectionsAreNeutral();
     testSimulationTimingClampsLongFrames();
     testSimulationTimingScalesOneSharedDelta();

@@ -783,9 +783,10 @@ void readBeam(const Json& record, BoardFile& file)
     const BeamColor color = named(record, "color", beamColorFromName);
     const std::string facing = record.value("facing", std::string());
     const bool crystal = record.value("crystal", false);
-    if (!facing.empty() && facing != "up") fail("A beam emitter's \"facing\" can only be \"up\"");
+    if (!facing.empty() && facing != "up" && facing != "down")
+        fail("A beam emitter's \"facing\" can only be \"up\" or \"down\"");
     file.pieces.push_back(
-        { cell(record), facing.empty() ? beamEmitterTile(color, 0, crystal) : beamEmitterUpTile(color, crystal),
+        { cell(record), facing.empty() ? beamEmitterTile(color, 0, crystal) : beamEmitterVerticalTile(color, facing == "up" ? 1 : -1, crystal),
             "beam emitter" });
 }
 
@@ -813,8 +814,10 @@ void readMirror(const Json& record, BoardFile& file)
         if (kind != "plain" && kind != "magic") fail("'kind' must be 'plain' or 'magic'");
         tile = facing == "up" ? TileType::PlainMirrorUpNorth : TileType::PlainMirrorDownNorth;
         if (kind == "magic") tile = magicMirrorTileFor(tile);
+    } else if (kind == "crystal") {
+        tile = TileType::CrystalMagicMirrorNorthWest;
     } else if (kind != "plain") {
-        fail("'kind' must be 'plain'");
+        fail("'kind' must be 'plain' or 'crystal'");
     }
     file.pieces.push_back({ cell(record), tile, "mirror" });
 }
@@ -900,7 +903,7 @@ char printedSymbol(TileType tile)
     } else if (tileTypeIsVerticalMirror(tile)) {
         // Of the four symbols, the one as many turns from the first.
         shown = rotateTileType(TileType::MagicMirrorNorthWest, static_cast<int>(*tileTypeQuarterTurns(tile)));
-    } else if (tileTypeIsPlainMirror(tile)) {
+    } else if (tileTypeIsPlainMirror(tile) || crystalMagicMirrorTiles.contains(tile)) {
         // A mirror without a record is the magic one that it always was.
         shown = magicMirrorTileFor(tile);
     } else if (tile == TileType::Crystal || tile == TileType::Gem || tile == TileType::Tree) {
@@ -944,7 +947,7 @@ PieceRecord pieceRecord(TileType tile, GridPosition3 cell, const std::vector<Puz
     if (tile == TileType::Tree) return { 4, line("tree", record) };
     if (const auto beam = beamColorForTile(tile)) {
         record["color"] = beamColorName(*beam);
-        if (beamEmitterShinesUp(tile)) record["facing"] = "up";
+        if (const int vertical = beamEmitterVertical(tile)) record["facing"] = vertical > 0 ? "up" : "down";
         if (tileTypeIsCrystalBeamEmitter(tile)) record["crystal"] = true;
         return { 5, line("beam", record) };
     }
@@ -955,8 +958,9 @@ PieceRecord pieceRecord(TileType tile, GridPosition3 cell, const std::vector<Puz
         record["direction"] = tile == TileType::PistonUp ? "up" : directionNames[*tileTypeQuarterTurns(tile)];
         return { 6, line("piston", record) };
     }
-    if (tileTypeIsPlainMirror(tile) || tileTypeIsVerticalMirror(tile)) {
-        record["kind"] = tileTypeIsPlainMirror(tile) ? "plain" : "magic";
+    const bool crystalMirror = crystalMagicMirrorTiles.contains(tile);
+    if (tileTypeIsPlainMirror(tile) || tileTypeIsVerticalMirror(tile) || crystalMirror) {
+        record["kind"] = crystalMirror ? "crystal" : tileTypeIsPlainMirror(tile) ? "plain" : "magic";
         if (tileTypeIsVerticalMirror(tile)) record["facing"] = mirrorVerticalFace(tile) > 0 ? "up" : "down";
         return { 7, line("mirror", record) };
     }

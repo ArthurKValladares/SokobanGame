@@ -313,6 +313,22 @@ enum class TileType : uint8_t {
     CrystalBeamEmitterBlueUp,
     CrystalBeamEmitterYellowUp,
     CrystalBeamEmitterRedUp,
+    // A lamp on its face, with `"facing":"down"` in its record. There is none in
+    // crystal: the characters that a tile can have are nearly used up.
+    BeamEmitterGreenDown,
+    BeamEmitterOrangeDown,
+    BeamEmitterPinkDown,
+    BeamEmitterBlueDown,
+    BeamEmitterYellowDown,
+    BeamEmitterRedDown,
+    // Grants Prism, as the other two powerups grant theirs.
+    PowerupPrism,
+    // A magic mirror in a frame of crystal: organic, so that other magic mirrors
+    // reflect it as well. Encoded as named @mirror records of kind "crystal".
+    CrystalMagicMirrorNorthWest,
+    CrystalMagicMirrorNorthEast,
+    CrystalMagicMirrorSouthWest,
+    CrystalMagicMirrorSouthEast,
     Count,
 };
 

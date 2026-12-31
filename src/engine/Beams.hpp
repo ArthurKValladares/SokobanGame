@@ -37,7 +37,7 @@ namespace sokoban::rules {
 // crystal or a turret, whether it takes the step itself or something moves it.
 // Green: it goes into terrain the same beam passes through, and stays inside it
 // for as long as a green beam lights that cell (see beamAdmits and
-// unitsLostInTerrain).
+// unitsStuckInTerrain).
 // Orange: each beam lighting it doubles how far it goes (see unitStepDistance).
 // Pink: a move along the light goes to the connected beam's endpoint, following
 // every mirror and portal turn. An open end sends the unit into the void.
@@ -240,10 +240,9 @@ struct LightPowers {
 [[nodiscard]] bool beamsChanged(
     const Puzzle& puzzle, const GameState& before, const GameState& after);
 
-// Organic units alive inside terrain that no green beam lights any more. The
-// rules kill them where they stand, as a closing gate kills what is in its
-// cell.
-[[nodiscard]] std::vector<UnitAt> unitsLostInTerrain(
+// Organic units inside terrain that no green beam lights any more. They live,
+// and stay where they are until the light is back.
+[[nodiscard]] std::vector<UnitAt> unitsStuckInTerrain(
     const Puzzle& puzzle, const GameState& state);
 
 } // namespace sokoban::rules

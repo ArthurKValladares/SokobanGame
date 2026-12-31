@@ -525,8 +525,12 @@ struct MirrorFaces {
 [[nodiscard]] std::optional<TileType> supportingTileAt(
     const Puzzle& puzzle, const GameState& state, GridPosition3 position);
 
+// The live lily pad in `cell`, under whatever stands there.
+[[nodiscard]] std::optional<std::size_t> lilyPadAt(const GameState& state, GridPosition3 cell);
 // Water that has not been filled by a fallen movable. A drowned player remains
 // below the water surface and does not displace it.
+[[nodiscard]] bool isOpenWater(const Puzzle& puzzle, const GameState& state, GridPosition3 position);
+// The same with no lily pad on it either: what comes there sinks.
 [[nodiscard]] bool isUnfilledWater(const Puzzle& puzzle, const GameState& state, GridPosition3 position);
 // Whether this transition spends a stone impulse on a lily pad, including a
 // coasting stop and one-tile physical or linked rock shoves. Merely assigning
@@ -630,6 +634,11 @@ struct MirrorBeamSegment {
     bool operator==(const MirrorBeamSegment&) const = default;
 };
 
+// The images of the x, y and z axes in the mirrors of a reflection.
+using ReflectedAxes = std::array<GridPosition3, 3>;
+inline constexpr ReflectedAxes unreflectedAxes {
+    GridPosition3 { 1, 0, 0 }, GridPosition3 { 0, 1, 0 }, GridPosition3 { 0, 0, 1 } };
+
 struct MirrorEntityPreview {
     bool player = false;
     bool enemy = false;
@@ -646,6 +655,10 @@ struct MirrorEntityPreview {
     GridPosition3 destination {};
     // It sinks into the water there.
     bool fallen = false;
+    ReflectedAxes axes = unreflectedAxes;
+
+    // Whether it comes out lying down or upside down.
+    [[nodiscard]] bool overturned() const { return axes[2] != unreflectedAxes[2]; }
     std::vector<MirrorBeamSegment> beamSegments;
 
     bool operator==(const MirrorEntityPreview&) const = default;
@@ -657,8 +670,9 @@ struct MirrorActivationPreview {
     bool pressurePlateActivityChanged = false;
     // Force Push uses the same Activate transaction, but its displaced units
     // have no mirror beam path. Identities include cascade blocks and riders.
-    std::vector<EntityId> forcePushedMovables {};
+    std::vector<EntityId> forcePushedUnits {};
     std::vector<EntityId> forcePushPlayers {};
+    // Turned by a Rotator, or given another color by a Prism.
     bool rotatedEmitters = false;
     std::vector<PistonChange> pistonChanges;
     std::vector<LightMove> lightMoves;

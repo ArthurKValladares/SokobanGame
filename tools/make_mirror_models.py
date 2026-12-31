@@ -548,6 +548,21 @@ def magic_mirror():
     return meshes, materials, {"uvs": uvs, "image": png(glass_texture())}
 
 
+def crystal_magic_mirror():
+    """The magic mirror in a frame of the crystal blocks' orange. Other magic
+    mirrors reflect it, as they do a crystal."""
+    meshes, materials, extras = magic_mirror()
+    materials.update({
+        "Frame": emissive("Frame", srgb(244, 138, 72), srgb(255, 110, 40), .10, .05, .26),
+        "Recess": material("Recess", srgb(150, 62, 30), .05, .40),
+        "Backing": material("Backing", srgb(166, 84, 48), .05, .55),
+        "Plinth": emissive("Plinth", srgb(226, 112, 54), srgb(255, 100, 40), .10, .05, .28),
+        "PlinthTop": emissive("PlinthTop", srgb(250, 168, 104), srgb(255, 140, 70), .12, .05, .26),
+        "Inlay": emissive("Inlay", srgb(255, 236, 200), srgb(255, 190, 110), 2.0, .0, .30),
+    })
+    return meshes, materials, extras
+
+
 # -------------------------------------------------------------------- GLB writer
 def validate(meshes):
     for name, mesh in meshes.items():
@@ -631,7 +646,8 @@ def write_glb(path, meshes, materials, extras, generator="tools/make_mirror_mode
           f"{len(meshes)} materials")
 
 
-MODELS = {"mirror": plain_mirror, "magic_mirror": magic_mirror}
+MODELS = {"mirror": plain_mirror, "magic_mirror": magic_mirror,
+          "crystal_magic_mirror": crystal_magic_mirror}
 
 
 def main():

@@ -79,7 +79,7 @@ void testForcePushPickupAndNearestValidDestination()
     CHECK(activated->after.players == pickedUp.players);
     CHECK(activated->after.movables[0].cell == cell(5, 0, 1));
     CHECK(activated->forcePushPlayers == std::vector<EntityId> { pickedUp.players[0].id });
-    CHECK(activated->forcePushedMovables == std::vector<EntityId> { pickedUp.movables[0].id });
+    CHECK(activated->forcePushedUnits == std::vector<EntityId> { pickedUp.movables[0].id });
     CHECK(activated->after.players[0].abilities(puzzle.character()).has(CharacterAbility::ForcePush));
     auto undone = activated->after;
     StateDelta::between(pickedUp, activated->after).inverted().applyTo(undone);
@@ -110,10 +110,21 @@ void testForcePushCascadesAndFailuresAreAtomic()
     CHECK(result->after.players == before.players);
     CHECK(result->after.movables[0].cell == cell(3, 0, 1));
     CHECK(result->after.movables[1].cell == cell(5, 0, 1));
-    CHECK(result->forcePushedMovables.size() == 2);
+    CHECK(result->forcePushedUnits.size() == 2);
     const auto blocked = makePuzzle({ { "....." }, { "CR#R#" } });
     CHECK(!rules::activate(blocked, forcePushState(blocked)));
-    const auto heroBlocked = makePuzzle({ { "...." }, { "CRQ " } });
+    // A hero goes along like anything else, and keeps looking the same way.
+    const auto hero = makePuzzle({ { "...." }, { "CRQ " } });
+    const auto heroBefore = forcePushState(hero);
+    const auto launched = rules::previewActivation(hero, heroBefore);
+    CHECK(launched && launched->after.movables[0].cell == cell(2, 0, 1));
+    CHECK(launched && launched->after.players[1].cell == cell(3, 0, 1));
+    CHECK(launched && rules::playerFacing(launched->after.players[1]) == rules::playerFacing(heroBefore.players[1]));
+    CHECK(launched && contains(launched->forcePushedUnits, heroBefore.players[1].id));
+    const auto heroFirst = makePuzzle({ { ".....", }, { "CQ#  " } });
+    const auto overWall = rules::activate(heroFirst, forcePushState(heroFirst));
+    CHECK(overWall && overWall->players[1].cell == cell(3, 0, 1));
+    const auto heroBlocked = makePuzzle({ { "...." }, { "CRQ#" } });
     CHECK(!rules::activate(heroBlocked, forcePushState(heroBlocked)));
     const auto enemyBlocked = makePuzzle({ { "...." }, { "CRN " } });
     CHECK(!rules::activate(enemyBlocked, forcePushState(enemyBlocked)));
@@ -203,7 +214,7 @@ void testForcePushSupportsMovableKindsGravityAndRiders()
     CHECK(iceStopped && !iceStopped->movables[0].sliding);
     CHECK(iceStopped && !rules::hasPendingMotion(icy, *iceStopped));
 
-    TEST("Force Push carries a block's riders and resolves its destination fall");
+    TEST("Force Push takes a block from under its riders and resolves its destination fall");
     const auto puzzle = makePuzzle({ { "......." }, { ".. #   " }, { "CR#    " }, { "       " } });
     auto before = forcePushState(puzzle);
     before.players.push_back({ .id = 50, .cell = cell(1, 0, 3),
@@ -211,7 +222,7 @@ void testForcePushSupportsMovableKindsGravityAndRiders()
     const auto result = rules::activate(puzzle, before);
     CHECK(result.has_value());
     CHECK(result && result->movables[0].cell == cell(3, 0, 2));
-    CHECK(result && result->players[1].cell == cell(3, 0, 3));
+    CHECK(result && result->players[1].cell == cell(1, 0, 2));
     CHECK(result && result->players[0] == before.players[0]);
 
     const auto fallPuzzle = makePuzzle({ { "......" }, { "..    " }, { "CR#   " } });
@@ -358,7 +369,7 @@ void testEngineerCarriesSeveralGemsAndPlacesOnlyInEmptySlots()
 
 void testEngineerPickupWithdrawsGemPoweredTerrainProtection()
 {
-    TEST("Engineer pickup immediately disables receiver beams and terrain protection");
+    TEST("Engineer pickup immediately disables receiver beams, and who is in rock waits there");
     auto layers = Puzzle::LayerRows { { "......", "......" }, { "C     ", "   #  " } };
     layers[1][0][1] = tileTypeToChar(TileType::Gem);
     layers[1][1][0] = tileTypeToChar(TileType::BeamEmitterGreenEast);
@@ -372,8 +383,9 @@ void testEngineerPickupWithdrawsGemPoweredTerrainProtection()
     CHECK(rules::beamsPowered(puzzle, state));
     const auto handled = rules::handleGem(puzzle, state);
     CHECK(handled.has_value());
-    CHECK(handled && handled->players[1].dead);
-    CHECK(handled && !handled->players[0].dead);
+    CHECK(handled && !rules::anyPlayerDead(*handled));
+    CHECK(handled && handled->players[1].cell == cell(3, 1, 1));
+    CHECK(handled && rules::isUnitLocked(puzzle, *handled, cell(3, 1, 1)));
     CHECK(handled && !rules::beamsPowered(puzzle, *handled));
 }
 
@@ -546,6 +558,25 @@ void testClericCannotPushAndResistsAttacks()
     CHECK(attacked.players[0].cell == cell(1, 0, 1));
     CHECK(!attacked.players[0].dead);
     CHECK(rules::clericGravityProtection(enemy, attacked)[0]);
+}
+
+void testLinkedClericsKeepEachOtherUp()
+{
+    TEST("an attack on one linked Cleric holds up the others and who stands beside them");
+    const Puzzle puzzle = makePuzzle({ { "......", ".    .", "......" },
+        { "C C   ", "     Q", "e     " } }, CharacterType::Cleric);
+    auto state = rules::initialState(puzzle);
+    state.players[0].cell = cell(0, 1, 1);
+    state.players[1].cell = cell(3, 1, 1);
+    state.players[2].cell = cell(4, 1, 1);
+    CHECK(!rules::clericGravityProtection(puzzle, state)[1]);
+    state.players[0].cell = cell(1, 2, 1);
+    CHECK(rules::clericGravityProtection(puzzle, state)[0]);
+    CHECK(!rules::clericGravityProtection(puzzle, state)[1]);
+    state.players[1].controller = state.players[0].controller;
+    const auto linked = rules::clericGravityProtection(puzzle, state);
+    CHECK(linked[0] && linked[1]);
+    CHECK(linked[2]);
 }
 
 void testClericWalksOverWaterAndAirOnlyWhileAttacked()
@@ -1007,7 +1038,6 @@ void testClericShoveStaysAtomicAndSharingRequiresAnAttack()
     for (const auto& layers : {
              Puzzle::LayerRows { { "....." }, { "e QC#" } },
              Puzzle::LayerRows { { "....." }, { "e QCR" } },
-             Puzzle::LayerRows { { "....." }, { "e QC " }, { "  R# " } },
          }) {
         const auto blocked = makePuzzle(layers, CharacterType::Cleric);
         const auto initial = rules::initialState(blocked);
@@ -1877,21 +1907,42 @@ void testPushedBlocksCarryTheirWholeStack()
     CHECK(!rules::anyPlayerDead(after));
 }
 
-void testPushedBlockRiderObstructionsKeepTheStackStill()
+void testWhatHasNoRoomOnAPushedBlockStaysBehind()
 {
-    TEST("pushedBlockRiderObstructionsKeepTheStackStill");
+    TEST("whatHasNoRoomOnAPushedBlockStaysBehind");
     for (const auto character : { CharacterType::Rogue, CharacterType::Knight }) {
-        for (const auto& layers : {
-                 Puzzle::LayerRows { { "...." }, { "CR  " }, { " R# " }, { " C  " } },
-                 Puzzle::LayerRows { { "...." }, { "CR  " }, { " R  " }, { " C# " } },
-                 Puzzle::LayerRows { { "...." }, { "CR  " },
-                     { " R" + std::string(1, tileTypeToChar(TileType::Tree)) + " " }, { " C  " } },
-             }) {
+        // The low arch is over the first tile, so all of the stack stays, and
+        // comes to stand on the hero that walks in under it.
+        const auto push = [&](const Puzzle::LayerRows& layers) {
             const Puzzle puzzle = makePuzzle(layers, character);
             const auto before = rules::initialState(puzzle);
-            CHECK(rules::scopedStep(puzzle, before, MoveDirection::Right, {},
-                { .actors = { before.players[0].id } }) == before);
-        }
+            return rules::scopedStep(puzzle, before, MoveDirection::Right, {},
+                { .actors = { before.players[0].id } });
+        };
+        const auto low = push({ { "...." }, { "CR  " }, { " R# " }, { " I  " } });
+        CHECK(low.players[0].cell == cell(1, 0, 1));
+        CHECK(low.movables[0].cell == cell(2, 0, 1));
+        // Two are too heavy for a Rogue.
+        const bool crushed = character == CharacterType::Rogue;
+        CHECK(low.players[0].dead == crushed);
+        CHECK(low.movables[1].cell == cell(1, 0, crushed ? 1 : 2));
+        CHECK(low.movables[2].cell == cell(1, 0, crushed ? 2 : 3));
+        // Here only the top one has no room. It falls on the hero.
+        const auto high = push({ { "...." }, { "CR  " }, { " R  " }, { " I# " } });
+        CHECK(high.movables[1].cell == cell(2, 0, 2));
+        CHECK(high.players[0].dead);
+        CHECK(high.movables[2].cell == cell(1, 0, 1));
+        const auto behindTree = push({ { "...." }, { "CR# " },
+            { " R" + std::string(1, tileTypeToChar(TileType::Tree)) + " " } });
+        CHECK(behindTree.players[0].cell == cell(0, 0, 1));
+    }
+
+    // What a hero carries stays behind the same way when they walk on, and falls.
+    {
+        const Puzzle puzzle = makePuzzle({ { "...." }, { "C   " }, { "R#  " } }, CharacterType::Knight);
+        const auto after = rules::step(puzzle, rules::initialState(puzzle), MoveDirection::Right);
+        CHECK(after.players[0].cell == cell(1, 0, 1));
+        CHECK(after.movables[0].cell == cell(0, 0, 1));
     }
 
     // A rider on an enabled lock plate anchors its supporting block too.
@@ -1914,15 +1965,17 @@ void testRoundRockCarriesRiderOntoPadWithHeadroom()
         const auto before = rules::initialState(clear);
         const auto boarded = rules::scopedStep(clear, before, MoveDirection::Right, {},
             { .actors = { before.players[0].id } });
-        CHECK(boarded.movables[0].cell == cell(2, 0, 2));
-        CHECK(boarded.players[1].cell == cell(2, 0, 3));
+        CHECK(boarded.movables[0].cell == cell(2, 0, 1));
+        CHECK(boarded.players[1].cell == cell(2, 0, 2));
         CHECK(!boarded.players[1].dead);
 
-        const Puzzle blocked = makePuzzle({ { "..WWW" }, { "C\\$  " },
-            { " C   " }, { "  #  " } }, character);
-        const auto blockedBefore = rules::initialState(blocked);
-        CHECK(rules::scopedStep(blocked, blockedBefore, MoveDirection::Right, {},
-            { .actors = { blockedBefore.players[0].id } }) == blockedBefore);
+        const Puzzle low = makePuzzle({ { "..WWW" }, { "C\\$  " },
+            { " C#  " } }, character);
+        const auto lowBefore = rules::initialState(low);
+        const auto stayed = rules::scopedStep(low, lowBefore, MoveDirection::Right, {},
+            { .actors = { lowBefore.players[0].id } });
+        CHECK(stayed.movables[0].cell == cell(2, 0, 1));
+        CHECK(stayed.players[1].cell == cell(1, 0, 2));
     }
 }
 
@@ -2172,7 +2225,9 @@ void testHeroCarryCapacityAndCrushing()
     const auto carried = rules::scopedStep(puzzle, oneRock, MoveDirection::Right, {}, carrier);
     CHECK(carried.players[0].cell == cell(3, 0, 1));
     CHECK(carried.movables[0].cell == cell(3, 0, 2));
-    CHECK(rules::scopedStep(puzzle, carried, MoveDirection::Right, {}, carrier) == carried);
+    const auto under = rules::scopedStep(puzzle, carried, MoveDirection::Right, {}, carrier);
+    CHECK(under.players[0].cell == cell(4, 0, 1));
+    CHECK(under.movables[0].cell == cell(3, 0, 1));
 
     const auto overloaded = rules::scopedStep(puzzle, oneRock, MoveDirection::Up, {}, upperPusher);
     CHECK(overloaded.players[0].dead);
@@ -2315,10 +2370,11 @@ void testUnitsFallOntoWhatSank()
         CHECK(rules::step(puzzle, alone, Right).players[0].cell == cell(4, 0, 1));
     }
     {
+        // Force Push takes the lower rock from under the ice.
         const auto wet = makePuzzle({ { "..W.." }, { "CR   " }, { " I   " } });
         const auto sunk = rules::activate(wet, forcePushState(wet));
         CHECK(sunk && sunk->movables[0].fallen && sunk->movables[0].cell == cell(2, 0, 1));
-        CHECK(sunk && !sunk->movables[1].fallen && sunk->movables[1].cell == cell(2, 0, 1));
+        CHECK(sunk && !sunk->movables[1].fallen && sunk->movables[1].cell == cell(1, 0, 1));
     }
     {
         // A skipping stone sinks where it is stopped.
@@ -4541,7 +4597,9 @@ void testMinecartGateAdmitsCartsWithAnyLoad()
             if (!tileTypeIsMovableObject(type.type)) continue;
             // The turret facing the button would shoot the hero on it, and a
             // tree holds what it stands on.
-            if (type.type == TileType::TurretWest || type.type == TileType::Tree) continue;
+            // A pad is never away from the water.
+            if (type.type == TileType::TurretWest || type.type == TileType::Tree ||
+                type.type == TileType::LilyPad) continue;
             for (int height : { 0, 1 }) {
                 GameState loaded = start;
                 loaded.movables.push_back({
@@ -5388,6 +5446,9 @@ void testMirrorsOnlyReflectOrganicMovables()
         if (!tileTypeIsMovableObject(type)) {
             continue;
         }
+        // One in crystal is seen from behind only, and this mirror looks at its top.
+        const bool seen = tileTypeIsOrganic(type) && type != TileType::CrystalMagicMirrorNorthWest &&
+            type != TileType::CrystalMagicMirrorNorthEast;
         for (const bool blockedOutput : { false, true }) {
             std::vector<std::vector<std::string>> layers {
                 { ".....", ".....", ".....", ".....", "....." },
@@ -5402,7 +5463,7 @@ void testMirrorsOnlyReflectOrganicMovables()
             const auto preview = rules::previewMirrorActivation(puzzle, before);
             const auto after = rules::activateMirrors(puzzle, before);
             const auto invalid = rules::previewInvalidMirrors(puzzle, before);
-            if (tileTypeIsOrganic(type) && !blockedOutput) {
+            if (seen && !blockedOutput) {
                 CHECK(preview && preview->entities.size() == 1);
                 CHECK(preview && preview->after.movables[1].cell == cell(1, 2, 1));
                 CHECK(preview && after && preview->after == *after);
@@ -5410,7 +5471,7 @@ void testMirrorsOnlyReflectOrganicMovables()
                 CHECK(!preview);
                 CHECK(!after);
             }
-            if (tileTypeIsOrganic(type) && blockedOutput) {
+            if (seen && blockedOutput) {
                 CHECK(invalid.entities.size() == 1);
                 CHECK(!invalid.beamSegments.empty());
             } else {
@@ -5454,9 +5515,9 @@ void testNonOrganicMovablesStillOccludeMirrorRays()
     TEST("nonOrganicMovablesStillOccludeMirrorRays");
     for (const auto& definition : tileTypeDefinitions()) {
         const TileType blocker = definition.type;
-        // A magic mirror in the way passes the reflection on, and a plain one
-        // turns it.
-        if (!tileTypeIsMovableObject(blocker) || tileTypeIsOrganic(blocker) ||
+        // A magic mirror in the way passes the reflection on, a plain one turns it,
+        // and a pad lies under it.
+        if (!tileTypeIsMovableObject(blocker) || blocker == TileType::LilyPad || tileTypeIsOrganic(blocker) ||
             tileTypeIsMagicMirror(blocker) || tileTypeIsPlainMirror(blocker)) {
             continue;
         }
@@ -7207,6 +7268,9 @@ void testLilyPadFloatsAndCarriesStackOnStreams()
         { " R    " }, { " C    " } });
     const auto initial = rules::initialState(puzzle);
     CHECK(initial.movables[0].type == TileType::LilyPad);
+    // The file has the stack over the pad, and it stands in the pad's own cell.
+    CHECK(initial.movables[1].cell == cell(1, 0, 1));
+    CHECK(initial.players[0].cell == cell(1, 0, 2));
     CHECK(puzzle.tileAt({ 1, 0, 1 }) == TileType::Air);
     CHECK(rules::conveyorDirectionAt(puzzle, cell(1, 0, 1)) == MoveDirection::Right);
     CHECK(!rules::conveyorDirectionAt(puzzle, cell(1, 0, 2)));
@@ -7215,8 +7279,8 @@ void testLilyPadFloatsAndCarriesStackOnStreams()
         { .actors = { initial.movables[0].id } });
     CHECK(after.movables[0].cell == cell(2, 0, 1));
     CHECK(!after.movables[0].fallen);
-    CHECK(after.movables[1].cell == cell(2, 0, 2));
-    CHECK(after.players[0].cell == cell(2, 0, 3));
+    CHECK(after.movables[1].cell == cell(2, 0, 1));
+    CHECK(after.players[0].cell == cell(2, 0, 2));
     CHECK(!after.players[0].dead);
     auto restored = after;
     StateDelta::between(initial, after).inverted().applyTo(restored);
@@ -7224,7 +7288,7 @@ void testLilyPadFloatsAndCarriesStackOnStreams()
     after = rules::step(puzzle, after);
     CHECK(after.movables[0].cell == cell(3, 0, 1));
     CHECK(!after.movables[0].fallen);
-    CHECK(after.players[0].cell == cell(3, 0, 3));
+    CHECK(after.players[0].cell == cell(3, 0, 2));
     CHECK(!rules::hasPendingMotion(puzzle, after));
     CHECK(rules::step(puzzle, after) == after);
 }
@@ -7246,7 +7310,7 @@ void testWaterStreamsCarryInAllDirectionsAndRespectRate()
         const auto target = rules::movementTarget(cell(2, 2, 1), direction);
         CHECK(after.movables[0].cell == target);
         CHECK(!after.movables[0].fallen);
-        CHECK(after.players[1].cell == cell(target.x, target.y, 2));
+        CHECK(after.players[1].cell == target);
         CHECK(!after.players[1].dead);
         CHECK(rules::scopedStep(puzzle, before, std::nullopt, { .conveyor = 0 },
             { .actors = { before.movables[0].id } }) == before);
@@ -7278,8 +7342,8 @@ void testWaterStreamsCarryStackAroundEveryCorner()
             const auto after = rules::step(puzzle, state);
             const auto target = route[step % route.size()];
             CHECK(after.movables[0].cell == target);
-            CHECK(after.movables[1].cell == cell(target.x, target.y, 2));
-            CHECK(after.players[0].cell == cell(target.x, target.y, 3));
+            CHECK(after.movables[1].cell == target);
+            CHECK(after.players[0].cell == cell(target.x, target.y, 2));
             CHECK(!after.movables[0].fallen);
             CHECK(!after.movables[1].fallen);
             CHECK(!after.players[0].dead);
@@ -7294,35 +7358,56 @@ void testWaterStreamsCarryStackAroundEveryCorner()
     }
 }
 
-void testLilyPadCanBePushedOntoWaterWithRiders()
+void testHeroesStepOntoPadsAndPushWhatStandsOnThem()
 {
-    TEST("lilyPadCanBePushedOntoWaterWithRiders");
-    const Puzzle puzzle = makePuzzle({ { "..WWW" }, { "C$   " }, { " C   " } });
+    TEST("heroesStepOntoPadsAndPushWhatStandsOnThem");
+    // The pad is level with the shore, so a hero steps onto it and does not push it.
+    const Puzzle puzzle = makePuzzle({ { "..WWW" }, { " C$  " } });
     const auto before = rules::initialState(puzzle);
-    const auto after = rules::scopedStep(puzzle, before, MoveDirection::Right, {},
-        { .actors = { before.players[0].id } });
-    CHECK(after.players[0].cell == cell(1, 0, 1));
-    CHECK(after.movables[0].cell == cell(2, 0, 1));
-    CHECK(!after.movables[0].fallen);
-    CHECK(after.players[1].cell == cell(2, 0, 2));
-    CHECK(!after.players[1].dead);
+    const auto after = rules::step(puzzle, before, MoveDirection::Right);
+    CHECK(after.players[0].cell == cell(2, 0, 1));
+    CHECK(!after.players[0].dead);
+    CHECK(after.movables == before.movables);
 
-    // A hero can step down onto a floating pad and remains above its support.
+    // A rock goes onto it, across it to a second one, and off it to the shore.
+    const Puzzle crossing = makePuzzle({ { "..WW.." }, { "CR$$  " } });
+    auto state = rules::initialState(crossing);
+    const auto pads = state.movables;
+    for (int x = 2; x <= 5; ++x) {
+        state = rules::step(crossing, state, MoveDirection::Right);
+        CHECK(state.players[0].cell == cell(x - 1, 0, 1));
+        CHECK(!state.players[0].dead);
+        CHECK(state.movables[0].cell == cell(x, 0, 1));
+        CHECK(!state.movables[0].fallen);
+        CHECK(state.movables[1] == pads[1]);
+        CHECK(state.movables[2] == pads[2]);
+    }
+
+    // Off the pad into open water it sinks beside it.
+    const Puzzle sinking = makePuzzle({ { "..WWW" }, { "CR$  " } });
+    state = rules::step(sinking, rules::initialState(sinking), MoveDirection::Right);
+    state = rules::step(sinking, state, MoveDirection::Right);
+    CHECK(state.players[0].cell == cell(2, 0, 1));
+    CHECK(!state.players[0].dead);
+    CHECK(state.movables[0].fallen);
+    CHECK(state.movables[0].cell == cell(3, 0, 1));
+
+    // From a higher ledge a hero comes down onto the pad.
     const Puzzle board = makePuzzle({ { "WWWW" }, { ".$  " }, { "C   " } });
     const auto boarded = rules::step(board, rules::initialState(board), MoveDirection::Right);
-    CHECK(boarded.players[0].cell == cell(1, 0, 2));
+    CHECK(boarded.players[0].cell == cell(1, 0, 1));
     CHECK(!boarded.players[0].dead);
 }
 
 void testWaterStreamPlatformCollisionsStayAtomic()
 {
     TEST("waterStreamPlatformCollisionsStayAtomic");
-    const Puzzle overhang = makePuzzle({ { "W\"WWW" }, { " $   " }, { " C#  " } });
+    const Puzzle overhang = makePuzzle({ { "W\"WWW" }, { " $#  " }, { " C   " } });
     const auto blocked = rules::initialState(overhang);
     CHECK(rules::step(overhang, blocked) == blocked);
     // A tree stands in the air by itself.
-    const Puzzle occupied = makePuzzle({ { "W\"WWW" }, { " $   " },
-        { " C" + std::string(1, tileTypeToChar(TileType::Tree)) + "  " } });
+    const Puzzle occupied = makePuzzle({ { "W\"WWW" }, { " $" + std::string(1, tileTypeToChar(TileType::Tree)) + "  " },
+        { " C   " } });
     const auto occupiedBefore = rules::initialState(occupied);
     CHECK(rules::step(occupied, occupiedBefore) == occupiedBefore);
     const Puzzle follow = makePuzzle({ { "W\"\"WW" }, { " $$  " }, { " CC  " } });
@@ -7330,8 +7415,8 @@ void testWaterStreamPlatformCollisionsStayAtomic()
     const auto after = rules::step(follow, before);
     CHECK(after.movables[0].cell == cell(2, 0, 1));
     CHECK(after.movables[1].cell == cell(3, 0, 1));
-    CHECK(after.players[0].cell == cell(2, 0, 2));
-    CHECK(after.players[1].cell == cell(3, 0, 2));
+    CHECK(after.players[0].cell == cell(2, 0, 1));
+    CHECK(after.players[1].cell == cell(3, 0, 1));
     const Puzzle opposing = makePuzzle({ { "W\"W`W" }, { " $ $ " }, { " C C " } });
     const auto opposingBefore = rules::initialState(opposing);
     CHECK(rules::step(opposing, opposingBefore) == opposingBefore);
@@ -7342,26 +7427,16 @@ void testEveryHeroBoardsFloatingPadsFromShoreAndDismounts()
     TEST("everyHeroBoardsFloatingPadsFromShoreAndDismounts");
     for (const auto hero : { CharacterType::Rogue, CharacterType::Knight,
             CharacterType::Thief, CharacterType::Witch, CharacterType::Bard }) {
-        Puzzle::Definition definition {
-            .layers = { { ".WW." }, { "C$$ " }, { "    " } }, .character = hero };
-        if (hero == CharacterType::Bard) {
-            // Isolate walking from the Bard's separate ability to move all
-            // nearby loose blocks, including the pad supporting them.
-            for (int x : { 1, 2 }) {
-                definition.lockPlates.push_back({ .cell = cell(x, 0, 1), .startEnabled = true });
-                definition.plates.push_back({ .cell = cell(x, 0, 1), .tile = TileType::LockPlate });
-            }
-        }
-        const Puzzle puzzle = Puzzle::loadFromDefinition(definition, "shore boarding");
+        const Puzzle puzzle = makePuzzle({ { ".WW." }, { "C$$ " }, { "    " } }, hero);
         const auto initial = rules::initialState(puzzle);
         const auto boarded = rules::scopedStep(puzzle, initial, MoveDirection::Right, {},
             { .actors = { initial.players[0].id } });
-        CHECK(boarded.players[0].cell == cell(1, 0, 2));
+        CHECK(boarded.players[0].cell == cell(1, 0, 1));
         CHECK(!boarded.players[0].dead);
         CHECK(boarded.movables == initial.movables);
         const auto crossed = rules::scopedStep(puzzle, boarded, MoveDirection::Right, {},
             { .actors = { initial.players[0].id } });
-        CHECK(crossed.players[0].cell == cell(2, 0, 2));
+        CHECK(crossed.players[0].cell == cell(2, 0, 1));
         CHECK(!crossed.players[0].dead);
         CHECK(crossed.movables == initial.movables);
         const auto dismounted = rules::scopedStep(puzzle, crossed, MoveDirection::Right, {},
@@ -7370,21 +7445,16 @@ void testEveryHeroBoardsFloatingPadsFromShoreAndDismounts()
         CHECK(!dismounted.players[0].dead);
         CHECK(dismounted.movables == initial.movables);
     }
-    // A blocked boarding top falls back to a shove, and nobody shoves a pad
-    // when that means stepping into the water after it.
-    const Puzzle occupied = makePuzzle({ { ".WW." }, { "C$  " }, { " C  " } });
+    // Whoever stands on it is in the way as on the ground.
+    const Puzzle occupied = makePuzzle({ { ".WW." }, { "C$# " }, { " C  " } });
     const auto occupiedBefore = rules::initialState(occupied);
     CHECK(rules::scopedStep(occupied, occupiedBefore, MoveDirection::Right, {},
         { .actors = { occupiedBefore.players[0].id } }) == occupiedBefore);
-    const Puzzle ceiling = makePuzzle({ { ".WW." }, { "C$  " }, { " #  " } });
-    const auto ceilingBefore = rules::initialState(ceiling);
-    CHECK(rules::scopedStep(ceiling, ceilingBefore, MoveDirection::Right, {},
-        { .actors = { ceilingBefore.players[0].id } }) == ceilingBefore);
 }
 
-void testWaterStreamsStopPadsAtBanksButExternalMovementCanBeachThem()
+void testWaterStreamsStopPadsAtBanksAndNothingBeachesThem()
 {
-    TEST("waterStreamsStopPadsAtBanksButExternalMovementCanBeachThem");
+    TEST("waterStreamsStopPadsAtBanksAndNothingBeachesThem");
     const Puzzle bank = makePuzzle({ { "W\".." }, { " $  " }, { " C  " } });
     const auto initial = rules::initialState(bank);
     CHECK(rules::step(bank, initial) == initial);
@@ -7400,16 +7470,13 @@ void testWaterStreamsStopPadsAtBanksButExternalMovementCanBeachThem()
         .cell = cell(2, 0, 1), .fallen = true });
     CHECK(rules::step(filled, filledState) == filledState);
 
-    // A direct push over a filled water cell can beach a pad and its rider.
-    const Puzzle pushed = makePuzzle({ { ".W.." }, { "C$  " }, { " C  " } });
-    auto pushState = rules::initialState(pushed);
-    pushState.movables.push_back({ .id = 90, .type = TileType::Rock,
-        .cell = cell(1, 0, 1), .fallen = true });
-    const auto beached = rules::scopedStep(pushed, pushState, MoveDirection::Right, {},
-        { .actors = { pushState.players[0].id } });
-    CHECK(beached.movables[0].cell == cell(2, 0, 1));
-    CHECK(!beached.movables[0].fallen);
-    CHECK(beached.players[1].cell == cell(2, 0, 2));
+    // A hero who pushes the rider ashore leaves the pad where it is.
+    const Puzzle pushed = makePuzzle({ { ".W.." }, { "C$  " }, { " R  " } });
+    const auto pushState = rules::initialState(pushed);
+    const auto ashore = rules::step(pushed, pushState, MoveDirection::Right);
+    CHECK(ashore.movables[0] == pushState.movables[0]);
+    CHECK(ashore.movables[1].cell == cell(2, 0, 1));
+    CHECK(ashore.players[0].cell == cell(1, 0, 1));
 
     auto sliding = initial;
     sliding.movables[0].sliding = MoveDirection::Right;
@@ -7417,7 +7484,7 @@ void testWaterStreamsStopPadsAtBanksButExternalMovementCanBeachThem()
         { .actors = { sliding.movables[0].id } });
     CHECK(slid.movables[0].cell == cell(1, 0, 1));
     CHECK(!slid.movables[0].sliding);
-    CHECK(slid.players[0].cell == cell(1, 0, 2));
+    CHECK(slid.players[0].cell == cell(1, 0, 1));
 }
 
 void testWaterStreamsKeepDrowningAndFilledWaterBehavior()
@@ -7586,13 +7653,18 @@ void testRobotRiderHeadroomIsAtomic()
     CHECK(rules::robotDirection(after.movables[0]) == MoveDirection::Left);
     const Puzzle pushed = makePuzzle({ { "....." }, { "C}   " }, { " C#  " } });
     const auto pushBefore = rules::initialState(pushed);
-    CHECK(rules::scopedStep(pushed, pushBefore, MoveDirection::Right, {},
-        { .actors = { pushBefore.players[0].id } }) == pushBefore);
+    // A hero's push takes the robot from under what has no room.
+    const auto shoved = rules::scopedStep(pushed, pushBefore, MoveDirection::Right, {},
+        { .actors = { pushBefore.players[0].id } });
+    CHECK(shoved.movables[0].cell == cell(2, 0, 1));
+    CHECK(shoved.players[1].cell == cell(1, 0, 2));
     const Puzzle overhang = makePuzzle({ { "..." }, { ".. " },
         { "C} " }, { " C#" } });
     const auto beneath = rules::initialState(overhang);
-    CHECK(rules::scopedStep(overhang, beneath, MoveDirection::Right, {},
-        { .actors = { beneath.players[0].id } }) == beneath);
+    const auto off = rules::scopedStep(overhang, beneath, MoveDirection::Right, {},
+        { .actors = { beneath.players[0].id } });
+    CHECK(off.movables[0].cell.x == 2);
+    CHECK(off.players[1].cell == cell(1, 0, 3));
 }
 
 void testRobotScopeLocksAndTurnPersistence()
@@ -7717,14 +7789,14 @@ void testRoundRockRidesLilyPadToShoreOrObstacle()
     const Puzzle puzzle = makePuzzle({ { "..WWW.." }, { "C\\ $   " }, { "       " } });
     auto state = rules::step(puzzle, rules::initialState(puzzle), MoveDirection::Right);
     state = rules::step(puzzle, state);
-    CHECK(state.movables[0].cell == cell(3, 0, 2));
+    CHECK(state.movables[0].cell == cell(3, 0, 1));
     CHECK(state.movables[1].cell == cell(3, 0, 1));
     CHECK(!state.movables[0].sliding);
     CHECK(state.movables[1].sliding == MoveDirection::Right);
     CHECK(!state.movables[0].fallen);
     for (int x : { 4, 4 }) {
         state = rules::step(puzzle, state);
-        CHECK(state.movables[0].cell == cell(x, 0, 2));
+        CHECK(state.movables[0].cell == cell(x, 0, 1));
         CHECK(state.movables[1].cell == cell(x, 0, 1));
         CHECK(!state.movables[0].fallen);
     }
@@ -7735,18 +7807,18 @@ void testRoundRockRidesLilyPadToShoreOrObstacle()
     state = rules::step(enemy, rules::initialState(enemy), MoveDirection::Right);
     state = rules::step(enemy, state);
     state = rules::step(enemy, state);
-    CHECK(state.movables[0].cell == cell(3, 0, 2));
+    CHECK(state.movables[0].cell == cell(3, 0, 1));
     CHECK(state.movables[1].cell == cell(3, 0, 1));
     CHECK(state.enemies[0].cell == cell(4, 0, 1));
     CHECK(!state.movables[1].sliding);
     CHECK(rules::step(enemy, state) == state);
 
-    // Rider headroom blocks the whole assembly; the stone remains on the leaf.
-    const Puzzle ceiling = makePuzzle({ { "..WWWWW" }, { "C\\ $   " }, { "    #  " } });
+    // A wall in the way stops both of them.
+    const Puzzle ceiling = makePuzzle({ { "..WWWWW" }, { "C\\ $#  " } });
     state = rules::step(ceiling, rules::initialState(ceiling), MoveDirection::Right);
     state = rules::step(ceiling, state);
     state = rules::step(ceiling, state);
-    CHECK(state.movables[0].cell == cell(3, 0, 2));
+    CHECK(state.movables[0].cell == cell(3, 0, 1));
     CHECK(state.movables[1].cell == cell(3, 0, 1));
     CHECK(!state.movables[0].fallen);
     CHECK(!state.movables[1].sliding);
@@ -7762,7 +7834,7 @@ void testRoundRockRidesLilyPadToShoreOrObstacle()
     for (const auto hero : { CharacterType::Rogue, CharacterType::Knight }) {
         const Puzzle adjacent = makePuzzle({ { "..WWW" }, { "C\\$  " }, { "     " } }, hero);
         state = rules::step(adjacent, rules::initialState(adjacent), MoveDirection::Right);
-        CHECK(state.movables[0].cell == cell(2, 0, 2));
+        CHECK(state.movables[0].cell == cell(2, 0, 1));
         CHECK(state.movables[1].sliding == MoveDirection::Right);
     }
 }
@@ -7794,10 +7866,14 @@ void testRoundRockWakeMovesSidePadsPerpendicularInEveryDirection()
         const auto initial = state;
         state = rules::scopedStep(puzzle, state, std::nullopt, {}, { .actors = { 40 } });
         CHECK(state.movables[0].cell == cell(3, 3, 1));
-        CHECK(state.movables[1].cell == rules::movementTarget(padA, firstSide));
-        CHECK(state.movables[2].cell == rules::movementTarget(padB, secondSide));
+        // The stone goes on, and the pads drift off after it on their own clock.
+        CHECK(state.movables[1].cell == padA);
+        CHECK(state.movables[2].cell == padB);
         CHECK(state.movables[1].sliding == firstSide);
         CHECK(state.movables[2].sliding == secondSide);
+        state = rules::step(puzzle, state);
+        CHECK(state.movables[1].cell == rules::movementTarget(padA, firstSide));
+        CHECK(state.movables[2].cell == rules::movementTarget(padB, secondSide));
         state = rules::step(puzzle, state);
         CHECK(!state.movables[1].sliding);
         CHECK(!state.movables[2].sliding);
@@ -7832,7 +7908,7 @@ void testRockDrivenPadStopsBeforeBanksAndFilledWaterInEveryDirection()
             const auto after = rules::scopedStep(puzzle, before, std::nullopt, {},
                 { .actors = { before.movables[0].id } });
             CHECK(after.movables[0].cell == cell(2, 2, 1));
-            CHECK(after.movables[1].cell == cell(2, 2, 2));
+            CHECK(after.movables[1].cell == cell(2, 2, 1));
             CHECK(!after.movables[0].sliding);
             CHECK(!after.movables[0].fallen);
             CHECK(!after.movables[1].fallen);
@@ -7844,39 +7920,36 @@ void testRockDrivenPadStopsBeforeBanksAndFilledWaterInEveryDirection()
     }
 }
 
-void testKnightRockShovesKeepPadsInWaterAndRemainAtomic()
+void testKnightShovesGoOntoPads()
 {
-    TEST("knightRockShovesKeepPadsInWaterAndRemainAtomic");
+    TEST("knightShovesGoOntoPads");
     for (const char rock : { 'R', '\\' }) {
-        // An intervening ice block still transmits the rock's shove to the pad.
-        const Puzzle blocked = makePuzzle({ { "...W.." },
-            { std::string("K") + rock + "I$  " } });
-        const auto before = rules::initialState(blocked);
-        CHECK(rules::step(blocked, before, MoveDirection::Right) == before);
+        const Puzzle row = makePuzzle({ { "...W.." }, { std::string("K") + rock + "I$  " } });
+        const auto before = rules::initialState(row);
+        const auto after = rules::step(row, before, MoveDirection::Right);
+        CHECK(after.players[0].cell == cell(1, 0, 1));
+        CHECK(after.movables[0].cell == cell(2, 0, 1));
+        CHECK(after.movables[1].cell == cell(3, 0, 1));
+        CHECK(!after.movables[1].fallen);
+        CHECK(after.movables[2].cell == cell(3, 0, 1));
     }
     const Puzzle water = makePuzzle({ { "..WW.." }, { "KR$   " } });
     const auto before = rules::initialState(water);
     const auto moved = rules::step(water, before, MoveDirection::Right);
     CHECK(moved.players[0].cell == cell(1, 0, 1));
-    CHECK(moved.movables[1].cell == cell(3, 0, 1));
-    CHECK(!moved.movables[1].fallen);
-    CHECK(rules::lilyPadDrivenByRock(water, before, moved, 1));
-
-    // Without a rock in the chain, ordinary hero pushing can still beach pads.
-    const Puzzle normal = makePuzzle({ { "..W." }, { "KI$ " } });
-    const auto normalBefore = rules::initialState(normal);
-    const auto normalAfter = rules::step(normal, normalBefore, MoveDirection::Right);
-    CHECK(normalAfter.movables[1].cell == cell(3, 0, 1));
-    CHECK(!rules::lilyPadDrivenByRock(normal, normalBefore, normalAfter, 1));
+    CHECK(moved.movables[0].cell == cell(2, 0, 1));
+    CHECK(moved.movables[1] == before.movables[1]);
+    CHECK(!rules::lilyPadDrivenByRock(water, before, moved, 1));
     auto impulse = before;
     impulse.movables[1].sliding = MoveDirection::Right;
     CHECK(!rules::lilyPadDrivenByRock(water, before, impulse, 1));
+    CHECK(rules::lilyPadDrivenByRock(water, impulse, rules::step(water, impulse), 1));
     CHECK(!rules::lilyPadDrivenByRock(water, before, moved, 20));
 }
 
-void testLinkedAndBardRockShovesKeepPadsInWater()
+void testLinkedPadsDriftAndSpellsPutRocksOnPads()
 {
-    TEST("linkedAndBardRockShovesKeepPadsInWater");
+    TEST("linkedPadsDriftAndSpellsPutRocksOnPads");
     for (const bool bank : { false, true }) {
         const Puzzle linked = Puzzle::loadFromDefinition({
             .layers = { { ".....", bank ? "WWWW." : "WWWWW" },
@@ -7892,34 +7965,16 @@ void testLinkedAndBardRockShovesKeepPadsInWater()
         CHECK(after.movables[1].cell == cell(bank ? 3 : 4, 1, 1));
         CHECK(rules::lilyPadDrivenByRock(linked, before, after, 1) == !bank);
 
-        // The pad is beyond the Bard's reach, and what the spell moves pushes nothing.
+        // The rock goes onto the pad, which is beyond the Bard's reach.
         const Puzzle bard = makePuzzle({ { bank ? "...W." : "...WW", "....." },
             { "  R$ ", "B    " } });
         const auto bardBefore = rules::initialState(bard);
         const auto bardAfter = rules::step(bard, bardBefore, MoveDirection::Right);
-        CHECK(bardAfter.movables == bardBefore.movables);
+        CHECK(bardAfter.movables[0].cell == cell(3, 0, 1));
+        CHECK(!bardAfter.movables[0].fallen);
+        CHECK(bardAfter.movables[1] == bardBefore.movables[1]);
         CHECK(!rules::lilyPadDrivenByRock(bard, bardBefore, bardAfter, 1));
     }
-}
-
-void testRockDrivenPadTimingRecognizesTurningPortalShove()
-{
-    TEST("rockDrivenPadTimingRecognizesTurningPortalShove");
-    auto definition = edgePortalDefinition(TileType::PortalEast, TileType::PortalSouth);
-    definition.layers[1][0][0] = ' ';
-    definition.layers[1][2][0] = 'K';
-    definition.layers[1][2][1] = 'R';
-    definition.layers[0][2][2] = 'W';
-    definition.layers[3][5][5] = 'W';
-    const Puzzle puzzle = Puzzle::loadFromDefinition(definition, "rock shoves pad through turn");
-    auto before = rules::initialState(puzzle);
-    const std::size_t padIndex = before.movables.size();
-    before.movables.push_back({ .id = 90, .type = TileType::LilyPad,
-        .cell = cell(2, 2, 1) });
-    const auto after = rules::step(puzzle, before, MoveDirection::Right);
-    CHECK(after.movables[padIndex].cell == cell(5, 5, 4));
-    CHECK(rules::isUnfilledWater(puzzle, after, after.movables[padIndex].cell));
-    CHECK(rules::lilyPadDrivenByRock(puzzle, before, after, padIndex));
 }
 
 void testEngineerGemOverlapWorksWithLaddersPowersAndPlatforms()
@@ -8030,6 +8085,7 @@ int main()
     testEnemyGatesReactToDeathsAndCrystallizationInTheSameStep();
     testOpenGatesBesideWaterFillWithIt();
     testClericCannotPushAndResistsAttacks();
+    testLinkedClericsKeepEachOtherUp();
     testClericWalksOverWaterAndAirOnlyWhileAttacked();
     testClericProtectsOnlyCardinalAlliesAndDoesNotRelay();
     testClericLosesGravityImmediatelyWhenSightlineCloses();
@@ -8055,17 +8111,16 @@ int main()
     testRoundRockRidesLilyPadToShoreOrObstacle();
     testRoundRockWakeMovesSidePadsPerpendicularInEveryDirection();
     testRockDrivenPadStopsBeforeBanksAndFilledWaterInEveryDirection();
-    testKnightRockShovesKeepPadsInWaterAndRemainAtomic();
-    testLinkedAndBardRockShovesKeepPadsInWater();
-    testRockDrivenPadTimingRecognizesTurningPortalShove();
+    testKnightShovesGoOntoPads();
+    testLinkedPadsDriftAndSpellsPutRocksOnPads();
     testWaterStreamTileDefinitions();
     testLilyPadFloatsAndCarriesStackOnStreams();
     testWaterStreamsCarryInAllDirectionsAndRespectRate();
     testWaterStreamsCarryStackAroundEveryCorner();
-    testLilyPadCanBePushedOntoWaterWithRiders();
+    testHeroesStepOntoPadsAndPushWhatStandsOnThem();
     testWaterStreamPlatformCollisionsStayAtomic();
     testEveryHeroBoardsFloatingPadsFromShoreAndDismounts();
-    testWaterStreamsStopPadsAtBanksButExternalMovementCanBeachThem();
+    testWaterStreamsStopPadsAtBanksAndNothingBeachesThem();
     testWaterStreamsKeepDrowningAndFilledWaterBehavior();
     testRobotPatrolAndReversal();
     testRobotAvoidsWaterAndDrops();
@@ -8100,7 +8155,7 @@ int main()
     testStepIsPure();
     testPushRock();
     testPushedBlocksCarryTheirWholeStack();
-    testPushedBlockRiderObstructionsKeepTheStackStill();
+    testWhatHasNoRoomOnAPushedBlockStaysBehind();
     testRoundRockCarriesRiderOntoPadWithHeadroom();
     testPushBlocked();
     testLinkedObjectsRepeatSuccessfulMovesWhenAble();

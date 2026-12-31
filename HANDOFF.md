@@ -1,6 +1,6 @@
 # Sokoban 3D handoff
 
-Updated 2026-12-29. This file describes current operating guidance, implementation
+Updated 2026-12-30. This file describes current operating guidance, implementation
 contracts and known limitations. [README.md](README.md) covers player controls,
 authoring formats, supported commands and packaging.
 
@@ -13,8 +13,9 @@ Sokoban 3D is a C++20, SDL3, Vulkan 1.3 project. Runtime content is declared by
 Gameplay includes nine puzzle hero types, pushable mirrors of two kinds and hero copies, linked movable
 objects, trees, portals, buttons, persistent levers, rotators, lock plates, elevators, minecarts,
 lecterns, and beams of light from pushable emitters, which act on everything organic: heroes,
-enemies, crystals and turrets. Green allows terrain phasing; each orange beam doubles the step
-distance, and pink-purple beams teleport toward their endpoints. Falls take time, and heroes can
+enemies, crystals, turrets and magic mirrors in crystal. Green allows terrain phasing, and who is in
+terrain when it goes out is stuck but lives; each orange beam doubles the step
+distance and holds its unit up over water, and pink-purple beams teleport toward their endpoints. Falls take time, and heroes can
 act during one. Gameplay and solution replay share the production action planner.
 Developer builds expose transactional puzzle, asset and animation editors, live tuning,
 shader reload, profiling and source watching.
@@ -67,9 +68,14 @@ What makes a good level, for whoever makes or changes a puzzle:
 [docs/level-design.md](docs/level-design.md). It has the owner's rules, what the
 test levels taught us and the checks to do first. Read it before touching a
 board, and add to it when the owner judges one.
+[docs/level-sets.md](docs/level-sets.md) has every level made so far with its drawing,
+its solution, its numbers and the owner's verdict.
 [docs/level-tools.md](docs/level-tools.md) has the tools for it: drawing a board
 as text, checking, playing, solving and photographing it, and adding it to the
 Maker, all from a terminal.
+[docs/sinking-star-checks.md](docs/sinking-star-checks.md) says how to open a saved
+puzzle of *Order of the Sinking Star* in our game and how to check our rules against
+its recorded moves. Use it after every change to a rule.
 [docs/level-decorating.md](docs/level-decorating.md) says how a level is dressed:
 where walls, fences, plants and patches of ground may go. Read it before
 decorating one. `tools/dress_level.py` does the first version.
@@ -94,14 +100,15 @@ Small helpers that several of them share: `Math.hpp` (vectors, curves, angles,
 - The mechanics of *Order of the Sinking Star*, 2026-12-29, at the owner's
   asking: what worked differently here was changed to work as there, and what
   was missing was added. The list is in
-  [docs/level-design.md](docs/level-design.md#what-we-took-over-from-it) and the
+  [docs/sinking-star-checks.md](docs/sinking-star-checks.md) and the
   contracts are under Gameplay and input contracts. The source is what a wiki
   recorded of 135 puzzles, and nobody has compared the two games side by side.
-  - New suite `sinking_star_rules`. Played with the saved solutions, 10,159 of
-    10,220 moves leave the same board. 121 of the 135 puzzles are solved from
-    start to end with every key at rest (48 before), and ten more with the keys
-    at the right moment. The other four are in the level design document.
-  - What was still in the way of those ten, changed later the same day: nobody
+  - The tools for that comparison are in `tools/sinking_star`, with the tests `sinking_star_compare`
+    and `sinking_star_play`, and the guide is [docs/sinking-star-checks.md](docs/sinking-star-checks.md).
+  - New suite `sinking_star_rules`. Played with the saved solutions, 10,337 of
+    10,397 moves leave the same board. All 135 puzzles are solved, 123 of them
+    with every key at rest (48 before) and 12 with keys at the right moment.
+  - What had been in the way of ten of those 12, changed later the same day: nobody
     could act on what was falling, a Druid did not reach along pink light, and a
     gate that lifts did not send anyone along it. A turret that a Bard leads
     turns to face the way it goes, which broke New 17 "Crossfire".
@@ -138,8 +145,9 @@ Small helpers that several of them share: `Math.hpp` (vectors, curves, angles,
   - Built and tested with MSVC on Windows and with Clang on Linux. Of the
     suites only `sunken_object_shorelines` fails, as it did before.
 - Nine test levels with vertical mirrors and grates, 2026-12-29, at the owner's
-  asking: New 31 to 39, which only the Maker has. The ideas, the drawings and
-  what we learned are in [docs/level-design.md](docs/level-design.md). The owner
+  asking: New 31 to 39, which only the Maker has. What we learned is in
+  [docs/level-design.md](docs/level-design.md), and the ideas and drawings are in
+  [docs/level-sets.md](docs/level-sets.md). The owner
   has not judged them yet. They play no upward piston and no pink beam.
   - Two faults of the rules came up on the way and were fixed the same day, at
     the owner's word: a unit that stood on another stayed in the air when a
@@ -2500,11 +2508,12 @@ local edits to the bundled campaign under the save directory.
   says what a beam does at a cell: terrain, organic units and open cells
   are lit, a mirror of either kind turns it between the two sides
   `mirrorFaces` names (the sides Activate reflects between in a magic
-  mirror) and stops it at its back, a portal
+  mirror) and stops it at its back (one in crystal is lit then, by the light that ends there
+  and not by what it turns), a portal
   carries it on, and every other unit and solid thing stops it. Give a new
   tile or unit its answer there. A beam acts on every unit that
   `unitIsOrganic` accepts (heroes, enemies, crystals, turrets; the owner's
-  rule of 2026-12-26), whatever moves it. Its powers are asked of the trace in
+  rule of 2026-12-26; also the Crystal Beam Emitter and the Crystal Magic Mirror), whatever moves it. Its powers are asked of the trace in
   one place each: `beamAdmits` (green), `unitStepDistance` (orange),
   `unitTeleportTarget` (pink) and `lightPowersOf` (blue, yellow, red). In
   `MicroStepResolver`, `displacementOf` says where a unit that something moves
@@ -2528,17 +2537,19 @@ local edits to the bundled campaign under the save directory.
   terrain that it goes through, up or down. `unlockGatesUnderfoot` is red light
   on what stands on a gate. Nothing passes the terrain of layer 0.
   `verticalTerrainEnd` says where a pink run ends that leaves the board through
-  terrain. `applySupportChanges` kills a unit that `unitsLostInTerrain` finds,
-  in the loop that closes gates, which is how cutting the light and closing a
-  gate come to the same end. An object that is not organic only gets into
-  terrain when a Witch in green light swaps with it, and is stuck there:
-  `isUnitLocked` answers for it as for a lock plate, so whatever moves units
-  leaves it alone. A beam's reach is not local, so
+  terrain. A unit in terrain that no green light shines on is stuck and lives
+  (`isStuckWithoutLight`, 2026-12-30; before, it died). `isUnitLocked` answers for it as
+  for a lock plate, so whatever moves units leaves it alone. The resolver asks at the start
+  of each micro-step (`findStuck`) and not in the middle, because a hero in
+  rock and the lamp that lights them can move together. `unitsStuckInTerrain` lists
+  them for the presentation. An object that is not organic gets into terrain when a
+  Witch in green light swaps with it, and is stuck in any light.
+  `fallTarget` lets nothing sink from a cell in orange light. A beam's reach is not local, so
   `PressurePlateActivityTracker` sets `pressurePlateActivityChanged` when
   `beamsChanged` does, and `GameplaySession` does the same for undo and restart:
   an action that changes what any beam lights is scheduled alone. Read that flag
   as "a signal crossed the board". A new color is a `BeamColor`, four emitter
-  tiles and one that shines up, its name in `beamColorName`, its colors in
+  tiles, one that shines up and one that shines down, its name in `beamColorName`, its colors in
   `BeamConfig.hpp` and its power beside `beamAdmits`.
 - Nothing about a fall is stored: whatever has nothing under it is falling
   (`rules::isFalling`). `dropUnsupported` in `Rules.cpp` is the one place that
@@ -2734,6 +2745,17 @@ local edits to the bundled campaign under the save directory.
   `editorTilePalette::groups`. Do not rename the stored names: a solution
   file is rejected unless it re-serializes to itself, and the profile reader
   matches the table exactly.
+- `CrystalMagicMirror*` are magic mirrors that are organic (record kind `crystal`).
+  `firstUnitSeen` finds them from behind only, `turnAsImage` turns them by their
+  faces, and `beamAdmits` lets one go on into the terrain that it keeps the light
+  from. There is no plain or vertical one.
+- **Tile characters have nearly run out.** Each tile has a character of its own in memory, and
+  `\xff` and a few control characters are all that is left. That is why a crystal lamp
+  cannot shine down. The next family of tiles needs a wider type first.
+- The Prism (`CharacterAbility::Prism`, `applyPrisms`) changes the type of the lamp in
+  front, so a lamp's color can differ from the authored one: read it from the
+  state, not from the puzzle. A board with a Prism loads the models of
+  all colors in `prismColors`.
 - Vertical mirrors are four more families of each four tiles, appended:
   `MagicMirrorUp*`, `MagicMirrorDown*`, `PlainMirrorUp*`, `PlainMirrorDown*`,
   named for the side that the level face looks to. They are magic or plain
@@ -2768,7 +2790,15 @@ local edits to the bundled campaign under the save directory.
   checkpoint can be made in between. Whoever walks into such light on a standing mirror stays;
   over a mirror sunk in water, light takes them (`shinesThrough`).
 - `MirrorEntityPreview::destination` is the cell of the image, at the end of the beam. Where the unit
-  ends after a fall is in `after`.
+  ends after a fall is in `after`. `axes` are the images of x, y and up. The ghost and the unit are drawn
+  with the heading and the head of the image (`overturnedBy` in RenderFrameBuilder.cpp), turned about the
+  middle of the cell. Left and right are not exchanged, as no turn does that.
+- A unit that comes out lying gets up in its own time (`EntityVisual::overturned`: 0.1 seconds lying,
+  0.2 getting up), and nothing waits for that. A step makes it faster. The one exception is a unit that
+  light takes from a floor: that action lasts 0.4 seconds instead of one layer of falling, as light takes
+  units in the middle of an action (`overturnedInLightSeconds`, `plans::planFalls`). The undo of a swap
+  lasts at least 0.2 seconds, to lay the unit down again. `ActionPresentationTimeline::overturned` keeps the
+  axes for it, in saves too.
 - Completion requires every living hero on an End and every End occupied by a
   hero. An End authored one cell above a movable binds to that original
   movable's stable index. `rules::endCell` derives its current cell; an End

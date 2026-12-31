@@ -307,6 +307,21 @@ void GameplayPresentation::syncToGameState(const GameState& state)
     applyStepBumpAnimations();
 }
 
+float GameplayPresentation::EntityVisual::Overturned::risen() const
+{
+    return smoothstep(std::clamp((elapsedSeconds - config::overturnedHoldSeconds) /
+        config::overturnedRiseSeconds, 0.0f, 1.0f));
+}
+
+void GameplayPresentation::overturn(std::span<const ActionOverturnTrack> tracks)
+{
+    for (const ActionOverturnTrack& track : tracks) {
+        if (EntityVisual* visual = motion(track.target)) {
+            visual->overturned = EntityVisual::Overturned { .axes = track.axes };
+        }
+    }
+}
+
 void GameplayPresentation::EntityVisual::settleAt(Vec3 position)
 {
     renderPosition = position;
@@ -345,6 +360,15 @@ void GameplayPresentation::advanceClocks(float dt, bool reversed)
 
 void GameplayPresentation::advanceAnimations(float dt, const GameState& state)
 {
+    const auto getUp = [&](EntityVisual& visual) {
+        auto& overturned = visual.overturned;
+        if (!overturned || overturned->rewinds) return;
+        overturned->elapsedSeconds += dt * (overturned->hurries ? config::overturnedHurry : 1.0f);
+        if (overturned->risen() >= 1.0f) overturned.reset();
+    };
+    for (PlayerVisual& player : players_) getUp(player.motion);
+    for (EnemyVisual& enemy : enemies_) getUp(enemy.motion);
+    for (EntityVisual& movable : movables_) getUp(movable);
     const float blend = config::enemyFacingSlerpSeconds <= 0.0f
         ? 1.0f
         : 1.0f - std::exp(-4.0f * std::max(dt, 0.0f) / config::enemyFacingSlerpSeconds);
@@ -412,6 +436,14 @@ void GameplayPresentation::beginAction(
     syncToGameState(worldState);
     reverseSourceStartSeconds_ = action.reversed ? action.presentation.durationSeconds : 0.0f;
     releaseShoves(action);
+    for (PlayerVisual& player : players_) {
+        auto& overturned = player.motion.overturned;
+        if (!overturned) continue;
+        // Light that takes the hero along is no step.
+        const auto* track = findIn(action.presentation.motions, player.motion.target, &ActionMotionTrack::target);
+        overturned->hurries |= action.facingDirection && track && !track->teleport;
+    }
+    if (action.reversed) clearOverturned();
     startRobotTreads(action, worldState);
     faceHeroes(action);
     turnEnemies(action);
@@ -572,6 +604,21 @@ void GameplayPresentation::seekAction(const GameplaySession::Action& action, flo
         sample->signedTravel = travel;
         sample->complete = elapsed >= timeline.durationSeconds;
     }
+    // Forward, a unit gets up in its own time, also after the action. An undo
+    // has to have it lying again when it reaches the swap.
+    if (action.reversed) {
+        constexpr float whole = config::overturnedHoldSeconds + config::overturnedRiseSeconds;
+        for (const ActionOverturnTrack& track : timeline.overturned) {
+            EntityVisual* visual = motion(track.target);
+            if (!visual) continue;
+            const float since = sourceTime - track.startSeconds;
+            const float room = std::min(whole, timeline.durationSeconds - track.startSeconds);
+            visual->overturned.reset();
+            if (since <= 0.0f || since >= room) continue;
+            visual->overturned = EntityVisual::Overturned {
+                .axes = track.axes, .elapsedSeconds = since * whole / room, .rewinds = true };
+        }
+    }
     seekControls(timeline, sourceTime);
     seekMotions(timeline, sourceTime, action.reversed);
     seekAnimations(timeline, sourceTime, action.reversed);
@@ -679,8 +726,17 @@ void GameplayPresentation::seekAnimations(
     }
 }
 
+void GameplayPresentation::clearOverturned()
+{
+    for (PlayerVisual& player : players_) player.motion.overturned.reset();
+    for (EnemyVisual& enemy : enemies_) enemy.motion.overturned.reset();
+    for (EntityVisual& movable : movables_) movable.overturned.reset();
+}
+
 void GameplayPresentation::finishAction(const GameState& state)
 {
+    // An undo has it all as it was before the swap.
+    if (reverseSourceStartSeconds_ > 0.0f) clearOverturned();
     for (auto& visual : movables_) {
         std::erase_if(visual.robotDriveSamples, [](const auto& sample) { return sample.complete; });
     }

@@ -1172,8 +1172,8 @@ void testWaterStreamPlansCarryPlatformsAndReserveTheirRiders()
     if (!ride) return;
     CHECK(ride->legs.size() == 1);
     CHECK(ride->action.after.movables[0].cell == cell(2, 0, 1));
-    CHECK(ride->action.after.movables[1].cell == cell(2, 0, 2));
-    CHECK(ride->action.after.players[0].cell == cell(2, 0, 3));
+    CHECK(ride->action.after.movables[1].cell == cell(2, 0, 1));
+    CHECK(ride->action.after.players[0].cell == cell(2, 0, 2));
     CHECK(!ride->action.after.movables[0].fallen);
     CHECK(!ride->action.after.players[0].dead);
     CHECK(plans::planConveyorRides(puzzle, before, riders, {}, 0.2f) == ride);
@@ -1182,7 +1182,7 @@ void testWaterStreamPlansCarryPlatformsAndReserveTheirRiders()
     CHECK(reverse.before == ride->action.after);
     CHECK(reverse.after == before);
     const auto claims = plans::reservationsFor(*ride);
-    for (int z = 1; z <= 3; ++z) {
+    for (int z = 1; z <= 2; ++z) {
         for (int x = 1; x <= 2; ++x) {
             CHECK(std::ranges::any_of(claims.cells, [&](const Reservation& claim) {
                 return claim.cell == cell(x, 0, z);
@@ -1191,7 +1191,7 @@ void testWaterStreamPlansCarryPlatformsAndReserveTheirRiders()
     }
     CHECK(plans::conveyorRiders(puzzle, ride->action.after) == riders);
 
-    const Puzzle blocked = makePuzzle({ { "W\"WWW" }, { " $   " }, { " C#  " } });
+    const Puzzle blocked = makePuzzle({ { "W\"WWW" }, { " $#  " }, { " C   " } });
     const auto blockedState = rules::initialState(blocked);
     CHECK(!plans::planConveyorRides(blocked, blockedState,
         plans::conveyorRiders(blocked, blockedState), {}, 0.2f));
@@ -1207,34 +1207,6 @@ void testWaterStreamRidersExcludeBeltsAboveStreams()
     CHECK(plans::conveyorRiders(puzzle, state).size() == 2);
     CHECK(plans::waterStreamRiders(puzzle, state) ==
         std::vector<EntityId> { state.movables[0].id });
-}
-
-void testPushedPadStopsAtStreamBeforeCurrentRide()
-{
-    TEST("pushedPadStopsAtStreamBeforeCurrentRide");
-    const Puzzle puzzle = makePuzzle({ { "...,WW", "WWW,WW", "WWWWWW" },
-        { " C$   ", "      ", "      " },
-        { "  R   ", "      ", "      " } });
-    const auto initial = rules::initialState(puzzle);
-    const auto shove = plans::planPlayerStep(puzzle, initial,
-        MoveDirection::Right, { .playerMove = 3, .conveyor = 3 }, .2f);
-    CHECK(shove.has_value());
-    if (!shove) return;
-    const auto& atStream = shove->action.after;
-    CHECK(shove->action.durationSeconds == .2f);
-    CHECK(atStream.players[0].cell == cell(2, 0, 1));
-    CHECK(atStream.movables[0].cell == cell(3, 0, 1));
-    CHECK(atStream.movables[1].cell == cell(3, 0, 2));
-    CHECK(plans::slidingEntities(atStream).empty());
-
-    const auto riders = plans::waterStreamRiders(puzzle, atStream);
-    CHECK(riders == std::vector<EntityId> { atStream.movables[0].id });
-    const auto ride = plans::planConveyorRides(puzzle, atStream, riders,
-        { .conveyor = 3 }, .4f);
-    CHECK(ride.has_value());
-    if (!ride) return;
-    CHECK(ride->action.after.movables[0].cell == cell(3, 2, 1));
-    CHECK(ride->action.after.movables[1].cell == cell(3, 2, 2));
 }
 
 void testRoundRockBoardsPadWithoutOverridingItsCurrent()
@@ -1253,7 +1225,7 @@ void testRoundRockBoardsPadWithoutOverridingItsCurrent()
     CHECK(skip.has_value());
     if (!skip) return;
     const auto& boarded = skip->action.after;
-    CHECK(boarded.movables[0].cell == cell(4, 0, 2));
+    CHECK(boarded.movables[0].cell == cell(4, 0, 1));
     CHECK(boarded.movables[1].cell == cell(4, 0, 1));
     CHECK(plans::slidingEntities(boarded).empty());
 
@@ -1268,7 +1240,7 @@ void testRoundRockBoardsPadWithoutOverridingItsCurrent()
         plans::waterStreamRiders(puzzle, boarded), {}, .4f);
     CHECK(ride.has_value());
     if (!ride) return;
-    CHECK(ride->action.after.movables[0].cell == cell(4, 1, 2));
+    CHECK(ride->action.after.movables[0].cell == cell(4, 1, 1));
     CHECK(ride->action.after.movables[1].cell == cell(4, 1, 1));
 }
 
@@ -1312,12 +1284,12 @@ void testWaterStreamPlansReevaluateCornersAndReserveTheirStack()
         CHECK(ride->legs.size() == 1);
         CHECK(ride->action.before == state);
         CHECK(ride->action.after.movables[0].cell == target);
-        CHECK(ride->action.after.movables[1].cell == cell(target.x, target.y, 2));
-        CHECK(ride->action.after.players[0].cell == cell(target.x, target.y, 3));
+        CHECK(ride->action.after.movables[1].cell == target);
+        CHECK(ride->action.after.players[0].cell == cell(target.x, target.y, 2));
         const auto claims = plans::reservationsFor(*ride);
         ReservationTable reservations;
         reservations.admit(1, claims, 0);
-        for (int z = 1; z <= 3; ++z) {
+        for (int z = 1; z <= 2; ++z) {
             const ActionReservations incoming { .cells = {
                 Reservation { .cell = cell(target.x, target.y, z) } } };
             CHECK(reservations.conflict(incoming, 0).has_value());
@@ -1350,9 +1322,9 @@ void testRobotPatrolPlansOneBeatAndLeavesUnrelatedActorsAlone()
     CHECK(plans::planRobotPatrols(puzzle, initial, { robots[0] }, {}, 0.2f) == patrol);
 }
 
-void testRoundRockPlansSkipThenRideAtQuarterSkippingSpeed()
+void testRoundRockPlansSkipThenRideAtThePadsSpeed()
 {
-    TEST("roundRockPlansSkipThenRideAtQuarterSkippingSpeed");
+    TEST("roundRockPlansSkipThenRideAtThePadsSpeed");
     const Puzzle puzzle = makePuzzle({ { "..WWWW.." }, { "C\\  $   " }, { "        " } });
     const auto initial = rules::initialState(puzzle);
     const auto push = plans::planPlayerStep(puzzle, initial, MoveDirection::Right, {}, 0.2f);
@@ -1365,38 +1337,38 @@ void testRoundRockPlansSkipThenRideAtQuarterSkippingSpeed()
     const auto skip = plans::planSlides(puzzle, push->action.after, moving, {}, 0.2f);
     CHECK(skip.has_value());
     if (!skip) return;
-    CHECK(skip->legs.size() == 4);
+    // The skip ends on the pad, which then drifts off tile by tile.
+    CHECK(skip->legs.size() == 2);
     CHECK(skip->legs[0].movables[0].cell == cell(3, 0, 1));
-    CHECK(skip->legs[1].movables[0].cell == cell(4, 0, 2));
-    CHECK(skip->action.after.movables[0].cell == cell(5, 0, 2));
-    CHECK(skip->action.after.movables[1].cell == cell(5, 0, 1));
-    CHECK(!plans::anySlideMomentum(skip->action.after));
+    CHECK(skip->action.after.movables[0].cell == cell(4, 0, 1));
+    CHECK(!skip->action.after.movables[0].sliding);
+    CHECK(skip->action.after.movables[1].cell == cell(4, 0, 1));
+    CHECK(skip->action.after.movables[1].sliding == MoveDirection::Right);
     CHECK(skip->action.after.players == push->action.after.players);
-    CHECK(std::abs(skip->action.durationSeconds - 1.0f) < 0.0001f);
     const auto durations = plans::legDurations(&puzzle, skip->action.before,
         skip->legs, skip->action.durationSeconds);
-    CHECK(durations.size() == 4);
-    CHECK(std::abs(durations[0] - 0.1f) < 0.0001f);
-    CHECK(std::abs(durations[1] - 0.1f) < 0.0001f);
-    CHECK(std::abs(durations[2] - 0.4f) < 0.0001f);
-    CHECK(std::abs(durations[3] - 0.4f) < 0.0001f);
-    CHECK(skip->legs[2].movables[1].cell == skip->legs[3].movables[1].cell);
-    CHECK(skip->legs[2].movables[1].sliding.has_value());
-    CHECK(!skip->legs[3].movables[1].sliding);
-    CHECK(skip == plans::planSlides(puzzle, push->action.after, moving, {}, 0.2f));
-    const auto claims = plans::reservationsFor(*skip);
-    for (int x : { 4, 5 }) {
-        for (int z : { 1, 2 }) {
-            CHECK(std::ranges::any_of(claims.cells, [&](const Reservation& claim) {
-                return claim.cell == cell(x, 0, z);
-            }));
-        }
-    }
+    CHECK(durations.size() == 2);
+    for (const float duration : durations) CHECK(std::abs(duration - 0.1f) < 0.0001f);
+
+    const auto ride = plans::planSlides(puzzle, skip->action.after,
+        plans::slidingEntities(skip->action.after), {}, 0.2f);
+    CHECK(ride.has_value());
+    if (!ride) return;
+    CHECK(ride->legs.size() == 1);
+    CHECK(std::abs(ride->action.durationSeconds - 0.64f) < 0.0001f);
+    CHECK(ride->action.after.movables[0].cell == cell(5, 0, 1));
+    CHECK(ride->action.after.movables[1].cell == cell(5, 0, 1));
+    const auto stop = plans::planSlides(puzzle, ride->action.after,
+        plans::slidingEntities(ride->action.after), {}, 0.2f);
+    CHECK(stop.has_value());
+    if (!stop) return;
+    CHECK(stop->action.after.movables[1].cell == cell(5, 0, 1));
+    CHECK(!plans::anySlideMomentum(stop->action.after));
 }
 
-void testRoundRockWakeJoinsPlanClosureAndReservations()
+void testRoundRockWakeLeavesPadsToTheirOwnPlan()
 {
-    TEST("roundRockWakeJoinsPlanClosureAndReservations");
+    TEST("roundRockWakeLeavesPadsToTheirOwnPlan");
     const Puzzle puzzle = makePuzzle({
         { ".......", "WWWWWWW", "WWWWWWW", "..WWWW.", "WWWWWWW", "WWWWWWW", "......." },
         { "       ", "       ", "   $   ", "C\\     ", "   $   ", "       ", "       " },
@@ -1409,28 +1381,32 @@ void testRoundRockWakeJoinsPlanClosureAndReservations()
         plans::slidingEntities(push->action.after), {}, 0.2f);
     CHECK(skip.has_value());
     if (!skip) return;
-    CHECK(!plans::anySlideMomentum(skip->action.after));
+    // The stone gives them a push as it goes past, and goes no slower for it.
     const auto& state = skip->action.after;
-    CHECK(state.movables[0].cell == cell(3, 1, 1));
-    CHECK(state.movables[2].cell == cell(3, 5, 1));
-    CHECK(state.movables[1].cell == cell(6, 3, 1));
-    const auto durations = plans::legDurations(&puzzle, skip->action.before,
-        skip->legs, skip->action.durationSeconds);
-    const GameState* previous = &skip->action.before;
-    bool sawPadMovement = false;
-    for (std::size_t leg = 0; leg < skip->legs.size(); ++leg) {
-        for (std::size_t index : { std::size_t(0), std::size_t(2) }) {
-            if (rules::lilyPadDrivenByRock(puzzle, *previous, skip->legs[leg], index)) {
-                CHECK(std::abs(durations[leg] - .4f) < .0001f);
-                sawPadMovement = sawPadMovement ||
-                    previous->movables[index].cell != skip->legs[leg].movables[index].cell;
-            }
-        }
-        previous = &skip->legs[leg];
+    CHECK(state.movables[0].cell == cell(3, 2, 1));
+    CHECK(state.movables[2].cell == cell(3, 4, 1));
+    CHECK(state.movables[0].sliding == MoveDirection::Up);
+    CHECK(state.movables[2].sliding == MoveDirection::Down);
+    for (const float seconds : plans::legDurations(&puzzle, skip->action.before,
+             skip->legs, skip->action.durationSeconds)) {
+        CHECK(std::abs(seconds - .1f) < .0001f);
     }
-    CHECK(sawPadMovement);
-    const auto claims = plans::reservationsFor(*skip);
-    for (const auto endpoint : { cell(3, 1, 1), cell(3, 5, 1), cell(6, 3, 1) }) {
+    // The pads and what is left of the skip are planned apart, the stone first.
+    auto planned = plans::planSlides(puzzle, state, plans::slidingEntities(state), {}, .2f);
+    CHECK(planned.has_value());
+    if (!planned) return;
+    CHECK(planned->action.after.movables[1].cell == cell(6, 3, 1));
+    CHECK(planned->action.after.movables[0].cell == cell(3, 2, 1));
+    const auto pads = plans::planSlides(puzzle, planned->action.after,
+        plans::slidingEntities(planned->action.after), {}, .2f);
+    CHECK(pads.has_value());
+    if (!pads) return;
+    CHECK(pads->action.after.movables[0].cell == cell(3, 1, 1));
+    CHECK(pads->action.after.movables[2].cell == cell(3, 5, 1));
+    CHECK(std::abs(plans::legDurations(&puzzle, pads->action.before, pads->legs,
+        pads->action.durationSeconds).front() - .64f) < .0001f);
+    const auto claims = plans::reservationsFor(*pads);
+    for (const auto endpoint : { cell(3, 1, 1), cell(3, 5, 1) }) {
         CHECK(std::ranges::any_of(claims.cells, [&](const Reservation& claim) {
             return claim.cell == endpoint && !claim.lastStep;
         }));
@@ -1447,27 +1423,32 @@ void testCoastingPadWithoutRockUsesSlowerClockAndStopsInWater()
         });
         auto state = rules::initialState(puzzle);
         state.movables[0].sliding = MoveDirection::Right;
-        const auto coast = plans::planSlides(puzzle, state,
+        auto coast = plans::planSlides(puzzle, state,
             plans::slidingEntities(state), {}, .2f);
+        // A tile at a time, so that a hero on it can act at every one.
+        for (int x = 2; coast && x <= 4; ++x) {
+            CHECK(coast->legs.size() == 1);
+            CHECK(coast->action.after.movables[0].cell == cell(x, 0, 1));
+            CHECK(std::abs(coast->action.durationSeconds - .64f) < .0001f);
+            state = coast->action.after;
+            coast = plans::planSlides(puzzle, state, plans::slidingEntities(state), {}, .2f);
+        }
         CHECK(coast.has_value());
         if (!coast) continue;
-        CHECK(coast->legs.size() == 4);
         CHECK(coast->action.after.movables[0].cell == cell(4, 0, 1));
         CHECK(!coast->action.after.movables[0].sliding);
-        CHECK(std::abs(coast->action.durationSeconds - 1.6f) < .0001f);
+        CHECK(std::abs(coast->action.durationSeconds - .64f) < .0001f);
         const auto durations = plans::legDurations(&puzzle, state,
             coast->legs, coast->action.durationSeconds);
-        for (float duration : durations) CHECK(std::abs(duration - .4f) < .0001f);
-        CHECK(coast->legs[2].movables[0].cell == coast->legs[3].movables[0].cell);
-        CHECK(coast->legs[2].movables[0].sliding.has_value());
+        for (float duration : durations) CHECK(std::abs(duration - .64f) < .0001f);
         if (withHeroRider) {
             CHECK(std::ranges::any_of(coast->action.after.players, [](const auto& player) {
-                return player.cell == cell(4, 0, 2) && !player.dead;
+                return player.cell == cell(4, 0, 1) && !player.dead;
             }));
         }
     }
-    // Direct hero pushes retain the ordinary one-step clock.
-    const Puzzle pushPuzzle = makePuzzle({ { "..WWW" }, { "C$   " }, { " C   " } });
+    // To push something onto a pad that lies still is an ordinary step.
+    const Puzzle pushPuzzle = makePuzzle({ { "..WW.." }, { "CR$   " } });
     const auto initial = rules::initialState(pushPuzzle);
     const auto push = plans::planPlayerStep(pushPuzzle, initial,
         MoveDirection::Right, {}, .2f, initial.players[0].controller);
@@ -1475,21 +1456,7 @@ void testCoastingPadWithoutRockUsesSlowerClockAndStopsInWater()
     if (push) {
         CHECK(push->action.durationSeconds == .2f);
         CHECK(push->action.after.movables[0].cell == cell(2, 0, 1));
-        CHECK(!push->action.after.movables[0].sliding);
-    }
-    // A Knight's regular-rock chain shove also uses the slower pad clock,
-    // including when the pad travels just one cell without coasting momentum.
-    const Puzzle chainPuzzle = makePuzzle({ { "..WW.." }, { "KR$   " } });
-    const auto chainInitial = rules::initialState(chainPuzzle);
-    const auto chainPush = plans::planPlayerStep(chainPuzzle, chainInitial,
-        MoveDirection::Right, {}, .2f, chainInitial.players[0].controller);
-    CHECK(chainPush.has_value());
-    if (chainPush) {
-        CHECK(std::abs(chainPush->action.durationSeconds - .4f) < .0001f);
-        CHECK(chainPush->action.after.movables[1].cell == cell(3, 0, 1));
-        CHECK(!chainPush->action.after.movables[1].sliding);
-        CHECK(rules::lilyPadDrivenByRock(chainPuzzle, chainInitial,
-            chainPush->action.after, 1));
+        CHECK(push->action.after.movables[1] == initial.movables[1]);
     }
 }
 
@@ -1505,10 +1472,9 @@ int main()
     testLongStepPushUsesOnlyItsEndpoints();
     testLinkedRockCannotPushPadThroughCurrentDuringSkip();
     testRoundRockBoardsPadWithoutOverridingItsCurrent();
-    testPushedPadStopsAtStreamBeforeCurrentRide();
-    testRoundRockPlansSkipThenRideAtQuarterSkippingSpeed();
+    testRoundRockPlansSkipThenRideAtThePadsSpeed();
     testCoastingPadWithoutRockUsesSlowerClockAndStopsInWater();
-    testRoundRockWakeJoinsPlanClosureAndReservations();
+    testRoundRockWakeLeavesPadsToTheirOwnPlan();
     testWaterStreamPlansCarryPlatformsAndReserveTheirRiders();
     testWaterStreamRidersExcludeBeltsAboveStreams();
     testWaterStreamPlansReevaluateCornersAndReserveTheirStack();
