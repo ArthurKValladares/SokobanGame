@@ -578,6 +578,35 @@ void testPinkEndpointDoesNotReadTheLecternBeyondIt()
     }
 }
 
+void testOrangeBlockedReportsNameTheLongStepsDestination()
+{
+    TEST("orangeBlockedReportsNameTheLongStepsDestination");
+    for (const bool sharedCopyMoves : { false, true }) {
+        std::vector<std::vector<std::string>> layers {
+            { ".......", ".......", ".......", "......." },
+            { "       ", " C #   ", "       ", "       " },
+        };
+        layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterOrangeSouth);
+        // Out of the light, so that it only takes one step.
+        if (sharedCopyMoves) layers[1][3][4] = tileTypeToChar(TileType::Player);
+        const Puzzle puzzle = loadWithBeamPower({ .layers = layers }, "orange blocked reports");
+        GameState initial = rules::initialState(puzzle);
+        const EntityId controller = initial.players[0].controller;
+        if (sharedCopyMoves) initial.players.back().controller = controller;
+        GameplaySession session;
+        session.resetToState(initial, controller);
+        session.queueMove(MoveDirection::Right);
+        CHECK(session.tryStartNextAction(puzzle, {}) == sharedCopyMoves);
+        const auto blocked = session.takeBlockedSteps();
+        CHECK(blocked.size() == 1);
+        if (blocked.size() == 1) {
+            CHECK(blocked[0].player == initial.players[0].id);
+            CHECK(!blocked[0].teleportDestination);
+            CHECK(blocked[0].strideDestination == cell(3, 1, 1));
+        }
+    }
+}
+
 void testPinkBlockedReportsIdentifyTheHeroAndAttemptedEndpoint()
 {
     TEST("pinkBlockedReportsIdentifyTheHeroAndAttemptedEndpoint");
@@ -3584,6 +3613,7 @@ int main()
     testCombinedPowerupsUseOneActivationAndUndo();
     testRedGateUnlockSurvivesLeavingLightRestoreUndoAndRestart();
     testStationaryYellowBreakCompletesBeforeTheNextMoveAndRestores();
+    testOrangeBlockedReportsNameTheLongStepsDestination();
     testPinkBlockedReportsIdentifyTheHeroAndAttemptedEndpoint();
     testPinkOpenEndpointDeathPersistsAndUndoesOutsideTheScreen();
     testReflectedPinkEndpointPersistsAndUndoes();

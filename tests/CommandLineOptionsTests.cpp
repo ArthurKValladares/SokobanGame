@@ -559,6 +559,11 @@ void testSolutionRoutes()
         CHECK(parse({ flag, "--continue" }).malformed);
     }
     CHECK(parse({ "--solutions-directory", "solutions" }).malformed);
+    CHECK(!run.checkSolutions);
+    CHECK(parse({ "--solution-route", "route.json", "--check-solutions" }).checkSolutions);
+    CHECK(parse({ "--check-solutions" }).malformed);
+    CHECK(parse({ "--replay-route", "tape.json", "--check-solutions" }).malformed);
+    CHECK(parse({ "--solution-route", "route.json", "--check-solutions", "--performance-session", "captures" }).malformed);
     for (const auto flag : { "--continue", "--title", "--bake-tile-thumbnails", "--evidence-animate" }) {
         CHECK(parse({ "--solution-route", "route.json", flag }).malformed);
     }

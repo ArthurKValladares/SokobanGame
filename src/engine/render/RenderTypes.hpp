@@ -55,6 +55,12 @@ enum class RenderSurfaceEffect : uint8_t {
     // Diffuse light extending along the doorway's facing axis. Shares the
     // portal shader, with an explicit mode independent of quad orientation.
     PortalBeam,
+    // The ground that a bard's song reaches, the sheet of music that stands
+    // round it, and the light that hangs from its border where the ground
+    // drops. All are drawn by shaders/song_area.frag.glsl.
+    SongCarpet,
+    SongSheet,
+    SongVeil,
 };
 
 enum class WaterShorelineEdge : uint8_t {
@@ -597,6 +603,9 @@ struct RenderFrameData {
         // A thin silhouette identifies functional gameplay pieces. Authored
         // decorations keep this false even when they reuse a gameplay model.
         bool interactionOutline = false;
+        // Most of this piece is inside solid rock or a wall, which hides it
+        // although its box reaches as near to the camera as the rock does.
+        bool insideTerrain = false;
         // Faceted translucent meshes need a depth mask and a continuous hull.
         bool facetedInteractionOutline = false;
         // A pick-only volume may supply the silhouette of procedural faces
@@ -639,10 +648,20 @@ struct RenderFrameData {
             EditorDecorationHighlight::None;
         // Per-tile authored material. Empty preserves the legacy screen fallback.
         std::optional<GroundSplatTextures> groundSplat;
+        // Laid over the model's own shading by the standard model shader: how
+        // far its surface is taken toward this color, and how much of it has
+        // turned into light that burns away and shows what is behind.
+        Vec3 overlayColor {};
+        float overlayTint = 0.0f;
+        float ether = 0.0f;
+        // A mirror ghost that is seen through whatever stands before it.
+        bool seenThroughWalls = false;
         // One-based entry in the frame's paintedGroundMasks. Zero uses the manifest mask.
         uint32_t paintedGroundMask = 0;
         GridPosition groundSplatOrigin {};
         uint32_t groundRockVariant = 0;
+        // A tile of ground or a wall, whichever way it is drawn.
+        bool terrain = false;
         // Native ground bodies contain the exposed rock sides. Their authored
         // broad chamfer and flat cap use a serialized native surface lookup;
         // loaded meshes need no deformation or generated side-index variants.
@@ -655,6 +674,10 @@ struct RenderFrameData {
         // resolved from the actual world/document, independently of visibility.
         bool groundModuleSupported = false;
         bool groundModuleBottom = false;
+        // The board has rock on a lower layer than this. A jagged underside
+        // would then hang over that rock and look like a longer wall, so such
+        // a cell ends level, whatever is right under it.
+        bool groundAboveLowest = false;
         // Drawn as a baked, displaced body instead of a kit model. Such a
         // cell keeps its underside and exposed sides in the fields above and
         // clears groundModule and cliffWall. Neighbours use the bits of
@@ -714,6 +737,8 @@ struct RenderFrameData {
         bool translucent = false;
         bool castsShadows = true;
         bool isResizePreview = false;
+        // Where a piece of a SongSheet or SongVeil starts and ends along the border.
+        Vec2 songPath {};
     };
 
     struct WaterSurface {

@@ -1,5 +1,6 @@
 #include "engine/PerformanceFixtures.hpp"
 
+#include "engine/ActionFeedbackConfig.hpp"
 #include "engine/AssetManifest.hpp"
 #include "engine/EvidenceScenarios.hpp"
 #include "engine/GateEffect.hpp"
@@ -71,7 +72,7 @@ RenderFrameData RockScratchEvidenceFixture::build(const AssetManifest& manifest,
 
 PerformanceEffectFixture::PerformanceEffectFixture(const AssetManifest& manifest)
     : mirror_(makeMirrorSwapParticleEffect(manifest))
-    , witch_(makeWitchSwapParticleEffect(manifest))
+    , feedback_(manifest)
     , turret_(makeTurretParticleEffects(manifest))
 {
 }
@@ -98,7 +99,11 @@ void PerformanceEffectFixture::append(RenderFrameData& frame,
             particles_.emit(origin, mirror_);
         }
         if (mixed || scenario == "witch-swap") {
-            particles_.emit(origin, witch_);
+            for (const auto kind : { GameplayFeedback::SwapLeave, GameplayFeedback::SwapTrail,
+                     GameplayFeedback::SwapArrive }) {
+                feedback_.emit(particles_, { .kind = kind, .position = origin - Vec3 { 0.0f, 0.0f, 0.5f },
+                    .direction = { 1.0f, 0.0f }, .color = config::witchSwapColor });
+            }
         }
         if (mixed || scenario == "turret-volley") {
             const rules::TurretShot shot {

@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -58,5 +59,8 @@ struct SolveToStore {
 // content, then those of the versions it had under the same name, newest first.
 [[nodiscard]] std::vector<Solution> findRecordings(const std::filesystem::path& solutionsDir,
     const Puzzle::Definition& definition, std::string_view name);
+
+// The shortest recording of each puzzle content there is one for, by its digest.
+[[nodiscard]] std::map<std::uint64_t, Solution> shortestRecordings(const std::filesystem::path& solutionsDir);
 
 } // namespace sokoban::solution

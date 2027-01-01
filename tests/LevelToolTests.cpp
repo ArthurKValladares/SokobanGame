@@ -15,6 +15,7 @@
 #include "engine/MoveScript.hpp"
 #include "engine/PieceVisibility.hpp"
 #include "engine/PuzzleCatalog.hpp"
+#include "engine/SolutionRoute.hpp"
 #include "engine/SolutionStore.hpp"
 #include "engine/WallDecorations.hpp"
 
@@ -251,12 +252,15 @@ void testMoveScripts()
     TEST("each key of a list of moves waits for the one before");
     CHECK(MoveScript::parse(" r r\nL* ") == "RRL*");
     CHECK(!MoveScript::parse("RRX"));
+    CHECK(MoveScript::parse("r!r") == "R!R");
 
     const auto board = boardSketch::parse("board\nC.I....\n......E\n");
     const Puzzle puzzle = Puzzle::loadFromDefinition(board, "script");
     const auto pushed = play(puzzle, "*RR* D");
     CHECK(pushed.keys == 3 && pushed.pictures == 2 && !pushed.gaveUp);
     CHECK(pushed.state.players[0].cell == GridPosition3({ 2, 1, 1 }));
+    // A film goes on over the keys and changes nothing about them.
+    CHECK(play(puzzle, "!RR!D").state == pushed.state);
     // The ice slid all the way, and off the board, before the next key.
     CHECK(pushed.state.movables[0].dead || pushed.state.movables[0].cell.x > 3);
     CHECK(play(puzzle, "RRZZ").state == play(puzzle, "").state);
@@ -520,6 +524,20 @@ void testDemo()
     CHECK_MESSAGE(made.code == 0 && made.has("Wrote 1 level in 1 group"), made.text.c_str());
     CHECK(loadDemoList(demoListPath(out), true).build == "now");
     CHECK(loadPuzzleCatalog(out).puzzles.size() == 1);
+
+    // The game checks a demo with the solutions of the Maker's levels.
+    const auto solutions = temp.path() / "solutions";
+    const auto folder = temp.path() / "route";
+    const auto route = [&] {
+        return run({ "route", out.string(), folder.string(), "--solutions", solutions.string(),
+            "--campaign", (temp.path() / "none" / "campaign").string() });
+    };
+    CHECK(route().code == 1 && !std::filesystem::exists(folder / "route.json"));
+    CHECK(run({ "record", "Ice", "RR", "--drafts", drafts.string(), "--solutions", solutions.string(),
+        "--campaign", (temp.path() / "none" / "campaign").string() }).code == 0);
+    const auto written = route();
+    CHECK_MESSAGE(written.code == 0 && written.has("1 of 1 level can be checked"), written.text.c_str());
+    CHECK(compileSolutionRoute(loadSolutionRoute(folder / "route.json"), out, folder).segments.size() == 1);
     list.groups[0].levels[0].puzzle = "nothing";
     saveDemoList(file, list);
     CHECK(run({ "demo", file.string(), out.string(), "--drafts", drafts.string() }).code == 1);

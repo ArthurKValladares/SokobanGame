@@ -338,7 +338,8 @@ void GameplayPresentation::noteBlockedStep(
     MoveDirection direction,
     bool pressed,
     EntityId player,
-    std::optional<GridPosition3> teleportDestination)
+    std::optional<GridPosition3> teleportDestination,
+    std::optional<GridPosition3> strideDestination)
 {
     if (!config::actionFeedbackEnabled) return;
     // A direction held against a wall comes through here every frame, so the
@@ -358,7 +359,7 @@ void GameplayPresentation::noteBlockedStep(
     std::erase_if(stepBumpArmed_, [&](EntityId armedId) {
         return anyHero([&](EntityId id) { return id == armedId; });
     });
-    const BlockedStepReport report { controller, direction, player, teleportDestination };
+    const BlockedStepReport report { controller, direction, player, teleportDestination, strideDestination };
     const auto pending = std::ranges::find_if(pendingBlockedSteps_, [&](const auto& candidate) {
         return candidate.controller == controller && candidate.direction == direction &&
             candidate.player == player;
@@ -408,13 +409,18 @@ void GameplayPresentation::startStepBump(
     PlayerVisual& visual = players_[index];
     const EntityTarget target = visual.motion.target;
     endStepBump(target.id);
+    std::erase_if(stepRefusals_, [&](const StepRefusal& refusal) { return refusal.playerId == target.id; });
     const auto attempted = rules::heroMovementTarget(puzzle, state, index, report.direction);
     const bool teleport = report.teleportDestination.has_value() ||
         (report.player == invalidEntityId && attempted.teleportBeam == BeamColor::Pink);
+    const auto stride = report.player == invalidEntityId
+        ? rules::heroStrideTarget(puzzle, state, index, report.direction) : report.strideDestination;
     const GridPosition3 cell = state.players[index].cell;
-    const GridPosition3 ahead = report.teleportDestination.value_or(attempted.cell);
+    const GridPosition3 ahead = report.teleportDestination.value_or(stride.value_or(attempted.cell));
+    // Neither long step meets what is next to the hero.
+    const bool far = teleport || stride;
     // Something stands there to shove at, rather than an edge to stop short of.
-    const bool met = !teleport && ahead != cell && puzzle.inBounds(ahead) &&
+    const bool met = !far && ahead != cell && puzzle.inBounds(ahead) &&
         (!rules::cellAllowsEntity(puzzle, state, ahead) || rules::liveUnitAt(state, ahead));
     stepBumps_.push_back({
         .playerId = target.id,
@@ -422,12 +428,13 @@ void GameplayPresentation::startStepBump(
         .pushes = met,
         .pushClipStartSeconds = visual.clipTimeFor(AnimationUse::PlayerPush),
     });
-    if ((met || teleport) &&
+    if ((met || far) &&
         state.players[index].character.value_or(puzzle.character()) != CharacterType::Engineer) {
         visual.shovedToward = report.direction;
     }
     const Vec2 heading = toVec2(rules::directionOffset(report.direction));
-    if (teleport) {
+    if (far && ahead != cell) stepRefusals_.push_back({ .playerId = target.id, .cell = ahead });
+    if (far) {
         cues.push_back({
             .kind = GameplayFeedback::TeleportBlocked,
             .position = toVec3(ahead) + tileCentre,
@@ -479,6 +486,23 @@ void GameplayPresentation::endStepBump(EntityId playerId)
         visual->rest(AnimationUse::PlayerIdle);
     }
     stepBumps_.erase(bump);
+}
+
+float GameplayPresentation::StepRefusal::flash() const
+{
+    const float progress = ageSeconds / std::max(config::actionFeedbackRefusedSeconds, 0.001f);
+    const float struck = smoothstep(std::clamp(progress / 0.06f, 0.0f, 1.0f));
+    const float fading = smoothstep(
+        std::clamp((progress - fadeStart) / (1.0f - fadeStart), 0.0f, 1.0f));
+    // The dip between the two flashes of the alarm.
+    const float away = std::abs(progress - 0.34f) / 0.16f;
+    const float dip = 0.55f * smoothstep(std::clamp(1.0f - away, 0.0f, 1.0f));
+    return struck * (1.0f - dip) * (1.0f - fading);
+}
+
+const GameplayPresentation::StepRefusal* GameplayPresentation::stepRefusal(EntityId playerId) const
+{
+    return findIn(stepRefusals_, playerId, &StepRefusal::playerId);
 }
 
 float GameplayPresentation::shoveFacingOffsetRadians(EntityId playerId) const

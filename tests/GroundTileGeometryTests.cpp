@@ -940,6 +940,47 @@ void checkRequirementsCoverOpeningFrame(const Puzzle& puzzle, const AssetManifes
     checkRequirementsCoverFrame(openingFrame(puzzle, manifest), requirements);
 }
 
+void testRockOverALowerLayerHasNoJaggedBottom()
+{
+    TEST("rockOverALowerLayerHasNoJaggedBottom");
+    const auto manifest = makeManifest({}, true);
+    PresentationSettings settings;
+    settings.geometry.processGroundGeometry = false;
+    for (const bool rockBelow : { true, false }) {
+        // The rock at layer two is over a free cell. There may be some lower, to the side.
+        const Puzzle puzzle = Puzzle::loadFromLayers(
+            { { rockBelow ? "  ." : "   " }, { "   " }, { ".  " }, { "C  " } }, "rock over a lower layer");
+        const GameState state = rules::initialState(puzzle);
+        GameplayPresentation presentation;
+        presentation.resetEntities(state);
+        const auto gameplay = RenderFrameBuilder::buildGameplay({
+            .manifest = manifest, .puzzle = puzzle, .state = state, .projectedState = state,
+            .presentation = presentation, .settings = settings,
+        });
+        const auto* tile = groundAt(gameplay, { 0, 0, 2 });
+        CHECK(tile);
+        if (tile) checkSelected(*tile, manifest, 15, false, !rockBelow);
+        checkRequirementsCoverOpeningFrame(puzzle, manifest, renderAssetRequirementsForPuzzle(puzzle, manifest));
+
+        PuzzleEditor editor;
+        editor.newDocument(3, 1, false);
+        editor.setActiveLayer(0);
+        for (int x = 0; x < 3; ++x) {
+            (void)editor.setCell({ x, 0, 0 }, rockBelow && x == 2 ? TileType::Ground : TileType::Air);
+        }
+        editor.addLayerAbove();
+        editor.addLayerAbove();
+        (void)editor.setCell({ 0, 0, 2 }, TileType::Ground);
+        // Hiding the lower layers changes nothing.
+        editor.setActiveLayer(2);
+        editor.setLayerLocked(true);
+        const auto edited = RenderFrameBuilder::buildEditor({ .manifest = manifest, .editor = editor, .settings = settings });
+        const auto* editedGround = groundAt(edited, { 0, 0, 2 });
+        CHECK(editedGround);
+        if (editedGround) checkSelected(*editedGround, manifest, 15, false, !rockBelow);
+    }
+}
+
 void testFloatingBottomUsesActualWorldAndEditorSupport()
 {
     TEST("floatingBottomUsesActualWorldAndEditorSupport");
@@ -1601,6 +1642,7 @@ int main()
         testFloatingBottomTopologyCapsBoundsAndShadows();
         testFloatingBottomOverhangCullingAndScaledBounds();
         testFloatingBottomUsesActualWorldAndEditorSupport();
+    testRockOverALowerLayerHasNoJaggedBottom();
         testGameplayAndEditorVisibilityPaintAndResidency();
         testOverworldRequirementsFollowTheDrawnScreens();
         testCampaignRequirementsCoverTheBodiesItsFramesDraw();

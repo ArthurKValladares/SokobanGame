@@ -148,11 +148,14 @@ enum class PreparedSurfaceMaterial : uint8_t {
     GroundBody,
     PortalEnergy,
     PortalBeam,
+    SongCarpet,
+    SongSheet,
+    SongVeil,
     ResizePreview,
 };
 
 // The materials drawn by the animated energy shaders: mirror projections,
-// gates, linked-object auras and portals. They are blended, cast no shadow
+// gates, linked-object auras, portals and a bard's song. They are blended, cast no shadow
 // and are never picked. Every place that sorts a surface into one of those
 // groups asks here, so a new energy material is added in one place.
 [[nodiscard]] constexpr bool isEnergyMaterial(
@@ -165,6 +168,9 @@ enum class PreparedSurfaceMaterial : uint8_t {
     case PreparedSurfaceMaterial::LinkedObjectAura:
     case PreparedSurfaceMaterial::PortalEnergy:
     case PreparedSurfaceMaterial::PortalBeam:
+    case PreparedSurfaceMaterial::SongCarpet:
+    case PreparedSurfaceMaterial::SongSheet:
+    case PreparedSurfaceMaterial::SongVeil:
         return true;
     case PreparedSurfaceMaterial::Standard:
     case PreparedSurfaceMaterial::Water:
@@ -195,6 +201,12 @@ enum class PreparedSurfaceMaterial : uint8_t {
         return PreparedSurfaceMaterial::PortalEnergy;
     case RenderSurfaceEffect::PortalBeam:
         return PreparedSurfaceMaterial::PortalBeam;
+    case RenderSurfaceEffect::SongCarpet:
+        return PreparedSurfaceMaterial::SongCarpet;
+    case RenderSurfaceEffect::SongSheet:
+        return PreparedSurfaceMaterial::SongSheet;
+    case RenderSurfaceEffect::SongVeil:
+        return PreparedSurfaceMaterial::SongVeil;
     case RenderSurfaceEffect::Standard:
     case RenderSurfaceEffect::GroundSplat:
     case RenderSurfaceEffect::PlateEnergy:
@@ -214,6 +226,9 @@ static_assert(isEnergyEffect(RenderSurfaceEffect::EnemyGateEnergy));
 static_assert(isEnergyEffect(RenderSurfaceEffect::LinkedObjectAura));
 static_assert(isEnergyEffect(RenderSurfaceEffect::PortalEnergy));
 static_assert(isEnergyEffect(RenderSurfaceEffect::PortalBeam));
+static_assert(isEnergyEffect(RenderSurfaceEffect::SongCarpet));
+static_assert(isEnergyEffect(RenderSurfaceEffect::SongSheet));
+static_assert(isEnergyEffect(RenderSurfaceEffect::SongVeil));
 static_assert(!isEnergyEffect(RenderSurfaceEffect::Standard));
 static_assert(!isEnergyEffect(RenderSurfaceEffect::GroundSplat));
 static_assert(!isEnergyEffect(RenderSurfaceEffect::PlateEnergy));
@@ -238,6 +253,7 @@ struct PreparedIsoFace {
     // same material shader but retain their own eligibility.
     bool rockScratchGround = false;
     std::array<float, 4> groundRimWallCoverage {};
+    // A piece of a song's border has its IsoFace::songPath here.
     Vec2 gridSize {};
     PreparedSurfaceMaterial material = PreparedSurfaceMaterial::Standard;
     std::array<float, 4> waterOffshore {};

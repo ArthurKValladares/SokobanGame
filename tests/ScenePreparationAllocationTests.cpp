@@ -2,6 +2,7 @@
 #include "ScopedTestDirectory.hpp"
 #include "TestHarness.hpp"
 
+#include "engine/ActionFeedbackEffects.hpp"
 #include "engine/BeamEffects.hpp"
 #include "engine/SourceWatcher.hpp"
 #include "engine/TaskSystem.hpp"
@@ -627,6 +628,38 @@ void testClericGameplayFrameAllocations()
     });
 }
 
+void testBardGameplayFrameAllocations()
+{
+    using namespace sokoban;
+    const auto manifest = AssetManifest::loadFromFile(
+        std::filesystem::path(SOKOBAN_TEST_ASSET_DIR) / "manifest.json");
+    const auto puzzle = Puzzle::loadFromDefinition({
+        .layers = { { "...." }, { " B  " } },
+        .character = CharacterType::Bard,
+    }, "bard allocation fixture");
+    const auto state = rules::initialState(puzzle);
+    GameplayPresentation presentation;
+    presentation.resetEntities(state);
+    const PresentationSettings settings;
+    const RenderFrameBuilder::GameplayInput input {
+        .manifest = manifest,
+        .puzzle = puzzle,
+        .state = state,
+        .projectedState = state,
+        .presentation = presentation,
+        .settings = settings,
+        .cachedActivationPreviews = true,
+    };
+    FrameArena arena("bard gameplay", renderFrameArenaBytes());
+    checkNoFrameAllocations("bard_gameplay_render", [&] {
+        arena.reset();
+        const auto frame = RenderFrameBuilder::buildGameplay(input, arena);
+        CHECK(!arena.exhausted());
+        CHECK(std::ranges::count(frame.isoFaces, RenderSurfaceEffect::SongCarpet,
+            &RenderFrameData::IsoFace::effect) == 1);
+    });
+}
+
 void testDualSceneFrameAllocations()
 {
     using namespace sokoban;
@@ -791,6 +824,26 @@ void testEffectAllocations()
     checkNoFrameAllocations("vertical_beam_effects_update", [&] {
         upBeams.update(upBoard, upState, 1.0f / 60.0f);
         CHECK(upBeams.runs().size() == 2);
+    });
+
+    // What a swap and a refused step raise.
+    const AssetManifest manifest = AssetManifest::loadFromFile(
+        std::filesystem::path(SOKOBAN_TEST_ASSET_DIR) / "manifest.json");
+    const ActionFeedbackEffects feedback(manifest);
+    ParticleSystem particles(7U);
+    checkNoFrameAllocations("action_feedback_emit", [&] {
+        for (const auto kind : { GameplayFeedback::SwapLeave, GameplayFeedback::SwapTrail,
+                 GameplayFeedback::SwapArrive, GameplayFeedback::TeleportBlocked }) {
+            feedback.emit(particles, { .kind = kind, .position = { 1.5f, 1.5f, 1.0f }, .direction = { 1.0f, 0.0f } });
+        }
+        particles.update(2.0f);
+    }, [] {
+        // Checked iterators give an empty vector a proxy on the heap, and a
+        // refused step puts ten effects together that leave theirs empty.
+        for (int effect = 0; effect < 10; ++effect) {
+            const ParticleEffectDefinition empty;
+            CHECK(empty.textures.empty());
+        }
     });
 
     const Puzzle flameBoard = board(TileType::TurretEast, TileType::Rock);
@@ -1398,6 +1451,7 @@ int main()
     testWarmParallelForAllocationCounts();
     testGameplayFrameAllocations();
     testClericGameplayFrameAllocations();
+    testBardGameplayFrameAllocations();
     testTurretQueryAllocations();
     testEffectAllocations();
     testRendererFrameAllocations();

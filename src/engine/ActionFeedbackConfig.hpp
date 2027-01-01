@@ -54,4 +54,21 @@ SOKOBAN_TUNABLE_FLOAT(actionFeedbackTuning, actionFeedbackTeleportBlockedSeconds
 SOKOBAN_TUNABLE_FLOAT(actionFeedbackTuning, actionFeedbackTeleportBlockedSize, 1.0f, 0.2f, 2.0f);
 SOKOBAN_TUNABLE_FLOAT(actionFeedbackTuning, actionFeedbackTeleportBlockedEmissiveStrength, 2.2f, 0.0f, 8.0f);
 
+// A hero in orange light that cannot land where its step would take it: a red
+// ghost of it stands there, and the hero is tinted with the same red. The
+// tint is how much of the hero's own look the red takes at its strongest.
+SOKOBAN_TUNABLE_FLOAT(actionFeedbackTuning, actionFeedbackRefusedSeconds, 0.6f, 0.1f, 1.5f);
+SOKOBAN_TUNABLE_FLOAT(actionFeedbackTuning, actionFeedbackRefusedTint, 0.62f, 0.0f, 1.0f);
+SOKOBAN_TUNABLE_FLOAT(actionFeedbackTuning, actionFeedbackRefusedGhostOpacity, 0.9f, 0.0f, 1.0f);
+
+// A Witch changing places with something: both turn into her light, burn away
+// while they fly past each other and come back together. How long each takes
+// to go and, after it has arrived, to be solid again.
+SOKOBAN_TUNABLE_COLOR3(actionFeedbackTuning, witchSwapColor, 0.56f, 0.16f, 1.0f);
+SOKOBAN_TUNABLE_FLOAT(actionFeedbackTuning, witchSwapVanishSeconds, 0.05f, 0.0f, 0.2f);
+SOKOBAN_TUNABLE_FLOAT(actionFeedbackTuning, witchSwapSettleSeconds, 0.45f, 0.05f, 1.5f);
+SOKOBAN_TUNABLE_FLOAT(actionFeedbackTuning, witchSwapEmissiveStrength, 2.4f, 0.0f, 8.0f);
+// How far apart the two threads of light that each leaves behind are knotted.
+inline constexpr float witchSwapTrailSpacing = 0.2f;
+
 } // namespace sokoban::config

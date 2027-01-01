@@ -1,4 +1,3 @@
-#pragma warning(disable:4996) // EXPERIMENT
 #include "engine/Rules.hpp"
 
 #include "engine/Beams.hpp"
@@ -498,21 +497,19 @@ public:
             : std::nullopt;
     }
 
-    // Whether that beam goes through the terrain in `cell`, or up or down from
-    // a mirror that lies in the water there.
+    // Whether that beam goes through the terrain or the grate in `cell`, or up or down from
+    // a mirror there, in water as well.
     [[nodiscard]] bool shinesThrough(GridPosition3 cell)
     {
         if (!uses(BeamColor::Pink)) return false;
-        const auto* sunk = fallenMovableAt(state_, { cell.x, cell.y, cell.z + 1 });
-        const bool mirror = sunk != nullptr && tileTypeIsMirror(sunk->type);
         return std::ranges::any_of(trace().cells, [&](const BeamCell& lit) {
                 return lit.color == BeamColor::Pink && lit.terrain && lit.direction.vertical() &&
                     lit.cell == cell;
             }) ||
-            (mirror && std::ranges::any_of(trace().segments, [&](const BeamSegment& run) {
+            std::ranges::any_of(trace().segments, [&](const BeamSegment& run) {
                 return run.color == BeamColor::Pink && run.direction.vertical() &&
                     (run.from == cell || (run.to == cell && run.end == BeamEnd::Mirror));
-            }));
+            });
     }
 
 private:
@@ -638,16 +635,7 @@ FallResult fallTarget(
         const auto taken = [&] {
             const auto end = light.tumblesIn(current) || light.shinesThrough(below)
                 ? pinkEnd() : std::nullopt;
-            static const bool X2 = std::getenv("SOK_X2") != nullptr;
-            if (X2 && !light.tumblesIn(current)) return false;
-            static const bool X1 = std::getenv("SOK_X1") != nullptr;
-            static const bool X3 = std::getenv("SOK_X3") != nullptr;
-            static const char* const logTo = std::getenv("SOK_LOG");
-            if (logTo && end && end->lethal) if (FILE* f = std::fopen(logTo, "a")) {
-                std::fprintf(f, "%d,%d,%d kind %d low %d occ %d\n", current.x, current.y, current.z, int(kind), int(below.z), int(occupiedFloor(below)));
-                std::fclose(f);
-            }
-            if (!end || (end->lethal && xy(end->cell) == xy(current) && !(X3 || (X1 && light.tumblesIn(current))))) return false;
+            if (!end) return false;
             // What stands there holds it when nothing fits at the other end.
             return !occupiedFloor(below) || end->lethal || open(end->cell);
         };
@@ -681,13 +669,12 @@ FallResult fallTarget(
             return { .cell = current, .jumps = std::move(jumps), .falling = true };
         }
         if (end) {
-            if (end->lethal && (std::getenv("SOK_X1") || xy(end->cell) != xy(current))) {
+            if (end->lethal) {
                 jumps.push_back({ current, end->cell, BeamColor::Pink });
                 return { .cell = { end->cell.x, end->cell.y, 0 }, .supported = false,
                     .jumps = std::move(jumps) };
             }
-            // Straight down through an open end is where it falls anyway.
-            if (!end->lethal && open(end->cell)) {
+            if (open(end->cell)) {
                 jumps.push_back({ current, end->cell, BeamColor::Pink });
                 current = top = end->cell;
                 strides = true;
@@ -4237,6 +4224,12 @@ struct StepEventSinks {
     std::optional<GameState>* calledLift = nullptr;
 };
 
+// A hero that walked by itself, and whether pink light took it along.
+struct Walker {
+    EntityId id = invalidEntityId;
+    bool alongLight = false;
+};
+
 // Resolves one world step as repeated simultaneous one-tile micro-steps.
 //
 // Entities are indexed uniformly: the movables first, then the players, then
@@ -4406,7 +4399,7 @@ public:
     }
 
     [[nodiscard]] bool playerPushedAlly() const { return playerPushedAlly_; }
-    [[nodiscard]] const std::vector<EntityId>& walkers() const { return walkers_; }
+    [[nodiscard]] const std::vector<Walker>& walkers() const { return walkers_; }
 
     // Device strokes have their own physical micro-step. They share the
     // ordinary atomic push path, riders, linked motion and hazard reactions,
@@ -6212,7 +6205,7 @@ private:
                 // teleport.
                 applyPlayerMove(playerIndex, direction, target, 1, true);
                 status.markMoved();
-                noteWalk(playerIndex);
+                noteWalk(playerIndex, true);
                 return Attempt::Acted;
             }
         }
@@ -7254,10 +7247,10 @@ private:
     // vacate, also another hero. The pull is part of the same micro-step as the player move, so
     // it is atomic for planning, undo, reservations, and presentation. Pulled
     // objects join the action's causal closure exactly as pushed objects do.
-    void noteWalk(std::size_t playerIndex)
+    void noteWalk(std::size_t playerIndex, bool alongLight = false)
     {
         if (playerStatus(playerIndex).inputDriven) {
-            walkers_.push_back(unitId(after_, { EntityKind::Player, playerIndex }));
+            walkers_.push_back({ unitId(after_, { EntityKind::Player, playerIndex }), alongLight });
         }
     }
 
@@ -7333,7 +7326,7 @@ private:
     // Which gates were open when the micro-step began.
     std::vector<char> gatesAtStart_;
     // Heroes that walked by themselves in this step.
-    std::vector<EntityId> walkers_;
+    std::vector<Walker> walkers_;
     const std::size_t originalMovableCount_;
     const std::size_t movableCount_;
     const std::size_t playerCount_;
@@ -7398,12 +7391,13 @@ void settleFallsWith(const Puzzle& puzzle, GameState& state, const StepEventSink
 }
 
 // Whether a hero who has just walked somewhere is on the way into water or out of
-// the board. What catches it on the way down, and an attack, are no reason to
+// the board, and should not have gone. Pink light does take a hero into the void: over
+// a gap where it ends, and down with it through every floor. What catches it on the way down, and an attack, are no reason to
 // stay: light and a Cleric's protection count in each layer.
-bool walkedToDeath(const Puzzle& puzzle, const GameState& state, EntityId hero)
+bool walkedToDeath(const Puzzle& puzzle, const GameState& state, Walker hero)
 {
     const auto unit = [&](const GameState& board) -> std::optional<UnitAt> {
-        const auto found = std::ranges::find(board.players, hero, &GameState::Player::id);
+        const auto found = std::ranges::find(board.players, hero.id, &GameState::Player::id);
         if (found == board.players.end() || !isLive(*found)) return std::nullopt;
         return UnitAt { EntityKind::Player,
             static_cast<std::size_t>(found - board.players.begin()) };
@@ -7415,8 +7409,11 @@ bool walkedToDeath(const Puzzle& puzzle, const GameState& state, EntityId hero)
         const auto falling = unit(later);
         if (!falling) return false;
         const FallResult fall = nextFall(puzzle, later, *falling);
+        if (!fall.supported) {
+            return !hero.alongLight && !contains(fall.jumps, BeamColor::Pink, &LightJump::color);
+        }
         // They do step onto a mirror that will not hold them.
-        if (!fall.supported || fall.fallen) return !fall.fallen || !breaksMirrorIn(later, fall.cell, EntityKind::Player);
+        if (fall.fallen) return !breaksMirrorIn(later, fall.cell, EntityKind::Player);
         if (fall.restsAt(unitCell(later, *falling))) return false;
         const GameState before = later;
         dropOneLayer(puzzle, before, later, {});
@@ -7432,9 +7429,9 @@ void stepWithoutDeadlyWalks(const Puzzle& puzzle, StepScope scope, Attempt attem
     for (;;) {
         const auto [state, walkers] = attempt(scope);
         const std::size_t staying = scope.staying.size();
-        for (const EntityId walker : walkers) {
-            if (!contains(scope.staying, walker) && walkedToDeath(puzzle, *state, walker)) {
-                scope.staying.push_back(walker);
+        for (const Walker walker : walkers) {
+            if (!contains(scope.staying, walker.id) && walkedToDeath(puzzle, *state, walker)) {
+                scope.staying.push_back(walker.id);
             }
         }
         if (scope.staying.size() == staying) return;

@@ -24,8 +24,8 @@ constexpr std::chrono::seconds longestLoad { 180 };
 MoveScript scriptOf(const std::string& moves)
 {
     auto keys = MoveScript::parse(moves);
-    if (!keys) throw std::invalid_argument("--play can only have the moves U D L R A G C Z S, . and *");
-    if (keys->find('*') == std::string::npos) *keys = keys->empty() ? "*" : "*" + *keys + "*";
+    if (!keys) throw std::invalid_argument("--play can only have the moves U D L R A G C Z S, ., * and !");
+    if (keys->find_first_of("*!") == std::string::npos) *keys = keys->empty() ? "*" : "*" + *keys + "*";
     return MoveScript(std::move(*keys));
 }
 
@@ -57,14 +57,36 @@ float Application::advanceBoardPictures(GameplayLoop::InputFrame& input)
             throw std::runtime_error("The board's models and textures did not finish loading");
         return 0.0f;
     }
+    if (run.waitingForAssets) return 0.0f;
     run.step = run.script.advance(played_.session, input);
     return 1.0f / 60.0f;
+}
+
+bool Application::boardPictureDue() const
+{
+    const BoardPictures& run = *boardPictures_;
+    return run.step == MoveScript::Step::Picture || (run.loadedFrames >= framesToBeLoaded && run.script.filming());
+}
+
+// Also while the board loads, as a frame has to be drawn to ask for what it needs.
+bool Application::drawsBoardPictureFrame() const
+{
+    const BoardPictures& run = *boardPictures_;
+    return run.loadedFrames < framesToBeLoaded || boardPictureDue() || run.script.nearPicture();
 }
 
 void Application::takeBoardPictureIfDue()
 {
     BoardPictures& run = *boardPictures_;
-    if (run.step == MoveScript::Step::Picture) {
+    if (boardPictureDue()) {
+        if (!visibleAssetsLoaded()) {
+            if (!run.waitingForAssets) run.started = std::chrono::steady_clock::now();
+            if (std::chrono::steady_clock::now() - run.started > longestLoad)
+                throw std::runtime_error("What a picture shows did not finish loading");
+            run.waitingForAssets = true;
+            return;
+        }
+        run.waitingForAssets = false;
         const std::string number = std::to_string(++run.taken);
         const auto path = options_.evidenceOutputDirectory /
             ("picture-" + std::string(number.size() < 2 ? "0" : "") + number + ".png");

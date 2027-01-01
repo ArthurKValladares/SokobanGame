@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <random>
+#include <span>
 #include <vector>
 
 namespace sokoban {
@@ -76,6 +77,8 @@ struct ParticleRibbonDefinition {
     float lifetimeSeconds = 0.15f;
     float revealSeconds = 0.0f;
     bool fullLength = false;
+    // Thins out over its life instead of going all at once. Full length only.
+    bool fades = false;
     bool flipTextureV = false;
     bool drawOnTop = false;
     int32_t drawOrder = 0;
@@ -90,6 +93,13 @@ public:
 
     void emit(
         Vec3 origin,
+        const ParticleEffectDefinition& effect,
+        float delaySeconds = 0.0f);
+    // With sprites that someone else holds, so that an effect put together for
+    // one burst takes nothing from the heap. Its own are not looked at.
+    void emit(
+        Vec3 origin,
+        std::span<const RenderTexture> textures,
         const ParticleEffectDefinition& effect,
         float delaySeconds = 0.0f);
     void emitTrail(
@@ -152,6 +162,7 @@ private:
         float lifetimeSeconds = 0.15f;
         float revealSeconds = 0.0f;
         float ageSeconds = 0.0f;
+        bool fades = false;
         bool fullLength = false;
         bool flipTextureV = false;
         bool drawOnTop = false;

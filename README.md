@@ -1514,7 +1514,8 @@ stands there, which then blocks it.
 An open end beyond the board, up and down as well, leads into the void. A hero who walks
 along the light toward it dies, a protected Cleric too, and so does anything else that is
 moved toward it. A floor or a ceiling on the way does not help, as light goes through both.
-Something has to stop the light. Pink takes priority over orange step
+Something has to stop the light. When it stops over a gap inside the board, a hero who
+walks along it falls into the gap. Over water they stay where they are. Pink takes priority over orange step
 distance and the Witch's swap; green can still admit a lit terrain endpoint.
 The destination must be empty: a teleport cannot push, swap or
 pull another unit, regardless of the hero's powers. A unit already at the
@@ -1532,7 +1533,7 @@ with a red rejection burst marking the destination.
 
 Light has its powers on a fall and on what an elevator or a piston raises as
 well, in each tile that it lights and whichever way it goes. The lowest floor
-of a board always holds, since nothing is under it.
+of a board holds in every light but pink.
 
 - **Green:** a unit in the light falls through a floor that is lit as well, one
   it stands on when the light arrives included, down to the lowest floor or
@@ -1549,9 +1550,10 @@ of a board always holds, since nothing is under it.
   usual.
 - **Pink-purple:** what a vertical magic mirror moves comes out lying down and falls to its
   feet, even on a floor. That short fall counts: a beam that goes up or down there takes it
-  along to its end, if there is room. Whoever walks into the same light on a mirror stays. A fall down a beam that leaves the
-  board ends on the lowest floor that the beam goes through. In any other case an end off the
-  board is open, and deadly. An
+  along to its end, if there is room. Whoever walks onto a mirror in
+  such a light goes the same way. A fall down a beam that leaves the
+  board goes through every floor, the lowest one too, and into the void, unless something stops the
+  light. Whoever steps onto a floor or a grate in such a beam goes the same way, drop or not. An
   elevator or a piston that raises a unit in a beam that goes up or down sends
   it to the end that lies that way, and a fall in one sends it to the other. It
   falls on from there. In a beam that goes up, a fall ends where the beam
@@ -1686,6 +1688,8 @@ whose way is blocked stays, unless what blocks it moves as well. A turret that i
 to face the way it goes; a shove does not turn one. What it moves
 over a gap or water falls or sinks, and a crystal that has sunk is a raft that the
 Bard still moves through the water, with everyone on it.
+The area is drawn as a pink carpet with a bright, rounded border, where rings of
+sound go out from the Bard. A staff with a treble clef and notes moves along the border.
 
 Rocks, ice blocks, turrets, crystals and enemies are movable for these abilities,
 pressure plates, conveyors, and ice momentum, organic or not. Hazards and enemy

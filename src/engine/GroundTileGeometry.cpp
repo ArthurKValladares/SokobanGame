@@ -235,7 +235,7 @@ void processGroundTileGeometry(std::span<RenderFrameData::Tile> tiles, const Ass
         const uint8_t concave = joins ? tileModuleConcaveCorners(tile.cell, exposed, occupied) : 0;
         const bool square = joins && isSquare(tile.cell);
         const auto lower = offsetCell(tile.cell, {}, -1);
-        const bool bottom = occupancyComplete && joins && !tile.groundModuleSupported &&
+        const bool bottom = occupancyComplete && joins && !tile.groundModuleSupported && !tile.groundAboveLowest &&
             !(lower && occupiedIndex(*lower, occupied));
         const auto selected = tileModuleForMask(exposed, tile.authoredRotationQuarterTurns);
         const auto bottomModel = bottom ? models.find(selected.shapeIndex, variant, square, true) : std::nullopt;

@@ -43,18 +43,25 @@ enum class OutlineMode : uint8_t {
         tile.color.w > 0.0f && tile.height > 0.0f && tile.effect == RenderSurfaceEffect::Standard;
 }
 
-// The depth of the nearest corner, and zero when one is behind the camera.
-[[nodiscard]] float nearestDepth(const Aabb& bounds, const Mat4& clipFromWorld)
-{
+struct DepthRange {
     float nearest = 1.0f;
+    float farthest = 0.0f;
+};
+
+// The depths of the nearest and the farthest corner, and zero for both when
+// one is behind the camera.
+[[nodiscard]] DepthRange depthRange(const Aabb& bounds, const Mat4& clipFromWorld)
+{
+    DepthRange range;
     for (const Vec3 corner : corners(bounds)) {
         const Vec4 clip = transform(clipFromWorld, toVec4(corner, 1.0f));
         if (clip.w <= 0.0f) {
-            return 0.0f;
+            return { 0.0f, 0.0f };
         }
-        nearest = std::min(nearest, clip.z / clip.w);
+        range.nearest = std::min(range.nearest, clip.z / clip.w);
+        range.farthest = std::max(range.farthest, clip.z / clip.w);
     }
-    return nearest;
+    return range;
 }
 
 // Whether one stands on or in the other: a rock on a plate, a rider on an
@@ -146,7 +153,7 @@ bool SceneRecordingSession::hasInteractionOutline(const Tile& tile)
 {
     return tile.interactionOutline && (!tile.pickOnly || tile.interactionOutlineOnly) &&
         !tile.isEditorPreview && !tile.isResizePreview &&
-        tile.color.w > 0.0f && tile.height > 0.0f &&
+        tile.color.w > 0.0f && tile.height > 0.0f && tile.ether <= 0.0f &&
         (tile.effect == RenderSurfaceEffect::Standard ||
             tile.effect == RenderSurfaceEffect::PlateEnergy);
 }
@@ -373,12 +380,17 @@ void SceneRecordingSession::collectOccludablePieces(const ScenePass& pass)
         if (!bounds.valid()) {
             continue;
         }
-        const float depth = nearestDepth(bounds, clipFromWorld);
+        // The rock round a piece inside it is no nearer than the near side of
+        // the piece's own box. It is nearer than the far side.
+        const DepthRange range = depthRange(bounds, clipFromWorld);
+        const float depth = tile.insideTerrain ? range.farthest : range.nearest;
         if (depth > occludedDepthBias + 2.0f * occludedDepthStep && depth < 1.0f) {
             pieces.push_back({ &tile, bounds, depth, depth });
         }
     }
     for (Piece& piece : pieces) {
+        // Whoever stands on the rock does not bring out what is in it.
+        if (piece.tile->insideTerrain) continue;
         for (const Piece& other : pieces) {
             // The parts of a gate or a turret are in one cell.
             if (other.ownDepth < piece.depth &&

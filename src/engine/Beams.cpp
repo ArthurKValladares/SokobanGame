@@ -1,4 +1,3 @@
-#pragma warning(disable:4996) // EXPERIMENT
 #include "engine/Beams.hpp"
 #include "engine/TileTypes.hpp"
 
@@ -333,29 +332,6 @@ std::optional<HeroMovementTarget> unitTeleportTarget(
         ? beamTeleportTarget(puzzle, state, unitCell(state, unit), direction) : std::nullopt;
 }
 
-namespace {
-
-// Where a fall down a run that leaves the board ends when the run goes through
-// terrain on the way: the lit cell on top of the last terrain. Terrain
-// without one, such as the shelf under a mirror that looks down, is no end.
-std::optional<std::size_t> lastFloorOf(
-    const BeamTrace& trace, std::size_t run, std::size_t lastCell)
-{
-    const BeamSegment& terminal = trace.segments[run];
-    if (terminal.direction.offset.z >= 0 || terminal.end != BeamEnd::Open) return std::nullopt;
-    const auto inRun = [&](std::size_t cell) {
-        return cell < trace.cells.size() && trace.cells[cell].segment == run;
-    };
-    std::size_t last = lastCell;
-    while (inRun(last) && !trace.cells[last].terrain) --last;
-    if (!inRun(last)) return std::nullopt;
-    std::size_t top = last;
-    while (inRun(top) && trace.cells[top].terrain) --top;
-    return inRun(top) ? std::optional(top) : std::nullopt;
-}
-
-} // namespace
-
 std::optional<HeroMovementTarget> beamTeleportTarget(
     const BeamTrace& trace, GridPosition3 from, LightDirection direction)
 {
@@ -394,10 +370,6 @@ std::optional<HeroMovementTarget> beamTeleportTarget(
         if (forward && terminal.loops) {
             // A cyclic continuation has no endpoint to arrive at.
             distance = std::numeric_limits<std::size_t>::max();
-        } else if (const auto end = forward && !std::getenv("SOK_X1") && direction.offset.z < 0
-                ? lastFloorOf(trace, lastRun, lastCell) : std::nullopt) {
-            candidate.cell = trace.cells[*end].cell;
-            distance = *end > index ? *end - index : 0;
         } else if (forward && terminal.end == BeamEnd::Open) {
             candidate.cell = terminal.to + terminal.direction.offset;
             candidate.lethal = true;
@@ -442,6 +414,19 @@ HeroMovementTarget heroMovementTarget(
     }
     return { .cell = movementTarget(from, direction,
         heroStepDistance(puzzle, state, playerIndex)) };
+}
+
+std::optional<GridPosition3> heroStrideTarget(
+    const Puzzle& puzzle, const GameState& state, std::size_t playerIndex,
+    MoveDirection direction)
+{
+    const auto from = state.players[playerIndex].cell;
+    const int distance = heroStepDistance(puzzle, state, playerIndex);
+    if (distance <= 1 || beamTeleportTarget(puzzle, state, from, direction) ||
+        puzzle.portalCrossing(from, directionOffset(direction))) {
+        return std::nullopt;
+    }
+    return movementTarget(from, direction, distance);
 }
 
 bool cellIsBeamTerrain(

@@ -12,6 +12,7 @@
 #include "engine/TileTypes.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 // What an action is heard doing, and the dust and light it raises, read off
 // its recorded timeline.
@@ -151,6 +152,45 @@ std::vector<GameplaySoundCue> GameplayPresentation::buildActionSoundCues(
     return cues;
 }
 
+namespace {
+
+// What each of the two units of a swap leaves in the air along its own way.
+void appendSwapCues(const ActionPresentationTimeline& timeline, std::vector<GameplayFeedbackCue>& cues)
+{
+    for (const auto& motion : timeline.motions) {
+        if (!motion.swap) continue;
+        const auto cue = [&](GameplayFeedback kind, float progress, Vec2 heading) {
+            cues.push_back({
+                .kind = kind,
+                .position = lerp(motion.from, motion.to, progress) + tileCentre,
+                .direction = heading,
+                .triggerSeconds = motion.startSeconds + motion.durationSeconds * progress,
+                .entity = motion.target,
+                .color = config::witchSwapColor,
+            });
+        };
+        const auto sameUnit = [&](const auto& other) { return other.swap && other.target == motion.target; };
+        const bool first = std::ranges::none_of(timeline.motions, [&](const auto& other) {
+            return sameUnit(other) && other.startSeconds < motion.startSeconds;
+        });
+        const bool last = std::ranges::none_of(timeline.motions, [&](const auto& other) {
+            return sameUnit(other) && other.startSeconds > motion.startSeconds;
+        });
+        const float distance = length(motion.to - motion.from);
+        const Vec2 along = xy(motion.to - motion.from);
+        const Vec2 heading = length(along) > trackEpsilon ? along / length(along) : Vec2 {};
+        if (first) cue(GameplayFeedback::SwapLeave, 0.0f, heading);
+        const int knots = static_cast<int>(std::floor(distance / config::witchSwapTrailSpacing));
+        for (int knot = 1; knot <= knots; ++knot) {
+            cue(GameplayFeedback::SwapTrail,
+                static_cast<float>(knot) * config::witchSwapTrailSpacing / distance, heading);
+        }
+        if (last) cue(GameplayFeedback::SwapArrive, 1.0f, heading);
+    }
+}
+
+} // namespace
+
 std::vector<GameplayFeedbackCue> GameplayPresentation::buildActionFeedbackCues(
     const Puzzle& puzzle, const GameplaySession::Action& action) const
 {
@@ -195,6 +235,7 @@ std::vector<GameplayFeedbackCue> GameplayPresentation::buildActionFeedbackCues(
             });
         }
     }
+    appendSwapCues(action.presentation, cues);
     std::ranges::stable_sort(cues, {}, &GameplayFeedbackCue::triggerSeconds);
     return cues;
 }

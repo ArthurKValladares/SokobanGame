@@ -327,7 +327,11 @@ void appendGroundBodyFaces(PreparedRenderScene& scene, const RenderFrameData::Ti
         const BoxSide& side = boxSides[index];
         const auto face = static_cast<GroundBodyFace>(index + 1);
         append(side.of(box), side.normal, face, false);
-        if (tile.groundModuleBottom) append(side.of(below), side.normal, face, true);
+        // Over rock on a lower layer only the parts behind a lower block stay,
+        // which close the gap between the two and hang where nobody sees them.
+        if (tile.groundModuleBottom && (!tile.groundAboveLowest || (tile.groundBodyAbutted & (1U << index)))) {
+            append(side.of(below), side.normal, face, true);
+        }
     }
 }
 
@@ -439,6 +443,7 @@ void appendSourceIsoFaces(PreparedRenderScene& scene, const RenderFrameData& fra
             .normal = normalize(cross(
                 source.vertices[1] - source.vertices[0], source.vertices[2] - source.vertices[0])),
             .color = source.color,
+            .gridSize = source.songPath,
             .material = source.isResizePreview ? PreparedSurfaceMaterial::ResizePreview
                                                : energyMaterialOrStandard(source.effect),
         };
@@ -527,17 +532,29 @@ void orderIsoFaces(PreparedRenderScene& scene, bool opaqueFrontToBackSort)
         std::ranges::sort(scene.opaqueFaceIndices, fartherFirst);
         scene.opaqueBlendedFirst = scene.opaqueFaceIndices.size();
     }
+    // A bard's song goes over the water, which would hide the part of the large
+    // carpet that it is nearer to the camera than.
     // Composite the portal opening over its diffuse energy. Otherwise the
     // axial sheets paint their intersections across the nearly black core.
     // Keep ordinary translucency, and openings amongst themselves, in depth
     // order. Opaque-world depth testing still occludes every effect.
+    const auto blendedLayer = [](PreparedSurfaceMaterial material) {
+        switch (material) {
+        case PreparedSurfaceMaterial::SongCarpet:
+        case PreparedSurfaceMaterial::SongSheet:
+        case PreparedSurfaceMaterial::SongVeil:
+            return 1;
+        case PreparedSurfaceMaterial::PortalEnergy:
+            return 2;
+        default:
+            return 0;
+        }
+    };
     std::ranges::sort(scene.translucentFaceIndices,
         [&](std::size_t left, std::size_t right) {
-            const bool leftOpening =
-                scene.isoFaces[left].material == PreparedSurfaceMaterial::PortalEnergy;
-            const bool rightOpening =
-                scene.isoFaces[right].material == PreparedSurfaceMaterial::PortalEnergy;
-            if (leftOpening != rightOpening) return !leftOpening;
+            const int leftLayer = blendedLayer(scene.isoFaces[left].material);
+            const int rightLayer = blendedLayer(scene.isoFaces[right].material);
+            if (leftLayer != rightLayer) return leftLayer < rightLayer;
             return fartherFirst(left, right);
         });
 }

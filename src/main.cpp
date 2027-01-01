@@ -136,12 +136,13 @@ int main(int argc, char** argv)
                 routeReplay = std::make_shared<sokoban::GameplayRoute>(sokoban::loadGameplayRoute(options.replayRoute));
             }
             if (routeReplay || !options.solutionRoute.empty()) {
-                if (options.performanceSessionDirectory.empty()) {
-                    options.performanceSessionDirectory =
-                        (std::filesystem::current_path() / "profiling" / "route-sessions").string();
-                }
+                const auto sessions = options.performanceSessionDirectory.empty()
+                    ? std::filesystem::current_path() / "profiling" / "route-sessions"
+                    : std::filesystem::path(options.performanceSessionDirectory);
+                // A check measures nothing.
+                if (!options.checkSolutions) options.performanceSessionDirectory = sessions.string();
                 const auto scratchParent = options.saveDirectory.empty()
-                    ? std::filesystem::path(options.performanceSessionDirectory) / "replay-state"
+                    ? sessions / "replay-state"
                     : std::filesystem::path(options.saveDirectory);
                 options.saveDirectory = reserveRouteReplayState(scratchParent).string();
             }

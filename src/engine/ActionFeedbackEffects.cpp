@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <span>
 
 namespace sokoban {
 namespace {
@@ -50,6 +51,15 @@ VelocityBox velocityBox(Vec2 heading, Vec2 along, Vec2 across, Vec2 up)
     };
 }
 
+std::span<const RenderTexture> only(const RenderTexture& texture)
+{
+    return { &texture, 1 };
+}
+
+// Lets a round glow be drawn as a line: its ends stay round and only its middle
+// is stretched, so that lines that overlap a little look like one.
+constexpr NineSlice roundEnds = NineSlice::symmetricFitTargetWidth({ 0.0f, 0.49f });
+
 } // namespace
 
 ActionFeedbackEffects::ActionFeedbackEffects(const AssetManifest& manifest)
@@ -65,6 +75,152 @@ ActionFeedbackEffects::ActionFeedbackEffects(const AssetManifest& manifest)
             textures_.push_back(texture);
         }
     }
+
+    const auto sprites = [](RenderTexture texture) {
+        return texture.isNone() ? std::vector<RenderTexture> {} : std::vector { texture };
+    };
+    const Vec3 violet = config::witchSwapColor;
+    const Vec3 pale = lerp(violet, { 1.0f, 1.0f, 1.0f }, 0.5f);
+    swapFlash_ = {
+        .textures = sprites(glowTexture_),
+        .color = { violet.x, violet.y, violet.z, 0.75f },
+        .lifetimeSeconds = { 0.26f, 0.32f },
+        .initialSize = { 0.70f, 0.80f },
+        .finalSize = { 1.35f, 1.50f },
+    };
+    // Hangs where a unit was, and thins out upward.
+    swapMist_ = {
+        .textures = textures_,
+        .color = { violet.x, violet.y, violet.z, 0.34f },
+        .particleCount = 7,
+        .lifetimeSeconds = { 0.50f, 0.95f },
+        .initialSize = { 0.26f, 0.40f },
+        .finalSize = { 0.62f, 0.88f },
+        .spawnRadius = 0.26f,
+        .minimumVelocity = { -0.16f, -0.16f, 0.10f },
+        .maximumVelocity = { 0.16f, 0.16f, 0.55f },
+        .minimumAngularVelocity = -1.4f,
+        .maximumAngularVelocity = 1.4f,
+    };
+    swapMotes_ = {
+        .textures = sprites(sparkleTexture_),
+        .color = { pale.x, pale.y, pale.z, 1.0f },
+        .particleCount = 16,
+        .lifetimeSeconds = { 0.45f, 1.05f },
+        .initialSize = { 0.07f, 0.15f },
+        .finalSize = { 0.01f, 0.02f },
+        .spawnRadius = 0.42f,
+        .minimumVelocity = { -0.35f, -0.35f, 0.25f },
+        .maximumVelocity = { 0.35f, 0.35f, 1.10f },
+        .minimumAngularVelocity = -3.0f,
+        .maximumAngularVelocity = 3.0f,
+    };
+    swapWisp_ = {
+        .textures = sprites(glowTexture_),
+        .color = { violet.x, violet.y, violet.z, 0.30f },
+        .lifetimeSeconds = { 0.30f, 0.55f },
+        .initialSize = { 0.55f, 0.70f },
+        .finalSize = { 0.25f, 0.35f },
+        .spawnRadius = 0.08f,
+        .minimumVelocity = { -0.08f, -0.08f, 0.02f },
+        .maximumVelocity = { 0.08f, 0.08f, 0.20f },
+    };
+    swapSpark_ = {
+        .textures = sprites(sparkleTexture_),
+        .color = { pale.x, pale.y, pale.z, 0.95f },
+        .lifetimeSeconds = { 0.35f, 0.75f },
+        .initialSize = { 0.06f, 0.12f },
+        .finalSize = { 0.01f, 0.02f },
+        .spawnRadius = 0.16f,
+        .minimumVelocity = { -0.25f, -0.25f, -0.05f },
+        .maximumVelocity = { 0.25f, 0.25f, 0.45f },
+        .minimumAngularVelocity = -3.0f,
+        .maximumAngularVelocity = 3.0f,
+    };
+    for (auto* effect : { &swapFlash_, &swapMotes_, &swapWisp_, &swapSpark_ }) {
+        effect->emissiveStrength = config::witchSwapEmissiveStrength;
+    }
+    swapMist_.emissiveStrength = config::witchSwapEmissiveStrength * 0.35f;
+}
+
+void ActionFeedbackEffects::ring(ParticleSystem& particles, Vec3 center, float radius,
+    uint32_t pieces, const ParticleRibbonDefinition& ribbon) const
+{
+    const auto at = [&](uint32_t piece) {
+        const float angle = static_cast<float>(piece) * twoPi / static_cast<float>(pieces);
+        return center + Vec3 { std::cos(angle) * radius, std::sin(angle) * radius, 0.0f };
+    };
+    for (uint32_t piece = 0; piece < pieces; ++piece) {
+        // A little over each other, so that no gap shows between two.
+        const Vec3 from = at(piece);
+        const Vec3 along = (at(piece + 1) - from) * 0.25f;
+        particles.emitRibbon(from - along, at(piece + 1) + along, ribbon);
+    }
+}
+
+// Where one of the two goes up in light, and where it comes together again.
+void ActionFeedbackEffects::swapEnd(ParticleSystem& particles, const GameplayFeedbackCue& cue) const
+{
+    const Vec3 center = cue.position + Vec3 { 0.0f, 0.0f, 0.5f };
+    particles.emit(center, swapFlash_);
+    particles.emit(center, swapMist_);
+    particles.emit(center, swapMotes_);
+    if (cue.kind != GameplayFeedback::SwapArrive) return;
+    // Two circles on the ground that it steps out of.
+    for (const float radius : { 0.36f, 0.50f }) {
+        ring(particles, cue.position + Vec3 { 0.0f, 0.0f, 0.04f }, radius, 20, {
+            .texture = glowTexture_,
+            .color = { cue.color.x, cue.color.y, cue.color.z, 0.8f },
+            .emissiveStrength = config::witchSwapEmissiveStrength,
+            .textureNineSlice = roundEnds,
+            .width = radius < 0.4f ? 0.06f : 0.10f,
+            .lifetimeSeconds = 0.65f,
+            .fullLength = true,
+            .fades = true,
+        });
+    }
+}
+
+// Two threads wound round the way of the unit, knotted with light.
+void ActionFeedbackEffects::swapTrail(ParticleSystem& particles, const GameplayFeedbackCue& cue) const
+{
+    const Vec3 center = cue.position + Vec3 { 0.0f, 0.0f, 0.5f };
+    const Vec2 heading = cue.direction;
+    const bool level = length(heading) > 0.5f;
+    const auto thread = [&](float side, float back) {
+        const Vec3 at = center - Vec3 { heading.x * back, heading.y * back, 0.0f };
+        // By place, so that the next knot goes on where this one ends, and
+        // uneven, so that they drift like smoke and not like a screw.
+        const float place = level ? at.x * heading.x + at.y * heading.y : at.z;
+        const float turn = place * 3.1f + std::sin(place * 1.9f + side) * 0.9f;
+        const float reach = side * (0.24f + 0.10f * std::sin(place * 2.7f + side * 2.0f));
+        const float sway = std::cos(turn) * reach;
+        const float rise = std::sin(turn) * reach;
+        return level ? at + Vec3 { -heading.y * sway, heading.x * sway, rise }
+                     : at + Vec3 { sway, rise, 0.0f };
+    };
+    particles.emit(center, swapWisp_);
+    for (const float side : { -1.0f, 1.0f }) {
+        const Vec3 knot = thread(side, 0.0f);
+        particles.emit(knot, swapSpark_);
+        if (!level) continue;
+        // In short pieces, so that it bends and has no corners.
+        constexpr int pieces = 3;
+        constexpr float piece = config::witchSwapTrailSpacing / static_cast<float>(pieces);
+        for (int index = 0; index < pieces; ++index) {
+            const float back = piece * static_cast<float>(index);
+            particles.emitRibbon(thread(side, back + piece * 1.3f), thread(side, back), {
+                .texture = glowTexture_,
+                .color = { cue.color.x, cue.color.y, cue.color.z, 0.9f },
+                .emissiveStrength = config::witchSwapEmissiveStrength,
+                .textureNineSlice = roundEnds,
+                .width = 0.085f,
+                .lifetimeSeconds = 0.55f,
+                .fullLength = true,
+                .fades = true,
+            });
+        }
+    }
 }
 
 void ActionFeedbackEffects::teleport(
@@ -78,8 +234,7 @@ void ActionFeedbackEffects::teleport(
 
     // The soft expanding poof is short enough to leave the arriving hero
     // visible. The electrical filaments below give it its sharper silhouette.
-    particles.emit(center, {
-        .textures = textures_,
+    particles.emit(center, textures_, {
         .color = { color.x, color.y, color.z, 0.62f },
         .emissiveStrength = radiance * 0.65f,
         .particleCount = 6,
@@ -93,8 +248,7 @@ void ActionFeedbackEffects::teleport(
         .maximumAngularVelocity = 1.8f,
     });
     if (!glowTexture_.isNone()) {
-        particles.emit(center, {
-            .textures = { glowTexture_ },
+        particles.emit(center, only(glowTexture_), {
             .color = { color.x, color.y, color.z, 0.8f },
             .emissiveStrength = radiance,
             .lifetimeSeconds = { seconds * 0.5f, seconds * 0.65f },
@@ -138,8 +292,7 @@ void ActionFeedbackEffects::teleport(
                 { 0.75f * size, 1.30f * size },
                 { -0.15f * size, 0.15f * size },
                 { 0.10f * size, 0.65f * size });
-            particles.emit(point(0.24f, 0.0f, 0.0f), {
-                .textures = { sparkleTexture_ },
+            particles.emit(point(0.24f, 0.0f, 0.0f), only(sparkleTexture_), {
                 .color = color,
                 .emissiveStrength = radiance,
                 .particleCount = 2,
@@ -169,8 +322,7 @@ void ActionFeedbackEffects::teleportBlocked(
     // This marks a rejected destination, rather than matter arriving there.
     // Drawing over the world keeps the failure visible inside solid terrain.
     if (!glowTexture_.isNone()) {
-        particles.emit(center, {
-            .textures = { glowTexture_ },
+        particles.emit(center, only(glowTexture_), {
             .color = { red.x, red.y, red.z, 0.5f },
             .emissiveStrength = radiance,
             .lifetimeSeconds = { seconds * 0.7f, seconds },
@@ -179,8 +331,7 @@ void ActionFeedbackEffects::teleportBlocked(
             .drawOnTop = true,
         });
     }
-    particles.emit(center, {
-        .textures = textures_,
+    particles.emit(center, textures_, {
         .color = { red.x, red.y, red.z, 0.45f },
         .emissiveStrength = radiance * 0.4f,
         .particleCount = 3,
@@ -220,8 +371,7 @@ void ActionFeedbackEffects::teleportBlocked(
                 { 0.4f * size, 0.75f * size },
                 { -0.10f * size, 0.10f * size },
                 { 0.08f * size, 0.35f * size });
-            particles.emit(ringPoint(angle), {
-                .textures = { sparkleTexture_ },
+            particles.emit(ringPoint(angle), only(sparkleTexture_), {
                 .color = color,
                 .emissiveStrength = radiance,
                 .lifetimeSeconds = { seconds * 0.65f, seconds },
@@ -244,8 +394,7 @@ void ActionFeedbackEffects::stoneBreak(
     const Vec3 center = cue.position + Vec3 { 0.0f, 0.0f, 0.45f };
     // A compact dust cloud hides the final intact pose while the bright,
     // angular fragments fly out of the obstacle's volume.
-    particles.emit(center, {
-        .textures = textures_,
+    particles.emit(center, textures_, {
         .color = { 0.82f, 0.72f, 0.47f, 0.68f },
         .particleCount = 9,
         .lifetimeSeconds = { 0.22f, 0.38f },
@@ -258,8 +407,7 @@ void ActionFeedbackEffects::stoneBreak(
         .maximumAngularVelocity = 2.0f,
     });
     if (!sparkleTexture_.isNone()) {
-        particles.emit(center, {
-            .textures = { sparkleTexture_ },
+        particles.emit(center, only(sparkleTexture_), {
             .color = { cue.color.x, cue.color.y, cue.color.z, 0.95f },
             .emissiveStrength = 1.8f,
             .particleCount = 14,
@@ -294,8 +442,7 @@ void ActionFeedbackEffects::puff(
     const auto pale = [&](float channel) {
         return channel + (1.0f - channel) * std::clamp(paled, 0.0f, 1.0f);
     };
-    particles.emit(origin, {
-        .textures = textures_,
+    particles.emit(origin, textures_, {
         .color = {
             pale(config::actionFeedbackDustColor.x),
             pale(config::actionFeedbackDustColor.y),
@@ -321,7 +468,10 @@ void ActionFeedbackEffects::emit(
     if (!config::actionFeedbackEnabled ||
         (cue.kind != GameplayFeedback::Teleport &&
             cue.kind != GameplayFeedback::TeleportBlocked &&
-            cue.kind != GameplayFeedback::StoneBreak && textures_.empty())) {
+            cue.kind != GameplayFeedback::StoneBreak &&
+            cue.kind != GameplayFeedback::SwapLeave && cue.kind != GameplayFeedback::SwapTrail &&
+            cue.kind != GameplayFeedback::SwapArrive &&
+            textures_.empty())) {
         return;
     }
     const float strength = std::clamp(cue.strength, 0.0f, 1.0f);
@@ -337,6 +487,13 @@ void ActionFeedbackEffects::emit(
         break;
     case GameplayFeedback::StoneBreak:
         stoneBreak(particles, cue);
+        break;
+    case GameplayFeedback::SwapLeave:
+    case GameplayFeedback::SwapArrive:
+        swapEnd(particles, cue);
+        break;
+    case GameplayFeedback::SwapTrail:
+        swapTrail(particles, cue);
         break;
     case GameplayFeedback::PushOff:
         // From under the stone's two sides, toward its rear, back the way it

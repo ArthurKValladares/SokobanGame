@@ -14,6 +14,7 @@
 #include <limits>
 #include <optional>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 // The parts of a render frame that both builders build.
@@ -90,13 +91,38 @@ private:
     std::size_t lookCount_ = 0;
 };
 
-// Rock over a cell that does not hold it up shows a jagged underside. Whether
-// that is so never depends on what is visible.
+// The lowest layer of a board with rock or a wall in it, or its layer count
+// when there is none.
+template <typename TileAt>
+[[nodiscard]] int lowestTerrainLayer(GridPosition3 size, TileAt tileAt)
+{
+    GridPosition3 cell;
+    for (cell.z = 0; cell.z < size.z; ++cell.z) {
+        for (cell.y = 0; cell.y < size.y; ++cell.y) {
+            for (cell.x = 0; cell.x < size.x; ++cell.x) {
+                const TileType tile = tileAt(std::as_const(cell));
+                if (tileTypeIsGround(tile) || tileTypeIsWall(tile)) return cell.z;
+            }
+        }
+    }
+    return size.z;
+}
+
+[[nodiscard]] inline int lowestTerrainLayer(const Puzzle& puzzle)
+{
+    return lowestTerrainLayer(
+        { static_cast<int>(puzzle.width()), static_cast<int>(puzzle.height()), static_cast<int>(puzzle.depth()) },
+        [&](GridPosition3 cell) { return puzzle.tileAt(cell); });
+}
+
+// Rock on the lowest layer, over a cell that does not hold it up, shows a
+// jagged underside. Whether that is so never depends on what is visible.
 template <typename HoldsUpGround>
-void markSupportedGround(RenderFrameData& frame, HoldsUpGround holdsUpGround)
+void markSupportedGround(RenderFrameData& frame, int lowestLayer, HoldsUpGround holdsUpGround)
 {
     for (auto& tile : frame.tiles) {
         if (tile.groundModule && tile.cell.z > 0) {
+            tile.groundAboveLowest = tile.cell.z > lowestLayer;
             tile.groundModuleSupported =
                 holdsUpGround(GridPosition3 { tile.cell.x, tile.cell.y, tile.cell.z - 1 });
         }

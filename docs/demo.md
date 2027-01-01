@@ -26,6 +26,20 @@ whole game and compresses its textures, later ones only what changed. The progra
 signed, so Windows warns about it the first time; the ZIP's `Read me.txt` says what to do. It
 needs 64-bit Windows and a graphics driver with Vulkan 1.3, and installs nothing.
 
+## Checking it
+
+After a demo is built, play the recorded solution of each of its levels in it:
+
+```powershell
+python tools/check_demo.py
+```
+
+It unpacks the newest ZIP into a new folder, plays every level in the packaged game and ends
+with exit code 1 if one cannot be solved or does not load. That takes about half a minute
+for 56 levels. A level without a recorded solution is named: give it one with
+`sokoban_level_tool record`, as [level-tools.md](level-tools.md) explains. See
+[Checking many solutions](level-tools.md#checking-many-solutions) for what it does.
+
 ## The shared file
 
 `sokoban-demo-opinions.json`:

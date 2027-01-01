@@ -138,6 +138,7 @@ void fields(Archive& json, Field<Archive, ActionMotionTrack>& motion)
     json.optional("arcHeight", motion.arcHeight);
     json.optional("teleport", motion.teleport);
     json.optional("teleportBeam", motion.teleportBeam);
+    json.optional("swap", motion.swap);
     json.check(motion.arcHeight >= 0.0f, "'arcHeight' cannot be negative");
     json.check(motion.teleport || !motion.teleportBeam, "'teleportBeam' needs a teleport");
 }

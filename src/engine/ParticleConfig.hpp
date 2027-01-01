@@ -29,7 +29,6 @@ inline constexpr float mirrorSwapSmokeMaximumAngularVelocity = 1.8f;
 inline constexpr float mirrorSwapSmokeElevation = 0.72f;
 inline constexpr float mirrorSwapSmokeOpacity = 0.72f;
 inline constexpr bool mirrorSwapSmokeDrawOnTop = true;
-inline constexpr Vec4 witchSwapSmokeColor { 0.72f, 0.18f, 0.94f, 0.78f };
 
 // Gates use the renderer's animated energy-surface shader for a translucent
 // cube and its edge rails. Particles are limited to textured corner blooms,
@@ -48,6 +47,11 @@ inline constexpr uint32_t gateOpenFrameTileCount = 12;
 inline constexpr uint32_t gateEnergyTileCount = gateOpenFrameTileCount + 1;
 inline constexpr float gateOpenFrameOpacity = 0.34f;
 inline constexpr float gateOpenFrameThickness = 0.021f;
+// A lifting gate on its way up: how much denser its block is than at rest, how
+// thick the rails of its lid are, and how far the ring that leads it gets ahead.
+inline constexpr float gateRisingShellStrength = 2.4f;
+inline constexpr float gateRisingEdgeThickness = 0.085f;
+inline constexpr float gateRisingRingLead = 0.55f;
 // Editor opacity of a gate that starts open (closes when its plates are
 // pressed), so it reads as the empty space it is during play.
 inline constexpr float gateStartOpenEditorOpacity = 0.35f;

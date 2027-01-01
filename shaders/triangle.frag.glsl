@@ -186,6 +186,31 @@ float gridMask()
 #define POINT_SHADOW_TAPS 5
 #include "PointShadow.glsl"
 
+#include "EnergyNoise.glsl"
+
+// A unit on its way through a swap: its body turns into light that burns away
+// in drifting holes, each with a bright rim. `amount` is how far it has gone.
+vec3 etherealSurface(vec3 color, float amount, float time)
+{
+    // Relative to the model, so that the pattern travels with it.
+    vec3 p = inWorldPosition - draw.vertices[3].xyz;
+    vec3 drift = vec3(time * 0.35, -time * 0.25, -time * 1.5);
+    float cloud = energyCloud(p * 4.2 + drift);
+    float burnt = mix(0.0, 0.47, amount);
+    if (cloud < burnt) discard;
+    float ember = (1.0 - smoothstep(0.0, 0.085, cloud - burnt)) * smoothstep(0.0, 0.25, amount);
+    float flow = p.z * 9.0 - time * 7.0 + cloud * 8.0;
+    float veins = pow(max(1.0 - abs(sin(flow)), 0.0), 4.0);
+    vec3 towardCamera = normalize(frame.cameraPositionAndNearPlane.xyz - inWorldPosition);
+    float rim = length(inNormal) > 0.0001
+        ? pow(1.0 - abs(dot(normalize(inNormal), towardCamera)), 2.0) : 0.0;
+    vec3 tint = draw.normalAndAmbientRed.rgb;
+    vec3 pale = mix(tint, vec3(1.0), 0.45);
+    float luminance = dot(color, luminanceWeights);
+    vec3 spirit = tint * (0.30 + luminance * 1.3) + tint * rim * 1.5 + pale * veins * 0.7;
+    return mix(color, spirit, amount * 0.85) + pale * ember * 3.2;
+}
+
 float plateEnergyPattern(vec2 uv, float time)
 {
     // Both plate assets unwrap their luminous surfaces in local XY. The
@@ -523,6 +548,19 @@ void main()
                 max(dot(color, luminanceWeights), 0.0001),
             0.0,
             1.0);
+    }
+
+    if (modelDraw && draw.shadowOptions.w > 0.0) {
+        // Its own light and shade stay, in the color of the tint.
+        float tint = min(draw.shadowOptions.w, 1.0);
+        float luminance = dot(color, luminanceWeights);
+        color = mix(color, draw.normalAndAmbientRed.rgb * (0.38 + luminance * 1.25), tint);
+        ambientMask *= 1.0 - tint;
+    }
+    if (modelDraw && draw.passData[0].z > 0.0) {
+        float amount = min(draw.passData[0].z, 1.0);
+        color = etherealSurface(color, amount, draw.passData[1].x);
+        ambientMask *= 1.0 - amount;
     }
 
     int editorHighlight = int(draw.textureOptions.y + 0.5);

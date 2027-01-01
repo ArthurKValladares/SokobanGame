@@ -60,6 +60,11 @@ PlayerProfile solutionRouteProfile(const ApplicationOptions& options)
     if (options.solutionRouteSettings) profile.settings = *options.solutionRouteSettings;
     // Solution frame deltas already describe simulation time.
     profile.settings.gameplay.simulationSpeed = 1.0f;
+    // Nobody watches a check, so it does not wait for the screen.
+    if (options.checkSolutions) {
+        profile.settings.video.vsync = false;
+        profile.settings.video.frameRateLimit = 0;
+    }
     return profile;
 }
 
@@ -347,7 +352,7 @@ Application::Application(ApplicationOptions options)
           // beside those.
           [this] { vulkanInstanceStartup_ = startVulkanInstance(); })
     , startupWindowConfigured_(
-          configureStartupWindow(window_, playerProfile_, options_.smokeFrames != 0))
+          configureStartupWindow(window_, playerProfile_, options_.smokeFrames != 0 || options_.checkSolutions))
     , assetRoot_(
           joinAssetStartup(window_, "content-wait", contentRootStartup_))
     , assetManifest_(
@@ -381,8 +386,6 @@ Application::Application(ApplicationOptions options)
     , audioSystem_(audioStartup_.get())
     , mirrorSwapParticleEffect_(
           makeMirrorSwapParticleEffect(assetManifest_))
-    , witchSwapParticleEffect_(
-          makeWitchSwapParticleEffect(assetManifest_))
     , crystalChangeParticleEffect_(
           makeCrystalChangeParticleEffect(assetManifest_))
     , actionFeedbackEffects_(assetManifest_)

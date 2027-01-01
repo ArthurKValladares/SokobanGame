@@ -395,4 +395,18 @@ std::vector<Solution> findRecordings(const std::filesystem::path& solutionsDir,
     return solutions;
 }
 
+std::map<std::uint64_t, Solution> shortestRecordings(const std::filesystem::path& solutionsDir)
+{
+    std::map<std::uint64_t, Solution> shortest;
+    for (const auto& directory : { solutionsDir, solutionsDir / "drafts" }) {
+        for (Stored& stored : readRecordings(directory)) {
+            const auto digest = stored.solution.puzzleDigest;
+            const auto known = shortest.find(digest);
+            if (known == shortest.end() || stored.solution.run.inputCount < known->second.run.inputCount)
+                shortest.insert_or_assign(digest, std::move(stored.solution));
+        }
+    }
+    return shortest;
+}
+
 } // namespace sokoban::solution

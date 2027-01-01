@@ -5,6 +5,7 @@
 #include "TestHarness.hpp"
 
 #include "engine/Beams.hpp"
+#include "engine/BoardSketch.hpp"
 #include "engine/Puzzle.hpp"
 #include "engine/Rules.hpp"
 #include "engine/Solution.hpp"
@@ -3433,7 +3434,8 @@ void testPinkEndpointFollowsTheLiveEmitterAndVoidSupport()
 
     place(layers, cell(5, 2, 0), TileType::Air);
     const Puzzle hole = makePuzzle(layers);
-    CHECK(rules::step(hole, rules::initialState(hole), MoveDirection::Right) == rules::initialState(hole));
+    // The light takes whoever walks along it into the hole at its end.
+    CHECK(rules::step(hole, rules::initialState(hole), MoveDirection::Right).players[0].dead);
 }
 
 void testScreenFilesKeepEmittersAsBeamRecords()
@@ -3588,9 +3590,8 @@ void testVerticalGreenLetsOrganicUnitsFallThroughFloors()
     // A thicker floor too, and it stays inside one that reaches the bottom.
     place(layers, cell(2, 1, 1), TileType::Ground);
     CHECK(heroAfter(layers) == cell(2, 1, 1));
-    // Other light, and light that does not reach it, leave the floor as it is.
-    for (const BeamColor color : { BeamColor::Orange, BeamColor::Pink, BeamColor::Blue,
-             BeamColor::Yellow, BeamColor::Red }) {
+    // Other light leaves the floor as it is. Pink has its own test.
+    for (const BeamColor color : { BeamColor::Orange, BeamColor::Blue, BeamColor::Yellow, BeamColor::Red }) {
         Layers other = layers;
         place(other, cell(0, 1, 8), emitter(MoveDirection::Right, color));
         CHECK(heroAfter(other) == cell(2, 1, 3));
@@ -3691,15 +3692,35 @@ void testLevelGreenAndPinkActOnFalls()
         const Puzzle puzzle = makePuzzle(layers);
         return rules::stepWithEvents(puzzle, rules::initialState(puzzle), MoveDirection::Left);
     };
-    // With the light, past the floor on the way, to the last one.
-    const auto down = fallInPink(litShaft(BeamColor::Pink), 6, { 3 });
-    CHECK(down.state.players[0].cell == cell(2, 1, 1));
+    // With the light, past the floor on the way, to what ends it.
+    Layers shaft = litShaft(BeamColor::Pink);
+    place(shaft, cell(2, 1), TileType::Rock);
+    const auto down = fallInPink(shaft, 6, { 3 });
+    CHECK(down.state.players[0].cell == cell(2, 1, 2));
     CHECK(down.lightMoves.size() == 1);
     CHECK(down.lightMoves.front().color == BeamColor::Pink);
     CHECK(down.lightMoves.front().from == cell(2, 1, 6));
-    CHECK(down.lightMoves.front().to == cell(2, 1, 1));
+    CHECK(down.lightMoves.front().to == cell(2, 1, 2));
     // From terrain that the light goes through, too.
-    CHECK(fallInPink(litShaft(BeamColor::Pink), 4, { 3 }).state.players[0].cell == cell(2, 1, 1));
+    CHECK(fallInPink(shaft, 4, { 3 }).state.players[0].cell == cell(2, 1, 2));
+    // When nothing ends it, the light takes a fall out of the board, through the
+    // lowest floor as well, and whoever steps onto a floor in it too.
+    const Layers open = litShaft(BeamColor::Pink);
+    for (const auto& floors : { std::vector<int> {}, std::vector<int> { 3 } }) {
+        const auto lost = fallInPink(open, 6, floors);
+        CHECK(lost.state.players[0].dead);
+        CHECK(!lost.state.players[0].drowned);
+    }
+    CHECK(fallInPink(open, 4, { 3 }).state.players[0].dead);
+    CHECK(fallInPink(open, 1, {}).state.players[0].dead);
+    // Something stands where the light ends, so there is no way to go.
+    Layers full = shaft;
+    place(full, cell(2, 1, 2), TileType::Crystal);
+    CHECK(fallInPink(full, 5, { 4 }).state.players[0].cell == cell(2, 1, 5));
+    // Bars hold nobody in the light either.
+    Layers bars = shaft;
+    place(bars, cell(2, 1, 4), TileType::GrateFloor);
+    CHECK(fallInPink(bars, 5, {}).state.players[0].cell == cell(2, 1, 2));
     // Against light that goes up, to where the beam starts.
     Layers up = verticalBoard(TileType::PlainMirrorUpWest, 1, 9);
     up[1][0][0] = ' ';
@@ -3710,12 +3731,12 @@ void testLevelGreenAndPinkActOnFalls()
     place(up, cell(1, 1), TileType::Crystal);
     CHECK(fallInPink(up, 6, { 3 }).state.players[0].cell == cell(2, 1, 6));
     // What it carries goes along, and a level beam across the fall does nothing.
-    Layers carrying = litShaft(BeamColor::Pink);
+    Layers carrying = shaft;
     place(carrying, cell(3, 1, 6), TileType::Crystal);
-    const auto stack = fallInPink(carrying, 5, { 3 });
-    CHECK(stack.state.players[0].cell == cell(2, 1, 1));
+    const auto stack = fallInPink(carrying, 5, { 4 });
+    CHECK(stack.state.players[0].cell == cell(2, 1, 2));
     CHECK(std::ranges::any_of(stack.state.movables, [](const auto& unit) {
-        return unit.type == TileType::Crystal && unit.cell == cell(2, 1, 2);
+        return unit.type == TileType::Crystal && unit.cell == cell(2, 1, 3);
     }));
     Layers level = litShaft(BeamColor::Blue);
     place(level, cell(0, 1, 5), emitter(MoveDirection::Right, BeamColor::Pink));
@@ -3775,6 +3796,7 @@ void testAFallStopsInPinkLightWhoseEndIsTaken()
 
     // A stack that loses its floor goes to the end of the beam together.
     Layers layers = litShaft(BeamColor::Pink);
+    place(layers, cell(2, 1), TileType::Rock);
     place(layers, cell(0, 1, 5), emitter(MoveDirection::Right, BeamColor::Red));
     place(layers, cell(0, 1, 4), TileType::Ground);
     place(layers, cell(2, 1, 4), TileType::Gate);
@@ -3786,8 +3808,8 @@ void testAFallStopsInPinkLightWhoseEndIsTaken()
         .character = CharacterType::Rogue,
     }, "stack in pink light");
     const GameState fallen = rules::step(gate, rules::initialState(gate));
-    CHECK(fallen.players[0].cell == cell(2, 1, 1));
-    CHECK(fallen.movables[movableAt(fallen, cell(2, 1, 2))].type == TileType::Crystal);
+    CHECK(fallen.players[0].cell == cell(2, 1, 2));
+    CHECK(fallen.movables[movableAt(fallen, cell(2, 1, 3))].type == TileType::Crystal);
 
     // Upward it is the same: a lift stays under a unit that cannot go.
     layers = litShaft(BeamColor::Pink);
@@ -3987,6 +4009,26 @@ void testALiftComesDownOnNothingAndLightMovesWholeStacks()
     }
 }
 
+void testPinkLightTakesAHeroIntoAGap()
+{
+    TEST("pinkLightTakesAHeroIntoAGap");
+    // The light ends on a rock, over nothing, over ground or over water.
+    const auto after = [](const std::string& row) {
+        const auto puzzle = Puzzle::loadFromDefinition(boardSketch::parse("hero paladin\n"
+            "key g  gem on gem receiver\nkey p  pink beam emitter east\nboard\n" + row + "\n......g\n"), "gap");
+        return rules::step(puzzle, rules::initialState(puzzle), MoveDirection::Right);
+    };
+    const GameState gap = after("p.C._R.");
+    CHECK(gap.players[0].dead);
+    CHECK(gap.players[0].cell.x == 4);
+    CHECK(!gap.players[0].drowned);
+    CHECK(after("p.C..R.").players[0].cell.x == 4);
+    CHECK(!after("p.C..R.").players[0].dead);
+    // Nobody walks into a gap without the light, and light does not drown a hero.
+    CHECK(after("..C_.R.").players[0].cell.x == 2);
+    CHECK(after("p.C.=R.").players[0].cell.x == 2);
+}
+
 void testPinkOpenEndsKillUpAndDownAsWell()
 {
     TEST("pinkOpenEndsKillUpAndDownAsWell");
@@ -4128,6 +4170,7 @@ int main()
     testRedUnlocksTheGateUnderfoot();
     testVerticalLightActsOnWhatALiftRaises();
     testALiftComesDownOnNothingAndLightMovesWholeStacks();
+    testPinkLightTakesAHeroIntoAGap();
     testPinkOpenEndsKillUpAndDownAsWell();
 
     if (failures != 0) {

@@ -213,7 +213,9 @@ void SceneRecordingSession::drawTranslucentModels(const ScenePass& pass, Scratch
         // over.
         const bool writesDepth = draw.mirrorGhost && pass.content != SceneContent::MirrorPreviewOnly;
         bindPipeline(draw.pipeline);
-        setDrawState(modelState(draw, writesDepth));
+        DrawState state = modelState(draw, writesDepth && !candidate.tile->seenThroughWalls);
+        state.depthTest = !candidate.tile->seenThroughWalls;
+        setDrawState(state);
         drawModel(draw.mesh, writeDrawInstance(draw.constants));
     }
 }
@@ -339,19 +341,22 @@ GpuDrawInstance SceneRecordingSession::modelConstants(
         // x is the base of the model's material range. y asks the fragment
         // shader to restore single-sided rejection per primitive when a mixed
         // double-sided model has disabled fixed-function culling. w enables
-        // authored plate energy; passData[1].x is its clock. Keeping that
+        // authored plate energy; passData[1].x is its clock. z is how far the
+        // unit has turned into light, on the same clock. The overlay's color is
+        // in normalAndAmbientRed.xyz, as a model brings its own normals, and
+        // its strength in shadowOptions.w. Keeping that
         // clock separate preserves the editor preview's negative
         // materialOptions.w dither marker.
         .passData = {
             Vec4 { static_cast<float>(material.materialBase), rejectsBackFaces ? 1.0f : 0.0f,
-                aura ? 1.0f : 0.0f, plate ? 1.0f : 0.0f },
+                aura ? 1.0f : isEnergy(effect) ? 0.0f : tile.ether, plate ? 1.0f : 0.0f },
             hasAnimatedGroundDebris(tile) ? groundDebrisAnimationData(tile, seconds)
-                                          : Vec4 { plate ? seconds : 0.0f, 0.0f, 0.0f, 0.0f },
+                                          : Vec4 { plate || tile.ether > 0.0f ? seconds : 0.0f, 0.0f, 0.0f, 0.0f },
             rim[0],
             rim[1],
         },
         .color = ownColors ? Vec4 { 1.0f, 1.0f, 1.0f, tile.color.w } : tile.color,
-        .normalAndAmbientRed = { 0.0f, 0.0f, 0.0f, light.ambientRed },
+        .normalAndAmbientRed = toVec4(tile.overlayColor, light.ambientRed),
         .sunDirectionAndAmbientGreen = light.sunDirectionAndAmbientGreen,
         .sunRadianceAndAmbientBlue = light.sunRadianceAndAmbientBlue,
         .shadowOptions = {
@@ -359,7 +364,7 @@ GpuDrawInstance SceneRecordingSession::modelConstants(
             std::clamp(lighting.shadows.opacity *
                 std::clamp(lighting.modelShadowReceive, 0.0f, 1.0f), 0.0f, 1.0f),
             std::max(lighting.shadows.bias, 0.0f),
-            0.0f,
+            tile.overlayTint,
         },
         .materialOptions = {
             tile.blurBehind ? 1.0f : 0.0f,

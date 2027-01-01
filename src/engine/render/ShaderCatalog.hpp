@@ -52,6 +52,7 @@ inline constexpr std::string_view waterFrag = "water.frag.glsl";
 inline constexpr std::string_view waterCellsComp = "water_cells.comp.glsl";
 inline constexpr std::string_view mirrorEnergyFrag = "mirror_energy.frag.glsl";
 inline constexpr std::string_view portalEnergyFrag = "portal_energy.frag.glsl";
+inline constexpr std::string_view songAreaFrag = "song_area.frag.glsl";
 inline constexpr std::string_view groundSplatFrag = "ground_splat.frag.glsl";
 inline constexpr std::string_view groundBodyVert = "ground_body.vert.glsl";
 inline constexpr std::string_view groundBodyFrag = "ground_body.frag.glsl";
@@ -131,6 +132,7 @@ inline constexpr auto sources = std::to_array<std::string_view>({
     debugLinkFrag,
     debugLinkVert,
     portalEnergyFrag,
+    songAreaFrag,
     skyCloudsFrag,
     backgroundIslandVert,
     backgroundIslandFrag,

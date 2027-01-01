@@ -136,6 +136,8 @@ public:
         // Captured when the attempt is planned, so feedback cannot drift to
         // a different endpoint while another action is still being drawn.
         std::optional<GridPosition3> teleportDestination;
+        // The same for a step that orange light lengthens.
+        std::optional<GridPosition3> strideDestination;
 
         bool operator==(const BlockedStep&) const = default;
     };

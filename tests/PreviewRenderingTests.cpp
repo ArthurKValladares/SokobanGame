@@ -3013,6 +3013,42 @@ void verifyInteractionOutlines(SDL_Window* window, const std::filesystem::path& 
             verifyOccludedPiece(TileType::Knight, shown, "occluded-knight" + label);
         }
     }
+    // A crystal in a block that it fills shows as well, also with a piece on
+    // the block. The near side of its box is as near as the block itself.
+    const auto buriedCrystal = [&](OccludedPieces shown) {
+        RenderFrameData frame = makeFrame(false);
+        frame.tiles.erase(frame.tiles.end() - 1);
+        const Vec3 position { 1.5f, 5.0f, 9.0f };
+        frame.cameraOverride = RenderFrameData::CameraOverride {
+            .position = position, .forward = normalize(Vec3 { 1.5f, 1.5f, 1.5f } - position) };
+        frame.lighting.shadows.enabled = false;
+        frame.occludedPieces = shown;
+        frame.tiles.push_back({
+            .cell = { 1, 1, 1 },
+            .position = { 1.0f, 1.0f },
+            .color = { 0.55f, 0.55f, 0.55f, 1.0f },
+            .baseElevation = 1.0f,
+            .height = 1.0f,
+            .showGrid = false,
+        });
+        auto crystal = tileVisual(TileType::Crystal, { 1, 1, 1 }, manifest, {});
+        crystal.insideTerrain = true;
+        crystal.renderableId = 7;
+        frame.tiles.push_back(crystal);
+        frame.tiles.push_back(tileVisual(TileType::PressurePlate, { 1, 1, 2 }, manifest, {}));
+        renderer.waitForAssets(renderAssetRequirementsForFrame(frame));
+        return captureFrame(frame);
+    };
+    for (const auto samples : { AntiAliasingMode::None, AntiAliasingMode::Msaa4x }) {
+        renderer.setAntiAliasingMode(samples);
+        const std::string suffix = samples == AntiAliasingMode::None ? "-1x.png" : "-msaa4x.png";
+        const ImageData plain = buriedCrystal(OccludedPieces::Hidden);
+        const ImageData outlined = buriedCrystal(OccludedPieces::Outlined);
+        saveRippleEvidence(evidence / ("buried-crystal-baseline" + suffix), plain);
+        saveRippleEvidence(evidence / ("buried-crystal-outlined" + suffix), outlined);
+        verify(difference(plain, outlined, 0, 0, plain.width, plain.height) > 0.02,
+            "A crystal inside a block did not show through it");
+    }
     // The front of a portal hides what is behind it, although it is drawn with
     // the translucent faces. Its back is an empty hoop, and hides nothing.
     const auto withPortal = [&](float side, OccludedPieces shown) {

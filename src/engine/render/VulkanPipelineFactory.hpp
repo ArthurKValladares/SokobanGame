@@ -33,6 +33,7 @@ enum class RenderPipeline : uint8_t {
     Water,
     MirrorEnergy,
     PortalEnergy,
+    SongArea,
     // In the order the opaque pass draws them.
     ModelOpaque,
     SkinnedModelOpaque,

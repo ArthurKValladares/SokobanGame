@@ -293,6 +293,11 @@ solution cannot produce a verified performance comparison. Actual CPU/GPU costs,
 waits and frame intervals are measured normally; simulated playback time does
 not depend on the measured FPS.
 
+To find out only whether the solutions still work, add `--check-solutions`. It
+plays the same steps and verifies the same states, draws a tenth of them and measures
+nothing, so it cannot be combined with `--performance-session`. See
+[Checking many solutions](level-tools.md#checking-many-solutions).
+
 Each puzzle starts fresh at its authored state. The runner jumps directly to
 the next selected puzzle between application-frame measurement windows; it does
 not navigate the overworld or measure overworld travel. Raw

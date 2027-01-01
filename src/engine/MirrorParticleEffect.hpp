@@ -8,8 +8,6 @@ class AssetManifest;
 
 [[nodiscard]] ParticleEffectDefinition makeMirrorSwapParticleEffect(
     const AssetManifest& manifest);
-[[nodiscard]] ParticleEffectDefinition makeWitchSwapParticleEffect(
-    const AssetManifest& manifest);
 [[nodiscard]] ParticleEffectDefinition makeCrystalChangeParticleEffect(
     const AssetManifest& manifest);
 

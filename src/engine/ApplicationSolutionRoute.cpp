@@ -8,6 +8,13 @@
 #include <stdexcept>
 
 namespace sokoban {
+namespace {
+
+// How many steps of a check go by for each one that is drawn.
+constexpr std::size_t stepsPerDrawnFrame = 10;
+constexpr std::chrono::seconds longestLoad { 60 };
+
+} // namespace
 
 void Application::initializeSolutionRoute()
 {
@@ -42,6 +49,7 @@ void Application::startSolutionRouteSegment()
     loadWorldForRoute(solutionRoutePlan_->route.randomSeed);
     solutionRouteFrame_ = 0;
     solutionRouteNextSegment_ = false;
+    solutionRouteDrawnBefore_ = renderer_.submittedApplicationFrameId();
     if (performanceSession_.active()) {
         (void)performanceSession_.recordEvent(routeFramesCompleted_ + 1, "solution_start",
             "puzzle=" + std::to_string(segment.location.value), performanceSessionSeconds());
@@ -50,15 +58,31 @@ void Application::startSolutionRouteSegment()
 
 void Application::prepareSolutionRouteInput(InputRouter::Frame& input, float& seconds)
 {
-    const auto& frame = solutionRoutePlan_->segments.at(solutionRouteSegment_).frames.at(solutionRouteFrame_);
     input = {};
+    if (solutionRouteLoading_) {
+        seconds = 0.0f;
+        return;
+    }
+    const auto& frame = solutionRoutePlan_->segments.at(solutionRouteSegment_).frames.at(solutionRouteFrame_);
     input.gameplay = frame.input;
     seconds = frame.elapsedSeconds;
 }
 
+bool Application::drawsSolutionRouteFrame() const
+{
+    const auto& frames = solutionRoutePlan_->segments.at(solutionRouteSegment_).frames;
+    return solutionRouteLoading_ || solutionRouteFrame_ % stepsPerDrawnFrame == 0 ||
+        solutionRouteFrame_ + 1 == frames.size();
+}
+
 void Application::finishSolutionRouteFrame()
 {
-    if (renderer_.submittedApplicationFrameId() != routeFramesCompleted_ + 1 || renderer_.hasFatalFailure()) {
+    if (solutionRouteLoading_) {
+        finishSolutionRouteSegment();
+        return;
+    }
+    if (renderer_.hasFatalFailure() ||
+        (!options_.checkSolutions && renderer_.submittedApplicationFrameId() != routeFramesCompleted_ + 1)) {
         failGameplayRoute("A solution route frame was not submitted to the GPU");
         return;
     }
@@ -82,9 +106,31 @@ void Application::finishSolutionRouteFrame()
         ++solutionRouteCompleted_;
         (void)performanceSession_.recordEvent(routeFramesCompleted_, "solution_complete",
             "puzzle=" + std::to_string(segment.location.value), performanceSessionSeconds());
-        if (++solutionRouteSegment_ == solutionRoutePlan_->segments.size()) running_ = false;
-        else solutionRouteNextSegment_ = true;
+        finishSolutionRouteSegment();
     }
+}
+
+// Goes on to the next puzzle. A check is so quick that it waits first until
+// all that the puzzle shows has loaded and was drawn.
+void Application::finishSolutionRouteSegment()
+{
+    if (options_.checkSolutions) {
+        const auto now = std::chrono::steady_clock::now();
+        if (!solutionRouteLoading_) solutionRouteLoading_ = now;
+        const auto puzzle = std::to_string(solutionRoutePlan_->segments.at(solutionRouteSegment_).location.value);
+        if (renderer_.assetLoadingStats().failedAssets != 0) {
+            failGameplayRoute("A model or texture could not be loaded by puzzle " + puzzle);
+            return;
+        }
+        if (!visibleAssetsLoaded() || renderer_.submittedApplicationFrameId() == solutionRouteDrawnBefore_) {
+            if (now - *solutionRouteLoading_ > longestLoad) failGameplayRoute("Puzzle " + puzzle + " did not finish loading");
+            return;
+        }
+        solutionRouteLoading_.reset();
+        log::info(log::Category::Application) << "Solution of puzzle " << puzzle << " works (" << solutionRouteFrame_ << " steps)";
+    }
+    if (++solutionRouteSegment_ == solutionRoutePlan_->segments.size()) running_ = false;
+    else solutionRouteNextSegment_ = true;
 }
 
 void Application::finishSolutionRoute(bool complete)

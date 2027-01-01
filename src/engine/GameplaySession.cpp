@@ -1430,12 +1430,14 @@ void GameplaySession::noteBlockedStep(
         const auto& hero = current.players[index];
         if (hero.dead || rules::playerControllerId(current, index) != controller) continue;
         std::optional<GridPosition3> destination;
+        std::optional<GridPosition3> stride;
         if (!hero.sliding) {
             const auto attempted = rules::heroMovementTarget(puzzle, current, index, direction);
             if (attempted.teleportBeam == BeamColor::Pink) destination = attempted.cell;
+            stride = rules::heroStrideTarget(puzzle, current, index, direction);
         }
         noteBlockedStep({ controller, direction, false,
-            rules::idAt(current.players, index), destination });
+            rules::idAt(current.players, index), destination, stride });
     }
 }
 
@@ -1448,6 +1450,7 @@ void GameplaySession::noteBlockedStep(BlockedStep blocked)
     else {
         noted->pressed |= blocked.pressed;
         noted->teleportDestination = blocked.teleportDestination;
+        noted->strideDestination = blocked.strideDestination;
     }
 }
 
@@ -1737,22 +1740,46 @@ void GameplaySession::noteBlockedTeleports(const Puzzle& puzzle,
     const Action& step, MoveDirection input, EntityId controller)
 {
     const auto& heroes = step.before.players;
+    const auto othersWalked = [&](std::size_t self) {
+        for (std::size_t other = 0; other < heroes.size(); ++other) {
+            if (other == self || rules::playerControllerId(step.before, other) != controller) continue;
+            const auto* after = rules::findUnit(step.after.players, rules::idAt(heroes, other), other);
+            if (after && after->cell != heroes[other].cell) return true;
+        }
+        return false;
+    };
     for (std::size_t index = 0; index < heroes.size(); ++index) {
         const auto& hero = heroes[index];
         if (hero.dead || hero.sliding ||
             rules::playerControllerId(step.before, index) != controller) continue;
         const auto attempted = rules::heroMovementTarget(puzzle, step.before, index, input);
-        if (attempted.teleportBeam != BeamColor::Pink) continue;
+        const bool teleports = attempted.teleportBeam == BeamColor::Pink;
+        // Only a hero that another one left behind was refused this step. One
+        // on its own did something else with it, such as opening a gate.
+        const auto stride = othersWalked(index) && step.before.unlockedGates == step.after.unlockedGates
+            ? rules::heroStrideTarget(puzzle, step.before, index, input) : std::nullopt;
+        if (!teleports && !stride) continue;
         const EntityId id = rules::idAt(heroes, index);
         const auto* after = rules::findUnit(step.after.players, id, index);
         // A Druid does not go there, but reaches that far.
-        const bool changed = std::ranges::any_of(step.after.movables, [&](const auto& movable) {
+        bool changed = std::ranges::any_of(step.after.movables, [&](const auto& movable) {
             const auto* was = rules::findUnit(step.before.movables, movable.id);
             return movable.cell == attempted.cell && !movable.dead &&
                 (was == nullptr || was->dead || was->type != movable.type);
         });
+        // Nor was a hero refused that broke or moved what stood there.
+        const auto answered = [&](const auto& before, const auto& after) {
+            return std::ranges::any_of(before, [&](const auto& unit) {
+                const auto* is = rules::findUnit(after, unit.id);
+                return unit.cell == attempted.cell && rules::isLive(unit) &&
+                    (is == nullptr || !rules::isLive(*is) || is->cell != unit.cell);
+            });
+        };
+        changed = changed || (stride && (answered(step.before.movables, step.after.movables) ||
+            answered(step.before.enemies, step.after.enemies)));
         if (after && after->cell == hero.cell && !changed) {
-            noteBlockedStep({ controller, input, true, id, attempted.cell });
+            noteBlockedStep({ controller, input, true, id,
+                teleports ? std::optional(attempted.cell) : std::nullopt, stride });
         }
     }
 }

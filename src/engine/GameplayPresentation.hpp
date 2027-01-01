@@ -59,6 +59,9 @@ public:
             [[nodiscard]] float risen() const;
         };
         std::optional<Overturned> overturned;
+        // How far a Witch's swap has turned it into light, from 0 to 1. It
+        // becomes solid again on its own once it has arrived.
+        float ether = 0.0f;
         // Signed physical tread travel, independent of idle/world clocks.
         // Per-action deltas make seeks idempotent and let deferred slide
         // continuations inherit the phase reached by their cause.
@@ -237,13 +240,29 @@ public:
         MoveDirection direction,
         bool pressed,
         EntityId player = invalidEntityId,
-        std::optional<GridPosition3> teleportDestination = std::nullopt);
+        std::optional<GridPosition3> teleportDestination = std::nullopt,
+        std::optional<GridPosition3> strideDestination = std::nullopt);
     [[nodiscard]] bool hasPendingStepBumps() const { return !pendingBlockedSteps_.empty(); }
     // Starts the bump of every hero whose report is due, and returns a cue
     // for each: where hero and obstacle meet.
     [[nodiscard]] std::vector<GameplayFeedbackCue> startDueStepBumps(
         const Puzzle& puzzle, const GameState& state,
         std::span<const ActionScheduler::InFlight> actions = {});
+    // A hero in orange or pink light could not land where its step would have
+    // taken it. For a moment a red ghost stands on that cell and the hero is tinted
+    // red with it. Drawn only: a step that succeeds fades it, and a rewind or
+    // a reset ends it.
+    struct StepRefusal {
+        EntityId playerId = invalidEntityId;
+        GridPosition3 cell {};
+        float ageSeconds = 0.0f;
+
+        // The share of its time after which it only fades.
+        static constexpr float fadeStart = 0.5f;
+        // How strongly both are lit, from 0 to 1: a flash, and its echo.
+        [[nodiscard]] float flash() const;
+    };
+    [[nodiscard]] const StepRefusal* stepRefusal(EntityId playerId) const;
     // How far a bumping hero is from its cell, along the ground.
     [[nodiscard]] Vec2 stepBumpOffset(EntityId playerId) const;
     // How far a hero stands turned from its own facing toward what it last
@@ -344,6 +363,7 @@ private:
         MoveDirection direction = MoveDirection::Up;
         EntityId player = invalidEntityId;
         std::optional<GridPosition3> teleportDestination;
+        std::optional<GridPosition3> strideDestination;
     };
 
     // One angle of the camera, easing toward its latest target.
@@ -398,6 +418,7 @@ private:
     std::vector<ControlVisual> controls_;
     std::vector<TurretRecoil> turretRecoils_;
     std::vector<StepBump> stepBumps_;
+    std::vector<StepRefusal> stepRefusals_;
     // Heroes that have moved since they last bumped: the ones a held
     // direction may bump again.
     std::vector<EntityId> stepBumpArmed_;

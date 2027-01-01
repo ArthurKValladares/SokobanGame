@@ -270,6 +270,8 @@ inline constexpr float modelDrawMarkerAlpha = -1.0f;
 //   textureOptions.y     procedural texture handle       editor highlight enum
 //   textureOptions.z     specular strength               specular strength
 //   textureOptions.w     procedural flip-V flag          alpha selection
+//   shadowOptions.w      grid line width                 overlay tint, 0 to 1
+//   normalAndAmbientRed  face normal in xyz              overlay color in xyz
 //
 // materialOptions.y is the pair worth knowing about. gridMask() rejects a draw
 // whose grid cell size is not positive, and every model with a scrolling
@@ -294,9 +296,10 @@ struct GpuDrawInstance {
     //
     // Water uses all four for its border and ripple parameters. Model draws
     // use passData[0].x for the base index of their material range and y for
-    // mixed-material back-face rejection. z selects a linked-object aura,
-    // w selects authored plate energy, and passData[1].x carries the plate's
-    // animation clock independently of the editor-preview dither marker.
+    // mixed-material back-face rejection. z selects a linked-object aura in
+    // mirror_energy.frag, and says in triangle.frag how far a unit has turned
+    // to light. w selects authored plate energy, and passData[1].x carries the
+    // clock of either independently of the editor-preview dither marker.
     // Native floating ground instead uses passData[1] as debris animation
     // data: simulation seconds, stable instance seed, enabled flag, reserved.
     // Energy quads instead use w = +1 for mirror ribbons or -1 for gates, with

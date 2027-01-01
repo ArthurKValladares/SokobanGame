@@ -540,7 +540,7 @@ public:
         }
         frameCamera(frame);
         scrollBelts(frame, input_.manifest, input_.conveyorBeltScrollOffset);
-        markSupportedGround(frame, [&](GridPosition3 cell) {
+        markSupportedGround(frame, lowestTerrainLayer(), [&](GridPosition3 cell) {
             const auto* neighbor = neighborAt(cell);
             return board_.movedCell != cell && groundTileBottomSupport(neighbor
                 ? tileIn(*neighbor->definition, cell - neighbor->origin) : board_.tileAt(cell));
@@ -570,6 +570,24 @@ private:
     };
 
     // ------------------------------------------------------------- Lookups
+
+    // Of the document and the screens around it, which play as one board.
+    [[nodiscard]] int lowestTerrainLayer() const
+    {
+        const auto lowestOf = [](const Puzzle::Definition& board, int width, int height) {
+            return renderFrameParts::lowestTerrainLayer(
+                { width, height, static_cast<int>(board.layers.size()) },
+                [&](GridPosition3 cell) { return tileIn(board, cell); });
+        };
+        int lowest = lowestOf(board_.definition, static_cast<int>(input_.editor.documentWidth()),
+            static_cast<int>(input_.editor.documentHeight()));
+        for (const auto& neighbor : input_.overworldNeighbors) {
+            if (!neighbor.definition) continue;
+            lowest = std::min(lowest, lowestOf(*neighbor.definition,
+                static_cast<int>(neighbor.width), static_cast<int>(neighbor.height)));
+        }
+        return lowest;
+    }
 
     [[nodiscard]] const Input::OverworldNeighbor* neighborAt(GridPosition3 cell) const
     {

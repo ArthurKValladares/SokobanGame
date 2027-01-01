@@ -32,11 +32,12 @@ constexpr uint32_t kitBlock = 30;
 constexpr uint32_t otherBlock = 31;
 static_assert(groundBodySets.size() * 2 <= kitBlock);
 
-// Anything that fills its cell for good. What moves is left out, or an
-// underside would change shape as a crate passes below it.
+// A block of ground or a wall that is no body itself. Whatever else stands in
+// a cell, from a lever to a fern, leaves room to see past it, and what moves
+// would change the shape of an underside as it passes below.
 bool isOtherBlock(const RenderFrameData::Tile& tile)
 {
-    return !tile.groundBody && tile.renderableId == 0 && !tile.pickOnly && !tile.blurBehind &&
+    return !tile.groundBody && tile.terrain && tile.renderableId == 0 && !tile.pickOnly && !tile.blurBehind &&
         !tile.isEditorPreview && !tile.isResizePreview && tile.effect != RenderSurfaceEffect::MirrorEnergy &&
         tile.effect != RenderSurfaceEffect::GateEnergy &&
         tile.color.w >= 1.0f && tile.size == Vec2 { 1.0f, 1.0f } && tile.height >= 1.0f &&

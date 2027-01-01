@@ -18,6 +18,7 @@
 #include "engine/PuzzleEditor.hpp"
 #include "engine/SaveStore.hpp"
 #include "engine/SolutionPlayback.hpp"
+#include "engine/SolutionRoute.hpp"
 #include "engine/SolutionStore.hpp"
 #include "engine/TaskSystem.hpp"
 #include "engine/WallDecorations.hpp"
@@ -82,6 +83,9 @@ constexpr std::string_view help = R"(A board is a .scr file of the game, or a dr
   demo LIST FOLDER           write the campaign that a demo is packaged from:
                              the levels of a list such as demo/demo.json, as
                              they are saved in the Maker now
+  route CAMPAIGN FOLDER      collect the recorded solutions of a campaign's
+                             levels, such as a demo's, and a route.json with
+                             which the game checks them all in one go
   usage [TILE...]            how many levels use each tile, and which tiles
                              were never used together
 
@@ -710,6 +714,44 @@ void record(std::ostream& out, const Options& options, const std::string& name, 
     }
 }
 
+// Returns whether every level has a recording that solves it.
+bool writeRoute(std::ostream& out, const Options& options, const std::filesystem::path& campaign, const std::filesystem::path& folder)
+{
+    const auto animations = solution::loadReplayAnimationCatalog(options.campaign.parent_path() / "assets");
+    const auto recordings = solution::shortestRecordings(options.solutions);
+    const auto write = [](const std::filesystem::path& path, const std::string& text) {
+        std::ofstream file(path, std::ios::binary);
+        if (!(file << text) || !file.flush()) throw std::runtime_error("cannot write " + path.string());
+    };
+    std::filesystem::create_directories(folder);
+    SolutionRoute route { .name = "check", .puzzles = {} };
+    const auto puzzles = loadPuzzleCatalog(campaign).puzzles;
+    for (const auto& entry : puzzles) {
+        const auto report = [&](std::string_view trouble) {
+            out << "puzzle " << entry.id.value << " '" << entry.name << "': " << trouble << '\n';
+        };
+        const auto definition = Puzzle::loadDefinitionFromFile(entry.path);
+        const auto found = recordings.find(solution::puzzleDigest(definition));
+        if (found == recordings.end()) {
+            report("no solution is recorded");
+            continue;
+        }
+        const auto replay = solution::replay(
+            Puzzle::loadFromDefinition(definition, entry.name), found->second, animations ? &*animations : nullptr);
+        if (!replay.passed) {
+            report(replay.message);
+            continue;
+        }
+        write(folder / solution::fileNameFor(entry.id), solution::serialize(found->second));
+        route.puzzles.push_back(entry.id);
+    }
+    if (route.puzzles.empty()) throw std::runtime_error("no level has a solution that works");
+    write(folder / "route.json", serializeSolutionRoute(route));
+    out << route.puzzles.size() << " of " << counted(puzzles.size(), "level") << " can be checked with "
+        << (folder / "route.json").string() << '\n';
+    return route.puzzles.size() == puzzles.size();
+}
+
 // Tiles that play the same are one here, whatever they look like.
 MakerPuzzleTiles playedTiles(MakerPuzzleTiles tiles)
 {
@@ -829,6 +871,9 @@ int run(std::span<const std::string> words, std::ostream& out)
                 std::chrono::system_clock::now())) : options.build);
         out << "Wrote " << counted(list.levelCount(), "level") << " in "
             << counted(list.groups.size(), "group") << " to " << arguments[1] << '\n';
+    } else if (command == "route") {
+        needs(2);
+        return writeRoute(out, options, arguments[0], arguments[1]) ? 0 : 1;
     } else if (command == "usage") {
         printTileUsage(out, options, arguments);
     } else {

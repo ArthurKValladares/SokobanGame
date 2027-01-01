@@ -673,23 +673,17 @@ std::optional<PlannedAction> planFalls(const Puzzle& puzzle, const GameState& st
         { .leavesFalling = true, .onlyFalls = true, .staying = std::move(staying) }, false);
     if (!planned) return std::nullopt;
     planned->action.durationSeconds = secondsPerLayer;
-    // What a mirror put on a floor is seen there before light takes it along.
-    const auto takenFromFloor = [&](const PlannedAction::LightCue& cue) {
-        if (cue.move.color != BeamColor::Pink) return false;
-        bool overturned = false;
-        GameState upright = state;
-        const auto standUp = [&](auto& units) {
-            for (auto& unit : units) {
-                if (unit.id != cue.move.target.id || unit.cell != cue.move.from) continue;
-                overturned = std::exchange(unit.tumbling, false);
-            }
+    // What a mirror put into pink light is seen there before the light takes it along.
+    const auto takenFromMirror = [&](const PlannedAction::LightCue& cue) {
+        const auto overturned = [&](const auto& units) {
+            return std::ranges::any_of(units, [&](const auto& unit) {
+                return unit.id == cue.move.target.id && unit.cell == cue.move.from && unit.tumbling;
+            });
         };
-        standUp(upright.players);
-        standUp(upright.movables);
-        standUp(upright.enemies);
-        return overturned && !rules::isFalling(puzzle, upright, cue.move.target.id);
+        return cue.move.color == BeamColor::Pink &&
+            (overturned(state.players) || overturned(state.movables) || overturned(state.enemies));
     };
-    if (std::ranges::any_of(planned->lightMoves, takenFromFloor)) {
+    if (std::ranges::any_of(planned->lightMoves, takenFromMirror)) {
         planned->action.durationSeconds =
             std::max(secondsPerLayer, 2.0f * config::overturnedInLightSeconds);
     }

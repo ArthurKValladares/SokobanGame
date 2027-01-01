@@ -235,7 +235,10 @@ void collectGates(
         }
         previous = tile.cell;
         // An open gate has a frame and no shell, and lights nothing.
-        if (std::min({ tile.size.x, tile.size.y, tile.height }) < 0.5f) continue;
+        if (std::min(tile.size.x, tile.size.y) < 0.5f) continue;
+        // One that is still coming out of the floor lights as far as it is out.
+        constexpr float whole = 1.0f - 2.0f * config::gateEnergyInset;
+        const float risen = std::clamp(tile.height / whole, 0.0f, 1.0f);
         const float shellAlpha = enemy
             ? config::enemyGateEnergyShellAlpha
             : config::gateEnergyShellAlpha;
@@ -248,7 +251,7 @@ void collectGates(
             },
             .color = hue({ tile.color.x, tile.color.y, tile.color.z }),
             .intensity = setup.gateIntensity *
-                std::clamp(tile.color.w / shellAlpha, 0.0f, 1.0f),
+                std::clamp(tile.color.w / shellAlpha, 0.0f, 1.0f) * risen,
             .range = setup.gateRange,
         });
     }

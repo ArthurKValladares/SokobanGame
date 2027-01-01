@@ -40,6 +40,7 @@ RenderFrameData::Tile groundTileVisual(
         .model = model,
         .effect = RenderSurfaceEffect::GroundSplat,
         .groundRockVariant = groundRockVariantFor(tile),
+        .terrain = true,
         .groundModule = !model.isCube() && authoredGroundTileVariant(manifest.model(model)).has_value(),
         .groundTop = true,
     };

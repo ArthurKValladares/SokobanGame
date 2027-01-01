@@ -33,6 +33,9 @@ struct LaunchOptions {
     // A small saved selection of puzzle solutions, replayed in listed order.
     std::string solutionRoute;
     std::string solutionsDirectory;
+    // Plays the route to see that it still solves its puzzles, not to measure
+    // it: every recorded step runs, and only a few of them are drawn.
+    bool checkSolutions = false;
     // Evidence runs archive the last normal frame, a filtered SSAO debug
     // frame, and timing statistics after a smoke run. The scale override
     // keeps separate runs comparable without reading or rewriting a user

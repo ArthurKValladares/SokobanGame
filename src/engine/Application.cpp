@@ -59,7 +59,7 @@ bool Application::run()
         // windows, never in a frame being recorded.
         servicePerformanceSession(renderedFrames + 1);
         const bool recording = performanceSession_.active();
-        if (routePlaybackMode() && !recording) {
+        if (routePlaybackMode() && !recording && !options_.checkSolutions) {
             failGameplayRoute("Replay performance recording could not remain active");
             break;
         }
@@ -173,6 +173,16 @@ bool Application::renderLoopFrame(LoopFrame& frame)
             frame.input);
     }
 
+    if (!drawsThisFrame()) {
+        // The frame is built all the same, as footsteps come from it. What
+        // was drawn last refers to an arena that is about to be used again.
+        frame.ui = frame.build = std::chrono::steady_clock::now();
+        preparedRenderFrame_.reset();
+        (void)buildRenderFrame(frame.input, beginRenderFrameArena());
+        frame.render = frame.rendered = std::chrono::steady_clock::now();
+        return true;
+    }
+
     frame.ui = std::chrono::steady_clock::now();
     {
         SOKOBAN_PROFILE_SCOPE("Application.UI");
@@ -208,6 +218,19 @@ bool Application::renderLoopFrame(LoopFrame& frame)
     }
     frame.rendered = std::chrono::steady_clock::now();
     return true;
+}
+
+// Drawing takes nearly all the time of a frame, so the runs that are only
+// after the outcome of a list of moves go without most of it.
+bool Application::drawsThisFrame() const
+{
+    if (boardPictures_) return drawsBoardPictureFrame();
+    return !options_.checkSolutions || drawsSolutionRouteFrame();
+}
+
+bool Application::visibleAssetsLoaded() const
+{
+    return renderer_.assetLoadingStats().visiblePendingAssets == 0;
 }
 
 bool Application::confirmingQuit() const
@@ -607,9 +630,6 @@ void Application::presentGameplayEffects(PlayedBoard& board, const GameplayLoop:
         }
         audioSystem_->playOneShot("mirror-swap", 0.0f, source);
         emitAt(result.mirrorSwapDestinations, config::mirrorSwapSmokeElevation, mirrorSwapParticleEffect_);
-    }
-    if (result.witchSwapped) {
-        emitAt(result.witchSwapDestinations, config::mirrorSwapSmokeElevation, witchSwapParticleEffect_);
     }
     emitAt(result.crystalPuffs, 0.4f, crystalChangeParticleEffect_);
     for (const GameplayFeedbackCue& cue : result.feedback) {

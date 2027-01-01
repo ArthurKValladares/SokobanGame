@@ -193,7 +193,7 @@ void appendReadyFeedback(
         for (const GameplaySession::BlockedStep& blocked : session.blockedSteps()) {
             presentation.noteBlockedStep(
                 session.state(), blocked.controller, blocked.direction, blocked.pressed,
-                blocked.player, blocked.teleportDestination);
+                blocked.player, blocked.teleportDestination, blocked.strideDestination);
         }
         session.clearBlockedSteps();
     }

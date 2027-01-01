@@ -24,6 +24,9 @@ struct ActionMotionTrack {
     bool teleport = false;
     // Absent on older orange-step timelines; retained for colored effects.
     std::optional<BeamColor> teleportBeam;
+    // One of the two that a Witch has change places, or carried by one. Older
+    // recordings do not say so, and show no magic.
+    bool swap = false;
 
     bool operator==(const ActionMotionTrack& other) const
     {
@@ -32,7 +35,7 @@ struct ActionMotionTrack {
             to.x == other.to.x && to.y == other.to.y && to.z == other.to.z &&
             startSeconds == other.startSeconds &&
             durationSeconds == other.durationSeconds && arcHeight == other.arcHeight &&
-            teleport == other.teleport && teleportBeam == other.teleportBeam;
+            teleport == other.teleport && teleportBeam == other.teleportBeam && swap == other.swap;
     }
 };
 

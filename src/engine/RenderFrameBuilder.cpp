@@ -1,5 +1,6 @@
 #include "engine/RenderFrameBuilder.hpp"
 
+#include "engine/ActionFeedbackConfig.hpp"
 #include "engine/AmbientMotes.hpp"
 #include "engine/AnimationCatalog.hpp"
 #include "engine/Beams.hpp"
@@ -18,14 +19,17 @@
 #include "engine/Rules.hpp"
 #include "engine/StateUnits.hpp"
 #include "engine/TileTypes.hpp"
+#include "engine/render/CameraConfig.hpp"
 #include "engine/render/IsoScenePreparer.hpp"
 #include "engine/render/MirrorConfig.hpp"
 #include "engine/render/RenderAssetRequirements.hpp"
 #include "engine/render/SceneConfig.hpp"
+#include "engine/render/SongAreaConfig.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <numbers>
 
 // The gameplay frame.
 //
@@ -477,13 +481,40 @@ float gateOpenness(const Input& input, const Puzzle::Gate& gate)
         rules::isGateOpen(input.puzzle, input.state, gate) ? 1.0f : 0.0f);
 }
 
+// How far what a gate is taking up has come out of its cell, so that the gate
+// stays right under it: the lowest unit on its way up, or down in an undo.
+std::optional<float> liftedOutOfGate(const Input& input, const Puzzle::Gate& gate)
+{
+    std::optional<float> lifted;
+    const Vec3 bottom = toVec3(gate.cell);
+    const auto look = [&](const EntityVisual& unit) {
+        const Vec3 at = unit.renderPosition;
+        if (!unit.moving || unit.animationEnd.z <= unit.animationStart.z || at.z < bottom.z ||
+            at.z > bottom.z + 1.0f || distance(xy(at), xy(bottom)) > 0.01f) {
+            return;
+        }
+        lifted = std::min(lifted.value_or(1.0f), at.z - bottom.z);
+    };
+    for (const auto& unit : input.presentation.players()) look(unit.motion);
+    for (const auto& unit : input.presentation.enemies()) look(unit.motion);
+    for (const auto& unit : input.presentation.movables()) look(unit);
+    return lifted;
+}
+
 void appendGates(RenderFrameData& frame, const Input& input)
 {
     for (const Puzzle::Gate& gate : input.puzzle.gates()) {
         if (!cellVisible(input, gate.cell)) continue;
-        appendGateEffect(frame, gate, input.manifest, 1.0f - gateOpenness(input, gate),
-            input.presentation.worldAnimationTimeSeconds(), std::nullopt,
-            rules::isGateGoneForGood(input.puzzle, input.state, gate) ? 0.0f : config::gateOpenFrameOpacity);
+        const float time = input.presentation.worldAnimationTimeSeconds();
+        const float closed = 1.0f - gateOpenness(input, gate);
+        const float openFrame = rules::isGateGoneForGood(input.puzzle, input.state, gate)
+            ? 0.0f : config::gateOpenFrameOpacity;
+        if (const float risen = gate.lifts ? liftedOutOfGate(input, gate).value_or(closed) : closed;
+            gate.lifts && risen > 0.001f && risen < 0.999f) {
+            appendRisingGate(frame, gate, input.manifest, risen, time, openFrame);
+            continue;
+        }
+        appendGateEffect(frame, gate, input.manifest, closed, time, std::nullopt, openFrame);
     }
 }
 
@@ -774,100 +805,74 @@ void appendWorld(RenderFrameData& frame, const Input& input)
 
 // ------------------------------------------------------------ Hero auras
 
-void appendGlowQuad(RenderFrameData& frame, std::array<Vec3, 4> vertices, Vec3 normal, Vec4 color)
+// The cells that a bard leads: a carpet of light with rounded corners, and a
+// sheet of music along its border. The shader moves both.
+void appendBardAura(RenderFrameData& frame, Vec3 bardPosition)
 {
-    frame.isoFaces.push_back({
-        .vertices = vertices,
-        .normal = normal,
-        .color = color,
-        .translucent = true,
-        .castsShadows = false,
-    });
-}
-
-// One side of the square a bard's music fills. Points on it are measured along
-// the ground from `origin`, and up from it.
-struct BardWall {
-    static constexpr float length = 5.0f;
-
-    Vec3 origin {};
-    Vec3 along {};
-    Vec3 normal {};
-};
-
-void appendBardWallRect(RenderFrameData& frame, const BardWall& wall,
-    Vec2 minimum, Vec2 maximum, float outwardOffset, Vec4 color)
-{
-    const auto point = [&](float along, float height) {
-        return wall.origin + wall.along * along + wall.normal * outwardOffset +
-            Vec3 { 0.0f, 0.0f, height };
+    constexpr Vec4 color { 0.95f, 0.30f, 0.80f, 1.0f };
+    constexpr float half = config::songAreaSize * 0.5f;
+    constexpr float straight = half - config::songCornerRadius;
+    const Vec3 center = bardPosition + Vec3 { 0.5f, 0.5f, 0.025f };
+    const auto append = [&](std::array<Vec3, 4> vertices, Vec3 normal, RenderSurfaceEffect effect, Vec2 path) {
+        frame.isoFaces.push_back({
+            .vertices = vertices,
+            .normal = normal,
+            .color = color,
+            .effect = effect,
+            .translucent = true,
+            .castsShadows = false,
+            .songPath = path,
+        });
     };
-    appendGlowQuad(frame,
-        { point(minimum.x, minimum.y), point(maximum.x, minimum.y),
-            point(maximum.x, maximum.y), point(minimum.x, maximum.y) },
-        wall.normal, color);
-}
+    append({ center + Vec3 { -half, -half, 0.0f }, center + Vec3 { half, -half, 0.0f },
+               center + Vec3 { half, half, 0.0f }, center + Vec3 { -half, half, 0.0f } },
+        { 0.0f, 0.0f, 1.0f }, RenderSurfaceEffect::SongCarpet, {});
 
-void appendBardWallNote(RenderFrameData& frame, const BardWall& wall, Vec2 at)
-{
-    constexpr Vec4 color { 1.0f, 0.72f, 1.0f, 0.72f };
-    constexpr float headHalfWidth = 0.09f;
-    constexpr float headHalfHeight = 0.065f;
-    constexpr float stemWidth = 0.022f * 2.0f;
-    constexpr float stemHeight = 0.28f;
-    constexpr float flagWidth = 0.14f;
-    constexpr float flagHeight = 0.045f;
-    constexpr float outward = 0.012f;
-    const float right = at.x + headHalfWidth;
-    const float top = at.y + stemHeight;
-    appendBardWallRect(frame, wall, { at.x - headHalfWidth, at.y - headHalfHeight },
-        { right, at.y + headHalfHeight }, outward, color);
-    appendBardWallRect(frame, wall, { right - stemWidth, at.y }, { right, top }, outward, color);
-    appendBardWallRect(frame, wall, { right - stemWidth, top - flagHeight },
-        { right + flagWidth, top }, outward, color);
-}
-
-// A sheet of music: five staff lines with two notes bobbing on them.
-void appendBardMusicSheet(RenderFrameData& frame, const BardWall& wall,
-    std::size_t wallIndex, float time, float pulse)
-{
-    constexpr float staffHalfWidth = 0.012f;
-    appendBardWallRect(frame, wall, { 0.0f, -1.0f }, { BardWall::length, 1.0f }, 0.0f,
-        { 0.68f, 0.22f, 0.92f, 0.035f + pulse * 0.015f });
-    for (const float height : { -0.60f, -0.30f, 0.0f, 0.30f, 0.60f }) {
-        appendBardWallRect(frame, wall, { 0.0f, height - staffHalfWidth },
-            { BardWall::length, height + staffHalfWidth }, 0.006f,
-            { 0.96f, 0.60f, 1.0f, 0.38f + pulse * 0.12f });
-    }
-    constexpr std::array<Vec2, 2> notes {{ { 1.25f, -0.30f }, { 3.75f, 0.30f } }};
-    for (std::size_t index = 0; index < notes.size(); ++index) {
-        const float phase = static_cast<float>(wallIndex * notes.size() + index);
-        const float bob = 0.055f * std::sin(time * 2.8f + phase * 0.9f);
-        appendBardWallNote(frame, wall, { notes[index].x, notes[index].y + bob });
-    }
-}
-
-void appendBardAura(RenderFrameData& frame, Vec3 bardPosition, float time)
-{
-    const float pulse = 0.5f + 0.5f * std::sin(time * 2.4f);
-    const float elevation = bardPosition.z + 0.025f;
-    const Vec2 minimum { bardPosition.x - 2.0f, bardPosition.y - 2.0f };
-    const Vec2 maximum { bardPosition.x + 3.0f, bardPosition.y + 3.0f };
-    // In the order of cornerOffsets, so that the wall on side i starts at
-    // corner i and runs toward side i + 1.
-    const std::array<Vec3, 4> corners {{
-        { minimum.x, minimum.y, elevation }, { maximum.x, minimum.y, elevation },
-        { maximum.x, maximum.y, elevation }, { minimum.x, maximum.y, elevation },
-    }};
-    appendGlowQuad(frame, corners, { 0.0f, 0.0f, 1.0f },
-        { 0.68f, 0.22f, 0.92f, 0.075f + pulse * 0.025f });
-    const auto direction = [](std::size_t side) {
-        const Vec2 offset = toVec2(sideOffsets[side % sideOffsets.size()]);
-        return Vec3 { offset.x, offset.y, 0.0f };
+    const float yaw = degreesToRadians(frame.cameraYawDegrees.value_or(config::cameraYawDegrees));
+    const Vec2 towardCamera { std::sin(yaw), std::cos(yaw) };
+    struct BorderPoint {
+        Vec3 ground {};
+        // From the ground to the top of the sheet.
+        Vec3 rise {};
     };
-    for (std::size_t side = 0; side < corners.size(); ++side) {
-        appendBardMusicSheet(frame, { corners[side], direction(side + 1), direction(side) },
-            side, time, pulse);
+    const auto borderPoint = [&](Vec2 cornerCenter, Vec2 outward) {
+        const float near = dot(outward, towardCamera);
+        const float lean = config::songLeanSideways * (1.0f - near * near) +
+            (near > 0.0f ? config::songLeanNear : config::songLeanAway) * near * near;
+        const Vec2 at = cornerCenter + outward * config::songCornerRadius;
+        return BorderPoint {
+            .ground = center + Vec3 { at.x, at.y, 0.0f },
+            .rise = Vec3 { outward.x * lean, outward.y * lean, 1.0f } * config::songSheetHeight,
+        };
+    };
+    float path = 0.0f;
+    const auto appendBorder = [&](const BorderPoint& from, const BorderPoint& to, float length) {
+        constexpr Vec3 down { 0.0f, 0.0f, -config::songVeilDepth };
+        const Vec3 along = to.ground - from.ground;
+        const Vec3 normal = normalize(Vec3 { along.y, -along.x, 0.0f });
+        const Vec2 piece { path, path + length };
+        append({ from.ground, to.ground, to.ground + to.rise, from.ground + from.rise },
+            normal, RenderSurfaceEffect::SongSheet, piece);
+        append({ from.ground + down, to.ground + down, to.ground, from.ground },
+            normal, RenderSurfaceEffect::SongVeil, piece);
+        path = piece.y;
+    };
+    for (std::size_t side = 0; side < sideOffsets.size(); ++side) {
+        // Out from the bard through this side, and along it to the next one.
+        const Vec2 out = toVec2(sideOffsets[side]);
+        const Vec2 along = toVec2(sideOffsets[(side + 1) % sideOffsets.size()]);
+        const Vec2 corner = (out + along) * straight;
+        const auto bend = [&](int step) {
+            const float angle = std::numbers::pi_v<float> / 2.0f * static_cast<float>(step) /
+                static_cast<float>(config::songCornerSegments);
+            return borderPoint(corner, out * std::cos(angle) + along * std::sin(angle));
+        };
+        appendBorder(borderPoint((out - along) * straight, out), bend(0),
+            config::songSideLength);
+        for (int step = 0; step < config::songCornerSegments; ++step) {
+            appendBorder(bend(step), bend(step + 1),
+                config::songCornerLength / static_cast<float>(config::songCornerSegments));
+        }
     }
 }
 
@@ -935,6 +940,28 @@ FrameArray<char> clericProtection(const Input& input, FrameArena* arena)
 
 // ------------------------------------------------------------ Moving units
 
+// Whether most of a unit is inside ground or a wall, as green light allows.
+// The share of it that is follows it from cell to cell, so one that sinks into
+// the floor counts from the moment it is all but gone.
+bool insideTerrain(const Puzzle& puzzle, Vec3 position)
+{
+    constexpr float mostOfIt = 0.75f;
+    const auto low = [](float value) { return static_cast<int>(std::floor(value)); };
+    const GridPosition3 first { low(position.x), low(position.y), low(position.z) };
+    float inside = 0.0f;
+    for (int corner = 0; corner < 8; ++corner) {
+        const GridPosition3 cell { first.x + (corner & 1), first.y + ((corner >> 1) & 1), first.z + (corner >> 2) };
+        if (!puzzle.inBounds(cell)) continue;
+        const TileType tile = puzzle.tileAt(cell);
+        if (!tileTypeIsGround(tile) && !tileTypeIsWall(tile)) continue;
+        const auto shared = [](float at, int side) {
+            return std::max(0.0f, 1.0f - std::abs(at - static_cast<float>(side)));
+        };
+        inside += shared(position.x, cell.x) * shared(position.y, cell.y) * shared(position.z, cell.z);
+    }
+    return inside >= mostOfIt;
+}
+
 // Extracts the yaw from a rotation that is known to be about z only, which
 // is what actor facing is. Not valid for a general orientation.
 float yawRadians(Quat orientation)
@@ -999,6 +1026,7 @@ RenderTile actorTile(const Input& input, GridPosition3 cell, const ActorVisual& 
         .showGrid = false,
         .affectsCameraFit = false,
         .interactionOutline = true,
+        .insideTerrain = insideTerrain(input.puzzle, motion.renderPosition),
         .model = model,
         .animationFallback = visual.animationFallbackUse
             ? animationFor(input.animations, input.manifest, fallback) : noAnimation,
@@ -1078,6 +1106,36 @@ void placeUnit(RenderTile& tile, const Input& input, TileType type, const Entity
     tile.baseElevation += riderElevationOffset(input, motion);
 }
 
+// Whatever a swap is carrying off is drawn as light.
+void setEther(RenderTile& tile, const EntityVisual& motion)
+{
+    if (motion.ether <= 0.0f || tile.effect != RenderSurfaceEffect::Standard) return;
+    tile.ether = smoothstep(motion.ether);
+    tile.overlayColor = config::witchSwapColor;
+}
+
+// A red ghost of the hero where orange light could not take it. It is drawn
+// over what stands there, which would otherwise hide it from view.
+void appendRefusedGhost(RenderFrameData& frame, const Input& input, const EntityVisual& motion,
+    RenderTile ghost, const GameplayPresentation::StepRefusal& refusal)
+{
+    const Vec3 red = config::actionFeedbackTeleportBlockedColor;
+    const Vec3 moved = toVec3(refusal.cell) - motion.renderPosition;
+    ghost.position += xy(moved) - input.presentation.stepBumpOffset(motion.target.id);
+    ghost.baseElevation += moved.z;
+    ghost.color = { red.x, red.y, red.z, config::actionFeedbackRefusedGhostOpacity * refusal.flash() };
+    ghost.effect = RenderSurfaceEffect::MirrorEnergy;
+    ghost.seenThroughWalls = true;
+    ghost.overlayTint = 0.0f;
+    ghost.interactionOutline = false;
+    ghost.insideTerrain = false;
+    ghost.pickable = false;
+    ghost.isPrimaryPlayer = false;
+    ghost.animationInstanceId = (uint64_t { 1 } << 60) | motion.target.id;
+    ghost.renderableId = ghost.animationInstanceId;
+    frame.tiles.push_back(ghost);
+}
+
 void appendHeroes(RenderFrameData& frame, const Input& input, float turnProgress, FrameArena* arena)
 {
     const auto& heroes = input.state.players;
@@ -1101,7 +1159,7 @@ void appendHeroes(RenderFrameData& frame, const Input& input, float turnProgress
                 input.manifest.findTextureIdByName("ParticleGlow"), time, index);
         }
         if (!hero.dead && hero.abilities(input.puzzle.character()).has(CharacterAbility::MovementAura)) {
-            appendBardAura(frame, motion.renderPosition, time);
+            appendBardAura(frame, motion.renderPosition);
         }
 
         RenderTile tile = actorTile(input, hero.cell, visual,
@@ -1128,7 +1186,14 @@ void appendHeroes(RenderFrameData& frame, const Input& input, float turnProgress
             input.presentation.shoveFacingOffsetRadians(motion.target.id) + unfinishedTurn;
         placeUnit(tile, input, TileType::Player, motion);
         layDown(tile, motion, true);
+        setEther(tile, motion);
+        const auto* refusal = hero.dead ? nullptr : input.presentation.stepRefusal(motion.target.id);
+        if (refusal && tile.ether <= 0.0f) {
+            tile.overlayColor = config::actionFeedbackTeleportBlockedColor;
+            tile.overlayTint = config::actionFeedbackRefusedTint * refusal->flash();
+        }
         frame.tiles.push_back(tile);
+        if (refusal) appendRefusedGhost(frame, input, motion, tile, *refusal);
     }
 }
 
@@ -1154,6 +1219,7 @@ void appendEnemies(RenderFrameData& frame, const Input& input, float turnProgres
             : yawRadians(visual.orientation);
         placeUnit(tile, input, TileType::Enemy, visual.motion);
         layDown(tile, visual.motion, false);
+        setEther(tile, visual.motion);
         frame.tiles.push_back(tile);
     }
 }
@@ -1189,6 +1255,7 @@ void appendMovables(RenderFrameData& frame, const Input& input, float turnProgre
             .blurBehind = ice || (crystal && !emitter),
             .affectsCameraFit = false,
             .interactionOutline = tileTypeHasInteractionOutline(movable.type),
+            .insideTerrain = insideTerrain(input.puzzle, visual.renderPosition),
             .facetedInteractionOutline = crystal,
             .model = emitter
                 ? beamEmitterModel(input.manifest, movable.type,
@@ -1236,6 +1303,7 @@ void appendMovables(RenderFrameData& frame, const Input& input, float turnProgre
         aimEmitterVertically(tile, movable.type);
         if (movable.type != TileType::LilyPad) tile.baseElevation += riderElevationOffset(input, visual);
         layDown(tile, visual, true);
+        setEther(tile, visual);
         if (const std::optional<Vec3> linkColor = input.puzzle.movableLinkColor(index)) {
             appendLinkedObjectAura(frame, tile, *linkColor);
         }
@@ -1842,7 +1910,7 @@ RenderFrameData buildGameplayFrame(const Input& input, FrameArena* arena)
     input.presentation.appendRockScratchRenderData(frame);
     appendMirrorPreview(frame, input, arena);
     appendControlComponents(frame, input);
-    markSupportedGround(frame, [&](GridPosition3 cell) {
+    markSupportedGround(frame, lowestTerrainLayer(puzzle), [&](GridPosition3 cell) {
         if (!puzzle.inBounds(cell)) return false;
         // Thin surfaces and water leave the lower cell free. Ice belongs to
         // live movable state, never its authored cell.

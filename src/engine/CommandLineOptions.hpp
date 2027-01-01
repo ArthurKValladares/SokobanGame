@@ -113,6 +113,8 @@ struct CommandLineOptions : LaunchOptions {
                 return reject(std::string(argument) + " needs a non-empty path");
             }
             (argument == "--solution-route" ? options.solutionRoute : options.solutionsDirectory) = arguments[++index];
+        } else if (argument == "--check-solutions") {
+            options.checkSolutions = true;
         } else if (argument == "--record-route" || argument == "--replay-route") {
             if (index + 1 >= arguments.size()) {
                 return reject(std::string(argument) + " needs a route file");
@@ -354,6 +356,12 @@ struct CommandLineOptions : LaunchOptions {
     if (!options.solutionsDirectory.empty() && !solutionRoute) {
         return reject("--solutions-directory requires --solution-route");
     }
+    if (options.checkSolutions && !solutionRoute) {
+        return reject("--check-solutions requires --solution-route");
+    }
+    if (options.checkSolutions && !options.performanceSessionDirectory.empty()) {
+        return reject("--check-solutions leaves out most pictures, so there is nothing to measure for --performance-session");
+    }
     if (recordingRoute && replayingRoute) {
         return reject("--record-route and --replay-route are mutually exclusive");
     }
@@ -461,7 +469,7 @@ inline constexpr std::string_view commandLineUsage =
     "[--save-directory <path>] [--require-validation] "
     "[--performance-session <directory>] "
     "[--record-route <file> [--route-frames <1..216000> [--route-moves <script>]] | --replay-route <file>] "
-    "[--solution-route <file> [--solutions-directory <directory>]] "
+    "[--solution-route <file> [--solutions-directory <directory>] [--check-solutions]] "
     "[--ground-chunks] [--disable-ground-meshoptimizer] "
     "[--texture-residency-kib <1..16777216>] "
     "[--serial-scene-preparation] "

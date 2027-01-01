@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/ActionFeedbackEffects.hpp"
 #include "engine/MirrorParticleEffect.hpp"
 #include "engine/TurretParticleEffect.hpp"
 #include "engine/GameplayPresentation.hpp"
@@ -41,7 +42,7 @@ public:
 private:
     ParticleSystem particles_ { 0x5A17U };
     ParticleEffectDefinition mirror_;
-    ParticleEffectDefinition witch_;
+    ActionFeedbackEffects feedback_;
     TurretParticleEffects turret_;
 };
 

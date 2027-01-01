@@ -189,6 +189,7 @@ RenderTile tileVisual(
         .modelRotationQuarterTurns = modelQuarterTurns(tile),
         .modelRotationOffsetRadians = config::mirrorModelRotationOffset(tile),
         .effect = surfaceEffectOf(tile),
+        .terrain = tileTypeIsWall(tile),
         .cliffWall = tileTypeIsCliffWall(tile),
         .cliffWallVariant = cliffWallVariantFor(tile),
         .joinedWall = joinedWallFor(tile),

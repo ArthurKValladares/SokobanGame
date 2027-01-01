@@ -363,6 +363,11 @@ struct HeroMovementTarget {
 [[nodiscard]] HeroMovementTarget heroMovementTarget(
     const Puzzle& puzzle, const GameState& state, std::size_t playerIndex,
     MoveDirection direction);
+// Where a hero in orange light would land, past the cells it steps over.
+// Nothing when this step is an ordinary one, or pink light or a portal takes it.
+[[nodiscard]] std::optional<GridPosition3> heroStrideTarget(
+    const Puzzle& puzzle, const GameState& state, std::size_t playerIndex,
+    MoveDirection direction);
 [[nodiscard]] GridPosition3 movementTarget(
     GridPosition3 origin, MoveDirection direction, int stepDistance = 1);
 // The way that a directional tile faces, for those that start out facing north.

@@ -22,6 +22,7 @@
 #include "engine/RobotVisuals.hpp"
 #include "engine/PresentationTransactionBuilder.hpp"
 #include "engine/PresentationSettings.hpp"
+#include "engine/render/SongAreaConfig.hpp"
 #include "engine/render/CloudLightConfig.hpp"
 #include "engine/render/GroundSeamConfig.hpp"
 #include "engine/render/IslandMistConfig.hpp"
@@ -647,6 +648,35 @@ void testCameraYawTransitionTakesShortestTurn()
     CHECK(near(presentation.cameraYawDegrees(), 65.0f));
     presentation.updateCameraYaw(0.0f, 0.5f, 1.0f);
     CHECK(near(presentation.cameraYawDegrees(), 0.0f));
+}
+
+void testUnitsInsideRockAreMarked()
+{
+    TEST("units inside rock are marked, and those on it or beside it are not");
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({
+        .layers = { { "..." }, { ".. " }, { "C R" } },
+    }, "inside rock");
+    GameState state = rules::initialState(puzzleBoard);
+    const PresentationSettings settings;
+    const auto marked = [&](GridPosition3 rock, GridPosition3 hero) {
+        state.movables[0].cell = rock;
+        state.players[0].cell = hero;
+        GameplayPresentation presentation;
+        presentation.resetEntities(state);
+        const auto frame = RenderFrameBuilder::buildGameplay({
+            .manifest = testManifest(), .puzzle = puzzleBoard, .state = state, .projectedState = state,
+            .presentation = presentation, .settings = settings,
+        });
+        const auto inside = [&](EntityId id) {
+            return std::ranges::any_of(frame.tiles, [&](const auto& tile) {
+                return tile.renderableId == id && tile.insideTerrain;
+            });
+        };
+        return std::pair { inside(state.movables[0].id), inside(state.players[0].id) };
+    };
+    CHECK((marked({ 0, 0, 1 }, { 0, 0, 2 }) == std::pair { true, false }));
+    CHECK((marked({ 2, 0, 1 }, { 1, 0, 1 }) == std::pair { false, true }));
+    CHECK((marked({ 1, 0, 2 }, { 0, 0, 2 }) == std::pair { false, false }));
 }
 
 void testAuthoredCameraAnglesReachGameplayAndEditorFrames()
@@ -2025,34 +2055,39 @@ void testBardFrameBuildsAnimatedMusicalAura()
         CHECK(bard->model == testManifest().modelIdByName("Bard"));
     }
 
-    // One horizontal 5x5 field is enclosed by four transparent vertical
-    // music-sheet walls. Each wall has five staff lines and two animated,
-    // three-piece musical notes.
-    CHECK(frame.isoFaces.size() == 49);
-    if (frame.isoFaces.size() == 49) {
-        const RenderFrameData::IsoFace& field = frame.isoFaces.front();
-        CHECK(near(field.vertices[0].x, -1.0f));
-        CHECK(near(field.vertices[0].y, -1.0f));
-        CHECK(near(field.vertices[2].x, 4.0f));
-        CHECK(near(field.vertices[2].y, 4.0f));
-        CHECK(field.color.w > 0.0f);
-        CHECK(field.color.w < 0.2f);
-        CHECK(field.translucent);
-        CHECK(!field.castsShadows);
-        const RenderFrameData::IsoFace& curtain = frame.isoFaces[1];
-        CHECK(near(curtain.vertices[0].z, field.vertices[0].z - 1.0f));
-        CHECK(near(curtain.vertices[2].z, field.vertices[0].z + 1.0f));
-        CHECK(near(curtain.normal.z, 0.0f));
-        CHECK(curtain.color.w < field.color.w);
-        CHECK(curtain.translucent);
-        CHECK(!curtain.castsShadows);
-        CHECK(frame.isoFaces[2].color.w > curtain.color.w);
-        CHECK(near(
-            frame.isoFaces[13].vertices[0].x,
-            field.vertices[2].x));
-        CHECK(!near(
-            frame.isoFaces[7].vertices[0].z,
-            frame.isoFaces[10].vertices[0].z));
+    // One 5x5 carpet, and along its border a piece for each side and a few for
+    // each rounded corner. Each piece is a sheet of music over light that hangs.
+    constexpr std::size_t pieces = 4 * (1 + config::songCornerSegments);
+    CHECK(frame.isoFaces.size() == 1 + 2 * pieces);
+    if (frame.isoFaces.size() != 1 + 2 * pieces) return;
+    CHECK(std::ranges::all_of(frame.isoFaces, [](const RenderFrameData::IsoFace& face) {
+        return face.translucent && !face.castsShadows;
+    }));
+    const RenderFrameData::IsoFace& carpet = frame.isoFaces[0];
+    CHECK(carpet.effect == RenderSurfaceEffect::SongCarpet);
+    CHECK(near(carpet.vertices[0].x, -1.0f));
+    CHECK(near(carpet.vertices[0].y, -1.0f));
+    CHECK(near(carpet.vertices[2].x, 4.0f));
+    CHECK(near(carpet.vertices[2].y, 4.0f));
+    const float ground = carpet.vertices[0].z;
+    for (std::size_t index = 0; index < pieces; ++index) {
+        const RenderFrameData::IsoFace& sheet = frame.isoFaces[1 + 2 * index];
+        const RenderFrameData::IsoFace& veil = frame.isoFaces[2 + 2 * index];
+        const RenderFrameData::IsoFace& next = frame.isoFaces[1 + 2 * ((index + 1) % pieces)];
+        CHECK(sheet.effect == RenderSurfaceEffect::SongSheet);
+        CHECK(veil.effect == RenderSurfaceEffect::SongVeil);
+        CHECK(near(sheet.vertices[0].z, ground));
+        CHECK(near(sheet.vertices[2].z, ground + config::songSheetHeight));
+        CHECK(near(veil.vertices[0].z, ground - config::songVeilDepth));
+        CHECK(distance(veil.vertices[3], sheet.vertices[0]) < 0.001f);
+        // The pieces close the border without a gap, at the top as well.
+        CHECK(distance(sheet.vertices[1], next.vertices[0]) < 0.001f);
+        CHECK(distance(sheet.vertices[2], next.vertices[3]) < 0.001f);
+        CHECK(std::abs(sheet.songPath.y - (index + 1 < pieces ? next.songPath.x : config::songBorderLength)) < 0.001f);
+        // They stand on the carpet, whose corners are round.
+        const Vec2 from { std::abs(sheet.vertices[0].x - 1.5f), std::abs(sheet.vertices[0].y - 1.5f) };
+        CHECK(std::max(from.x, from.y) < 2.501f);
+        CHECK(distance(from, Vec2 { 2.5f, 2.5f }) > 0.2f);
     }
 }
 
@@ -9829,6 +9864,7 @@ int main()
     testLecternFacingInGameplayEditorAndPreviews();
     testPortalPresentation();
     try {
+    testUnitsInsideRockAreMarked();
     testOrangeLongStepsTeleportAndReverseAtTheirEndpoints();
     testTeleportingHeroStillPushesTheDestinationRockPhysically();
     testTeleportCarriesRidersWithoutInterpolatingThem();

@@ -58,12 +58,6 @@ ParticleEffectDefinition makeMirrorSwapParticleEffect(
         });
 }
 
-ParticleEffectDefinition makeWitchSwapParticleEffect(
-    const AssetManifest& manifest)
-{
-    return makeSwapParticleEffect(manifest, config::witchSwapSmokeColor);
-}
-
 ParticleEffectDefinition makeCrystalChangeParticleEffect(
     const AssetManifest& manifest)
 {

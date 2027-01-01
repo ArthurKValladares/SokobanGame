@@ -306,6 +306,7 @@ void assignGroundBody(RenderFrameData::Tile& tile, const AssetManifest& manifest
     };
     const bool boardHasIce =
         std::ranges::any_of(puzzle.movableTiles(), isIce);
+    const int lowestLayer = renderFrameParts::lowestTerrainLayer(puzzle);
     ModuleTiles result;
     puzzle.forEachCell([&](const GridPosition3& cell) {
         const TileType type = puzzle.tileAt(cell);
@@ -321,6 +322,7 @@ void assignGroundBody(RenderFrameData::Tile& tile, const AssetManifest& manifest
         assignGroundBody(tile, manifest, puzzle.groundSplats(), puzzle.groundPaint(), cell);
         bool iceMaySupport = false;
         if (tile.groundModule && cell.z > 0) {
+            tile.groundAboveLowest = cell.z > lowestLayer;
             // The same rule the gameplay builder applies, with the board's
             // starting movables in place of live state.
             const GridPosition3 below { cell.x, cell.y, cell.z - 1 };
@@ -429,6 +431,10 @@ RenderAssetRequirements puzzleAssetRequirements(
         const auto abilities = baseCharacterAbilities(character);
         if (abilities.has(CharacterAbility::ProtectionAura)) {
             requirements.requireTexture(manifest.findTextureIdByName("ParticleGlow"));
+        }
+        if (abilities.has(CharacterAbility::Swap)) {
+            requirements.requireTexture(manifest.findTextureIdByName(config::beamGlowTextureName));
+            requirements.requireTexture(manifest.findTextureIdByName(config::beamSparkleTextureName));
         }
         if (abilities.has(CharacterAbility::Crystallize)) {
             requirements.requireModel(manifest.modelForTile(TileType::Crystal));

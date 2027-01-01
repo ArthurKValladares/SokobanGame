@@ -459,7 +459,8 @@ mechanics in the levels here". [sinking-star-checks.md](sinking-star-checks.md) 
   was away. Bars right above the mirror fill the first place, so stand two tiles away to
   arrive on top of them. Beams go the same way as the heroes.
 - What such a mirror moves comes out lying down and falls to its feet, even on a floor. Pink light that
-  goes up or down there takes it along. Whoever walks into the same light on a mirror stays.
+  goes up or down there takes it along. So it does with whoever steps onto a tile or a mirror in such
+  light, drop or not, and into the void when nothing ends it. (the owner, 2026-12-31)
 - A level mirror, plain, magic or crystal, breaks under a hero, on land and in water. On land the hero comes
   down in its place, in water they are lost. A mirror that looks up or down holds a hero. (the owner, 2026-12-31)
 - A magic mirror that is pushed into water goes on working for what lies in the water with it. Something

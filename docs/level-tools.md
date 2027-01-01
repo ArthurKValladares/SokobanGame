@@ -126,6 +126,7 @@ send a finished level through one.
 | `export NAME FILE` | Copies one out, as a board or as a drawing. |
 | `save NAME BOARD` | Adds a level to the Maker. |
 | `demo LIST FOLDER` | Writes the campaign of a [demo](demo.md) with the levels of a list. `tools/build_demo.ps1` does it for you. |
+| `route CAMPAIGN FOLDER` | Collects the recorded solutions of a campaign's levels for [a check in the game](#checking-many-solutions). Exit code 1 if a level has none that works. |
 | `record NAME MOVES` | Keeps moves that solve a level of the Maker as its solution. A `.solution` file keeps its timing if it solves the level as it is. |
 
 `make` and `check` end with exit code 1 when something is wrong, and every
@@ -161,6 +162,7 @@ not matter.
 | `Z` `S` | undo, start over |
 | `.` | wait half a second |
 | `*` | take a picture (only with `--pictures`) |
+| `!` | film the next key: 24 pictures, a thirtieth of a second apart (only with `--pictures`) |
 
 Each key waits until the board has come to rest from the one before. A robot
 never rests, so there a key waits for ten seconds of game time at most.
@@ -177,7 +179,7 @@ out/dev/Debug/sokoban.exe --board BOARD --pictures DIR [--play MOVES]
 ```
 
 Saves `picture-01.png` and so on, through the camera that the player has. Without
-a `*` in the moves there is one at the start and one at the end, and without moves
+a `*` or `!` in the moves there is one at the start and one at the end, and without moves
 only one. No window opens. The game waits until everything is loaded, and then
 moves in fixed steps, so the same moves give the same pictures. A solved board
 stays on screen. The log is `DIR/run/log.txt`.
@@ -185,6 +187,39 @@ stays on screen. The log is `DIR/run/log.txt`.
 Look at a picture of the start of every level. The check for hidden pieces works
 with boxes in place of the models, and it cannot tell whether a board is easy to
 read.
+
+The game draws only the frames near a picture, and plays the others without drawing
+them. So long solutions cost little, and a picture less is time saved.
+
+## Checking many solutions
+
+To see whether solutions still work, use the quickest check that answers the question:
+
+| Question | Check |
+| --- | --- |
+| Does this recording or list of moves solve this board? | `play BOARD MOVES --last`. No game, no window. |
+| Do the campaign's recordings still work? | `ctest --preset dev -R solution_replay` |
+| Does every level of a demo work in the packaged game? | `python tools/check_demo.py` ([demo.md](demo.md#checking-it)) |
+| Do levels work in the real game, with their models and textures? | `--check-solutions`, below |
+
+```powershell
+& $tool route CAMPAIGN FOLDER     # collects the recorded solutions, and names the levels without one
+out/dev-fast/RelWithDebInfo/sokoban.exe --solution-route FOLDER/route.json --solutions-directory FOLDER --check-solutions
+```
+
+The game has to have that campaign: `campaign` for an ordinary build, and
+`assets/campaign` of the package for a demo.
+
+`--check-solutions` plays every recorded step with its own timing, and compares the
+state of the board after each. It draws one step in ten and the last one, in a small window without
+VSync, and waits at the end of each level until all that it shows has loaded. The log has a
+line for each level, and the exit code is 0 only if all of them work.
+
+- **Start one game, never several at once.** The graphics card sets the pace, and they
+  only share it: one game drew 52 frames a second, and three together 14 each, which is less in all.
+- **Use an optimized build**, `dev-fast` or a package.
+- Without `--check-solutions`, a route draws every step at full size. That is for
+  [measuring performance](performance-sessions.md), and takes more than ten times as long.
 
 ## How hard a board is
 

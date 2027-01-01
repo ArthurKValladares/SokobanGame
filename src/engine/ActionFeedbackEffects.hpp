@@ -42,10 +42,21 @@ private:
     void teleport(ParticleSystem& particles, const GameplayFeedbackCue& cue) const;
     void teleportBlocked(ParticleSystem& particles, const GameplayFeedbackCue& cue) const;
     void stoneBreak(ParticleSystem& particles, const GameplayFeedbackCue& cue) const;
+    void swapEnd(ParticleSystem& particles, const GameplayFeedbackCue& cue) const;
+    void swapTrail(ParticleSystem& particles, const GameplayFeedbackCue& cue) const;
+    // Flat on the ground, or at any other height.
+    void ring(ParticleSystem& particles, Vec3 center, float radius, uint32_t pieces,
+        const ParticleRibbonDefinition& ribbon) const;
 
     std::vector<RenderTexture> textures_;
     RenderTexture glowTexture_ = noTexture;
     RenderTexture sparkleTexture_ = noTexture;
+    // Kept, as a swap emits them on frame after frame.
+    ParticleEffectDefinition swapFlash_;
+    ParticleEffectDefinition swapMist_;
+    ParticleEffectDefinition swapMotes_;
+    ParticleEffectDefinition swapWisp_;
+    ParticleEffectDefinition swapSpark_;
 };
 
 } // namespace sokoban

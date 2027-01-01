@@ -276,6 +276,8 @@ constexpr PipelineDescription descriptions[] {
         shaders::triangleVert, shaders::mirrorEnergyFrag },
     { RenderPipeline::PortalEnergy, "Portal rings and energy beam pipeline",
         shaders::triangleVert, shaders::portalEnergyFrag },
+    { RenderPipeline::SongArea, "Bard song area pipeline",
+        shaders::triangleVert, shaders::songAreaFrag },
     { RenderPipeline::ModelOpaque, "Model pipeline (opaque)",
         shaders::modelVert, shaders::triangleFrag, Target::SceneOpaque, VertexLayout::Mesh },
     { RenderPipeline::SkinnedModelOpaque, "Skinned model pipeline (opaque)",

@@ -459,7 +459,8 @@ void MakerController::closeCameraDialog()
 
 void MakerController::drawCameraDialog(const WorkspaceFrame& frame)
 {
-    const bool canDetach = frame.canPick && host_.sceneCamera()->valid;
+    // The panel is a dialog itself, so canPick is never set while it is open.
+    const bool canDetach = frame.projectionReady && !frame.navigating && host_.sceneCamera()->valid;
     const bool captured = detachedCamera_.capturingMouse();
     MakerViewInput input = frame.viewInput;
     if (captured) input.navigation = {};

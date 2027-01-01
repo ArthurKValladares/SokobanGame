@@ -21,6 +21,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <filesystem>
 #include <iostream>
 #include <numbers>
@@ -660,28 +661,218 @@ void testBlockedHeroShovesAtWhatStopsIt()
     CHECK(rewound.animation() == AnimationUse::PlayerIdle);
 }
 
-void testLongStepBumpsAtItsDestination()
+RenderFrameData drawn(const Board& board, const AssetManifest& manifest)
 {
-    TEST("longStepBumpsAtItsDestination");
-    std::vector<std::vector<std::string>> layers {
-        { ".....", "....." }, { "     ", "C #  " },
+    const auto action = board.session.moving() ? std::optional(board.session.activeAction()) : std::nullopt;
+    const GameState& state = board.session.state();
+    return RenderFrameBuilder::buildGameplay({
+        .manifest = manifest, .puzzle = board.puzzle, .state = action ? action->before : state,
+        .moving = action.has_value(), .projectedState = action ? action->after : state,
+        .presentation = board.presentation, .settings = {},
+    });
+}
+
+// A long step that has no room to arrive turns the hero red, and shows where
+// it would have gone in a red copy of it, both at once and only for a moment.
+void testRefusedLongStepFlashesTheHeroAndItsGhost()
+{
+    TEST("refusedLongStepFlashesTheHeroAndItsGhost");
+    const AssetManifest manifest = tinyManifest();
+    for (const bool blocked : { false, true }) {
+        std::vector<std::vector<std::string>> layers {
+            { ".....", "....." }, { "     ", blocked ? "C #  " : "C    " },
+        };
+        layers[1][0][0] = tileTypeToChar(TileType::BeamEmitterOrangeSouth);
+        Board board(loadWithBeamPower({ .layers = layers }, "refused long step"));
+        if (!blocked) {
+            // With room there is nothing to refuse.
+            (void)board.update(pressRight, frameSeconds);
+            CHECK(board.session.moving());
+            CHECK(board.presentation.stepRefusal(board.session.state().players[0].id) == nullptr);
+            continue;
+        }
+        const EntityId hero = board.session.state().players[0].id;
+        const auto parts = [&] {
+            struct { RenderFrameData::Tile hero {}; std::optional<RenderFrameData::Tile> ghost; } found;
+            const auto frame = drawn(board, manifest);
+            for (const auto& tile : frame.tiles) {
+                if (tile.seenThroughWalls) found.ghost = tile;
+                else if (tile.isPrimaryPlayer) found.hero = tile;
+            }
+            return found;
+        };
+        const auto standing = parts();
+        CHECK(!standing.ghost);
+        CHECK(standing.hero.overlayTint == 0.0f);
+
+        const auto feedback = board.update(pressRight, frameSeconds);
+        CHECK(!board.session.moving());
+        CHECK(count(feedback, GameplayFeedback::Bump) == 0);
+        CHECK(count(feedback, GameplayFeedback::TeleportBlocked) == 1);
+        CHECK(board.animation() == AnimationUse::PlayerIdle);
+        const auto cue = std::ranges::find(feedback, GameplayFeedback::TeleportBlocked,
+            &GameplayFeedbackCue::kind);
+        if (cue != feedback.end()) {
+            checkNear(cue->position.x, 2.5f, "refused step x");
+            checkNear(cue->position.y, 1.5f, "refused step y");
+        }
+        const auto* refusal = board.presentation.stepRefusal(hero);
+        CHECK(refusal && refusal->cell == GridPosition3({ 2, 1, 1 }));
+
+        (void)board.update(holdRight, 4.0f * frameSeconds);
+        const auto flashing = parts();
+        CHECK(flashing.ghost.has_value());
+        if (flashing.ghost) {
+            checkNear(flashing.ghost->position.x - standing.hero.position.x, 2.0f, "ghost two cells on");
+            checkNear(flashing.ghost->position.y, standing.hero.position.y, "ghost in the same row");
+            CHECK(flashing.ghost->color.x > flashing.ghost->color.y * 4.0f);
+            CHECK(flashing.ghost->color.w > 0.5f);
+            CHECK(!flashing.ghost->pickable);
+            CHECK(flashing.ghost->renderableId != flashing.hero.renderableId);
+        }
+        // Tinted, and not painted over.
+        CHECK(flashing.hero.overlayTint > 0.3f);
+        CHECK(flashing.hero.overlayTint < 0.8f);
+        CHECK(flashing.hero.overlayColor.x > flashing.hero.overlayColor.y * 4.0f);
+
+        for (int frame = 0; frame < 60; ++frame) (void)board.update({}, frameSeconds);
+        const auto after = parts();
+        CHECK(!after.ghost);
+        CHECK(after.hero.overlayTint == 0.0f);
+        CHECK(board.presentation.stepRefusal(hero) == nullptr);
+
+        // Undoing and restarting take it away at once.
+        (void)board.update(pressRight, frameSeconds);
+        CHECK(board.presentation.stepRefusal(hero) != nullptr);
+        board.presentation.resetEntities(board.session.state());
+        CHECK(board.presentation.stepRefusal(hero) == nullptr);
+    }
+    // An ordinary step against a wall is a bump, as it was.
+    Board wall(makePuzzle({ { "..." }, { "C# " } }));
+    CHECK(count(wall.update(pressRight, frameSeconds), GameplayFeedback::Bump) == 1);
+    CHECK(wall.presentation.stepRefusal(wall.session.state().players[0].id) == nullptr);
+}
+
+// Both units of a swap turn to light while they travel, leave a trail each,
+// and are themselves again a moment after they arrive. Undo does the same.
+void testWitchSwapTurnsBothUnitsToLight(const AssetManifest& manifest)
+{
+    TEST("witchSwapTurnsBothUnitsToLight");
+    Board board(makePuzzle({ { "....." }, { "C  R " } }, "witch"));
+    const auto ethereal = [&] {
+        const auto frame = drawn(board, manifest);
+        return std::ranges::count_if(frame.tiles, [](const auto& tile) { return tile.ether > 0.5f; });
     };
-    layers[1][0][0] = tileTypeToChar(TileType::BeamEmitterOrangeSouth);
-    Board board(loadWithBeamPower(
-        { .layers = layers }, "long step bump"));
-    const auto feedback = board.update(pressRight, frameSeconds);
-    CHECK(count(feedback, GameplayFeedback::Bump) == 1);
-    CHECK(board.animation() == AnimationUse::PlayerPush);
-    CHECK(!board.session.moving());
-    const auto bump = std::ranges::find(feedback, GameplayFeedback::Bump,
-        &GameplayFeedbackCue::kind);
-    if (bump != feedback.end()) {
-        checkNear(bump->position.x, 2.0f, "long step bump x");
-        checkNear(bump->position.y, 1.5f, "long step bump y");
+    CHECK(ethereal() == 0);
+    std::vector<GameplayFeedbackCue> cues;
+    const auto play = [&](GameplayLoop::InputFrame input) {
+        std::ptrdiff_t most = 0;
+        for (int frame = 0; frame < 120; ++frame) {
+            const auto fresh = board.update(frame == 0 ? input : GameplayLoop::InputFrame {}, frameSeconds);
+            cues.insert(cues.end(), fresh.begin(), fresh.end());
+            most = std::max(most, ethereal());
+        }
+        CHECK(!board.session.moving());
+        CHECK(ethereal() == 0);
+        return most;
+    };
+    CHECK(play(pressRight) == 2);
+    CHECK(board.session.state().players[0].cell == GridPosition3({ 3, 0, 1 }));
+    CHECK(board.session.state().movables[0].cell == GridPosition3({ 0, 0, 1 }));
+    CHECK(count(cues, GameplayFeedback::SwapLeave) == 2);
+    CHECK(count(cues, GameplayFeedback::SwapArrive) == 2);
+    CHECK(count(cues, GameplayFeedback::SwapTrail) >= 20);
+    cues.clear();
+    CHECK(play({ .undoPressed = true }) == 2);
+    CHECK(board.session.state().players[0].cell == GridPosition3({ 0, 0, 1 }));
+    CHECK(count(cues, GameplayFeedback::SwapTrail) == 0);
+
+    // A Witch who only walks stays as she is.
+    Board walking(makePuzzle({ { "....." }, { "C    " } }, "witch"));
+    (void)walking.update(pressRight, frameSeconds);
+    (void)walking.update({}, 4.0f * frameSeconds);
+    CHECK(walking.session.moving());
+    CHECK(std::ranges::none_of(drawn(walking, manifest).tiles,
+        [](const auto& tile) { return tile.ether > 0.0f; }));
+}
+
+// A gate that lifts comes up out of its floor, and what it lifts rides on it.
+void testLiftingGateRisesFromItsFloor()
+{
+    TEST("liftingGateRisesFromItsFloor");
+    const AssetManifest manifest = tinyManifest();
+    constexpr GridPosition3 gateCell { 2, 0, 1 };
+    for (const bool rock : { false, true }) {
+        Board board(loadWithBeamPower({
+            .layers = { { "....", "...." }, { rock ? "CRG " : "C G ", " P  " } },
+            .gates = { { .cell = gateCell, .pressurePlates = { { 1, 1, 1 } },
+                .color = { 0, 1, 1 }, .startOpen = true, .lifts = true } },
+        }, "lifting gate"));
+        // The height of the block of light, and the bottom of the rock.
+        const auto block = [&] {
+            const auto frame = drawn(board, manifest);
+            const auto energy = std::ranges::find_if(frame.tiles, [&](const auto& tile) {
+                return tile.cell == gateCell && tile.effect == RenderSurfaceEffect::GateEnergy &&
+                    tile.size.x > 0.9f && tile.size.y > 0.9f;
+            });
+            return energy == frame.tiles.end() ? 0.0f : energy->height;
+        };
+        (void)board.update(pressRight, frameSeconds);
+        for (int frame = 0; frame < 30; ++frame) (void)board.update({}, frameSeconds);
+        CHECK(!board.session.moving());
+        CHECK(block() == 0.0f);
+        (void)board.update(pressDown, frameSeconds);
+        CHECK(board.session.moving());
+        float last = block();
+        int grew = 0;
+        for (int frame = 0; frame < 60; ++frame) {
+            (void)board.update({}, frameSeconds);
+            const float height = block();
+            CHECK(height >= last - 1.0e-4f);
+            grew += height > last + 1.0e-3f ? 1 : 0;
+            last = height;
+            if (rock && board.session.moving() && height > 0.05f) {
+                const float bottom = board.presentation.movables()[0].renderPosition.z;
+                CHECK(std::abs(bottom - (1.0f + height)) < 0.08f);
+            }
+        }
+        // In many small steps, and up to a shut gate like any other.
+        CHECK(grew >= 6);
+        CHECK(last > 0.9f);
+        CHECK(!board.session.moving());
+        if (rock) CHECK(board.session.state().movables[0].cell == GridPosition3({ 2, 0, 2 }));
     }
 }
 
-void testBlockedPinkTeleportLeansBackAndMarksItsDestination()
+// The cues of a swap turn into particles that burn out.
+void testSwapCuesBurnOut(const AssetManifest& manifest)
+{
+    TEST("swapCuesBurnOut");
+    for (const auto kind : { GameplayFeedback::SwapLeave, GameplayFeedback::SwapTrail,
+             GameplayFeedback::SwapArrive }) {
+        ParticleSystem particles(7U);
+        const GameplayFeedbackCue cue { .kind = kind, .position = { 2.5f, 1.5f, 1.0f },
+            .direction = { 1.0f, 0.0f }, .color = { 0.5f, 0.2f, 1.0f } };
+        ActionFeedbackEffects(manifest).emit(particles, cue);
+        CHECK(particles.activeParticleCount() + particles.activeRibbonCount() > 0);
+        for (int frame = 0; frame < 150; ++frame) particles.update(frameSeconds);
+        CHECK(particles.activeParticleCount() + particles.activeRibbonCount() == 0);
+        ActionFeedbackEffects().emit(particles, cue);
+        CHECK(particles.activeParticleCount() + particles.activeRibbonCount() == 0);
+    }
+    // A ribbon that fades gets thinner light as it ages.
+    ParticleSystem particles(7U);
+    particles.emitRibbon({ 0, 0, 1 }, { 1, 0, 1 }, {
+        .texture = manifest.findTextureIdByName(config::beamGlowTextureName), .color = { 1, 1, 1, 0.8f },
+        .lifetimeSeconds = 1.0f, .fullLength = true, .fades = true });
+    particles.update(0.5f);
+    RenderFrameData frame;
+    particles.appendRenderData(frame);
+    CHECK(frame.particles.size() == 1);
+    if (!frame.particles.empty()) checkNear(frame.particles[0].color.w, 0.4f, "half faded");
+}
+
+void testBlockedPinkTeleportLeansBackAndMarksItsDestination(const AssetManifest& manifest)
 {
     TEST("blockedPinkTeleportLeansBackAndMarksItsDestination");
     for (const bool wall : { false, true }) {
@@ -710,6 +901,9 @@ void testBlockedPinkTeleportLeansBackAndMarksItsDestination()
         CHECK(board.session.state() == before);
         CHECK(board.session.playerMoveCount() == 0);
         CHECK(!board.session.moving());
+        // The same ghost and tint as a refused long step, where the beam ends.
+        const auto* refusal = board.presentation.stepRefusal(before.players[0].id);
+        CHECK(refusal && refusal->cell == GridPosition3({ 5, 1, 1 }));
         float furthest = 0.0f;
         std::size_t repeats = 0;
         for (int frame = 0; frame < 60; ++frame) {
@@ -718,11 +912,19 @@ void testBlockedPinkTeleportLeansBackAndMarksItsDestination()
             CHECK(offset.x >= 0.0f && offset.y == 0.0f);
             CHECK(board.animation() == AnimationUse::PlayerIdle);
             furthest = std::max(furthest, offset.x);
+            if (frame != 4) continue;
+            const auto flashing = drawn(board, manifest);
+            CHECK(std::ranges::count_if(flashing.tiles,
+                [](const auto& tile) { return tile.seenThroughWalls; }) == 1);
+            CHECK(std::ranges::any_of(flashing.tiles, [](const auto& tile) {
+                return tile.isPrimaryPlayer && !tile.seenThroughWalls && tile.overlayTint > 0.3f;
+            }));
         }
         CHECK(furthest > config::actionFeedbackBumpDistance * 0.8f);
         CHECK(furthest <= config::actionFeedbackBumpDistance + 0.0001f);
         CHECK(board.bumpOffset() == Vec2());
         CHECK(repeats == 0);
+        CHECK(board.presentation.stepRefusal(before.players[0].id) == nullptr);
         CHECK(board.session.state() == before);
         CHECK(board.session.playerMoveCount() == 0);
         CHECK(board.update({}, frameSeconds).empty());
@@ -1294,13 +1496,17 @@ void testTeleportDoesNotImitateAPhysicalLanding()
 } // namespace
 
 int main()
-{
+try {
     testEngineerKeepsFacingWhenBlocked();
     testYellowBreakFeedbackTargetsOnlyTheDestroyedStone();
     testYellowBreakRaisesDustAndShortLivedFragments(
         AssetManifest::loadFromFile(testAssetRoot() / "manifest.json"));
-    testBlockedPinkTeleportLeansBackAndMarksItsDestination();
-    testLongStepBumpsAtItsDestination();
+    testBlockedPinkTeleportLeansBackAndMarksItsDestination(
+        AssetManifest::loadFromFile(testAssetRoot() / "manifest.json"));
+    testRefusedLongStepFlashesTheHeroAndItsGhost();
+    testWitchSwapTurnsBothUnitsToLight(AssetManifest::loadFromFile(testAssetRoot() / "manifest.json"));
+    testLiftingGateRisesFromItsFloor();
+    testSwapCuesBurnOut(AssetManifest::loadFromFile(testAssetRoot() / "manifest.json"));
     testPushedStoneRaisesDustWhereItSetsOff();
     testStoneAndHeroLandWithDustFromADrop();
     testStoneSinkingInWaterRaisesNoLandingDust();
@@ -1330,5 +1536,9 @@ int main()
     }
     std::cerr << "ActionFeedbackTests: " << failures << " of " << checks
               << " checks failed\n";
+    return 1;
+} catch (const std::exception& error) {
+    // Else the process waits at a dialog.
+    std::cerr << "ActionFeedbackTests: " << error.what() << '\n';
     return 1;
 }

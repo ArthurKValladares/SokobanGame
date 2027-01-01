@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <optional>
 #include <utility>
 
@@ -254,6 +255,7 @@ void GameplayPresentation::resetEntities(const GameState& state)
     controls_.clear();
     turretRecoils_.clear();
     stepBumps_.clear();
+    stepRefusals_.clear();
     stepBumpArmed_.clear();
     pendingBlockedSteps_.clear();
     floorBreaks_.clear();
@@ -356,6 +358,10 @@ void GameplayPresentation::advanceClocks(float dt, bool reversed)
     std::erase_if(stepBumps_, [](const StepBump& bump) {
         return bump.ageSeconds >= config::actionFeedbackBumpSeconds;
     });
+    for (StepRefusal& refusal : stepRefusals_) refusal.ageSeconds += forward;
+    std::erase_if(stepRefusals_, [](const StepRefusal& refusal) {
+        return refusal.ageSeconds >= config::actionFeedbackRefusedSeconds;
+    });
 }
 
 void GameplayPresentation::advanceAnimations(float dt, const GameState& state)
@@ -366,9 +372,14 @@ void GameplayPresentation::advanceAnimations(float dt, const GameState& state)
         overturned->elapsedSeconds += dt * (overturned->hurries ? config::overturnedHurry : 1.0f);
         if (overturned->risen() >= 1.0f) overturned.reset();
     };
-    for (PlayerVisual& player : players_) getUp(player.motion);
-    for (EnemyVisual& enemy : enemies_) getUp(enemy.motion);
-    for (EntityVisual& movable : movables_) getUp(movable);
+    const float settled = std::max(dt, 0.0f) / std::max(config::witchSwapSettleSeconds, 0.001f);
+    const auto advance = [&](EntityVisual& visual) {
+        getUp(visual);
+        visual.ether = std::max(visual.ether - settled, 0.0f);
+    };
+    for (PlayerVisual& player : players_) advance(player.motion);
+    for (EnemyVisual& enemy : enemies_) advance(enemy.motion);
+    for (EntityVisual& movable : movables_) advance(movable);
     const float blend = config::enemyFacingSlerpSeconds <= 0.0f
         ? 1.0f
         : 1.0f - std::exp(-4.0f * std::max(dt, 0.0f) / config::enemyFacingSlerpSeconds);
@@ -459,6 +470,7 @@ void GameplayPresentation::releaseShoves(const GameplaySession::Action& action)
         for (PlayerVisual& player : players_) player.shovedToward.reset();
         stepBumpArmed_.clear();
         pendingBlockedSteps_.clear();
+        stepRefusals_.clear();
         return;
     }
     const auto& heroes = action.before.players;
@@ -480,6 +492,11 @@ void GameplayPresentation::releaseShoves(const GameplaySession::Action& action)
         PlayerVisual* visual = hero(target.id);
         if (visual && (moves || acts || !after || *after != heroes[index])) visual->shovedToward.reset();
         if (!moves) continue;
+        // What it does now is no failure, so the red of the last one goes.
+        if (auto* refusal = findIn(stepRefusals_, target.id, &StepRefusal::playerId)) {
+            refusal->ageSeconds = std::max(refusal->ageSeconds,
+                config::actionFeedbackRefusedSeconds * StepRefusal::fadeStart);
+        }
         // A hero that goes somewhere may bump into what stops it next, and is
         // no longer about to bump into what stopped it last.
         if (!contains(stepBumpArmed_, target.id)) stepBumpArmed_.push_back(target.id);
@@ -660,6 +677,25 @@ void GameplayPresentation::seekControls(const ActionPresentationTimeline& timeli
     }
 }
 
+// When a unit sets off on its way through a swap, and when it has arrived.
+float swapStart(const ActionPresentationTimeline& timeline, EntityTarget target)
+{
+    float start = std::numeric_limits<float>::max();
+    for (const auto& track : timeline.motions) {
+        if (track.swap && track.target == target) start = std::min(start, track.startSeconds);
+    }
+    return start;
+}
+
+float swapEnd(const ActionPresentationTimeline& timeline, EntityTarget target)
+{
+    float end = 0.0f;
+    for (const auto& track : timeline.motions) {
+        if (track.swap && track.target == target) end = std::max(end, endOf(track));
+    }
+    return end;
+}
+
 // Only the entities this action drives. With two actions in flight, clearing
 // every visual would let whichever seeks last stop the other's entities dead
 // every frame. Entities this action does not touch are not its business:
@@ -677,6 +713,13 @@ void GameplayPresentation::seekMotions(
             if (const auto facing = facingAfterJump(timeline, track)) {
                 hero(track.target.id)->facingQuarterTurns = rules::facingQuarterTurns(*facing);
             }
+        }
+        if (track.swap && sourceTime > track.startSeconds && sourceTime < endOf(track)) {
+            // Gone as soon as it sets off, whichever way the time runs.
+            const float away = reversed ? swapEnd(timeline, track.target) - sourceTime
+                                        : sourceTime - swapStart(timeline, track.target);
+            visual->ether = std::max(visual->ether,
+                std::clamp(away / std::max(config::witchSwapVanishSeconds, 0.001f), 0.0f, 1.0f));
         }
         if (track.teleport) {
             visual->settleAt(positionOnTrack(track, sourceTime));

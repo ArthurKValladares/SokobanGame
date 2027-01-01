@@ -27,6 +27,11 @@ enum class GameplayFeedback : uint8_t {
     TeleportBlocked,
     // Yellow power shattered the stone blocking an ordinary walking attempt.
     StoneBreak,
+    // A Witch changes places with something. Each of the two leaves, trails
+    // light along its way and arrives.
+    SwapLeave,
+    SwapTrail,
+    SwapArrive,
 };
 
 // Transient, action-local timing, exactly as GameplaySoundCue: neither cues

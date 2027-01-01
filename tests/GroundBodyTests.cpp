@@ -343,6 +343,45 @@ void testPreparedFaces(const AssetManifest& manifest)
     CHECK(IsoScenePreparer {}.pickGroundPoint(scene, { 640, 360 }, { 1280, 720 }).has_value());
 }
 
+void testOnlyTheLowestRockHangsRagged(const AssetManifest& manifest)
+{
+    TEST("only the lowest rock hangs ragged, and what closes a gap stays");
+    const auto southFringe = [&](bool aboveLowest, bool blockInFront) {
+        RenderFrameData frame;
+        frame.viewMode = RenderViewMode::Isometric3D;
+        frame.boardWidth = frame.boardHeight = 3;
+        auto raised = cellTile(manifest, { 1, 1, 2 }, GroundBodySet::Earth);
+        raised.groundAboveLowest = aboveLowest;
+        frame.tiles.push_back(raised);
+        frame.tiles.push_back(cellTile(manifest, { 1, 2, blockInFront ? 1 : 0 }, GroundBodySet::Earth));
+        processGroundBodyGeometry({ frame.tiles.data(), frame.tiles.size() });
+        PreparedRenderScene scene;
+        IsoScenePreparer {}.prepare(frame, { 1280, 720 }, scene);
+        return std::ranges::any_of(scene.isoFaces, [](const PreparedIsoFace& face) {
+            return face.material == PreparedSurfaceMaterial::GroundBody && (face.cell == GridPosition3 { 1, 1, 2 }) &&
+                (face.groundBodyFlags & (1U << 13U)) != 0 &&
+                ((face.groundBodyFlags >> 8U) & 7U) == static_cast<uint32_t>(GroundBodyFace::South);
+        });
+    };
+    CHECK(southFringe(false, false));
+    CHECK(!southFringe(true, false));
+
+    // A wall in front of a ledge closes the view past it. Ferns and a lever do not.
+    const auto abutted = [&](const RenderFrameData::Tile& inFront) {
+        std::vector tiles { cellTile(manifest, { 1, 1, 2 }, GroundBodySet::Earth), inFront };
+        processGroundBodyGeometry(tiles);
+        return tiles[0].groundBodyAbutted;
+    };
+    constexpr GridPosition3 front { 1, 2, 1 };
+    CHECK(abutted(tileVisual(TileType::Wall, front, manifest, {})) == groundSouthSide);
+    RenderFrameData::Tile thing {
+        .cell = front, .position = { 1.0f, 2.0f }, .color = { 1, 1, 1, 1 }, .baseElevation = 1.0f, .height = 1.0f };
+    CHECK(abutted(thing) == 0);
+    thing.terrain = true;
+    CHECK(abutted(thing) == groundSouthSide);
+    CHECK(southFringe(true, true));
+}
+
 void testRequirements(const AssetManifest& manifest)
 {
     TEST("requirements");
@@ -378,6 +417,7 @@ int main()
     testNeighboursAndSupport(manifest);
     testGridDrawsTheSameTriangles();
     testPreparedFaces(manifest);
+    testOnlyTheLowestRockHangsRagged(manifest);
     testRequirements(manifest);
     if (failures != 0) {
         std::cerr << "GroundBodyTests: " << failures << " checks failed\n";

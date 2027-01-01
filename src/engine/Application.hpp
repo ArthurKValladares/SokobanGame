@@ -430,7 +430,13 @@ private:
     void startSolutionRouteSegment();
     void prepareSolutionRouteInput(InputRouter::Frame& input, float& seconds);
     void finishSolutionRouteFrame();
+    void finishSolutionRouteSegment();
     void finishSolutionRoute(bool complete);
+    // Whether the frame being made is drawn. Some runs only need its step.
+    [[nodiscard]] bool drawsThisFrame() const;
+    [[nodiscard]] bool drawsSolutionRouteFrame() const;
+    // Whether all that the last drawn frame asked for can be seen.
+    [[nodiscard]] bool visibleAssetsLoaded() const;
 
     // --- ApplicationPerformance.cpp
     void servicePerformanceSession(uint64_t nextFrameId);
@@ -456,6 +462,8 @@ private:
     void openPicturedBoard();
     // Presses the next key, if it is time for it. Returns the seconds to pass.
     [[nodiscard]] float advanceBoardPictures(GameplayLoop::InputFrame& input);
+    [[nodiscard]] bool boardPictureDue() const;
+    [[nodiscard]] bool drawsBoardPictureFrame() const;
     void takeBoardPictureIfDue();
     // The end of a smoke run, if this frame is the one that ends it.
     void finishSmokeRunIfDue(std::uint64_t renderedFrames);
@@ -519,7 +527,6 @@ private:
     std::unique_ptr<DemoMode> demo_;
     std::unique_ptr<AudioSystem> audioSystem_;
     ParticleEffectDefinition mirrorSwapParticleEffect_;
-    ParticleEffectDefinition witchSwapParticleEffect_;
     ParticleEffectDefinition crystalChangeParticleEffect_;
     ActionFeedbackEffects actionFeedbackEffects_;
     // Finds foot contacts for audio and dust in the frames being drawn.
@@ -607,6 +614,11 @@ private:
     std::size_t solutionRouteCompleted_ = 0;
     std::string solutionRouteActualEnds_;
     bool solutionRouteNextSegment_ = false;
+    // The frame that was drawn last before the puzzle began.
+    uint64_t solutionRouteDrawnBefore_ = 0;
+    // A check has played the puzzle and waits for the last of its models and
+    // textures, since this time.
+    std::optional<std::chrono::steady_clock::time_point> solutionRouteLoading_;
     std::filesystem::path requestedSolutionRoute_;
     PerformanceSessionRecorder performanceSession_;
     std::optional<EffectMetrics> frameEffectMetrics_;

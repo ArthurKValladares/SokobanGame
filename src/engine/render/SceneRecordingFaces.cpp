@@ -7,6 +7,7 @@
 #include "engine/render/NineSlice.hpp"
 #include "engine/render/SceneConfig.hpp"
 #include "engine/render/SceneDrawLanes.hpp"
+#include "engine/render/SongAreaConfig.hpp"
 
 #include <algorithm>
 
@@ -29,6 +30,10 @@ namespace {
     case PreparedSurfaceMaterial::PortalEnergy:
     case PreparedSurfaceMaterial::PortalBeam:
         return RenderPipeline::PortalEnergy;
+    case PreparedSurfaceMaterial::SongCarpet:
+    case PreparedSurfaceMaterial::SongSheet:
+    case PreparedSurfaceMaterial::SongVeil:
+        return RenderPipeline::SongArea;
     case PreparedSurfaceMaterial::GroundBody:
         return opaque ? RenderPipeline::GroundBodyOpaque : RenderPipeline::GroundBody;
     case PreparedSurfaceMaterial::GroundSplat:
@@ -50,6 +55,25 @@ namespace {
     return {
         .vertices = quadVertices(face.worldVertices, worldSpaceQuad),
         .passData = { Vec4 { shaderValue(mode), 0.0f, 0.0f, 0.0f } },
+        .color = face.color,
+        .normalAndAmbientRed = toVec4(face.normal, 0.0f),
+        .materialOptions = { 0.0f, 1.0f, 1.0f, seconds },
+    };
+}
+
+// See song_area.frag.glsl for what the lanes hold.
+[[nodiscard]] GpuDrawInstance songFace(const PreparedIsoFace& face, float seconds)
+{
+    const std::array<Vec3, 4>& corners = face.worldVertices;
+    const bool carpet = face.material == PreparedSurfaceMaterial::SongCarpet;
+    const bool sheet = face.material == PreparedSurfaceMaterial::SongSheet;
+    return {
+        .vertices = quadVertices(corners, worldSpaceQuad),
+        .passData = {
+            Vec4 { carpet ? 0.0f : sheet ? 1.0f : 2.0f, config::songCornerRadius, face.gridSize.x, face.gridSize.y },
+            carpet ? Vec4 { distance(corners[1], corners[0]), distance(corners[3], corners[0]), 0.0f, 0.0f }
+                   : Vec4 { sheet ? config::songSheetHeight : config::songVeilDepth, config::songBorderLength, 0.0f, 0.0f },
+        },
         .color = face.color,
         .normalAndAmbientRed = toVec4(face.normal, 0.0f),
         .materialOptions = { 0.0f, 1.0f, 1.0f, seconds },
@@ -263,6 +287,8 @@ uint32_t SceneRecordingSession::writeFace(const SceneInput& scene, const Prepare
         return writeWaterFace(scene, face);
     case RenderPipeline::PortalEnergy:
         return writeDrawInstance(portalFace(face, seconds));
+    case RenderPipeline::SongArea:
+        return writeDrawInstance(songFace(face, seconds));
     case RenderPipeline::MirrorEnergy:
         return writeDrawInstance(energyFace(face, seconds));
     default:

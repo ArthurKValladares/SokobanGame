@@ -589,7 +589,7 @@ void testNothingRisesThroughAGrate()
 
 void testPinkLightTakesWhatAMirrorPutsDown()
 {
-    TEST("pink light that goes up takes what an upward mirror puts into it, and nobody who walks there");
+    TEST("pink light that goes up takes what an upward mirror puts into it, and whoever walks there");
     const auto lit = [](std::string_view drawing) {
         return loadWithBeamPower(boardSketch::parse(drawing), "lit mirror");
     };
@@ -606,7 +606,7 @@ void testPinkLightTakesWhatAMirrorPutsDown()
     CHECK(preview && preview->entities[0].destination == cell(1, 0, 2));
     CHECK(preview && preview->after.players[0].cell == cell(5, 0, 1));
 
-    // With something at the other end they stay, and also once it is gone.
+    // With something at the other end they stay until it is gone.
     std::string full(room);
     full.replace(full.find(".p\nabove"), 2, "Rp");
     const Puzzle blocked = lit(full);
@@ -614,12 +614,12 @@ void testPinkLightTakesWhatAMirrorPutsDown()
     CHECK(state.players[0].cell == cell(1, 0, 2));
     CHECK(!state.players[0].tumbling);
     std::ranges::find(state.movables, TileType::Rock, &GameState::Movable::type)->dead = true;
-    CHECK(!rules::anythingFalls(blocked, state));
+    CHECK(rules::settled(blocked, state).players[0].cell == cell(5, 0, 1));
 
-    // Whoever walks onto the mirror has not fallen.
+    // Whoever walks onto the mirror goes the same way, without a fall.
     const Puzzle walk = lit("hero paladin\nkey m  magic mirror up east\nkey p  pink beam emitter west\nboard\n"
                             "%m....p\nabove\nC......\n");
-    CHECK(after(walk, "R").players[0].cell == cell(1, 0, 2));
+    CHECK(after(walk, "R").players[0].cell == cell(5, 0, 1));
 
     // A crystal goes the same way.
     const Puzzle crystal = lit("hero paladin\nkey m  magic mirror up east\nkey c  crystal\n"
@@ -1624,14 +1624,15 @@ C....
     const GameState held = after(barred, "RR");
     CHECK(held.players[0].cell == cell(2, 0, 3) && !held.movables[0].dead);
 
-    // Pink light over a level mirror does not take who walks onto it.
+    // Pink light takes a hero from the floor under a level mirror, once that is broken. This light
+    // goes on through the floor and out of the board.
     const Puzzle lit = loadWithBeamPower(boardSketch::parse(
         "hero paladin\nkey m  magic mirror north-east\nkey p  pink beam emitter west\nkey u  mirror down east\n"
         "board\n%m...%.\nabove\nC....%.\nabove\n.:...%.\nabove\n.u...p.\n"), "lit level mirror");
     const GameState broke = after(lit, "R");
     CHECK(std::ranges::any_of(rules::traceBeams(lit, rules::initialState(lit)).cells,
         [](const auto& at) { return at.cell == cell(1, 0, 2) && at.color == BeamColor::Pink; }));
-    CHECK(broke.players[0].cell == cell(1, 0) && !broke.players[0].dead);
+    CHECK(broke.players[0].dead && broke.movables[0].dead);
 
     // Things and enemies stand on a mirror, and it goes with a hero that falls from higher up.
     const Puzzle flat = boardOf("hero paladin\nkey c  crystal\nkey m  magic mirror north-east\nboard\n....\nCcm.\nabove\n....\n....\nabove\n....\n....\n");

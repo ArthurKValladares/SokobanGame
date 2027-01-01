@@ -3057,6 +3057,7 @@ void testZoomFramesTheBoard(const FontAtlas& font)
     constexpr Vec2 automatic { 0.25f, 266.0f };
     constexpr Vec2 fixed { 0.75f, 266.0f };
     constexpr Vec2 fitSelection { 0.5f, 300.0f };
+    constexpr Vec2 detach { 0.25f, 346.0f };
     constexpr Vec2 cancel { 0.25f, 455.0f };
     constexpr Vec2 apply { 0.75f, 455.0f };
     const BoardZoom board = editor.automaticZoom();
@@ -3073,6 +3074,19 @@ void testZoomFramesTheBoard(const FontAtlas& font)
     panel(cancel);
     CHECK(!maker.dialogOpen() && !editor.zoom());
 
+    // The camera comes loose while the panel, a dialog itself, is open.
+    const auto detached = [&] {
+        arena.reset();
+        return maker.buildEditFrame({}, arena, {}).cameraOverride.has_value();
+    };
+    openCamera();
+    CHECK(!detached());
+    panel(detach);
+    CHECK(maker.dialogOpen() && detached());
+    panel(detach);
+    CHECK(!detached());
+    panel(cancel);
+    CHECK(!maker.dialogOpen());
     openCamera();
     panel(more);
     panel(apply);

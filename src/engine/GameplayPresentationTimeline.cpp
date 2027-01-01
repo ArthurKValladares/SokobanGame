@@ -116,6 +116,11 @@ private:
             const bool wasOpen = rules::isGateOpen(puzzle_, from, gate);
             const bool open = rules::isGateOpen(puzzle_, to, gate);
             if (wasOpen == open) return;
+            if (gate.lifts && !open && duration > 0.0f) {
+                // It takes as long to come up as what it takes along.
+                add(gate.cell, wasOpen, open, start, duration);
+                return;
+            }
             const bool pressureChanged = std::ranges::any_of(gate.pressurePlates, [&](GridPosition3 cell) {
                 return puzzle_.plateAt(cell) == TileType::PressurePlate &&
                     plateActive(from, cell) != plateActive(to, cell);
@@ -476,10 +481,11 @@ private:
 
     // One straight stretch. Returns when it leaves the level of the ledge, as
     // units move horizontally before descending.
-    float addStretch(EntityTarget target, Vec3 from, Vec3 to, float start, float duration, float arcHeight)
+    float addStretch(EntityTarget target, Vec3 from, Vec3 to, float start, float duration, float arcHeight,
+        bool swap = false)
     {
         builder_.addMotion({ .target = target, .from = from, .to = to,
-            .startSeconds = start, .durationSeconds = duration, .arcHeight = arcHeight });
+            .startSeconds = start, .durationSeconds = duration, .arcHeight = arcHeight, .swap = swap });
         const float drop = std::max(from.z - to.z, 0.0f);
         return start + duration * (1.0f - drop / std::max(gridDistance(from, to), 0.001f));
     }
@@ -540,8 +546,8 @@ private:
         fall(to);
     }
 
-    // The way of a Witch who changes places with what she sees round a corner,
-    // two points for each stretch and without the jumps through portals.
+    // The way of a Witch who changes places with what she sees, two points for
+    // each stretch and without the jumps through portals.
     struct Swap {
         GridPosition3 from {};
         GridPosition3 to {};
@@ -556,7 +562,7 @@ private:
             if (before.dead || to == before.cell || teleports_[index] ||
                 !before.abilities(puzzle_->character()).has(CharacterAbility::Swap)) return;
             const auto sight = rules::witchSight(*puzzle_, before_, index, *action_.facingDirection);
-            if (!sight || sight->turns.empty() || sight->cell != to) return;
+            if (!sight || sight->cell != to || !takesPlace(before_, after_, to, before.cell)) return;
             Swap swap { before.cell, to, { toVec3(before.cell) } };
             const auto mouth = [&](GridPosition3 cell) {
                 return portalMouth(cell, portalEdgeOffset(*puzzle_->plateAt(cell)));
@@ -569,6 +575,21 @@ private:
             swap.points.push_back(toVec3(to));
             swaps_.push_back(std::move(swap));
         });
+    }
+
+    // Whether what was in one cell went to the other.
+    [[nodiscard]] static bool takesPlace(
+        const GameState& before, const GameState& after, GridPosition3 from, GridPosition3 to)
+    {
+        const auto any = [&](const auto& units, const auto& unitsAfter) {
+            bool found = false;
+            rules::forEachPair(units, unitsAfter, [&](std::size_t, const auto& unit, const auto& unitAfter) {
+                found = found || (unit.cell == from && xy(unitAfter.cell) == xy(to));
+            });
+            return found;
+        };
+        return any(before.movables, after.movables) || any(before.enemies, after.enemies) ||
+            any(before.players, after.players);
     }
 
     // Both of them go that way, one in each direction, with what they carry.
@@ -633,8 +654,9 @@ private:
     float addWalk(const UnitStep<T>& step, float arcHeight, std::optional<BeamColor> teleport)
     {
         const float duration = leg_.stepSeconds;
+        const bool swap = !swappedStretches(step).empty();
         const auto stretch = [&](Vec3 from, Vec3 to, float start, float seconds) {
-            return addStretch(step.target, from, to, start, seconds, arcHeight);
+            return addStretch(step.target, from, to, start, seconds, arcHeight, swap);
         };
         if (teleport) {
             Vec3 entry { step.to.x, step.to.y, arrivalHeight(step, *teleport) };

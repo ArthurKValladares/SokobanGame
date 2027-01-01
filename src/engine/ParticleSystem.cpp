@@ -21,8 +21,17 @@ void ParticleSystem::emit(
     const ParticleEffectDefinition& effect,
     float delaySeconds)
 {
+    emit(origin, effect.textures, effect, delaySeconds);
+}
+
+void ParticleSystem::emit(
+    Vec3 origin,
+    std::span<const RenderTexture> textures,
+    const ParticleEffectDefinition& effect,
+    float delaySeconds)
+{
     SOKOBAN_PROFILE_SCOPE("Effects.Emit particle burst");
-    if (effect.textures.empty() || effect.particleCount == 0) {
+    if (textures.empty() || effect.particleCount == 0) {
         return;
     }
 
@@ -33,7 +42,7 @@ void ParticleSystem::emit(
         const float radius = std::sqrt(randomRange(0.0f, 1.0f)) *
             std::max(effect.spawnRadius, 0.0f);
         const std::size_t textureIndex = static_cast<std::size_t>(
-            random_() % effect.textures.size());
+            random_() % textures.size());
         const float initialSize = std::max(
             randomRange(effect.initialSize.x, effect.initialSize.y),
             0.0f);
@@ -60,7 +69,7 @@ void ParticleSystem::emit(
             .color = effect.color,
             .emissiveStrength = std::max(effect.emissiveStrength, 0.0f),
             .textureNineSlice = sanitizedNineSlice(effect.textureNineSlice),
-            .texture = effect.textures[textureIndex],
+            .texture = textures[textureIndex],
             .rotationRadians = randomRange(
                 0.0f, twoPi),
             .billboardAlignment = effect.billboardAlignment,
@@ -162,6 +171,7 @@ void ParticleSystem::emitRibbon(
         .lifetimeSeconds = std::max(ribbon.lifetimeSeconds, 0.001f),
         .revealSeconds = std::max(ribbon.revealSeconds, 0.0f),
         .ageSeconds = -std::max(delaySeconds, 0.0f),
+        .fades = ribbon.fades && ribbon.fullLength,
         .fullLength = ribbon.fullLength,
         .flipTextureV = ribbon.flipTextureV,
         .drawOnTop = ribbon.drawOnTop,
@@ -267,13 +277,15 @@ void ParticleSystem::appendRenderData(RenderFrameData& frame) const
         }
         const float centerDistance =
             (headDistance + tailDistance) * 0.5f;
+        Vec4 color = ribbon.color;
+        if (ribbon.fades) color.w *= 1.0f - std::clamp(ribbon.ageSeconds / ribbon.lifetimeSeconds, 0.0f, 1.0f);
         frame.particles.push_back({
             .position = ribbon.start + ribbon.direction * centerDistance,
             .size = { ribbon.width, visibleLength },
             .billboardAlignment = ribbon.direction,
             .billboardAlignmentUsesY = true,
             .flipTextureV = ribbon.flipTextureV,
-            .color = ribbon.color,
+            .color = color,
             .emissiveStrength = ribbon.emissiveStrength,
             .textureNineSlice = ribbon.textureNineSlice,
             .texture = ribbon.texture,

@@ -444,6 +444,14 @@ Small helpers that several of them share: `Math.hpp` (vectors, curves, angles,
   Tiles of different sets, or of a set and the kit, used to leave a crack
   that showed the sky; `groundBodyMet` now keeps their shared edge flush.
   All 169 tests pass on MSVC. Seen in captures, not in the running Maker.
+- Undersides and buried pieces, 2026-12-31, at the owner's asking. Only rock
+  on the lowest layer of a board that has rock or a wall hangs a ragged
+  underside (`groundAboveLowest`, from `lowestTerrainLayer`); rock above that
+  ends level. The straight part behind a lower block stays, as it closes a gap
+  to the sky, and only ground and walls count as such a block (`terrain`): a
+  fern used to. A unit that is mostly inside rock (`insideTerrain`) is tested
+  for its outline at the far side of its box, as the rock round it is no
+  nearer than the near side.
 - Four recolourable ground and cliff bodies, 2026-12-21, at the owner's
   asking: Ledges, Crags, Boulders and Earth, chosen per splat map (`body`
   and `rock` in `@groundsplat`, Rock and Rock Color in the editor). See Ground body contracts under Renderer contracts. The 20
@@ -1993,6 +2001,16 @@ and the required real-device checks are recorded.
   expected/completed solutions and an ordered aggregate of final state hashes.
   Comparison requires the same verified workload and preserves its hardware,
   settings, streaming-cohort, sample and variability checks.
+- `--check-solutions` turns a solution route into a check of whether the
+  solutions work. It is the way to check many levels in the game: one process,
+  never several at once, as the GPU sets the pace. Every step is simulated, built and verified; one in
+  ten is drawn (`Application::drawsThisFrame`), and each puzzle ends only when
+  its visible assets are loaded. It records no metrics. A frame that is not
+  drawn must drop `preparedRenderFrame_`, which refers to a frame arena that is
+  used again. Runs with `--pictures` skip frames in the same way, except from the key
+  before a picture on, because animations fade from what was drawn before. Use
+  `tools/check_demo.py` for a demo's ZIP. See
+  [docs/level-tools.md](docs/level-tools.md#checking-many-solutions).
 - `--record-route` records the selected campaign save after reloading a normalized
   checkpoint boundary; ordinary progress persistence remains active. Replay
   restores the embedded current-format profile in a newly reserved `replay-*`
@@ -2550,10 +2568,11 @@ local edits to the bundled campaign under the save directory.
   ride. With anything at the end of a vertical pink beam a fall is `held` in
   mid-air, and nothing in the state says so. Pink light also takes a unit off
   terrain that it goes through, up or down. `unlockGatesUnderfoot` is red light
-  on what stands on a gate. Nothing passes the terrain of layer 0.
+  on what stands on a gate. Only pink light that leaves the board takes a unit through the terrain of layer 0.
   A pink run that leaves the board kills whoever moves along it to that end, heroes who
-  walk included, up and down as well (2026-12-31). Only a fall down it ends on the
-  lowest floor it goes through (`lastFloorOf`). A unit in terrain that no green light shines on is stuck and lives
+  walk included, up and down as well (2026-12-31). A fall down it does the
+  same through every floor, and so does standing on one (`taken` in `fallTarget`, 2027-01-01). A `Walker`
+  whom the light took along may fall into a gap (`walkedToDeath`), but not into water. A unit in terrain that no green light shines on is stuck and lives
   (`isStuckWithoutLight`, 2026-12-30; before, it died). `isUnitLocked` answers for it as
   for a lock plate, so whatever moves units leaves it alone. The resolver asks at the start
   of each micro-step (`findStuck`) and not in the middle, because a hero in
@@ -2631,7 +2650,19 @@ local edits to the bundled campaign under the save directory.
   close again (`rules::isGateGoneForGood`).
 - A Witch and what she changes places with round a mirror or through a portal
   travel along her line of sight (`rules::witchSight`, `findSwaps` in the
-  timeline), not straight across the board.
+  timeline), not straight across the board. Every swap, a straight one too,
+  marks its tracks with `ActionMotionTrack::swap`. While such a track runs, both
+  units turn to violet light (`EntityVisual::ether`, `RenderTile::ether`,
+  `etherealSurface` in `triangle.frag.glsl`), and its cues `SwapLeave`,
+  `SwapTrail` and `SwapArrive` raise the mist, the threads along the way and the
+  rings. Undo plays the light and raises no particles. A unit made of light has
+  no outline. The tunables are `witchSwap...` in `ActionFeedbackConfig.hpp`.
+- A gate that lifts is drawn rising while it closes (`appendRisingGate`): a
+  block of light grows out of the floor under a bright lid, and a ring runs
+  ahead of it the way it pushes. It takes the whole step, as long as what it
+  lifts, and its top stays under that unit (`liftedOutOfGate`). At rest it looks
+  like any other gate. It raises no particles: the owner found lines of light
+  flying up from it too much (2027-01-01). Gates that destroy still fade in.
 - Heroes that move as one from the start share a color in `@objectlink`, on their
   start cells. `Puzzle::leadingStart` gives the first of a group, and
   `rules::initialState` makes that one the `controller` of all, as for mirror
@@ -3063,7 +3094,13 @@ local edits to the bundled campaign under the save directory.
   into its push and leaves a turned one turned. The puff of dust needs
   ground under the hero and something on the board in the way; with nothing
   in the way, as past the board's edge, the hero only leans, and does not
-  turn.
+  turn. A long step through orange light that has no room to arrive is shown
+  as refused instead (`BlockedStep::strideDestination`, from
+  `rules::heroStrideTarget`): the hero leans without pushing and is tinted red,
+  and a red copy of it flashes where it would have arrived, drawn through what
+  stands there (`GameplayPresentation::stepRefusal`, `appendRefusedGhost`,
+  `RenderTile::overlayTint` and `seenThroughWalls`). A refused pink teleport
+  is shown the same way, at the end of its beam (2027-01-01).
 - The dust is ordinary particles: unlit, tinted by `actionFeedbackDustColor`,
   depth-tested and never on top. Its four sprites, `DustPuff01` to
   `DustPuff04`, are drawn by `tools/make_dust_puffs.py`, and the
@@ -3098,6 +3135,15 @@ local edits to the bundled campaign under the save directory.
 
 ## Renderer contracts
 
+- A bard's song area is drawn by `song_area.frag.glsl` alone, from the faces that
+  `appendBardAura` makes: a carpet (`SongCarpet`), pieces of a sheet of music that
+  stand on its border (`SongSheet`), and light that hangs below them where the ground
+  drops (`SongVeil`). Its measures are in `SongAreaConfig.hpp`; `songAreaSize` and
+  `songVeilDepth` have to agree with `reach` in `deriveBardInfluences`. The sheet leans
+  outward at the left and right of the view, since an upright one shows only its edge
+  from above. The notes are distance functions in staff spaces with the proportions of
+  engraved music, so there is no texture. They only go along the straight sides, and
+  the shader turns them round where the back of the sheet is seen.
 - Model geometry arena buffers are reclaimed when their last slice is released.
   Runtime eviction releases slices only after every referencing frame fence
   clears the retirement mask; uploads must also complete before release.
