@@ -4276,6 +4276,7 @@ public:
         , rates_(rates)
         , deferLilyPadStreamRides_(scope.deferLilyPadStreamRides && !playerInput)
         , staying_(scope.staying)
+        , singer_(scope.singer)
         , originalMovableCount_(after.movables.size())
         , movableCount_(allocateCrystalSlots(after, puzzle, playerInput, scope))
         , playerCount_(after.players.size())
@@ -4930,9 +4931,11 @@ private:
             ? movement : std::nullopt;
     }
 
+    // Whether this hero sings. A bard that nobody plays is silent.
     [[nodiscard]] bool isBard(std::size_t playerIndex) const
     {
-        return hasAbility(board_, after_.players[playerIndex], CharacterAbility::MovementAura);
+        return hasAbility(board_, after_.players[playerIndex], CharacterAbility::MovementAura) &&
+            (!singer_ || playerControllerId(after_, playerIndex) == *singer_);
     }
 
     // A bard moves everything alive around it, and what blocks can be, but not
@@ -4943,9 +4946,7 @@ private:
         if (statusOf(unit).done || !isLive(after_, unit)) return false;
         if (unit.kind == EntityKind::Player) return !movementIntentForPlayer(unit.index);
         if (unit.kind == EntityKind::Enemy) return true;
-        const TileType type = after_.movables[unit.index].type;
-        return (!tileTypeIsMirror(type) || tileTypeIsOrganic(type)) && type != TileType::Gem &&
-            (!tileTypeIsBeamEmitter(type) || tileTypeIsCrystalBeamEmitter(type));
+        return tileTypeFollowsSong(after_.movables[unit.index].type);
     }
 
     void deriveBardInfluences()
@@ -7323,6 +7324,7 @@ private:
     const StepRates& rates_;
     const bool deferLilyPadStreamRides_;
     const std::span<const EntityId> staying_;
+    const std::optional<EntityId> singer_;
     // Which gates were open when the micro-step began.
     std::vector<char> gatesAtStart_;
     // Heroes that walked by themselves in this step.

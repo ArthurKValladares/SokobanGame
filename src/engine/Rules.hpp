@@ -779,6 +779,9 @@ struct StepScope {
     // Heroes that only turn when they are told to walk. With `onlyFalls`, units
     // that hang where they are.
     std::vector<EntityId> staying {};
+    // Whose song moves things: the bards of this control group, which is the
+    // one that is being played. Unset, every bard sings.
+    std::optional<EntityId> singer {};
 
     [[nodiscard]] bool wholeWorld() const { return actors.empty(); }
 };

@@ -93,7 +93,8 @@ void startPresentation(
     session.setActionSoundCues(actionId, started->silentReset
         ? std::vector<GameplaySoundCue> {}
         : presentation.buildActionSoundCues(puzzle, started->plan, legs,
-            started->portalTransits, started->turretShots, started->pulsedButtons));
+            started->portalTransits, started->turretShots, started->pulsedButtons,
+            session.activeHeroController()));
     session.setActionFeedbackCues(
         actionId, presentation.buildActionFeedbackCues(puzzle, started->plan));
     const float elapsed = started->elapsedSeconds;
@@ -277,6 +278,7 @@ GameplayLoop::UpdateResult GameplayLoop::update(
             result.sounds.push_back({ .sound = GameplaySound::HeroSelect });
         }
     }
+    presentation.followPlayedHero(session.activeHeroController(), dt);
     return result;
 }
 

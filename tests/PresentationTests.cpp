@@ -205,6 +205,8 @@ const AssetManifest& testManifest()
         { "name": "DeadIdle", "path": "a.glb", "role": "player-dead-idle" },
         { "name": "EnemyAttack", "path": "a.glb", "role": "enemy-attack" },
         { "name": "RobotDrive", "path": "robot.glb", "clip": 0 },
+        { "name": "Dance", "path": "dance.glb", "clip": 1 },
+        { "name": "DanceMove", "path": "dance.glb", "clip": 2 },
         { "name": "FloorCrumble", "path": "slab.glb" }
       ],
       "tiles": [
@@ -272,6 +274,8 @@ AnimationCatalog testAnimationCatalog()
         { "animation": "DeadIdle", "speed": 1.0, "duration": 0.0 },
         { "animation": "EnemyAttack", "speed": 1.0, "duration": 1.0 },
         { "animation": "RobotDrive", "speed": 1.0, "duration": 2.0 },
+        { "animation": "Dance", "speed": 1.0, "duration": 1.8 },
+        { "animation": "DanceMove", "speed": 1.0, "duration": 0.9 },
         { "animation": "FloorCrumble", "speed": 1.0, "duration": 0.6 }
       ],
       "uses": [
@@ -285,6 +289,8 @@ AnimationCatalog testAnimationCatalog()
         { "id": "enemy.idle", "animation": "Idle", "speed": 1.0 },
         { "id": "enemy.attack", "animation": "EnemyAttack", "speed": 1.0,
           "events": [{ "id": "attack-connected", "at": 0.9 }] },
+        { "id": "song.dance", "animation": "Dance", "speed": 1.0 },
+        { "id": "song.dance-move", "animation": "DanceMove", "speed": 1.0 },
         { "id": "mirror-preview.player-idle", "animation": "Idle", "speed": 1.0 },
         { "id": "mirror-preview.player-dead-idle", "animation": "DeadIdle", "speed": 1.0 },
         { "id": "editor.player-idle", "animation": "Idle", "speed": 1.0 },
@@ -2089,6 +2095,109 @@ void testBardFrameBuildsAnimatedMusicalAura()
         CHECK(std::max(from.x, from.y) < 2.501f);
         CHECK(distance(from, Vec2 { 2.5f, 2.5f }) > 0.2f);
     }
+}
+
+void testSongMakesHeroesDanceAndObjectsBop()
+{
+    TEST("songMakesHeroesDanceAndObjectsBop");
+    const auto& manifest = testManifest();
+    const AnimationCatalog catalog = testAnimationCatalog();
+    // A hero on a rock, an enemy, a mirror, and a hero and a rock out of reach.
+    std::vector<std::vector<std::string>> layers {
+        { "........", "........", "........" }, { " BR   KR", "N  1    ", "        " }, { "  K     ", "        ", "        " },
+    };
+    const Puzzle board = Puzzle::loadFromLayers(layers, "dancing");
+    const GameState state = rules::initialState(board);
+    GameplayPresentation presentation;
+    presentation.resetEntities(state);
+    const auto bard = std::ranges::find(state.players, std::optional { CharacterType::Bard }, &GameState::Player::character);
+    CHECK(bard != state.players.end());
+    if (bard == state.players.end()) return;
+    const EntityId singer = bard->controller;
+    const auto build = [&](EntityId played) {
+        return RenderFrameBuilder::buildGameplay({
+            .manifest = manifest,
+            .puzzle = board,
+            .state = state,
+            .activeHeroController = played,
+            .projectedState = state,
+            .presentation = presentation,
+            .settings = {},
+            .animations = &catalog,
+        });
+    };
+    const auto tileOf = [](const RenderFrameData& frame, EntityId id) {
+        const auto tile = std::ranges::find(frame.tiles, id, &RenderFrameData::Tile::renderableId);
+        CHECK(tile != frame.tiles.end());
+        return tile == frame.tiles.end() ? RenderFrameData::Tile {} : *tile;
+    };
+    const auto carpets = [](const RenderFrameData& frame) {
+        return std::ranges::count(frame.isoFaces, RenderSurfaceEffect::SongCarpet, &RenderFrameData::IsoFace::effect);
+    };
+    const auto movableAt = [&](GridPosition3 cell) {
+        return std::ranges::find(state.movables, cell, &GameState::Movable::cell)->id;
+    };
+    const auto heroAt = [&](GridPosition3 cell) {
+        return std::ranges::find(state.players, cell, &GameState::Player::cell)->id;
+    };
+    const EntityId nearRock = movableAt({ 2, 0, 1 });
+    const EntityId farRock = movableAt({ 7, 0, 1 });
+    const EntityId mirror = movableAt({ 3, 1, 1 });
+    const EntityId onRock = heroAt({ 2, 0, 2 });
+    const EntityId farHero = heroAt({ 6, 0, 1 });
+    const EntityId farController = std::ranges::find(state.players, farHero, &GameState::Player::id)->controller;
+
+    const RenderFrameData quiet = build(farController);
+    CHECK(carpets(quiet) == 0);
+    const RenderAnimation idle = catalog.animation(AnimationUse::PlayerIdle);
+    const RenderAnimation dance = catalog.animation(AnimationUse::SongDance);
+    CHECK(tileOf(quiet, bard->id).animation == idle);
+    CHECK(tileOf(quiet, onRock).animation == idle);
+
+    float lowest = 10.0f;
+    float highest = 0.0f;
+    float shortest = 10.0f;
+    float tallest = 0.0f;
+    constexpr int samples = 16;
+    for (int sample = 0; sample < samples; ++sample) {
+        const RenderFrameData sung = build(singer);
+        CHECK(carpets(sung) == 1);
+        for (const EntityId id : { bard->id, onRock, state.enemies[0].id }) {
+            CHECK(tileOf(sung, id).animation == dance);
+        }
+        CHECK(near(tileOf(sung, bard->id).animationTimeSeconds, tileOf(sung, onRock).animationTimeSeconds));
+        CHECK(tileOf(sung, farHero).animation == idle);
+        for (const EntityId id : { farRock, mirror }) {
+            CHECK(near(tileOf(sung, id).baseElevation, tileOf(quiet, id).baseElevation));
+            CHECK(near(tileOf(sung, id).height, tileOf(quiet, id).height));
+        }
+        const auto rock = tileOf(sung, nearRock);
+        const auto still = tileOf(quiet, nearRock);
+        lowest = std::min(lowest, rock.baseElevation - still.baseElevation);
+        highest = std::max(highest, rock.baseElevation - still.baseElevation);
+        shortest = std::min(shortest, rock.height / still.height);
+        tallest = std::max(tallest, rock.height / still.height);
+        // It stays in the middle of its cell, and its rider on top of it.
+        CHECK(near(rock.position.x + rock.size.x * 0.5f, still.position.x + still.size.x * 0.5f));
+        CHECK((rock.size.x < still.size.x) == (rock.height > still.height));
+        const float lifted = tileOf(sung, onRock).baseElevation - tileOf(quiet, onRock).baseElevation;
+        CHECK(std::abs(lifted - (rock.baseElevation + rock.height - still.baseElevation - still.height)) < 0.01f);
+        presentation.advanceClocks(1.0f / config::songBeatsPerSecond / samples, false);
+    }
+    CHECK(near(lowest, 0.0f));
+    CHECK(near(highest, config::songBopRise));
+    CHECK(shortest < 1.0f - 0.9f * config::songBopStretch);
+    CHECK(tallest > 1.0f + 0.9f * config::songBopStretch);
+
+    // With the loop keeping watch, the song fades out behind another hero.
+    presentation.followPlayedHero(singer, 0.0f);
+    CHECK(near(presentation.songStrength(singer, singer), 1.0f));
+    presentation.followPlayedHero(farController, config::songFadeSeconds * 0.5f);
+    CHECK(near(presentation.songStrength(singer, farController), 0.5f));
+    CHECK(carpets(build(farController)) == 1);
+    presentation.followPlayedHero(farController, config::songFadeSeconds);
+    CHECK(near(presentation.songStrength(singer, farController), 0.0f));
+    CHECK(carpets(build(farController)) == 0);
 }
 
 void testYellowBreakingHeroShowsEffortWithoutPushMetadata()
@@ -9913,6 +10022,7 @@ int main()
     testGameplayFrameUsesSettingsAndPresentation();
     testGameplayFrameUsesThePuzzlesCharacterModel();
     testBardFrameBuildsAnimatedMusicalAura();
+    testSongMakesHeroesDanceAndObjectsBop();
     testClericFrameShowsActiveImmunityOnClericAndAllies();
     testAttackedAllyActivatesClericAura();
     testShovedHeroWalksWhileItsPusherPushes();

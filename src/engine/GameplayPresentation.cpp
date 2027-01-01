@@ -9,6 +9,7 @@
 #include "engine/TileTypes.hpp"
 #include "engine/render/AnimationConfig.hpp"
 #include "engine/render/CameraConfig.hpp"
+#include "engine/render/SongAreaConfig.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -259,6 +260,8 @@ void GameplayPresentation::resetEntities(const GameState& state)
     stepBumpArmed_.clear();
     pendingBlockedSteps_.clear();
     floorBreaks_.clear();
+    playedSong_ = {};
+    leavingSong_ = {};
     clearWaterRipples();
     clearRockScratches();
     syncToGameState(state);
@@ -362,6 +365,26 @@ void GameplayPresentation::advanceClocks(float dt, bool reversed)
     std::erase_if(stepRefusals_, [](const StepRefusal& refusal) {
         return refusal.ageSeconds >= config::actionFeedbackRefusedSeconds;
     });
+}
+
+void GameplayPresentation::followPlayedHero(EntityId controller, float dt)
+{
+    if (playedSong_.controller != controller) {
+        const SongFade returning = leavingSong_.controller == controller ? leavingSong_ : SongFade { controller };
+        const bool first = playedSong_.controller == invalidEntityId;
+        leavingSong_ = std::exchange(playedSong_, returning);
+        if (first) playedSong_.strength = 1.0f;
+    }
+    const float step = std::max(dt, 0.0f) / config::songFadeSeconds;
+    playedSong_.strength = std::min(playedSong_.strength + step, 1.0f);
+    leavingSong_.strength = std::max(leavingSong_.strength - step, 0.0f);
+}
+
+float GameplayPresentation::songStrength(EntityId controller, EntityId played) const
+{
+    if (playedSong_.controller == invalidEntityId) return controller == played ? 1.0f : 0.0f;
+    return controller == playedSong_.controller ? playedSong_.strength
+        : controller == leavingSong_.controller ? leavingSong_.strength : 0.0f;
 }
 
 void GameplayPresentation::advanceAnimations(float dt, const GameState& state)

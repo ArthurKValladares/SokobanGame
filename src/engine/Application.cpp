@@ -712,6 +712,7 @@ void Application::presentFootfalls(const RenderFrameData& frame, PlayedBoard& bo
         animationCatalog_.animation(AnimationUse::PlayerMove),
         animationCatalog_.animation(AnimationUse::PlayerPush),
         animationCatalog_.animation(AnimationUse::PlayerPull),
+        animationCatalog_.animation(AnimationUse::SongDanceMove),
     };
     footfallHeroes_.clear();
     if (footstepAudioActive_) {

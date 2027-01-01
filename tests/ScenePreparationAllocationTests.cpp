@@ -3,6 +3,7 @@
 #include "TestHarness.hpp"
 
 #include "engine/ActionFeedbackEffects.hpp"
+#include "engine/AnimationCatalog.hpp"
 #include "engine/BeamEffects.hpp"
 #include "engine/SourceWatcher.hpp"
 #include "engine/TaskSystem.hpp"
@@ -634,9 +635,11 @@ void testBardGameplayFrameAllocations()
     const auto manifest = AssetManifest::loadFromFile(
         std::filesystem::path(SOKOBAN_TEST_ASSET_DIR) / "manifest.json");
     const auto puzzle = Puzzle::loadFromDefinition({
-        .layers = { { "...." }, { " B  " } },
+        .layers = { { "....." }, { "RB N " }, { "I    " } },
         .character = CharacterType::Bard,
     }, "bard allocation fixture");
+    const auto catalog = AnimationCatalog::loadFromFile(
+        std::filesystem::path(SOKOBAN_TEST_ASSET_DIR) / "animation_catalog.json", manifest);
     const auto state = rules::initialState(puzzle);
     GameplayPresentation presentation;
     presentation.resetEntities(state);
@@ -648,6 +651,7 @@ void testBardGameplayFrameAllocations()
         .projectedState = state,
         .presentation = presentation,
         .settings = settings,
+        .animations = &catalog,
         .cachedActivationPreviews = true,
     };
     FrameArena arena("bard gameplay", renderFrameArenaBytes());
@@ -657,6 +661,10 @@ void testBardGameplayFrameAllocations()
         CHECK(!arena.exhausted());
         CHECK(std::ranges::count(frame.isoFaces, RenderSurfaceEffect::SongCarpet,
             &RenderFrameData::IsoFace::effect) == 1);
+        CHECK(std::ranges::count(frame.tiles, catalog.animation(AnimationUse::SongDance),
+            &RenderFrameData::Tile::animation) == 2);
+        presentation.followPlayedHero(state.players[0].controller, 0.016f);
+        presentation.advanceClocks(0.016f, false);
     });
 }
 

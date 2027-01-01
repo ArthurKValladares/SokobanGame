@@ -425,6 +425,7 @@ private:
         uint64_t state = 0;
         uint64_t progress = 0;
         uint64_t policy = 0;
+        EntityId hero = invalidEntityId;
         int reservationStep = 0;
         float robotSecondsPerTile = 0.0f;
         bool operator==(const PlanningStamp&) const = default;

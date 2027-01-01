@@ -8640,6 +8640,16 @@
       "role": "enemy-attack"
     },
     {
+      "name": "SongDance",
+      "path": "custom/Rig_Medium_Dance.glb",
+      "clip": 1
+    },
+    {
+      "name": "SongDanceMove",
+      "path": "custom/Rig_Medium_Dance.glb",
+      "clip": 2
+    },
+    {
       "name": "FloorCrumble",
       "path": "custom/pbr/models/CrumblingFloor.glb"
     }

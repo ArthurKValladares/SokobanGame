@@ -27,6 +27,14 @@ void applyTileScale(RenderFrameData::Tile& tile, float scale)
     tile.height *= scale;
 }
 
+void stretchTile(RenderFrameData::Tile& tile, float amount)
+{
+    const Vec2 lost = tile.size * (0.5f * amount);
+    tile.position += lost * 0.5f;
+    tile.size -= lost;
+    tile.height *= 1.0f + amount;
+}
+
 RenderFrameData::Tile groundTileVisual(
     TileType tile, GridPosition3 cell, const AssetManifest& manifest, float scale)
 {

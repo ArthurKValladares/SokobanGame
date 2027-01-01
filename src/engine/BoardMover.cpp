@@ -192,7 +192,7 @@ std::optional<GameState> BoardMover::after(const GameState& state, BoardMove mov
 {
     // Most moves are over at once, and need none of what shows them.
     if (const auto direction = directionOf(move)) {
-        rules::StepScope scope;
+        rules::StepScope scope { .singer = move.hero };
         for (std::size_t index = 0; index < state.players.size(); ++index) {
             if (!state.players[index].dead && rules::playerControllerId(state, index) == move.hero)
                 scope.actors.push_back(resolvedEntityId(EntityKind::Player, state.players[index].id, index));

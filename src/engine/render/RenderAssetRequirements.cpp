@@ -204,6 +204,14 @@ RenderAssetRequirements renderActionAssetRequirementsForPuzzle(
     requireUse(
         AnimationUse::MirrorPreviewPlayerDeadIdle,
         manifest.playerDeadIdleAnimation());
+    const auto sings = [](CharacterType character) {
+        return baseCharacterAbilities(character).has(CharacterAbility::MovementAura);
+    };
+    if (std::ranges::any_of(puzzle.playerStarts(), sings, &Puzzle::PlayerStart::character) ||
+        std::ranges::any_of(puzzle.wardrobes(), sings, &Puzzle::Wardrobe::character)) {
+        requireUse(AnimationUse::SongDance, noAnimation);
+        requireUse(AnimationUse::SongDanceMove, noAnimation);
+    }
     if (!puzzle.enemyStarts().empty()) {
         requireUse(AnimationUse::EnemyIdle, manifest.playerIdleAnimation());
         requireUse(AnimationUse::EnemyAttack, manifest.enemyAttackAnimation());

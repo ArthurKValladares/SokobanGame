@@ -137,7 +137,8 @@ std::vector<GameplaySoundCue> GameplayPresentation::buildActionSoundCues(
     std::span<const ActionLeg> legs,
     std::span<const plans::PlannedAction::PortalCue> portals,
     std::span<const plans::TurretShotCue> shots,
-    std::span<const GridPosition3> pulsedButtons) const
+    std::span<const GridPosition3> pulsedButtons,
+    std::optional<EntityId> singer) const
 {
     std::vector<GameplaySoundCue> cues;
     if (action.reversed) return cues;
@@ -147,7 +148,7 @@ std::vector<GameplaySoundCue> GameplayPresentation::buildActionSoundCues(
     appendPhysicalSoundCues(cues, puzzle, action, legs);
     appendCombatSoundCues(cues, puzzle, action, legs, animationCatalog_, shots);
     appendHeroSoundCues(cues, puzzle, action, legs);
-    appendMechanismSoundCues(cues, puzzle, action, legs);
+    appendMechanismSoundCues(cues, puzzle, action, legs, singer);
     std::ranges::stable_sort(cues, {}, &GameplaySoundCue::triggerSeconds);
     return cues;
 }

@@ -18,7 +18,7 @@ namespace {
 
 using Json = nlohmann::ordered_json;
 
-constexpr std::array<AnimationUseDefinition, 14> useDefinitions {{
+constexpr std::array<AnimationUseDefinition, 16> useDefinitions {{
     { AnimationUse::PlayerIdle, "player.idle", "Player / Idle" },
     { AnimationUse::PlayerMove, "player.move", "Player / Move" },
     { AnimationUse::PlayerPush, "player.push", "Player / Push" },
@@ -27,6 +27,8 @@ constexpr std::array<AnimationUseDefinition, 14> useDefinitions {{
     { AnimationUse::PlayerDeadIdle, "player.dead-idle", "Player / Dead Idle" },
     { AnimationUse::EnemyIdle, "enemy.idle", "Enemy / Idle" },
     { AnimationUse::EnemyAttack, "enemy.attack", "Enemy / Attack" },
+    { AnimationUse::SongDance, "song.dance", "Song / Dance" },
+    { AnimationUse::SongDanceMove, "song.dance-move", "Song / Dance On The Move" },
     { AnimationUse::MirrorPreviewPlayerIdle, "mirror-preview.player-idle", "Mirror Preview / Player Idle" },
     { AnimationUse::MirrorPreviewPlayerDeadIdle, "mirror-preview.player-dead-idle", "Mirror Preview / Player Dead Idle" },
     { AnimationUse::EditorPlayerIdle, "editor.player-idle", "Editor / Player Idle" },

@@ -42,6 +42,16 @@
       "duration": 1.3666666746139526
     },
     {
+      "animation": "SongDance",
+      "speed": 1.0,
+      "duration": 1.8461538553237915
+    },
+    {
+      "animation": "SongDanceMove",
+      "speed": 1.0,
+      "duration": 0.9230769276618958
+    },
+    {
       "animation": "FloorCrumble",
       "speed": 1.0,
       "duration": 0.6
@@ -97,6 +107,16 @@
           "at": 0.5519307851791382
         }
       ]
+    },
+    {
+      "id": "song.dance",
+      "animation": "SongDance",
+      "speed": 1.0
+    },
+    {
+      "id": "song.dance-move",
+      "animation": "SongDanceMove",
+      "speed": 1.0
     },
     {
       "id": "mirror-preview.player-idle",

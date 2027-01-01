@@ -326,6 +326,7 @@ void forEachSlider(const GameState& state, const std::vector<EntityId>& among, V
     const GameState& state,
     const rules::StepRates& rates,
     float stepDurationSeconds,
+    std::optional<EntityId> singer,
     bool chainSlides = false,
     int maxLegs = plans::maxChainedSteps)
 {
@@ -337,7 +338,7 @@ void forEachSlider(const GameState& state, const std::vector<EntityId>& among, V
     }
     return planScoped(puzzle, state, std::nullopt, rates, stepDurationSeconds,
         { .actors = std::move(actors), .deferLilyPadStreamRides = chainSlides,
-            .leavesFalling = true }, chainSlides, maxLegs);
+            .leavesFalling = true, .singer = singer }, chainSlides, maxLegs);
 }
 
 // The slide of what goes at one speed. Beside something that slides at another, only a
@@ -349,24 +350,25 @@ void forEachSlider(const GameState& state, const std::vector<EntityId>& among, V
     const GameState& state,
     const std::vector<EntityId>& sliders,
     const rules::StepRates& rates,
-    float stepDurationSeconds)
+    float stepDurationSeconds,
+    std::optional<EntityId> singer)
 {
     if (sliders.empty()) return std::nullopt;
     const std::vector<EntityId> all = plans::slidingEntities(state);
     std::optional<SlideClock> clock;
     forEachSlider(state, sliders, [&](EntityId, SlideClock its) { clock = its; });
     if (clock != SlideClock::Pad && !slidesOnSeveralClocks(state, all)) {
-        return planMotionOf(sliders, puzzle, state, rates, stepDurationSeconds, true);
+        return planMotionOf(sliders, puzzle, state, rates, stepDurationSeconds, singer, true);
     }
     if (clock == SlideClock::Skip) {
-        auto whole = planMotionOf(sliders, puzzle, state, rates, stepDurationSeconds, true);
+        auto whole = planMotionOf(sliders, puzzle, state, rates, stepDurationSeconds, singer, true);
         if (!whole) return whole;
         const auto changed = StateDelta::changedEntityIds(whole->action.before, whole->action.after);
         if (std::ranges::none_of(all, [&](EntityId id) {
                 return !contains(sliders, id) && contains(changed, id);
             })) return whole;
     }
-    return planMotionOf(sliders, puzzle, state, rates, stepDurationSeconds, true, 1);
+    return planMotionOf(sliders, puzzle, state, rates, stepDurationSeconds, singer, true, 1);
 }
 
 // Everyone still alive in one authored hero's control group. A missing
@@ -661,7 +663,8 @@ std::optional<PlannedAction> planPlayerStep(
         input,
         rates,
         stepDurationSeconds,
-        rules::StepScope { .actors = std::move(players), .leavesFalling = true },
+        rules::StepScope { .actors = std::move(players), .leavesFalling = true,
+            .singer = controller == invalidEntityId ? std::nullopt : std::optional { controller } },
         false);
 }
 
@@ -695,18 +698,19 @@ std::optional<PlannedAction> planSlides(
     const GameState& state,
     std::vector<EntityId> sliders,
     const rules::StepRates& rates,
-    float stepDurationSeconds)
+    float stepDurationSeconds,
+    std::optional<EntityId> singer)
 {
     if (!slidesOnSeveralClocks(state, sliders)) {
         // Something else may still slide beside it on another clock.
-        return planSlidesOnOneClock(puzzle, state, sliders, rates, stepDurationSeconds);
+        return planSlidesOnOneClock(puzzle, state, sliders, rates, stepDurationSeconds, singer);
     }
     for (const SlideClock clock : { SlideClock::Skip, SlideClock::Ground, SlideClock::Pad }) {
         std::vector<EntityId> together;
         forEachSlider(state, sliders, [&](EntityId id, SlideClock its) {
             if (its == clock) together.push_back(id);
         });
-        if (auto planned = planSlidesOnOneClock(puzzle, state, together, rates, stepDurationSeconds)) return planned;
+        if (auto planned = planSlidesOnOneClock(puzzle, state, together, rates, stepDurationSeconds, singer)) return planned;
     }
     return std::nullopt;
 }
@@ -716,9 +720,10 @@ std::optional<PlannedAction> planConveyorRides(
     const GameState& state,
     std::vector<EntityId> riders,
     const rules::StepRates& rates,
-    float stepDurationSeconds)
+    float stepDurationSeconds,
+    std::optional<EntityId> singer)
 {
-    return planMotionOf(std::move(riders), puzzle, state, rates, stepDurationSeconds);
+    return planMotionOf(std::move(riders), puzzle, state, rates, stepDurationSeconds, singer);
 }
 
 std::optional<PlannedAction> planStandoff(
@@ -728,7 +733,7 @@ std::optional<PlannedAction> planStandoff(
     const rules::StepRates& rates,
     float stepDurationSeconds)
 {
-    return planMotionOf(std::move(units), puzzle, state, rates, stepDurationSeconds);
+    return planMotionOf(std::move(units), puzzle, state, rates, stepDurationSeconds, std::nullopt);
 }
 
 std::optional<PlannedAction> planRobotPatrols(
@@ -736,12 +741,13 @@ std::optional<PlannedAction> planRobotPatrols(
     const GameState& state,
     std::vector<EntityId> robots,
     const rules::StepRates& rates,
-    float secondsPerTile)
+    float secondsPerTile,
+    std::optional<EntityId> singer)
 {
     if (rates.robot <= 0) {
         return std::nullopt;
     }
-    return planMotionOf(std::move(robots), puzzle, state, rates, secondsPerTile);
+    return planMotionOf(std::move(robots), puzzle, state, rates, secondsPerTile, singer);
 }
 
 std::vector<EntityId> patrollingRobots(const GameState& state)

@@ -20,7 +20,8 @@ layout(location = 0) out vec4 outColor;
 // the piece starts and ends along the border. passData[1]: the size of the
 // carpet, or the height of the piece and the length of the whole border.
 const float tau = 6.28318531;
-const float beatsPerSecond = 1.6;
+// config::songBeatsPerSecond, the tempo of the music.
+const float beatsPerSecond = 130.0 / 60.0;
 
 // ---------------------------------------------------------------- The carpet
 

@@ -2777,6 +2777,29 @@ void testBardMovesNearbyMovableUnitsInItsDirection()
     CHECK(moved.enemies[0].cell == cell(1, 0, 2)); // Down onto the first rock.
 }
 
+void testOnlyThePlayedBardSings()
+{
+    TEST("onlyThePlayedBardSings");
+    // The bard rides the belt to the right, past a rock.
+    const Puzzle belt = makePuzzle({ { ".....", "....." }, { "B   K", "R    " }, { "     ", "     " } });
+    auto riding = rules::initialState(belt);
+    riding.players[0].sliding = MoveDirection::Right;
+    const auto bard = riding.players[0].controller;
+    const auto knight = riding.players[1].controller;
+    const auto slide = [&](std::optional<EntityId> singer) {
+        return rules::scopedStep(belt, riding, std::nullopt, {}, {
+            .actors = { riding.players[0].id }, .singer = singer });
+    };
+    for (const std::optional<EntityId> singer : { std::optional<EntityId> {}, std::optional { bard } }) {
+        CHECK(slide(singer).players[0].cell == cell(1, 0, 1));
+        CHECK(slide(singer).movables[0].cell == cell(1, 1, 1));
+    }
+    for (const EntityId singer : { knight, invalidEntityId }) {
+        CHECK(slide(singer).players[0].cell == cell(1, 0, 1));
+        CHECK(slide(singer).movables[0].cell == cell(0, 1, 1));
+    }
+}
+
 void testBardAuraMovesAreIndependentAndPushNothing()
 {
     TEST("bardAuraMovesAreIndependentAndPushNothing");
@@ -8179,6 +8202,7 @@ int main()
     testWitchCompulsivelySwapsWithVisibleMovables();
     testWitchSwapUsesNearestTargetAndRequiresClearSight();
     testBardMovesNearbyMovableUnitsInItsDirection();
+    testOnlyThePlayedBardSings();
     testBardAuraMovesAreIndependentAndPushNothing();
     testIceSlidesOneTilePerStep();
     testPlayerMovesWhileIceSlides();

@@ -15,11 +15,13 @@ namespace {
 
 class MechanismCues {
 public:
-    MechanismCues(std::vector<GameplaySoundCue>& cues, const Puzzle& puzzle, const ActionPlan& action)
+    MechanismCues(std::vector<GameplaySoundCue>& cues, const Puzzle& puzzle, const ActionPlan& action,
+        std::optional<EntityId> singer)
         : cues_(cues)
         , puzzle_(puzzle)
         , action_(action)
         , motions_(action.presentation.motions)
+        , singer_(singer)
     {
     }
 
@@ -256,16 +258,18 @@ private:
         rules::forEachPair(leg.before.players, leg.after.players,
             [&](std::size_t index, const auto& bard, const auto& moved) {
                 const EntityTarget target = rules::targetAt(leg.before.players, index);
-                if (commandsAura(bard) && walks(target, leg) && auraMovedUnit(leg, target, bard, moved)) {
+                if (commandsAura(leg, index) && walks(target, leg) && auraMovedUnit(leg, target, bard, moved)) {
                     add(target, GameplaySound::BardMove, toVec3(bard.cell), leg.startSeconds,
                         SoundMaterial::Unknown, 0.75f);
                 }
             });
     }
 
-    [[nodiscard]] bool commandsAura(const GameState::Player& hero) const
+    [[nodiscard]] bool commandsAura(const ActionLeg& leg, std::size_t index) const
     {
-        return !hero.dead && hero.abilities(puzzle_.character()).has(CharacterAbility::MovementAura);
+        const GameState::Player& hero = leg.before.players[index];
+        return !hero.dead && (!singer_ || rules::playerControllerId(leg.before, index) == *singer_) &&
+            hero.abilities(puzzle_.character()).has(CharacterAbility::MovementAura);
     }
 
     // Whether the hero starts to walk, push or pull during the leg.
@@ -330,7 +334,7 @@ private:
         bool opposed = false;
         rules::forEachPair(leg.before.players, leg.after.players,
             [&](std::size_t index, const auto& bard, const auto& after) {
-                if (opposed || !commandsAura(bard) || !inAura(bard.cell, cell) ||
+                if (opposed || !commandsAura(leg, index) || !inAura(bard.cell, cell) ||
                     rules::isUnitLocked(puzzle_, leg.before, bard.cell)) {
                     return;
                 }
@@ -379,15 +383,17 @@ private:
     const Puzzle& puzzle_;
     const ActionPlan& action_;
     std::span<const ActionMotionTrack> motions_;
+    std::optional<EntityId> singer_;
 };
 
 } // namespace
 
 void appendMechanismSoundCues(std::vector<GameplaySoundCue>& cues,
-    const Puzzle& puzzle, const ActionPlan& action, std::span<const ActionLeg> legs)
+    const Puzzle& puzzle, const ActionPlan& action, std::span<const ActionLeg> legs,
+    std::optional<EntityId> singer)
 {
     if (action.reversed) return;
-    MechanismCues mechanisms(cues, puzzle, action);
+    MechanismCues mechanisms(cues, puzzle, action, singer);
     mechanisms.addPistonStrokes();
     for (const ActionLeg& leg : legs) mechanisms.addLeg(leg);
     mechanisms.addPlatforms();

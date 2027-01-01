@@ -215,7 +215,7 @@ bool reachedByFalling(const Puzzle& puzzle, GameState from, const GameState& tar
 // The same for what an activation leaves travelling as well: a stone that a mirror
 // took out of its skip goes on in the same entry.
 bool reachedByTravelling(const Puzzle& puzzle, GameState from, const GameState& target,
-    const rules::StepRates& rates)
+    const rules::StepRates& rates, std::optional<EntityId> singer)
 {
     for (std::size_t left = GameplaySession::maxCheckpointReplaySteps; left > 0; --left) {
         if (from == target) return true;
@@ -224,7 +224,7 @@ bool reachedByTravelling(const Puzzle& puzzle, GameState from, const GameState& 
             next = rules::fallWithEvents(puzzle, from).state;
         } else if (plans::anySlideMomentum(from)) {
             next = rules::scopedStep(puzzle, from, std::nullopt, rates,
-                { .actors = plans::slidingEntities(from) });
+                { .actors = plans::slidingEntities(from), .singer = singer });
         }
         if (next == from) return false;
         from = std::move(next);
@@ -331,6 +331,21 @@ bool replayMatchesWithFalls(
     return replayMatches(puzzle, action, rates, scope);
 }
 
+// Who may have been singing when an entry was made, which it does not say: each
+// hero who is a bard, or nobody.
+std::vector<EntityId> possibleSingers(const Puzzle& puzzle, const GameState& state)
+{
+    std::vector<EntityId> singers { invalidEntityId };
+    for (std::size_t index = 0; index < state.players.size(); ++index) {
+        const EntityId controller = rules::playerControllerId(state, index);
+        if (!state.players[index].dead && !contains(singers, controller) &&
+            state.players[index].abilities(puzzle.character()).has(CharacterAbility::MovementAura)) {
+            singers.push_back(controller);
+        }
+    }
+    return singers;
+}
+
 bool matchesForwardTransition(
     const Puzzle& puzzle, const GameState& initial,
     const GameplaySession::Action& action, const rules::StepRates& rates)
@@ -340,11 +355,14 @@ bool matchesForwardTransition(
         return true;
     }
 
+    const std::vector<EntityId> singers = possibleSingers(puzzle, action.before);
     if (const std::optional<GameState> reflected =
             rules::activate(puzzle, action.before)) {
         if (action.playerMoveCountAfter == action.playerMoveCountBefore &&
-            (action.after == *reflected || reachedByTravelling(puzzle,
-                rules::previewActivation(puzzle, action.before, true)->after, action.after, rates))) {
+            (action.after == *reflected || std::ranges::any_of(singers, [&](EntityId singer) {
+                return reachedByTravelling(puzzle,
+                    rules::previewActivation(puzzle, action.before, true)->after, action.after, rates, singer);
+            }))) {
             return true;
         }
     }
@@ -371,7 +389,7 @@ bool matchesForwardTransition(
                 return true;
             }
         }
-        rules::StepScope scope;
+        rules::StepScope scope { .singer = controller };
         for (std::size_t j = 0; j < action.before.players.size(); ++j) {
             const auto& player = action.before.players[j];
             if (!player.dead &&
@@ -392,7 +410,13 @@ bool matchesForwardTransition(
         return false;
     }
     rules::StepScope scope { .actors = std::move(changed) };
-    if (replayMatchesWithFalls(puzzle, action, rates, scope)) {
+    const auto matchesWithAnySinger = [&] {
+        return std::ranges::any_of(singers, [&](EntityId singer) {
+            scope.singer = singer;
+            return replayMatchesWithFalls(puzzle, action, rates, scope);
+        });
+    };
+    if (matchesWithAnySinger()) {
         return true;
     }
     // A rock can continue skipping after its wake hands a pad off to the
@@ -404,7 +428,7 @@ bool matchesForwardTransition(
         return false;
     }
     scope.deferLilyPadStreamRides = true;
-    return replayMatchesWithFalls(puzzle, action, rates, scope);
+    return matchesWithAnySinger();
 }
 
 // How an action moves what hangs in the air sideways.
@@ -1157,7 +1181,8 @@ bool GameplaySession::resumeCaughtSlide(const Puzzle& puzzle)
     if (!caughtSlide_ || findInFlight(*caughtSlide_)) return false;
     caughtSlide_.reset();
     auto slide = plans::planSlides(puzzle, planningState(),
-        withoutEntitiesInFlight(plans::slidingEntities(planningState())), stepRates_, stepDurationSeconds_);
+        withoutEntitiesInFlight(plans::slidingEntities(planningState())), stepRates_, stepDurationSeconds_,
+        activeHeroController_);
     if (!slide) return false;
     const std::size_t group = continuationCausalGroup(slide->action);
     return beginUncountedAction(puzzle, std::move(*slide), group) == StartOutcome::Started;
@@ -1624,7 +1649,8 @@ GameplaySession::PlanningStamp GameplaySession::planningStamp(const Puzzle& puzz
     // Refresh progress at mechanical leg boundaries before reading its generation.
     (void)planningState();
     return { &puzzle, scheduler_.stateRevision(), scheduler_.progressGeneration(),
-        planningPolicyRevision_, scheduler_.currentStep(), config::robotPatrolSecondsPerTile };
+        planningPolicyRevision_, activeHeroController_, scheduler_.currentStep(),
+        config::robotPatrolSecondsPerTile };
 }
 
 GameplaySession::StartOutcome GameplaySession::planPlayerStep(
@@ -1685,7 +1711,8 @@ GameplaySession::StartOutcome GameplaySession::planPlayerStep(
         step->action.after,
         std::move(sliders),
         stepRates_,
-        stepDurationSeconds_);
+        stepDurationSeconds_,
+        controller);
     const ActionDeferral afterStep {
         .steps = static_cast<int>(step->legs.size()) - (step->liftComesFirst ? 1 : 0),
         .seconds = step->action.durationSeconds,
@@ -1931,7 +1958,8 @@ GameplaySession::StartOutcome GameplaySession::planAmbientMotion(const Puzzle& p
             current,
             withoutEntitiesInFlight(plans::slidingEntities(current)),
             stepRates_,
-            stepDurationSeconds_)) {
+            stepDurationSeconds_,
+            activeHeroController_)) {
         const std::size_t group = continuationCausalGroup(slide->action);
         return beginUncountedAction(puzzle, std::move(*slide), group);
     }
@@ -1950,7 +1978,8 @@ GameplaySession::StartOutcome GameplaySession::planAmbientMotion(const Puzzle& p
             current,
             { conveyorActors.begin(), firstStreamActor },
             stepRates_,
-            stepDurationSeconds_)) {
+            stepDurationSeconds_,
+            activeHeroController_)) {
         return beginUncountedAction(puzzle, std::move(*ride));
     }
     if (std::optional<plans::PlannedAction> ride = plans::planConveyorRides(
@@ -1958,7 +1987,8 @@ GameplaySession::StartOutcome GameplaySession::planAmbientMotion(const Puzzle& p
             current,
             { firstStreamActor, conveyorActors.end() },
             stepRates_,
-            stepDurationSeconds_ * config::lilyPadMovementDurationMultiplier)) {
+            stepDurationSeconds_ * config::lilyPadMovementDurationMultiplier,
+            activeHeroController_)) {
         return beginUncountedAction(puzzle, std::move(*ride));
     }
 
@@ -1978,7 +2008,8 @@ GameplaySession::StartOutcome GameplaySession::planAmbientMotion(const Puzzle& p
             current,
             robotActors,
             stepRates_,
-            config::robotPatrolSecondsPerTile)) {
+            config::robotPatrolSecondsPerTile,
+            activeHeroController_)) {
         const auto changed = StateDelta::changedEntityIds(
             patrol->action.before, patrol->action.after);
         std::erase_if(robotActors, [&](EntityId id) {

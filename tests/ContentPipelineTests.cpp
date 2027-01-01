@@ -232,6 +232,8 @@ std::string animationCatalog()
     { "id": "player.dead-idle", "animation": "DeadIdle", "speed": 1.0 },
     { "id": "enemy.idle", "animation": "Idle", "speed": 1.0 },
     { "id": "enemy.attack", "animation": "Idle", "speed": 1.0 },
+    { "id": "song.dance", "animation": "Idle", "speed": 1.0 },
+    { "id": "song.dance-move", "animation": "Move", "speed": 1.0 },
     { "id": "mirror-preview.player-idle", "animation": "Idle", "speed": 1.0 },
     { "id": "mirror-preview.player-dead-idle", "animation": "DeadIdle", "speed": 1.0 },
     { "id": "editor.player-idle", "animation": "Idle", "speed": 1.0 },

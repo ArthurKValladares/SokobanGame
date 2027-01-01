@@ -634,6 +634,14 @@ inline constexpr auto tilePropertiesByType = [] {
 {
     return tileTypeHasProperty(type, TileProperty::Organic);
 }
+
+// Whether a bard's song moves an object: anything that can block the way, but not
+// the mirrors, the lamps and the gems, unless in crystal.
+[[nodiscard]] constexpr bool tileTypeFollowsSong(TileType type)
+{
+    return (!tileTypeIsMirror(type) || tileTypeIsOrganic(type)) && type != TileType::Gem &&
+        (!tileTypeIsBeamEmitter(type) || tileTypeIsCrystalBeamEmitter(type));
+}
 // Pressure plates, rotators and Ends: see TileProperty::Plate.
 [[nodiscard]] constexpr bool tileTypeIsPlate(TileType type)
 {

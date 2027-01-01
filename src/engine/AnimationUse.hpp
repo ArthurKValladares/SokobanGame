@@ -18,6 +18,9 @@ enum class AnimationUse : uint8_t {
     PlayerDeadIdle,
     EnemyIdle,
     EnemyAttack,
+    // Heroes and enemies that a bard's song reaches, standing and on the move.
+    SongDance,
+    SongDanceMove,
     MirrorPreviewPlayerIdle,
     MirrorPreviewPlayerDeadIdle,
     EditorPlayerIdle,

@@ -820,6 +820,40 @@ void testAuthoredHeroesMoveIndependentlyAndCycleInPlacementOrder()
         session.state().players[0].controller);
 }
 
+void testBardSingsOnlyWhileSheIsPlayed()
+{
+    TEST("bardSingsOnlyWhileSheIsPlayed");
+    const Puzzle puzzle = makePuzzle({ { "......", "......", "......" }, { ">>>>  ", "B     ", " R   K" } });
+    const auto ride = [&](bool playBard) {
+        GameplaySession session;
+        session.reset(puzzle);
+        // She steps onto the belt, and the rock comes along.
+        session.queueMove(MoveDirection::Up);
+        CHECK(session.tryStartNextAction(puzzle, {}));
+        finishAction(session);
+        CHECK(session.state().players[0].cell == cell(0, 0, 1));
+        CHECK(session.state().movables[0].cell == cell(1, 1, 1));
+        if (!playBard) session.cycleActiveHero();
+        CHECK(session.activeHeroCharacter() == (playBard ? CharacterType::Bard : CharacterType::Knight));
+        CHECK(session.tryStartNextAction(puzzle, {}));
+        finishAction(session);
+        CHECK(session.state().players[0].cell == cell(1, 0, 1));
+        CHECK(session.state().movables[0].cell == cell(playBard ? 2 : 1, 1, 1));
+        // A save with that ride in its history is a valid one either way.
+        GameplaySession restored;
+        CHECK(restored.restore(puzzle, session.snapshot()));
+        return session;
+    };
+    (void)ride(true);
+    // Once she is played again, the next ride takes the rock along.
+    GameplaySession session = ride(false);
+    session.cycleActiveHero();
+    CHECK(session.tryStartNextAction(puzzle, {}));
+    finishAction(session);
+    CHECK(session.state().players[0].cell == cell(2, 0, 1));
+    CHECK(session.state().movables[0].cell == cell(2, 1, 1));
+}
+
 void testActiveHeroCharacterFollowsSelectionAndCopies()
 {
     TEST("activeHeroCharacterFollowsSelectionAndCopies");
@@ -3667,6 +3701,7 @@ int main()
     testConcurrentPlayHistoryRoundTrips();
     testMoveCommitsAfterAnimation();
     testAuthoredHeroesMoveIndependentlyAndCycleInPlacementOrder();
+    testBardSingsOnlyWhileSheIsPlayed();
     testActiveHeroCharacterFollowsSelectionAndCopies();
     testPushMetadata();
     testPushedRockCarriesStackThroughCommitRestoreAndUndo();

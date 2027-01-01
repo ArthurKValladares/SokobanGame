@@ -807,9 +807,9 @@ void appendWorld(RenderFrameData& frame, const Input& input)
 
 // The cells that a bard leads: a carpet of light with rounded corners, and a
 // sheet of music along its border. The shader moves both.
-void appendBardAura(RenderFrameData& frame, Vec3 bardPosition)
+void appendBardAura(RenderFrameData& frame, Vec3 bardPosition, float strength)
 {
-    constexpr Vec4 color { 0.95f, 0.30f, 0.80f, 1.0f };
+    const Vec4 color { 0.95f, 0.30f, 0.80f, strength };
     constexpr float half = config::songAreaSize * 0.5f;
     constexpr float straight = half - config::songCornerRadius;
     const Vec3 center = bardPosition + Vec3 { 0.5f, 0.5f, 0.025f };
@@ -1012,6 +1012,115 @@ std::optional<float> carriedTurnOffset(const Input& input, GridPosition3 cell,
     return std::remainder(visibleFacing - settledFacing, 4.0f) * quarterTurnRadians;
 }
 
+// ------------------------------------------------------- Moved by the song
+
+// How much of its song a hero sings, from 0 to 1. Nothing if it is no bard, or
+// if the player has another hero.
+float songOf(const Input& input, std::size_t heroIndex, EntityId played)
+{
+    const GameState::Player& hero = input.state.players[heroIndex];
+    return !hero.dead && hero.abilities(input.puzzle.character()).has(CharacterAbility::MovementAura)
+        ? input.presentation.songStrength(rules::playerControllerId(input.state, heroIndex), played) : 0.0f;
+}
+
+// How much of a song is heard where a unit is drawn. Between the last cell of
+// the area and the next one it dies away, so that nothing starts with a jerk.
+float songAt(const Input& input, Vec3 at)
+{
+    constexpr float reach = (config::songAreaSize - 1.0f) * 0.5f;
+    const auto& visuals = input.presentation.players();
+    const EntityId played = rules::playerControllerId(input.state, primaryPlayerIndex(input));
+    float heard = 0.0f;
+    for (std::size_t index = 0; index < std::min(input.state.players.size(), visuals.size()); ++index) {
+        const float song = songOf(input, index, played);
+        if (song <= heard) continue;
+        const Vec3 apart = at - visuals[index].motion.renderPosition;
+        const float away = std::max({ std::abs(apart.x), std::abs(apart.y), std::abs(apart.z) });
+        heard = std::max(heard, song * (1.0f - smoothstep(std::clamp((away - reach) * 2.0f, 0.0f, 1.0f))));
+    }
+    return heard;
+}
+
+// Who hears the song dances, all on the same beat. What a unit does besides
+// walking and standing about, it still does.
+void danceToSong(RenderTile& tile, const Input& input, const ActorVisual& visual)
+{
+    const AnimationUse use = visual.animationUse;
+    const bool enemy = use == AnimationUse::EnemyIdle;
+    if ((use != AnimationUse::PlayerIdle && use != AnimationUse::PlayerMove && !enemy) ||
+        songAt(input, visual.motion.renderPosition) < 0.5f) {
+        return;
+    }
+    // Enemies have no clip of their own for going somewhere.
+    const Vec3 travel = visual.motion.animationEnd - visual.motion.animationStart;
+    const bool carried = enemy && visual.motion.moving && xy(travel) != Vec2 {} && travel.z > -0.5f;
+    const AnimationUse dance = use == AnimationUse::PlayerMove || carried
+        ? AnimationUse::SongDanceMove : AnimationUse::SongDance;
+    if (animationFor(input.animations, input.manifest, dance).isNone()) return;
+    playAnimation(tile, input.animations, input.manifest, dance,
+        static_cast<float>(input.presentation.worldAnimationTimeSeconds()));
+}
+
+struct SongBop {
+    // How far the base of an object is lifted, in tiles.
+    float rise = 0.0f;
+    // How much taller it is, or shorter.
+    float stretch = 0.0f;
+};
+
+struct BopBelow {
+    float rise = 0.0f;
+    // How much of the unit stands on objects.
+    float covered = 0.0f;
+};
+
+SongBop bopOf(const Input& input, std::size_t movableIndex);
+
+// What a unit drawn here is lifted by the objects under it. One that is halfway
+// from one to the next has half of each.
+BopBelow bopUnder(const Input& input, Vec3 at)
+{
+    BopBelow below;
+    const auto& movables = input.state.movables;
+    const auto& visuals = input.presentation.movables();
+    const auto overlap = [](float apart) { return std::max(1.0f - std::abs(apart), 0.0f); };
+    for (std::size_t index = 0; index < std::min(movables.size(), visuals.size()); ++index) {
+        if (!rules::isLive(movables[index])) continue;
+        // Units are on a leaf in its own cell, and on anything else in the one above.
+        const bool leaf = rules::isThinFloor(movables[index]);
+        const Vec3 apart = at - visuals[index].renderPosition;
+        if (!leaf && apart.z <= 0.0f) continue;
+        const float share = overlap(apart.x) * overlap(apart.y) * overlap(apart.z - (leaf ? 0.0f : 1.0f));
+        if (share <= 0.0f) continue;
+        const SongBop bop = bopOf(input, index);
+        below.rise += share * (bop.rise + (leaf ? 0.0f : bop.stretch));
+        below.covered += share;
+    }
+    return below;
+}
+
+// Objects that the song moves bob on its beat: squashed while they go down, and
+// stretched while they come up. A stack goes up and down as one.
+SongBop bopOf(const Input& input, std::size_t movableIndex)
+{
+    const GameState::Movable& movable = input.state.movables[movableIndex];
+    const Vec3 at = input.presentation.movables()[movableIndex].renderPosition;
+    const BopBelow below = rules::isThinFloor(movable) ? BopBelow {} : bopUnder(input, at);
+    const float song = !rules::isLive(movable) || !tileTypeFollowsSong(movable.type) ? 0.0f : songAt(input, at);
+    if (song <= 0.0f || rules::isUnitLocked(input.puzzle, input.state, movable.cell)) {
+        return { .rise = below.rise };
+    }
+    const float turns = static_cast<float>(std::fmod(
+        input.presentation.worldAnimationTimeSeconds() * config::songBeatsPerSecond, 1.0));
+    const float phase = turns * 2.0f * std::numbers::pi_v<float>;
+    const float lifted = 0.5f - 0.5f * std::cos(phase);
+    return {
+        .rise = below.rise +
+            std::max(1.0f - below.covered, 0.0f) * song * config::songBopRise * lifted,
+        .stretch = song * config::songBopStretch * std::sin(phase - std::numbers::pi_v<float> / 4.0f),
+    };
+}
+
 // A hero or an enemy, with the clip it plays.
 RenderTile actorTile(const Input& input, GridPosition3 cell, const ActorVisual& visual, RenderModel model)
 {
@@ -1038,6 +1147,7 @@ RenderTile actorTile(const Input& input, GridPosition3 cell, const ActorVisual& 
             animationTimeFor(input.animations, fallback, visual.clipTimeSeconds),
     };
     playAnimation(tile, input.animations, input.manifest, visual.animationUse, visual.clipTimeSeconds);
+    danceToSong(tile, input, visual);
     return tile;
 }
 
@@ -1103,7 +1213,7 @@ void layDown(RenderTile& tile, const EntityVisual& motion, bool turnsWithImage)
 void placeUnit(RenderTile& tile, const Input& input, TileType type, const EntityVisual& motion)
 {
     applyTileScale(tile, input.settings.tileScale(type));
-    tile.baseElevation += riderElevationOffset(input, motion);
+    tile.baseElevation += riderElevationOffset(input, motion) + bopUnder(input, motion.renderPosition).rise;
 }
 
 // Whatever a swap is carrying off is drawn as light.
@@ -1158,8 +1268,8 @@ void appendHeroes(RenderFrameData& frame, const Input& input, float turnProgress
             appendClericImmunity(frame, motion.renderPosition,
                 input.manifest.findTextureIdByName("ParticleGlow"), time, index);
         }
-        if (!hero.dead && hero.abilities(input.puzzle.character()).has(CharacterAbility::MovementAura)) {
-            appendBardAura(frame, motion.renderPosition);
+        if (const float song = songOf(input, index, activeController); song > 0.0f) {
+            appendBardAura(frame, motion.renderPosition, song);
         }
 
         RenderTile tile = actorTile(input, hero.cell, visual,
@@ -1302,6 +1412,9 @@ void appendMovables(RenderFrameData& frame, const Input& input, float turnProgre
         }
         aimEmitterVertically(tile, movable.type);
         if (movable.type != TileType::LilyPad) tile.baseElevation += riderElevationOffset(input, visual);
+        const SongBop bop = bopOf(input, index);
+        tile.baseElevation += bop.rise;
+        stretchTile(tile, bop.stretch);
         layDown(tile, visual, true);
         setEther(tile, visual);
         if (const std::optional<Vec3> linkColor = input.puzzle.movableLinkColor(index)) {

@@ -425,7 +425,8 @@ mechanics in the levels here". [sinking-star-checks.md](sinking-star-checks.md) 
 - The Bard moves everything within two tiles that can move, also two layers up and down, and other heroes. It
   counts where the Bard stands before the step. The Bard pushes nothing, and mirrors, gems, trees and lamps stay,
   except the Crystal Beam Emitter and the Crystal Magic Mirror. What goes over a gap or water that
-  way is lost, and a crystal that has sunk is a raft.
+  way is lost, and a crystal that has sunk is a raft. All of this only while the player controls the Bard
+  (since 2027-01-01).
 - The Druid turns heroes, enemies and turrets into crystals and back, other crystals into trees and back, and
   pushes nothing. An enemy that is turned back does not strike before the next move.
 - Linked things each move if they can. When one is blocked the others still

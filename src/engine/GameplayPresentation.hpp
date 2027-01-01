@@ -141,6 +141,12 @@ public:
     // Mirrors have put these down on their sides or on their heads.
     void overturn(std::span<const ActionOverturnTrack> tracks);
     void advanceClocks(float dt, bool reversed);
+    // Keeps to the hero that is being played, so that the song of a bard fades
+    // in and out when the player takes another hero.
+    void followPlayedHero(EntityId controller, float dt);
+    // How much of the song of this hero is there, from 0 to 1. `played` is the
+    // hero being played, for a board whose changes nobody follows.
+    [[nodiscard]] float songStrength(EntityId controller, EntityId played) const;
     void updateCameraPitch(
         float targetDegrees,
         float dt,
@@ -219,7 +225,8 @@ public:
         std::span<const ActionLeg> legs,
         std::span<const plans::PlannedAction::PortalCue> portals,
         std::span<const plans::TurretShotCue> shots = {},
-        std::span<const GridPosition3> pulsedButtons = {}) const;
+        std::span<const GridPosition3> pulsedButtons = {},
+        std::optional<EntityId> singer = std::nullopt) const;
     // The action's physical moments, read off its motion timeline: a stone
     // shoved off its spot by a hero, and a unit that dropped coming down on
     // ground. A platform's riders are carried, not dropped, and get none.
@@ -422,6 +429,12 @@ private:
     // Heroes that have moved since they last bumped: the ones a held
     // direction may bump again.
     std::vector<EntityId> stepBumpArmed_;
+    struct SongFade {
+        EntityId controller = invalidEntityId;
+        float strength = 0.0f;
+    };
+    SongFade playedSong_;
+    SongFade leavingSong_;
     std::vector<BlockedStepReport> pendingBlockedSteps_;
     std::vector<FloorBreak> floorBreaks_;
     // Both include contacts that an action has yet to reach, whose age is

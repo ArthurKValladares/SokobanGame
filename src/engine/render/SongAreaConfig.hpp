@@ -24,4 +24,15 @@ inline constexpr float songSideLength = songAreaSize - 2.0f * songCornerRadius;
 inline constexpr float songCornerLength = songCornerRadius * std::numbers::pi_v<float> / 2.0f;
 inline constexpr float songBorderLength = 4.0f * (songSideLength + songCornerLength);
 
+// The tempo of the bard's music, "Alpha Dance". The dance clips are made for it
+// (tools/make_dance_animation.py) and the notes jump to it (song_area.frag.glsl).
+inline constexpr float songBeatsPerSecond = 130.0f / 60.0f;
+// How long the area takes to come and go when the hero being played changes.
+inline constexpr float songFadeSeconds = 0.22f;
+// Objects that the song moves bob on the beat: how far they rise, in tiles, and
+// how much taller and shorter that makes them. What they gain in height they
+// lose half of in width.
+inline constexpr float songBopRise = 0.05f;
+inline constexpr float songBopStretch = 0.055f;
+
 } // namespace sokoban::config

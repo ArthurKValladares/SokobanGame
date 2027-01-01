@@ -198,12 +198,16 @@ inline constexpr int maxChainedSteps = 512;
 // the same step looks free to each of them. Planning them in one scope hands
 // the arbitration back to `MicroStepResolver`, which is the only thing that
 // knows how to resolve simultaneous intents.
+//
+// Here and below, `singer` is the hero being played: only its bards move things
+// with their song. See `rules::StepScope::singer`.
 [[nodiscard]] std::optional<PlannedAction> planSlides(
     const Puzzle& puzzle,
     const GameState& state,
     std::vector<EntityId> sliders,
     const rules::StepRates& rates,
-    float stepDurationSeconds);
+    float stepDurationSeconds,
+    std::optional<EntityId> singer = std::nullopt);
 
 // The selected belt riders and floating stream platforms, one step, as one action.
 //
@@ -222,7 +226,8 @@ inline constexpr int maxChainedSteps = 512;
     const GameState& state,
     std::vector<EntityId> riders,
     const rules::StepRates& rates,
-    float stepDurationSeconds);
+    float stepDurationSeconds,
+    std::optional<EntityId> singer = std::nullopt);
 
 // Resolves one fight between `units` (see rules::unitsAtStandoff), none of
 // which moves. This is an ambient action so it gets ordinary presentation,
@@ -242,7 +247,8 @@ inline constexpr int maxChainedSteps = 512;
     const GameState& state,
     std::vector<EntityId> robots,
     const rules::StepRates& rates,
-    float secondsPerTile);
+    float secondsPerTile,
+    std::optional<EntityId> singer = std::nullopt);
 
 [[nodiscard]] std::vector<EntityId> patrollingRobots(const GameState& state);
 

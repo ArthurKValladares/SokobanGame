@@ -2948,8 +2948,14 @@ local edits to the bundled campaign under the save directory.
 - What moves a unit moves heroes too: the Thief's pull, the Witch's swap and the
   Bard's aura treat them as any other unit, and must go on doing so. The aura is
   judged before the step (`deriveBardInfluences`), reaches two tiles and two
-  layers, never pushes, and leaves mirrors, emitters, gems and trees. A turret
-  turns with it, and with nothing else that moves it.
+  layers, never pushes, and leaves mirrors, emitters, gems and trees
+  (`tileTypeFollowsSong`). A turret turns with it, and with nothing else that moves it.
+  Only a Bard of the played hero sings (`StepScope::singer`, unset for every Bard).
+  Each planner that lets units move by themselves takes the singer from
+  `GameplaySession`, the planning stamp contains the played hero, and the solver
+  passes the hero of its move. A saved action does not say who was played, so the
+  check of a save tries each Bard and nobody (`possibleSingers`). A slide that was
+  planned to its end goes on as planned when the player changes the hero halfway.
   `moveRaftsForBard` moves a crystal that sank, with what stands on it. A `Tree`
   is a movable entity that `isUnitLocked` always holds and `isFalling` never
   lets go. A Druid's crystal remembers what it was (`crystalOrigin`); one
@@ -3144,6 +3150,15 @@ local edits to the bundled campaign under the save directory.
   from above. The notes are distance functions in staff spaces with the proportions of
   engraved music, so there is no texture. They only go along the straight sides, and
   the shader turns them round where the back of the sheet is seen.
+- What the song does to the units in its area is drawn only, and no part of the
+  state or the action timelines: `RenderFrameBuilder.cpp` has it under "Moved by the
+  song". `danceToSong` puts a dance clip in place of standing and of walking
+  (`song.dance` and `song.dance-move` in the animation catalog) and leaves every other
+  clip alone. `bopOf` lifts and stretches objects, and `bopUnder` carries what stands on
+  them. All of it runs on the world clock at `songBeatsPerSecond`, the tempo of the
+  Bard's music, so clips, objects and notes keep one beat. The clips come from
+  `tools/make_dance_animation.py`, and the shader repeats the tempo. `GameplayLoop`
+  tells the presentation who is played (`followPlayedHero`), which fades the area.
 - Model geometry arena buffers are reclaimed when their last slice is released.
   Runtime eviction releases slices only after every referencing frame fence
   clears the retirement mask; uploads must also complete before release.

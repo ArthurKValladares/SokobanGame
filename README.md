@@ -1691,6 +1691,11 @@ Bard still moves through the water, with everyone on it.
 The area is drawn as a pink carpet with a bright, rounded border, where rings of
 sound go out from the Bard. A staff with a treble clef and notes moves along the border.
 
+A Bard sings only while the player controls her. Under another hero there is no area and no
+song, and a Bard that slides or rides a belt then takes nothing along. Heroes and enemies in
+the area dance on the beat, the Bard too, and go on dancing while they walk. The objects that
+the song would move bob a little up and down.
+
 Rocks, ice blocks, turrets, crystals and enemies are movable for these abilities,
 pressure plates, conveyors, and ice momentum, organic or not. Hazards and enemy
 attacks resolve normally after forced movement.
@@ -2648,7 +2653,7 @@ pressure plate press/release, button pulses, directional lever toggles, lock
 engagement/release, goal entry/exit, and mirror activation. Carts and elevators
 have departure/arrival accents, cart gates close as the rear clears, robots
 acknowledge blocked reversals, ladder climbing has timed rung contacts, and
-successful Bard aura displacement has its own cue.
+successful Bard aura displacement has its own cue while the Bard is controlled.
 Combat adds turret flame bursts, enemy hit accents, hero death, void falls,
 enemy/turret destruction, and protected-hit responses. Landings distinguish
 heroes, stone/crystal, metal, wood and ice; splashes distinguish light and heavy
