@@ -26,6 +26,11 @@ whole game and compresses its textures, later ones only what changed. The progra
 signed, so Windows warns about it the first time; the ZIP's `Read me.txt` says what to do. It
 needs 64-bit Windows and a graphics driver with Vulkan 1.3, and installs nothing.
 
+On its first launch the demo picks graphics that suit the computer and limits itself to 60
+frames a second, and on a laptop to 30 while nothing is pressed, as the full game does. If someone's fans are still loud, have them choose a
+lower **Graphics quality** under Options > Graphics, where weather, shadows and fog can also be turned
+off one by one.
+
 ## Checking it
 
 After a demo is built, play the recorded solution of each of its levels in it:

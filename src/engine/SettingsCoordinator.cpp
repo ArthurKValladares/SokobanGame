@@ -1,5 +1,7 @@
 #include "engine/SettingsCoordinator.hpp"
 
+#include "engine/GraphicsPresets.hpp"
+
 namespace sokoban {
 
 SettingsCoordinator::SettingsCoordinator(
@@ -44,6 +46,9 @@ SettingsEffects SettingsCoordinator::applyUserSettings(
     const UserSettings oldSettings = profile_.settings;
     profile_.settings = settings;
     profile_.normalize();
+    if (!sameGraphics(oldSettings.video, profile_.settings.video)) {
+        profile_.settings.video.automaticGraphics = false;
+    }
     updatePresentationSettings();
 
     SettingsEffects effects;
@@ -56,6 +61,10 @@ SettingsEffects SettingsCoordinator::applyUserSettings(
         profile_.settings.video.effectiveRenderScalePercent()) {
         effects.renderScalePercent =
             profile_.settings.video.effectiveRenderScalePercent();
+    }
+    if (oldSettings.video.shadowQuality !=
+        profile_.settings.video.shadowQuality) {
+        effects.shadowQuality = profile_.settings.video.shadowQuality;
     }
     if (oldSettings.video.vsync != profile_.settings.video.vsync ||
         oldSettings.video.allowTearing !=
@@ -99,6 +108,18 @@ SettingsEffects SettingsCoordinator::applyUserSettings(
     return effects;
 }
 
+SettingsEffects SettingsCoordinator::applyAutomaticGraphics(
+    const UserSettings::Video& video,
+    bool finished)
+{
+    UserSettings settings = profile_.settings;
+    settings.video = video;
+    SettingsEffects effects = applyUserSettings(settings);
+    profile_.settings.video.automaticGraphics = !finished;
+    effects.saveProgress = false;
+    return effects;
+}
+
 SettingsEffects SettingsCoordinator::applyAudioSettings(
     const PlayerProfile::AudioSettings& settings,
     bool persist)
@@ -134,6 +155,15 @@ void SettingsCoordinator::updatePresentationSettings()
         profile_.settings.video.ambientOcclusion;
     presentationSettings_.lighting.ambientOcclusionStrength =
         profile_.settings.video.ambientOcclusionStrength;
+    const UserSettings::Video& video = profile_.settings.video;
+    presentationSettings_.quality = {
+        .shadows = video.shadowQuality,
+        .weather = video.weatherQuality,
+        .fog = video.fogQuality,
+        .waterReflections = video.waterReflections,
+        .bloom = video.bloom,
+        .backgroundIslands = video.backgroundIslands,
+    };
     presentationSettings_.outputTransform.exposureEv =
         profile_.settings.video.exposureEv;
     presentationSettings_.normalize();

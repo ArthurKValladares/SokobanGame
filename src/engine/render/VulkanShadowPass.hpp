@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/render/LightingConfig.hpp"
 #include "engine/render/RenderTypes.hpp"
 #include "engine/render/VulkanResourceUtils.hpp"
 
@@ -22,7 +23,8 @@ public:
     void create(
         VulkanMemoryAllocator& allocator,
         VkDevice device,
-        VkFormat format);
+        VkFormat format,
+        config::ShadowMapSizes sizes = {});
     void destroy();
 
     // Each map is cleared for the pass that begin opens. What is drawn in it,
@@ -48,6 +50,7 @@ public:
         uint32_t size,
         RenderStats& stats);
 
+    [[nodiscard]] config::ShadowMapSizes sizes() const { return sizes_; }
     [[nodiscard]] VkFormat format() const { return format_; }
     [[nodiscard]] VkImageView imageView() const { return image_.view; }
     [[nodiscard]] VkSampler sampler() const { return sampler_; }
@@ -64,6 +67,7 @@ private:
     VkDevice device_ = VK_NULL_HANDLE;
     VulkanMemoryAllocator* allocator_ = nullptr;
     VkFormat format_ = VK_FORMAT_UNDEFINED;
+    config::ShadowMapSizes sizes_ {};
     vulkanResources::OwnedImage image_ {};
     vulkanResources::OwnedImage pointImage_ {};
     std::array<VkImageView, pointLayerCount> pointLayerViews_ {};

@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <array>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -84,6 +85,11 @@ public:
     void clearCompletedFrames() { completedFrames_.clear(); }
     [[nodiscard]] uint64_t droppedFrameSamples() const { return droppedFrameSamples_; }
     [[nodiscard]] FrameTimeSummary frameTimeSummary() const;
+    [[nodiscard]] std::optional<double> latestFrameMilliseconds() const
+    {
+        return frameTimeTelemetry_.hasSamples() ? std::optional(frameTimeTelemetry_.latestMilliseconds())
+                                                : std::nullopt;
+    }
     [[nodiscard]] FrameTimeSummary phaseTimeSummary(
         VulkanGpuPhase phase) const;
 

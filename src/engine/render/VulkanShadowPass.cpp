@@ -23,17 +23,19 @@ VulkanShadowPass::~VulkanShadowPass()
 void VulkanShadowPass::create(
     VulkanMemoryAllocator& allocator,
     VkDevice device,
-    VkFormat format)
+    VkFormat format,
+    config::ShadowMapSizes sizes)
 {
     destroy();
     device_ = device;
     allocator_ = &allocator;
     format_ = format;
+    sizes_ = sizes;
 
     try {
         image_ = vulkanResources::createImage(allocator, device_,
             vulkanResources::imageInfo2D(
-                format_, { config::shadowMapSize, config::shadowMapSize }, shadowMapUsage),
+                format_, { sizes_.sun, sizes_.sun }, shadowMapUsage),
             VK_IMAGE_ASPECT_DEPTH_BIT,
             "Directional shadow map");
         sampler_ = vulkanResources::createClampedSampler(
@@ -52,7 +54,7 @@ void VulkanShadowPass::create(
 void VulkanShadowPass::createPointImage()
 {
     VkImageCreateInfo imageInfo = vulkanResources::imageInfo2D(
-        format_, { config::pointShadowMapSize, config::pointShadowMapSize }, shadowMapUsage);
+        format_, { sizes_.point, sizes_.point }, shadowMapUsage);
     imageInfo.flags = VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
     imageInfo.arrayLayers = pointLayerCount;
     allocator_->createDeviceImage(
@@ -117,7 +119,7 @@ void VulkanShadowPass::begin(
 {
     vulkanResources::transitionImage(commandBuffer, image_.image, VK_IMAGE_ASPECT_DEPTH_BIT,
         std::exchange(state_, vulkanResources::depthTest), vulkanResources::depthTest, stats);
-    beginMap(commandBuffer, image_.view, config::shadowMapSize, stats);
+    beginMap(commandBuffer, image_.view, sizes_.sun, stats);
 }
 
 void VulkanShadowPass::end(VkCommandBuffer commandBuffer, RenderStats& stats)
@@ -144,7 +146,7 @@ void VulkanShadowPass::beginPointFace(
             vulkanResources::depthTest, stats);
     }
     beginMap(commandBuffer, pointLayerViews_[lightIndex * 6 + cubeFace],
-        config::pointShadowMapSize, stats);
+        sizes_.point, stats);
 }
 
 void VulkanShadowPass::endPointFace(VkCommandBuffer commandBuffer) const

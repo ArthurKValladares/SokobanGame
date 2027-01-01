@@ -163,7 +163,19 @@
       "DemoOpinionPlaceholder": "Do que gostou, do que não gostou ou onde travou",
       "DemoNextLevel": "Próximo nível",
       "DemoAllLevels": "Todos os níveis",
-      "DemoDone": "Pronto"
+      "DemoDone": "Pronto",
+      "OptionsQuality": "Qualidade gráfica",
+      "OptionsQualityLowest": "Mínima",
+      "OptionsQualityLow": "Baixa",
+      "OptionsQualityMedium": "Média",
+      "OptionsQualityHigh": "Alta",
+      "OptionsShadows": "Sombras",
+      "OptionsWeather": "Clima",
+      "OptionsFog": "Névoa e neblina",
+      "OptionsWaterReflections": "Reflexos na água",
+      "OptionsBloom": "Brilho (bloom)",
+      "OptionsBackgroundIslands": "Ilhas ao fundo",
+      "OptionsPowerSaving": "Economizar energia sem atividade"
     },
     "Controls": {
       "moveUp": "Mover para cima",

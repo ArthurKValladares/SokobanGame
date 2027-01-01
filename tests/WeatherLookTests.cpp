@@ -212,6 +212,39 @@ void testIntensityAndStrengthScaleTheWeather()
     CHECK(thin.tintAndSaturation.x > thick.tintAndSaturation.x);
 }
 
+void testQualityDrawsLessOfTheSameWeather()
+{
+    TEST("qualityDrawsLessOfTheSameWeather");
+    WeatherParticleDraws storage;
+    auto frame = island(WeatherKind::Fireflies);
+    const auto total = [&](bool shadows, bool fireflies = false) {
+        const auto ground = survey(frame);
+        uint32_t count = 0;
+        for (const auto& draw : weatherParticleDraws(frame, *ground, storage)) {
+            if (draw.shadow == shadows && (!fireflies || draw.look->kind == WeatherParticle::Firefly)) {
+                count += draw.instances;
+            }
+        }
+        return count;
+    };
+    // Each firefly is also a light, so none of them may go missing.
+    const auto fireflies = total(false, true);
+    frame.lighting.weather.particleShare = 0.5f;
+    CHECK(fireflies > 0 && total(false, true) == fireflies);
+
+    frame = island(WeatherKind::Petals);
+    const auto full = total(false);
+    frame.lighting.weather.particleShare = 0.5f;
+    CHECK(std::abs(static_cast<int>(full) - 2 * static_cast<int>(total(false))) <= 4);
+    CHECK(total(true) > 0);
+    frame.lighting.weather.particleShadows = false;
+    CHECK(total(true) == 0);
+
+    frame.lighting.weather.airSteps = 12;
+    const auto ground = survey(frame);
+    CHECK(weatherUniform(frame, *ground, {}).timeAndAmount.w == 12.0f);
+}
+
 void testFirefliesKeepAboveTheBoard()
 {
     TEST("firefliesKeepAboveTheBoard");
@@ -252,6 +285,7 @@ int main()
     testMapLooksStraightDown();
     testWindAddsUpAndSurvivesChanges();
     testIntensityAndStrengthScaleTheWeather();
+    testQualityDrawsLessOfTheSameWeather();
     testFirefliesKeepAboveTheBoard();
     testNoiseIsCompleteAndRepeatable();
 

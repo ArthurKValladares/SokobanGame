@@ -242,6 +242,17 @@ struct CommandLineOptions : LaunchOptions {
             }
             options.evidenceAntiAliasingSamples = samples;
             evidenceAntiAliasingSpecified = true;
+        } else if (argument == "--evidence-shadows" || argument == "--evidence-weather" ||
+            argument == "--evidence-fog") {
+            const auto quality = index + 1 < arguments.size()
+                ? graphicsQualityFromName(arguments[index + 1]) : std::nullopt;
+            if (!quality) {
+                return reject(std::string(argument) + " needs off, low, medium or high");
+            }
+            (argument == "--evidence-shadows" ? options.evidenceShadowQuality
+                    : argument == "--evidence-weather" ? options.evidenceWeatherQuality
+                                                       : options.evidenceFogQuality) = *quality;
+            ++index;
         } else if (argument == "--evidence-disable-ao") {
             options.evidenceAmbientOcclusionEnabled = false;
             evidenceAmbientOcclusionSpecified = true;
@@ -454,6 +465,9 @@ struct CommandLineOptions : LaunchOptions {
         (options.evidencePuzzle >= 0 || options.evidenceDebugUi || options.evidenceAnimate ||
             !options.evidenceEffects.empty() || options.evidenceWaterDisabled ||
             options.evidenceWaterReflectionsDisabled ||
+            options.evidenceShadowQuality != config::shadowQuality ||
+            options.evidenceWeatherQuality != config::weatherQuality ||
+            options.evidenceFogQuality != config::fogQuality ||
             options.evidenceGroundRimFixture ||
             !options.evidenceProfilerEnabled)) {
         return reject("Evidence scenario options require --evidence-output");
@@ -486,6 +500,7 @@ inline constexpr std::string_view commandLineUsage =
     "[--evidence-effects <scenario>] [--evidence-disable-water] "
     "[--evidence-disable-water-reflections] "
     "[--evidence-disable-ao] "
+    "[--evidence-shadows <off|low|medium|high>] [--evidence-weather <...>] [--evidence-fog <...>] "
     "[--evidence-disable-frustum-culling] [--evidence-water] "
     "[--disable-ground-geometry] "
     "[--ground-rim] [--disable-ground-rim] [--evidence-ground-rim-fixture] "

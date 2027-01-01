@@ -35,6 +35,19 @@ void testCoalescesSettingsIntoOneRenderResourcePlan()
     CHECK(!queue.plan(false).has_value());
 }
 
+void testShadowMapsRebuildRenderResources()
+{
+    using namespace sokoban;
+    RendererReconfigurationQueue queue({});
+    queue.requestShadowMaps(config::shadowMapSizesFor(GraphicsQuality::High));
+    CHECK(!queue.plan(false));
+    queue.requestShadowMaps(config::shadowMapSizesFor(GraphicsQuality::Low));
+    const auto plan = queue.plan(false);
+    CHECK(plan && plan->rebuildRenderResources && plan->settings.shadowMaps.sun < config::shadowMapSize);
+    queue.commit(*plan);
+    CHECK(!queue.plan(false));
+}
+
 void testWireframeOnlyRebuildsPipelines()
 {
     sokoban::RendererReconfigurationQueue queue({
@@ -112,6 +125,7 @@ void testShaderReloadOnlyRebuildsPipelines()
 int main()
 {
     testCoalescesSettingsIntoOneRenderResourcePlan();
+    testShadowMapsRebuildRenderResources();
     testWireframeOnlyRebuildsPipelines();
     testSwapchainRequestForcesFullReplacement();
     testRequestsCanReturnToActiveWithoutWork();

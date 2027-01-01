@@ -28,6 +28,11 @@ void RendererReconfigurationQueue::requestRenderScalePercent(int percent)
         normalizedRenderScalePercent(percent);
 }
 
+void RendererReconfigurationQueue::requestShadowMaps(config::ShadowMapSizes sizes)
+{
+    requested_.shadowMaps = sizes;
+}
+
 void RendererReconfigurationQueue::requestWireframe(bool enabled)
 {
     requested_.wireframe = enabled;
@@ -58,7 +63,8 @@ RendererReconfigurationQueue::plan(bool recreateSwapchain) const
         recreateSwapchain ||
         requested_.antiAliasing != active_.antiAliasing ||
         requested_.renderScalePercent !=
-            active_.renderScalePercent;
+            active_.renderScalePercent ||
+        requested_.shadowMaps != active_.shadowMaps;
     const bool rebuildPipelines =
         rebuildRenderResources ||
         requested_.wireframe != active_.wireframe ||

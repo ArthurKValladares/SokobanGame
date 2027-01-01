@@ -2,6 +2,7 @@
 
 #include "engine/BoardLighting.hpp"
 #include "engine/BoardWater.hpp"
+#include "engine/GraphicsQuality.hpp"
 #include "engine/TileType.hpp"
 #include "engine/render/RenderTypes.hpp"
 
@@ -85,11 +86,23 @@ public:
         float groundRimDepth = 0.10f;
     };
 
+    // What the player lets the expensive features cost. Laid over the tuning
+    // above as a frame is described, so that neither overwrites the other.
+    struct Quality {
+        GraphicsQuality shadows = GraphicsQuality::High;
+        GraphicsQuality weather = GraphicsQuality::High;
+        GraphicsQuality fog = GraphicsQuality::High;
+        bool waterReflections = true;
+        bool bloom = true;
+        bool backgroundIslands = true;
+    };
+
     PresentationSettings();
 
     Lighting lighting;
     Grid grid;
     Geometry geometry;
+    Quality quality;
     RenderFrameData::OutputTransform outputTransform;
     RenderFrameData::WaterRendering water =
         RenderFrameData::defaultWaterRendering();
@@ -104,6 +117,9 @@ public:
     [[nodiscard]] RenderFrameData::Lighting renderLighting(
         const std::optional<BoardLighting>& screen = std::nullopt,
         const MoodLibrary* moodLibrary = nullptr) const;
+    // A board's weather at the player's quality. Nothing when it is off.
+    [[nodiscard]] RenderFrameData::Lighting::Weather renderWeather(
+        const std::optional<BoardWeather>& board) const;
     // The session's water with the board's color and clarity, if it has them.
     [[nodiscard]] RenderFrameData::WaterRendering renderWater(
         const std::optional<BoardWater>& board = std::nullopt) const;

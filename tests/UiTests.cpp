@@ -1,5 +1,6 @@
 #include "TestHarness.hpp"
 
+#include "engine/GraphicsPresets.hpp"
 #include "engine/Localization.hpp"
 #include "engine/LocalizationConfig.hpp"
 #include "engine/ui/FontAtlas.hpp"
@@ -800,7 +801,7 @@ void testOptionsOverflowScrolling()
         commit->commit);
     state.customRenderScalePreview.reset();
 
-    constexpr Vec2 largeViewport { 1280.0f, 900.0f };
+    constexpr Vec2 largeViewport { 1280.0f, 1400.0f };
     ui.beginFrame(largeViewport, {}, false, false);
     CHECK(!view.draw(ui, largeViewport, state, settings));
     ui.endFrame();
@@ -931,12 +932,13 @@ void testOptionsNavigationAndSettings()
                 command.rect.position.y + command.rect.size.y <=
                     720.0f + tolerance;
         }));
+    // Past the quality preset, the frame rate limit and power saving.
+    draw({ .down = true });
+    draw({ .down = true });
+    draw({ .down = true });
     const auto graphicsChange = draw({ .left = true });
     CHECK(settingsChanged(graphicsChange));
     CHECK(settings.video.antiAliasingSamples == 2);
-    draw({ .down = true });
-    draw({ .down = true });
-    draw({ .down = true });
     draw({ .down = true });
     const auto scaleChange = draw({ .right = true });
     CHECK(settingsChanged(scaleChange));
@@ -1304,7 +1306,7 @@ void testFrameRateStepperPreservesSemanticValues()
     sokoban::OptionsMenuState state {
         .open = true,
         .page = sokoban::OptionsMenuPage::Graphics,
-        .selectedRow = 3,
+        .selectedRow = 1,
     };
     sokoban::UserSettings settings;
     constexpr std::array frameRateValues { 0, 30, 60, 120, 144, 240 };
@@ -1346,7 +1348,7 @@ void testFrameRateStepperPreservesSemanticValues()
 
     // Display choices use contiguous values. Keep one here to ensure the same
     // semantic stepper adapter still leaves their valid idle state untouched.
-    state.selectedRow = 9;
+    state.selectedRow = 17;
     settings.video.fullscreen = false;
     settings.video.windowMaximized = false;
     settings.video.windowWidth = 1280;
@@ -2045,20 +2047,22 @@ void testOptionsReducerAndDeclarativeRows()
     CHECK(state.page == sokoban::OptionsMenuPage::Graphics);
     const auto graphicsRows =
         sokoban::optionsMenuRows(state, settings);
-    CHECK(graphicsRows.size() == 11);
-    CHECK(graphicsRows[1].id == sokoban::OptionsMenuRowId::Vsync);
-    CHECK(!graphicsRows[2].enabled);
-    CHECK(graphicsRows[3].id == sokoban::OptionsMenuRowId::FrameRateLimit);
-    CHECK(graphicsRows[6].id == sokoban::OptionsMenuRowId::Exposure);
-    CHECK(graphicsRows[6].sliderMinimum == sokoban::minimumExposureEv);
-    CHECK(graphicsRows[6].sliderMaximum == sokoban::maximumExposureEv);
-    CHECK(graphicsRows[6].sliderDisplay ==
+    CHECK(graphicsRows.size() == 19);
+    CHECK(graphicsRows[0].id == sokoban::OptionsMenuRowId::GraphicsPreset);
+    CHECK(graphicsRows[14].id == sokoban::OptionsMenuRowId::Vsync);
+    CHECK(!graphicsRows[15].enabled);
+    CHECK(graphicsRows[1].id == sokoban::OptionsMenuRowId::FrameRateLimit);
+    CHECK(graphicsRows[2].id == sokoban::OptionsMenuRowId::PowerSaving && !graphicsRows[2].toggleValue);
+    CHECK(graphicsRows[16].id == sokoban::OptionsMenuRowId::Exposure);
+    CHECK(graphicsRows[16].sliderMinimum == sokoban::minimumExposureEv);
+    CHECK(graphicsRows[16].sliderMaximum == sokoban::maximumExposureEv);
+    CHECK(graphicsRows[16].sliderDisplay ==
         sokoban::OptionsMenuSliderDisplay::ExposureEv);
-    CHECK(graphicsRows[7].id ==
+    CHECK(graphicsRows[12].id ==
         sokoban::OptionsMenuRowId::AmbientOcclusion);
-    CHECK(graphicsRows[8].id ==
+    CHECK(graphicsRows[13].id ==
         sokoban::OptionsMenuRowId::AmbientOcclusionStrength);
-    CHECK(graphicsRows[8].enabled);
+    CHECK(graphicsRows[13].enabled);
 
     reduction = sokoban::reduceOptionsMenu(
         state,
@@ -2213,6 +2217,47 @@ void testOptionsLanguageRow()
     sokoban::localization::installLanguages({});
 }
 
+void testGraphicsQualityRows()
+{
+    TEST("graphicsQualityRows");
+    using namespace sokoban;
+    UserSettings settings;
+    OptionsMenuState state { .open = true, .page = OptionsMenuPage::Graphics };
+    const auto row = [&](OptionsMenuRowId id) {
+        const auto rows = optionsMenuRows(state, settings);
+        const auto found = std::ranges::find(rows, id, &OptionsMenuRow::id);
+        CHECK(found != rows.end());
+        return found == rows.end() ? OptionsMenuRow {} : *found;
+    };
+    const auto choose = [&](OptionsMenuRowId id, int value) {
+        const auto reduction = reduceOptionsMenu(state, settings, options::intent::SelectChoice { id, value });
+        const auto* changed = reduction.action
+            ? std::get_if<options::SettingsChanged>(&*reduction.action) : nullptr;
+        if (changed) settings = changed->settings;
+        return changed != nullptr;
+    };
+    constexpr int custom = 4;
+    CHECK(row(OptionsMenuRowId::GraphicsPreset).choiceValue == static_cast<int>(GraphicsPreset::High));
+    // Weather can be turned off on its own, and the preset says so.
+    CHECK(choose(OptionsMenuRowId::WeatherQuality, static_cast<int>(GraphicsQuality::Off)));
+    CHECK(settings.video.weatherQuality == GraphicsQuality::Off);
+    CHECK(settings.video.shadowQuality == GraphicsQuality::High);
+    CHECK(row(OptionsMenuRowId::GraphicsPreset).choiceValue == custom);
+    CHECK(!choose(OptionsMenuRowId::GraphicsPreset, custom));
+    CHECK(choose(OptionsMenuRowId::GraphicsPreset, static_cast<int>(GraphicsPreset::Low)));
+    CHECK(graphicsPresetOf(settings.video) == GraphicsPreset::Low);
+    CHECK(row(OptionsMenuRowId::ShadowQuality).choiceValue == static_cast<int>(GraphicsQuality::Low));
+    CHECK(!row(OptionsMenuRowId::WaterReflections).toggleValue);
+    for (const auto id : { OptionsMenuRowId::PowerSaving, OptionsMenuRowId::WaterReflections, OptionsMenuRowId::Bloom,
+             OptionsMenuRowId::BackgroundIslands }) {
+        const bool before = row(id).toggleValue;
+        const auto toggled = reduceOptionsMenu(state, settings, options::intent::ActivateRow { id });
+        CHECK(toggled.action && toggled.sound == UiSound::Adjust);
+        settings = std::get<options::SettingsChanged>(*toggled.action).settings;
+        CHECK(row(id).toggleValue != before);
+    }
+}
+
 void testOptionsReducerDraftAndBindingSemantics()
 {
     sokoban::UserSettings settings;
@@ -2285,7 +2330,7 @@ void testOptionsReducerDraftAndBindingSemantics()
     CHECK(changed != nullptr);
     CHECK(changed->settings.video.exposureEv == -1.5f);
 
-    graphics.selectedRow = 8;
+    graphics.selectedRow = 13;
     reduction = sokoban::reduceOptionsMenu(
         graphics,
         settings,
@@ -2299,7 +2344,7 @@ void testOptionsReducerDraftAndBindingSemantics()
     settings.video.ambientOcclusion = false;
     const auto disabledRows =
         sokoban::optionsMenuRows(graphics, settings);
-    CHECK(!disabledRows[8].enabled);
+    CHECK(!disabledRows[13].enabled);
     const auto disabledStrength = sokoban::reduceOptionsMenu(
         graphics,
         settings,
@@ -3047,6 +3092,7 @@ int main()
     testOptionsReducerAndDeclarativeRows();
     testShippedLanguagesHaveGlyphs();
     testOptionsLanguageRow();
+    testGraphicsQualityRows();
     testOptionsReducerDraftAndBindingSemantics();
 #if SOKOBAN_ENABLE_DEBUG_UI
     testDebugEditorControlBindings();

@@ -576,6 +576,9 @@ void Application::writeEvidenceReport(std::ostream& report) const
     }
     report << "- Authored water: " << enabled(!options_.evidenceWaterDisabled)
            << "\n- Water reflections: " << enabled(!options_.evidenceWaterReflectionsDisabled)
+           << "\n- Shadow quality: " << graphicsQualityName(options_.evidenceShadowQuality)
+           << "\n- Weather quality: " << graphicsQualityName(options_.evidenceWeatherQuality)
+           << "\n- Fog quality: " << graphicsQualityName(options_.evidenceFogQuality)
            << "\n- Swapchain: " << stats.swapchainWidth << 'x' << stats.swapchainHeight
            << "\n- Present mode: " << renderer_.presentModeName() << "\n";
     writeTargets(report, stats);

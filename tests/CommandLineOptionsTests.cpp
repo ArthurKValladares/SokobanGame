@@ -353,6 +353,14 @@ void testPerformanceScenarios()
     CHECK(options.evidenceDebugUi && options.evidenceAnimate);
     CHECK(options.evidenceEffects == "mixed-stress");
     CHECK(options.evidenceWaterReflectionsDisabled && !options.evidenceProfilerEnabled);
+    const auto quality = parse({ "--smoke-frames", "240", "--evidence-output", "x",
+        "--evidence-weather", "off", "--evidence-shadows", "low", "--evidence-fog", "medium" });
+    CHECK(!quality.malformed && quality.evidenceWeatherQuality == sokoban::GraphicsQuality::Off);
+    CHECK(quality.evidenceShadowQuality == sokoban::GraphicsQuality::Low);
+    CHECK(quality.evidenceFogQuality == sokoban::GraphicsQuality::Medium);
+    CHECK(parse({ "--evidence-weather", "off" }).malformed);
+    CHECK(parse({ "--smoke-frames", "240", "--evidence-output", "x", "--evidence-weather", "ultra" }).malformed);
+    CHECK(parse({ "--smoke-frames", "240", "--evidence-output", "x", "--evidence-fog" }).malformed);
     for (const auto flag : { "--evidence-debug-ui", "--evidence-animate",
              "--evidence-disable-water", "--evidence-disable-water-reflections",
              "--evidence-disable-profiler" }) {

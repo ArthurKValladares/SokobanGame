@@ -2,6 +2,7 @@
 
 #include "engine/AnimationUse.hpp"
 #include "engine/GameStateJson.hpp"
+#include "engine/GraphicsPresets.hpp"
 
 #include <algorithm>
 #include <array>
@@ -107,6 +108,12 @@ struct JsonForm<SaveJson, AxisDirection> {
         }
         return std::nullopt;
     }
+};
+
+template <>
+struct JsonForm<SaveJson, GraphicsQuality> {
+    static std::string_view to(GraphicsQuality quality) { return graphicsQualityName(quality); }
+    static auto from(std::string_view name) { return graphicsQualityFromName(name); }
 };
 
 // ---- Undo history ----------------------------------------------------------
@@ -391,6 +398,20 @@ void fields(Archive& json, Field<Archive, UserSettings::Video>& video)
     json("windowWidth", video.windowWidth);
     json("windowHeight", video.windowHeight);
     json("windowMaximized", video.windowMaximized);
+    if (json.has("automaticGraphics")) {
+        json("shadowQuality", video.shadowQuality);
+        json("weatherQuality", video.weatherQuality);
+        json("fogQuality", video.fogQuality);
+        json("waterReflections", video.waterReflections);
+        json("bloom", video.bloom);
+        json("backgroundIslands", video.backgroundIslands);
+        json("powerSaving", video.powerSaving);
+        json("automaticGraphics", video.automaticGraphics);
+    } else if constexpr (Archive::reading) {
+        // Before format 46 nothing chose the graphics for the player. Settings
+        // that are still the defaults were not chosen by the player either.
+        video.automaticGraphics = sameGraphics(video, UserSettings::Video {});
+    }
     for (const int number : { video.frameRateLimit, video.antiAliasingSamples, video.renderScalePercent,
              video.customRenderScalePercent, video.uiScalePercent, video.makerUiScalePercent,
              video.windowWidth, video.windowHeight }) {

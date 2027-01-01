@@ -1,5 +1,7 @@
 #pragma once
 
+#include "engine/render/LightingConfig.hpp"
+
 #include <cstdint>
 #include <optional>
 
@@ -27,6 +29,7 @@ struct RendererSettingsSnapshot {
     // the shipping default is 4x rather than 8x.
     AntiAliasingMode antiAliasing = AntiAliasingMode::Msaa4x;
     int renderScalePercent = 100;
+    config::ShadowMapSizes shadowMaps {};
     bool wireframe = false;
     // Bumped when shader modules on disk have been replaced, so pipelines
     // are rebuilt from them without changing any other resource.
@@ -52,6 +55,7 @@ public:
 
     void requestAntiAliasing(AntiAliasingMode mode);
     void requestRenderScalePercent(int percent);
+    void requestShadowMaps(config::ShadowMapSizes sizes);
     void requestWireframe(bool enabled);
     void requestShaderReload();
 

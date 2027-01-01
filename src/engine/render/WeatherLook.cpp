@@ -489,7 +489,8 @@ WeatherUniform weatherUniform(
         .box = { ground.box.x, ground.box.y, ground.box.z - ground.box.x, ground.box.w - ground.box.y },
         .mapArea = { static_cast<float>(ground.origin.x), static_cast<float>(ground.origin.y), cells,
             static_cast<float>(frame.boardDepth) + 8.0f },
-        .timeAndAmount = { clock.time, amount, weather.clear, 0.0f },
+        .timeAndAmount = { clock.time, amount, weather.clear,
+            static_cast<float>(lighting.weather.airSteps) },
         .wind = { std::cos(radians), std::sin(radians), weather.wind, clock.gust },
         .driftAndHeights = { clock.drift.x, clock.drift.y, ground.ground, ground.water },
         .sunAndExposure = toVec4(sun.z > 0.05f ? sun : normalize(Vec3 { sun.x, sun.y, 0.05f }),
@@ -533,7 +534,9 @@ std::span<const WeatherParticleDraw> weatherParticleDraws(
     const float amount = amountOf(frame);
     const float area = (ground.box.z - ground.box.x) * (ground.box.w - ground.box.y) / ordinaryArea;
     std::size_t count = 0;
+    const auto& quality = frame.lighting.weather;
     for (const bool shadow : { true, false }) {
+        if (shadow && !quality.particleShadows) continue;
         for (std::size_t i = 0; i < look.particlesCount; ++i) {
             const WeatherParticles& particles = look.particles[i];
             if (shadow && particles.shadow <= 0.0f) continue;
@@ -542,7 +545,8 @@ std::span<const WeatherParticleDraw> weatherParticleDraws(
             const bool seed = particles.kind == WeatherParticle::DandelionSeed;
             const float wanted = particles.kind == WeatherParticle::Firefly
                 ? static_cast<float>(fireflyCount(amount))
-                : motion.count * amount * (particles.kind == WeatherParticle::DustDevil ? 1.0f : area);
+                : particles.kind == WeatherParticle::DustDevil ? motion.count * amount
+                : motion.count * amount * area * quality.particleShare;
             draws[count++] = {
                 .look = &particles,
                 .motion = &motion,

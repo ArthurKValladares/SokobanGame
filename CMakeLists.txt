@@ -745,6 +745,7 @@ add_library(sokoban_core STATIC
     src/engine/SolutionPlayback.cpp
     src/engine/SolutionStore.cpp
     src/engine/SourceWatcher.cpp
+    src/engine/GraphicsPresets.cpp
     src/engine/SettingsCoordinator.cpp
     src/engine/SettingsTypes.cpp
     src/engine/ShaderHotReload.cpp
@@ -1908,6 +1909,10 @@ if(SOKOBAN_BUILD_TESTS)
     sokoban_add_test(NAME input_router
         LIBS sokoban_ui
         SOURCES tests/InputRouterTests.cpp
+    )
+    sokoban_add_test(NAME graphics_presets
+        LIBS sokoban_core
+        SOURCES tests/GraphicsPresetsTests.cpp
     )
     sokoban_add_test(NAME settings_coordinator
         LIBS sokoban_core

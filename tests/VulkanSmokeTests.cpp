@@ -1798,12 +1798,12 @@ void exerciseRendererFrameOwnership(SDL_Window* window)
         const VkExtent2D full = renderer.renderExtent();
         const Vec2 viewport { static_cast<float>(full.width), static_cast<float>(full.height) };
         UiContext ui(font);
-        const auto draw = [&](RenderTexture texture, bool workspace = false) {
+        const auto draw = [&](RenderTexture texture, bool workspace = false, RenderFrameData frame = {}) {
             ui.beginFrame(viewport, {}, false, false);
             ui.textureImage({ {}, viewport }, texture);
             ui.endFrame();
             renderer.beginDebugUiFrame();
-            renderer.drawFrame(renderer.prepareFrame(RenderFrameData {}), ui.drawData(), workspace);
+            renderer.drawFrame(renderer.prepareFrame(std::move(frame)), ui.drawData(), workspace);
             require(!renderer.hasFatalFailure(), "Frame ownership fixture failed to draw");
         };
         RenderAssetRequirements firstRequired, secondRequired;
@@ -1857,6 +1857,28 @@ void exerciseRendererFrameOwnership(SDL_Window* window)
                 next.rgba.size() == std::size_t(scaled.width) * scaled.height * 4 &&
                 std::to_integer<uint8_t>(next.rgba[2]) > 240,
             "Capture did not switch to the newly submitted generation");
+
+        // Other shadow maps, and a frame that leaves out what may be left out.
+        // The maps of the generation before are still in flight. The first
+        // draw after a change replaces the resources, the second submits.
+        const auto drawPlain = [&] {
+            for (int i = 0; i < 3; ++i) {
+                RenderFrameData frame;
+                frame.outputTransform.bloomEnabled = false;
+                frame.lighting.shadows.enabled = false;
+                frame.lighting.shadows.pointLights = false;
+                draw(second, workspace, std::move(frame));
+            }
+        };
+        renderer.setShadowQuality(GraphicsQuality::Low);
+        drawPlain();
+        renderer.setShadowQuality(GraphicsQuality::High);
+        drawPlain();
+        draw(second, workspace);
+        require(renderer.captureRenderedFrame().rgba == next.rgba,
+            "A frame after the shadow maps were replaced differs from the one before");
+        require(vulkanDebug::validationErrorCount() == validationErrors,
+            "Replacing the shadow maps or leaving bloom and shadows out broke a Vulkan rule");
 
         const UiRect inset { viewport * 0.2f, viewport * 0.5f };
         const auto drawViewport = [&](UiRect destination, bool testPicking) {

@@ -95,6 +95,13 @@ void Application::servicePerformanceSession(uint64_t nextFrameId)
         { "fullscreen", video.fullscreen ? "true" : "false" },
         { "requested_vsync", video.vsync ? "true" : "false" },
         { "frame_rate_limit", std::to_string(video.frameRateLimit) },
+        { "power_saving", video.powerSaving ? "true" : "false" },
+        { "shadow_quality", std::string(graphicsQualityName(video.shadowQuality)) },
+        { "weather_quality", std::string(graphicsQualityName(video.weatherQuality)) },
+        { "fog_quality", std::string(graphicsQualityName(video.fogQuality)) },
+        { "water_reflections", video.waterReflections ? "true" : "false" },
+        { "bloom", video.bloom ? "true" : "false" },
+        { "background_islands", video.backgroundIslands ? "true" : "false" },
         { "analysis_budget_source", video.frameRateLimit > 0 ? "frame_rate_limit" : "60_hz_reference" },
         { "simulation", solutionRoutePlan_ ? "solution_frames_v1" : options_.routeReplay ? "route_recorded_delta_v1" : options_.evidenceOutputDirectory.empty() ? "ordinary_wall_clock"
             : options_.evidenceAnimate ? "evidence_fixed_60_hz" : "evidence_frozen" },
@@ -225,7 +232,14 @@ void Application::recordPerformanceFrame(SessionFrame frame)
         | (static_cast<uint64_t>(lighting.islandMistEnabled) << 1U)
         | (static_cast<uint64_t>(lighting.cloudLightEnabled) << 2U)
         | (static_cast<uint64_t>(lighting.windEnabled) << 3U)
-        | (static_cast<uint64_t>(lighting.ambientMotesEnabled) << 4U);
+        | (static_cast<uint64_t>(lighting.ambientMotesEnabled) << 4U)
+        // The player's quality, two bits for each level.
+        | (static_cast<uint64_t>(video.shadowQuality) << 5U)
+        | (static_cast<uint64_t>(video.weatherQuality) << 7U)
+        | (static_cast<uint64_t>(video.fogQuality) << 9U)
+        | (static_cast<uint64_t>(video.waterReflections) << 11U)
+        | (static_cast<uint64_t>(video.bloom) << 12U)
+        | (static_cast<uint64_t>(video.backgroundIslands) << 13U);
     const std::array<uint64_t, 18> context {
         static_cast<uint64_t>(static_cast<int64_t>(frame.puzzle) + 1), static_cast<uint64_t>(static_cast<int64_t>(frame.overworldScreen) + 1),
         contextKind(frame.context), stats.swapchainWidth, stats.swapchainHeight,

@@ -68,10 +68,49 @@ void testUnlimitedForegroundDoesNotBusyWaitWhenThrottled()
         std::chrono::milliseconds { 200 });
 }
 
+void testRestStartsAfterAQuietWhile()
+{
+    using namespace sokoban;
+    using namespace std::chrono_literals;
+    const std::chrono::steady_clock::time_point start {};
+    constexpr auto quiet = std::chrono::seconds(config::restingAfterSeconds);
+    RestTimer timer(start);
+    CHECK(!timer.resting(start) && !timer.resting(start + quiet - 1ms));
+    CHECK(timer.resting(start + quiet));
+    timer.pressed(start + quiet);
+    CHECK(!timer.resting(start + quiet + 1ms) && timer.resting(start + quiet + quiet));
+    // What was set in motion is seen to its end, but a patrol has none.
+    constexpr auto patient = std::chrono::seconds(config::restingInMotionAfterSeconds);
+    for (auto now = start + quiet; now < start + quiet + patient; now += 100ms) {
+        timer.moved(now);
+        CHECK(!timer.resting(now));
+    }
+    timer.moved(start + quiet + patient);
+    CHECK(timer.resting(start + quiet + patient));
+}
+
+void testDeadlinesKeepTheRate()
+{
+    using namespace sokoban;
+    using namespace std::chrono_literals;
+    const std::chrono::steady_clock::time_point start {};
+    constexpr std::chrono::nanoseconds interval = 10ms;
+    // A frame that was done early or woke late does not move the schedule.
+    CHECK(FramePacer::nextDeadline(start, start + 2ms, interval) == start + 10ms);
+    CHECK(FramePacer::nextDeadline(start, start + 13ms, interval) == start + 10ms);
+    CHECK(FramePacer::nextDeadline(start + 10ms, start + 15ms, interval) == start + 20ms);
+    // A long stall is not made up for with a burst of frames.
+    CHECK(FramePacer::nextDeadline(start, start + 500ms, interval) == start + 500ms);
+    // A schedule left from a much slower rate does not hold up a faster one.
+    CHECK(FramePacer::nextDeadline(start + 200ms, start, interval) == start + 10ms);
+}
+
 } // namespace
 
 int main()
 {
+    testRestStartsAfterAQuietWhile();
+    testDeadlinesKeepTheRate();
     testPresentationPolicyUsesOnlyRequestedSafeModes();
     testFramePacerPrioritizesLifecycleThrottles();
     testUnlimitedForegroundDoesNotBusyWaitWhenThrottled();

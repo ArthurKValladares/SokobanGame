@@ -1291,7 +1291,9 @@ private:
         frame.lighting = input_.lightingPreview
             ? settings.renderLighting(input_.lightingPreview)
             : settings.renderLighting(document.lighting, input_.moodLibrary);
-        frame.lighting.weather.board = input_.weatherPreview ? input_.weatherPreview : document.weather;
+        frame.lighting.weather = settings.renderWeather(document.weather);
+        // Whoever picks a weather has to see it, also with weather turned off.
+        if (input_.weatherPreview) frame.lighting.weather.board = input_.weatherPreview;
         applyLevelBackground(
             frame, document.levelType, document.islandBiome, backgroundIslands(), input_.manifest);
         frame.gridOverlay = settings.renderGridOverlay();

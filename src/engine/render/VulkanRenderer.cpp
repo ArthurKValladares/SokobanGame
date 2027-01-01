@@ -194,7 +194,8 @@ VulkanRenderer::VulkanRenderer(
     bool showFailureDialogs,
     bool waterCellCacheEnabled,
     std::future<RuntimeTextureCatalog> textureCatalogStartup,
-    std::future<std::unique_ptr<VulkanInstance>> instanceStartup)
+    std::future<std::unique_ptr<VulkanInstance>> instanceStartup,
+    GraphicsQuality shadowQuality)
     : window_(window)
     , assetRoot_(std::move(assetRoot))
     , catalogStartup_(textureCatalogStartup.valid()
@@ -211,6 +212,7 @@ VulkanRenderer::VulkanRenderer(
     , reconfigurationQueue_({
           .antiAliasing = antiAliasingMode,
           .renderScalePercent = renderScalePercent,
+          .shadowMaps = config::shadowMapSizesFor(shadowQuality),
           .wireframe = false,
       })
     , presentationPolicy_(presentationPolicy)
@@ -295,10 +297,6 @@ VulkanRenderer::StartupTimes VulkanRenderer::createStartupResources(
 {
     StartupTimes times;
     PhaseStopwatch stopwatch;
-    shadowPass_.create(
-        deviceContext_.memoryAllocator(),
-        deviceContext_.device(),
-        shadowFormat_);
     cloudLightMap_.create(
         deviceContext_.memoryAllocator(),
         deviceContext_.device(),
@@ -376,7 +374,6 @@ VulkanRenderer::~VulkanRenderer()
     modelResources_.destroy();
     uiResources_.destroy();
 
-    shadowPass_.destroy();
     cloudLightMap_.destroy();
     weather_.destroy();
     gpuProfiler_.destroy();
@@ -396,6 +393,10 @@ VulkanRenderer::PreparedFrame VulkanRenderer::prepareFrame(
         scratch->previewFrameData = std::move(previewFrameData);
         scratch->generation = nextPreparedFrameGeneration_++;
         scratch->groundRimBudgetFallback = false;
+        // Decided before anything looks for what the lights can see.
+        if (RenderFrameData::Lighting& lighting = scratch->frameData.lighting; !lighting.shadows.pointLights) {
+            for (RenderFrameData::PointLight& light : lighting.pointLights) light.castsShadows = false;
+        }
         prepareScenes(*scratch);
         applyGroundRimBudgetFallback(*scratch, 0);
     }
@@ -881,7 +882,7 @@ void VulkanRenderer::recordFrame(
             .gpuProfiler = gpuProfiler_,
             .occlusionQueries = occlusionQueries_,
             .swapchain = *activeResources_.swapchain,
-            .shadowPass = shadowPass_,
+            .shadowPass = *activeResources_.shadowPass,
             .cloudLightMap = cloudLightMap_,
             .weather = weather_,
             .postTargets = activeResources_.postTargets,
@@ -1140,6 +1141,11 @@ std::span<const GpuFrameSample> VulkanRenderer::completedGpuFrames() const
     return gpuProfiler_.completedFrames();
 }
 
+std::optional<double> VulkanRenderer::latestGpuFrameMilliseconds() const
+{
+    return gpuProfiler_.latestFrameMilliseconds();
+}
+
 void VulkanRenderer::clearCompletedGpuFrames()
 {
     gpuProfiler_.clearCompletedFrames();
@@ -1188,6 +1194,11 @@ const char* VulkanRenderer::physicalDeviceTypeName() const
 {
     return vulkanDeviceTypeName(
         deviceContext_.physicalDeviceProperties().deviceType);
+}
+
+bool VulkanRenderer::hasDiscreteGpu() const
+{
+    return deviceContext_.physicalDeviceProperties().deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
 }
 
 const char* VulkanRenderer::presentModeName() const
@@ -1302,6 +1313,11 @@ void VulkanRenderer::setRenderScalePercent(int percent)
     reconfigurationQueue_.requestRenderScalePercent(percent);
 }
 
+void VulkanRenderer::setShadowQuality(GraphicsQuality quality)
+{
+    reconfigurationQueue_.requestShadowMaps(config::shadowMapSizesFor(quality));
+}
+
 void VulkanRenderer::setPresentationPolicy(PresentationPolicy policy)
 {
     if (presentationPolicy_ == policy) {
@@ -1324,13 +1340,13 @@ VulkanSceneDescriptors::Resources VulkanRenderer::descriptorResources(
     };
     return {
         .shadow = {
-            .sampler = shadowPass_.sampler(),
-            .imageView = shadowPass_.imageView(),
+            .sampler = resources.shadowPass->sampler(),
+            .imageView = resources.shadowPass->imageView(),
             .imageLayout = VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL,
         },
         .pointShadows = {
-            .sampler = shadowPass_.pointSampler(),
-            .imageView = shadowPass_.pointImageView(),
+            .sampler = resources.shadowPass->pointSampler(),
+            .imageView = resources.shadowPass->pointImageView(),
             .imageLayout = VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL,
         },
         .sceneColor = {
@@ -1349,7 +1365,7 @@ VulkanSceneDescriptors::Resources VulkanRenderer::descriptorResources(
             .imageView = resources.swapchain->resolvedColorView(),
         },
         .sceneDepth = {
-            .sampler = shadowPass_.sampler(),
+            .sampler = resources.shadowPass->sampler(),
             .imageView = resources.swapchain->sampledDepthView(),
             .imageLayout = VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL,
         },
@@ -1364,7 +1380,7 @@ VulkanSceneDescriptors::Resources VulkanRenderer::descriptorResources(
         .uiCurves = { .sampler = uiResources_.curveSampler(), .imageView = uiResources_.curveImageView() },
         .cloudLight = sampled(cloudLightMap_),
         .weatherGroundDepth = {
-            .sampler = shadowPass_.sampler(),
+            .sampler = resources.shadowPass->sampler(),
             .imageView = weather_.groundDepthView(),
             .imageLayout = VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL,
         },
@@ -1433,6 +1449,14 @@ VulkanRenderer::createRenderResources(
         startupPrerequisites->get();
     }
     const auto prerequisiteWaitMicroseconds = stopwatch.lap();
+    if (activeResources_.shadowPass &&
+        activeResources_.shadowPass->sizes() == settings.shadowMaps) {
+        resources.shadowPass = activeResources_.shadowPass;
+    } else {
+        resources.shadowPass = std::make_shared<VulkanShadowPass>();
+        resources.shadowPass->create(deviceContext_.memoryAllocator(),
+            deviceContext_.device(), shadowFormat_, settings.shadowMaps);
+    }
     resources.waterCellCache = std::make_unique<VulkanWaterCellCache>();
     resources.waterCellCache->create(deviceContext_.memoryAllocator(),
         maxFramesInFlight_, waterCellCacheEnabled_ && deviceContext_.graphicsQueueComputes());
@@ -1601,6 +1625,9 @@ void VulkanRenderer::applyPendingReconfiguration()
             // createRenderResources found the active pipelines still fit.
             // Frames in flight keep using them; they are simply not retired.
             replacement.pipelines = std::move(retired.pipelines);
+        }
+        if (replacement.shadowPass != retired.shadowPass) {
+            sceneRecorder_.invalidatePointShadows();
         }
         activeResources_ = std::move(replacement);
         activeSampleCount_ = sampleCountForMode(

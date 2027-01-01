@@ -150,7 +150,8 @@ public:
         bool showFailureDialogs = true,
         bool waterCellCacheEnabled = true,
         std::future<RuntimeTextureCatalog> textureCatalogStartup = {},
-        std::future<std::unique_ptr<VulkanInstance>> instanceStartup = {});
+        std::future<std::unique_ptr<VulkanInstance>> instanceStartup = {},
+        GraphicsQuality shadowQuality = GraphicsQuality::High);
     ~VulkanRenderer();
 
     VulkanRenderer(const VulkanRenderer&) = delete;
@@ -284,6 +285,9 @@ public:
     void setGpuFrameCaptureEnabled(bool enabled);
     [[nodiscard]] std::span<const GpuFrameSample> completedGpuFrames() const;
     void clearCompletedGpuFrames();
+    // How long the GPU took for the frame it finished last. Nothing before
+    // the first, or where it cannot say.
+    [[nodiscard]] std::optional<double> latestGpuFrameMilliseconds() const;
     [[nodiscard]] uint64_t droppedGpuFrameSamples() const;
     // One explicit stop boundary: wait only for captured frame slots, then
     // collect late results. No extra synchronization occurs during capture.
@@ -297,10 +301,13 @@ public:
     [[nodiscard]] uint32_t physicalDeviceDriverVersion() const;
     [[nodiscard]] uint32_t physicalDeviceApiVersion() const;
     [[nodiscard]] const char* physicalDeviceTypeName() const;
+    [[nodiscard]] bool hasDiscreteGpu() const;
     [[nodiscard]] const char* presentModeName() const;
     void setAntiAliasingMode(AntiAliasingMode mode);
     [[nodiscard]] int renderScalePercent() const;
     void setRenderScalePercent(int percent);
+    // The size of the shadow maps. Whether shadows are drawn is the frame's.
+    void setShadowQuality(GraphicsQuality quality);
     void setPresentationPolicy(PresentationPolicy policy);
     [[nodiscard]] bool wireframeEnabled() const;
     void setWireframeEnabled(bool enabled);
@@ -410,6 +417,8 @@ private:
         // Sized by the swapchain's images. Retired after their presents finish.
         SwapchainPresentSemaphores presentSemaphores;
         VulkanPostTargets postTargets;
+        // Shared with the next generation while its size stays the same.
+        std::shared_ptr<VulkanShadowPass> shadowPass;
         std::unique_ptr<VulkanWaterCellCache> waterCellCache;
         std::unique_ptr<VulkanSceneDescriptors> sceneDescriptors;
         std::unique_ptr<VulkanPipelineFactory> pipelines;
@@ -503,7 +512,6 @@ private:
 
     VkFormat depthFormat_ = VK_FORMAT_D32_SFLOAT;
     VkFormat shadowFormat_ = VK_FORMAT_D32_SFLOAT;
-    VulkanShadowPass shadowPass_;
     VulkanColorTarget cloudLightMap_;
     VulkanWeatherResources weather_;
     VulkanThumbnailPass thumbnailPass_;

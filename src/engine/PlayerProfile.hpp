@@ -14,7 +14,7 @@
 
 namespace sokoban {
 
-inline constexpr int currentPlayerProfileFormat = 45;
+inline constexpr int currentPlayerProfileFormat = 46;
 // The oldest format the reader still migrates. Anything older is obsolete:
 // SaveStore renames it aside and the player starts fresh.
 inline constexpr int oldestReadablePlayerProfileFormat = 41;

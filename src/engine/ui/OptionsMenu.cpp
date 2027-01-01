@@ -1,6 +1,7 @@
 #include "engine/ui/OptionsMenu.hpp"
 
 #include "engine/Flow.hpp"
+#include "engine/GraphicsPresets.hpp"
 #include "engine/Localization.hpp"
 #include "engine/Lookup.hpp"
 #include "engine/render/RenderResolution.hpp"
@@ -45,6 +46,24 @@ constexpr std::array frameRateLimitChoices {
     Choice { 120, Text::fixed("120 FPS") },
     Choice { 144, Text::fixed("144 FPS") },
     Choice { 240, Text::fixed("240 FPS") },
+};
+
+constexpr std::array qualityChoices {
+    Choice { static_cast<int>(GraphicsQuality::Off), CommonText::Off },
+    Choice { static_cast<int>(GraphicsQuality::Low), ShellText::OptionsQualityLow },
+    Choice { static_cast<int>(GraphicsQuality::Medium), ShellText::OptionsQualityMedium },
+    Choice { static_cast<int>(GraphicsQuality::High), ShellText::OptionsQualityHigh },
+};
+
+// The last shows that the settings below are the player's own mix. Choosing
+// it changes nothing.
+constexpr int customPreset = static_cast<int>(graphicsPresetCount);
+constexpr std::array presetChoices {
+    Choice { static_cast<int>(GraphicsPreset::Lowest), ShellText::OptionsQualityLowest },
+    Choice { static_cast<int>(GraphicsPreset::Low), ShellText::OptionsQualityLow },
+    Choice { static_cast<int>(GraphicsPreset::Medium), ShellText::OptionsQualityMedium },
+    Choice { static_cast<int>(GraphicsPreset::High), ShellText::OptionsQualityHigh },
+    Choice { customPreset, ShellText::OptionsCustom },
 };
 
 struct DisplayMode {
@@ -104,6 +123,10 @@ std::span<const Choice> choicesOf(Row row)
 {
     switch (row) {
     case Row::Language: return languageChoices();
+    case Row::GraphicsPreset: return presetChoices;
+    case Row::ShadowQuality:
+    case Row::WeatherQuality:
+    case Row::FogQuality: return qualityChoices;
     case Row::AntiAliasing: return sampleCountChoices;
     case Row::FrameRateLimit: return frameRateLimitChoices;
     case Row::RenderScalePreset: return renderScaleChoices;
@@ -135,10 +158,30 @@ int languageOf(const UserSettings& settings)
     return 0;
 }
 
-int choiceOf(Row row, const OptionsMenuState& state, const UserSettings& settings)
+// The quality that a row chooses, or null.
+template <typename Settings>
+auto qualitySetting(Settings& settings, Row row) -> decltype(&settings.video.shadowQuality)
 {
     switch (row) {
+    case Row::ShadowQuality: return &settings.video.shadowQuality;
+    case Row::WeatherQuality: return &settings.video.weatherQuality;
+    case Row::FogQuality: return &settings.video.fogQuality;
+    default: return nullptr;
+    }
+}
+
+int presetOf(const UserSettings& settings)
+{
+    const auto preset = graphicsPresetOf(settings.video);
+    return preset ? static_cast<int>(*preset) : customPreset;
+}
+
+int choiceOf(Row row, const OptionsMenuState& state, const UserSettings& settings)
+{
+    if (const auto* quality = qualitySetting(settings, row)) return static_cast<int>(*quality);
+    switch (row) {
     case Row::Language: return languageOf(settings);
+    case Row::GraphicsPreset: return presetOf(settings);
     case Row::AntiAliasing: return settings.video.antiAliasingSamples;
     case Row::FrameRateLimit: return settings.video.frameRateLimit;
     case Row::RenderScalePreset: return settings.video.renderScalePercent;
@@ -152,7 +195,17 @@ int choiceOf(Row row, const OptionsMenuState& state, const UserSettings& setting
 void applyChoice(Row row, int value, OptionsMenuState& state, UserSettings& settings)
 {
     auto& video = settings.video;
+    if (auto* quality = qualitySetting(settings, row)) {
+        *quality = static_cast<GraphicsQuality>(
+            std::clamp(value, 0, static_cast<int>(qualityChoices.size()) - 1));
+        return;
+    }
     switch (row) {
+    case Row::GraphicsPreset:
+        if (value < 0 || value >= customPreset) break;
+        applyGraphicsPreset(video, static_cast<GraphicsPreset>(value));
+        state.customRenderScalePreview.reset();
+        break;
     case Row::Language: {
         const auto index = static_cast<std::size_t>(value - 1);
         settings.locale.language = value >= 1 && index < localization::languageCount()
@@ -204,6 +257,10 @@ auto toggleSetting(Settings& settings, Row row) -> decltype(&settings.video.vsyn
     switch (row) {
     case Row::CustomRenderScale: return &settings.video.customRenderScale;
     case Row::AmbientOcclusion: return &settings.video.ambientOcclusion;
+    case Row::WaterReflections: return &settings.video.waterReflections;
+    case Row::Bloom: return &settings.video.bloom;
+    case Row::BackgroundIslands: return &settings.video.backgroundIslands;
+    case Row::PowerSaving: return &settings.video.powerSaving;
     case Row::Vsync: return &settings.video.vsync;
     case Row::AllowTearing: return &settings.video.allowTearing;
     default: return nullptr;
@@ -343,10 +400,10 @@ private:
     void graphics()
     {
         const auto& video = settings_.video;
-        addChoice(Row::AntiAliasing, Kind::SegmentedChoice, tr(ShellText::OptionsAntiAliasing));
-        addToggle(Row::Vsync, ShellText::OptionsVsync);
-        addToggle(Row::AllowTearing, ShellText::OptionsAllowTearing);
+        addChoice(Row::GraphicsPreset, Kind::SegmentedChoice, tr(ShellText::OptionsQuality));
         addChoice(Row::FrameRateLimit, Kind::StepperChoice, tr(ShellText::OptionsFrameRateLimit));
+        addToggle(Row::PowerSaving, ShellText::OptionsPowerSaving);
+        addChoice(Row::AntiAliasing, Kind::SegmentedChoice, tr(ShellText::OptionsAntiAliasing));
         addChoice(Row::RenderScalePreset, Kind::SegmentedChoice, tr(ShellText::OptionsRenderScale));
         add({
             .id = Row::CustomRenderScale,
@@ -359,6 +416,16 @@ private:
             .toggleValue = video.customRenderScale,
             .enabled = video.customRenderScale,
         });
+        addChoice(Row::ShadowQuality, Kind::SegmentedChoice, tr(ShellText::OptionsShadows));
+        addChoice(Row::WeatherQuality, Kind::SegmentedChoice, tr(ShellText::OptionsWeather));
+        addChoice(Row::FogQuality, Kind::SegmentedChoice, tr(ShellText::OptionsFog));
+        addToggle(Row::WaterReflections, ShellText::OptionsWaterReflections);
+        addToggle(Row::Bloom, ShellText::OptionsBloom);
+        addToggle(Row::BackgroundIslands, ShellText::OptionsBackgroundIslands);
+        addToggle(Row::AmbientOcclusion, ShellText::OptionsAmbientOcclusion);
+        addSlider(Row::AmbientOcclusionStrength, ShellText::OptionsAoStrength);
+        addToggle(Row::Vsync, ShellText::OptionsVsync);
+        addToggle(Row::AllowTearing, ShellText::OptionsAllowTearing);
         add({
             .id = Row::Exposure,
             .kind = Kind::Slider,
@@ -368,8 +435,6 @@ private:
             .sliderMaximum = maximumExposureEv,
             .sliderDisplay = OptionsMenuSliderDisplay::ExposureEv,
         });
-        addToggle(Row::AmbientOcclusion, ShellText::OptionsAmbientOcclusion);
-        addSlider(Row::AmbientOcclusionStrength, ShellText::OptionsAoStrength);
         addChoice(Row::Display, Kind::StepperChoice, tr(ShellText::OptionsDisplay));
         add(backRow());
     }

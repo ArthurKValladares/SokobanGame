@@ -1,6 +1,6 @@
 # Sokoban 3D handoff
 
-Updated 2026-12-31. This file describes current operating guidance, implementation
+Updated 2027-01-01. This file describes current operating guidance, implementation
 contracts and known limitations. [README.md](README.md) covers player controls,
 authoring formats, supported commands and packaging.
 
@@ -102,6 +102,18 @@ Small helpers that several of them share: `Math.hpp` (vectors, curves, angles,
 
 ## Current validation and limitations
 
+- Graphics quality settings, power saving and a light first launch, 2027-01-01, at the
+  owner's asking, after a demo player's laptop fans went wild on the first launch. The
+  rules are under Graphics quality contracts.
+  - At High the pictures of puzzles 6 and 16 are the same as before, pixel for pixel. The
+    lower qualities were looked at on puzzles 7 and 16 and in the overworld. The owner has
+    not judged them yet.
+  - `ctest --preset dev` and `dev-fast`: only `sunken_object_shorelines` fails, as before.
+    Validation reported nothing while shadow maps were replaced with bloom and shadows off.
+    The demo's 56 levels were solved in the packaged game.
+  - At rest the game drew an exact 30 frames a second, and a key put into SDL's queue was
+    handled within 3 ms. Not tried: a computer with an integrated GPU only, a gamepad, and
+    the preset values on anything but the owner's laptop.
 - Demo performance, 2026-12-31. In a Release replay of Clear the Row and
   The Raft (three measured runs per build, alternating order, 2880 × 1800
   with 4× MSAA on a laptop RTX 4060), the median GPU frame on The Raft fell
@@ -2059,10 +2071,14 @@ and the required real-device checks are recorded.
   may request snapshots through the documented synchronized boundary. Flush and
   channel replacement return revisions and a typed durable/retryable outcome;
   an empty queue is not evidence that bytes reached storage.
-- The player profile writer uses format 45, which adds the ground paint brush's bindings.
+- The player profile writer uses format 46, which adds the quality settings of
+  **Graphics quality contracts** and `settings.video.automaticGraphics`. An older profile
+  reads as the game at its best, as it was. If its graphics are still the old defaults
+  nobody chose them, so `automaticGraphics` is true and the next launch may lower them.
+  Format 45 added the ground paint brush's bindings.
   Every action needs a binding, so an older profile is given the default ones as it is read.
   Format 44 added `settings.video.makerUiScalePercent`; profiles without that key inherit
-  their saved UI scale. The reader accepts formats 41–44, including format 41 puzzle progress and checkpoints and format 43's `settings.locale`.
+  their saved UI scale. The reader accepts formats 41–45, including format 41 puzzle progress and checkpoints and format 43's `settings.locale`.
   Bump `currentPlayerProfileFormat`
   when the document shape or meaning changes. `SaveStore` renames files older than `oldestReadablePlayerProfileFormat` (41)
   to `.obsolete-format-<N>-<stamp>`.
@@ -4245,6 +4261,54 @@ local edits to the bundled campaign under the save directory.
 - `sokoban_core` must remain Vulkan-free. Shared arithmetic belongs in an
   SDK-independent header; `tools/check_core_is_vulkan_free.sh` enforces the
   boundary in CI.
+
+### Graphics quality contracts
+
+- `GraphicsQuality` is Off, Low, Medium or High, and High is the game as authored: its
+  frames are the ones of a build without the settings. The player's settings are in
+  `UserSettings::Video`, the presets that set them together in `GraphicsPresets.cpp`. A
+  profile stores the values only. The preset the menu shows is the one they match, or
+  Custom. A new setting the GPU feels goes into the preset table, `graphicsPresetOf` and
+  `sameGraphics`.
+- Quality never changes an authored value. `PresentationSettings::quality` holds it beside
+  them, and `renderLighting`, `renderWeather`, `renderWater` and `renderOutputTransform`
+  apply it on the way to a frame. The fog of war stays at every quality, since it is part
+  of the overworld's rules, and so do the lights of fireflies.
+
+  | | Low | Medium | High |
+  | --- | --- | --- | --- |
+  | Shadow maps, sun and point light | 1024, 64 | 1536, 256 | 2048, 512 |
+  | Shadows of point lights | no | yes | yes |
+  | Weather: steps through the air, share of the particles | 12, 0.5 | 20, 0.75 | 30, 1 |
+  | Shadows of weather particles | no | yes | yes |
+  | Fog: share of the steps | 0.4 | 0.7 | 1 |
+
+  Off leaves the pass out. The Maker's weather panel still previews a weather that is off.
+- Shadow maps are made anew when their size changes, as a part of `RenderResourceSet`, so
+  a frame in flight keeps the ones it was recorded with. The bloom target is not written
+  while bloom is off: `tonemap.frag.glsl` must not read it then.
+- On a first launch (`Application::chooseGraphics`) a computer without a discrete GPU
+  starts at Low, a laptop or a screen of more than 2560 by 1440 at Medium and the others
+  at High, all limited to 60 frames a second, the first two with power saving. The renderer is made with the choice, so
+  nothing is built twice. `GraphicsTuner` then watches the GPU for about three minutes
+  and goes one preset down when a typical frame takes more than 80% of its time for four
+  windows of 90 frames in a row, but not below Low, which still has weather and shadows. It never
+  goes up, and does not count frames drawn at rest, when the GPU lowers its clock. Any change of the player's to what the GPU feels ends this for good
+  (`SettingsCoordinator::applyUserSettings`), as does the end of the watch.
+  Smoke, evidence, performance, route, board and solution runs never choose, and never
+  rest (`ApplicationOptions::ordinaryPlay`).
+- The reason: without a limit the title screen, which draws a level, kept a laptop's RTX
+  4060 at 100%, 37 to 57 W and 86 to 89 °C from the first launch on, at 2880 by 1800 with
+  4x MSAA. The processor was idle.
+- With power saving on the game draws 30 frames a second once nothing was pressed and no
+  action ran for three seconds, on the title screen too, and after ten seconds on a board
+  where a patrol or a belt never stops (`RestTimer`, `Application::restBetweenFrames`). Input ends the wait at once. It matters more than the presets: on
+  that laptop Medium and Low both took about 37 W at 60 frames a second, since the GPU
+  only chose another clock, and 22 W at 30.
+- `FramePacer` waits for the next time of a schedule, not for a time after the last frame,
+  so waking late once does not lower the rate.
+- Evidence runs ignore the profile's quality and use High. `--evidence-shadows`,
+  `--evidence-weather` and `--evidence-fog` take `off`, `low`, `medium` or `high`.
 
 ### Ground body contracts
 

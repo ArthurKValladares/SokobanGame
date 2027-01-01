@@ -1,5 +1,7 @@
 #pragma once
 
+#include "engine/UserSettingsConfig.hpp"
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -30,7 +32,7 @@ enum class FramePacingActivity : uint8_t {
 // Keeps the foreground cap player-configurable while avoiding unnecessary
 // rendering work in states where the game cannot be interacted with. Lifecycle
 // updates are lock-free because SDL event watches may run off the main thread;
-// beginFrame()/pace() remain main-thread-only.
+// pace() remains main-thread-only.
 class FramePacer {
 public:
     static constexpr int unfocusedFrameRateLimit = 20;
@@ -94,15 +96,30 @@ public:
             : std::chrono::nanoseconds { 1'000'000'000LL / framesPerSecond };
     }
 
-    void beginFrame() noexcept { frameStart_ = Clock::now(); }
-
-    void pace() const
+    void pace()
     {
         const std::chrono::nanoseconds interval = targetInterval(
             activity(), frameRateLimit());
-        if (interval != std::chrono::nanoseconds::zero()) {
-            std::this_thread::sleep_until(frameStart_ + interval);
+        const auto now = Clock::now();
+        if (interval == std::chrono::nanoseconds::zero()) {
+            deadline_ = now;
+            return;
         }
+        deadline_ = nextDeadline(deadline_, now, interval);
+        if (deadline_ > now) std::this_thread::sleep_until(deadline_);
+    }
+
+    // When the next frame may start. Each deadline follows the one before it
+    // and not the frame, so that a late wake-up or a wait for the display is
+    // made up for and the limit is the rate that comes out. More than one
+    // whole interval behind, the schedule starts afresh.
+    [[nodiscard]] static std::chrono::steady_clock::time_point nextDeadline(
+        std::chrono::steady_clock::time_point previous,
+        std::chrono::steady_clock::time_point now,
+        std::chrono::nanoseconds interval) noexcept
+    {
+        const auto next = previous + interval;
+        return next + interval < now ? now : std::min(next, now + interval);
     }
 
 private:
@@ -110,7 +127,30 @@ private:
 
     std::atomic<std::uint64_t> suspensions_ { 0 };
     std::atomic<int> frameRateLimit_ { 0 };
-    Clock::time_point frameStart_ = Clock::now();
+    Clock::time_point deadline_ = Clock::now();
+};
+
+// When the player has stopped, and so has what they set in motion: then
+// little is lost by drawing less often. See config::restingFrameRateLimit.
+class RestTimer {
+public:
+    using Clock = std::chrono::steady_clock;
+
+    explicit RestTimer(Clock::time_point now = Clock::now()) noexcept : pressed_(now), moved_(now) { }
+
+    void pressed(Clock::time_point now) noexcept { pressed_ = now; }
+    void moved(Clock::time_point now) noexcept { moved_ = now; }
+    [[nodiscard]] bool resting(Clock::time_point now) const noexcept
+    {
+        constexpr auto still = std::chrono::seconds(config::restingAfterSeconds);
+        return now - pressed_ >= still &&
+            (now - moved_ >= still ||
+                now - pressed_ >= std::chrono::seconds(config::restingInMotionAfterSeconds));
+    }
+
+private:
+    Clock::time_point pressed_;
+    Clock::time_point moved_;
 };
 
 // Main-thread simulation timing policy with thread-safe lifecycle updates.

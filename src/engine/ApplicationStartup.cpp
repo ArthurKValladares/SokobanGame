@@ -2,6 +2,7 @@
 
 #include "engine/ApplicationBoardPictures.hpp"
 #include "engine/DemoMode.hpp"
+#include "engine/GraphicsPresets.hpp"
 #include "engine/Log.hpp"
 #include "engine/PerformanceFixtures.hpp"
 #include "engine/Profiler.hpp"
@@ -235,8 +236,23 @@ AssetLoadingBudget assetLoadingBudgetFor(const ApplicationOptions& options)
     return budget;
 }
 
+// What the first launch goes by. The GPU is known only once the renderer is
+// there, and until then it is taken for a card of its own.
+GraphicsHardware graphicsHardware(SDL_Window* window, bool integratedGpu)
+{
+    GraphicsHardware hardware { .integratedGpu = integratedGpu };
+    const SDL_PowerState power = SDL_GetPowerInfo(nullptr, nullptr);
+    hardware.laptop = power == SDL_POWERSTATE_ON_BATTERY || power == SDL_POWERSTATE_CHARGING ||
+        power == SDL_POWERSTATE_CHARGED;
+    if (const SDL_DisplayMode* mode = SDL_GetDesktopDisplayMode(SDL_GetDisplayForWindow(window))) {
+        const double pixels = static_cast<double>(mode->w) * mode->h * mode->pixel_density * mode->pixel_density;
+        hardware.screenPixels = static_cast<std::uint64_t>(pixels);
+    }
+    return hardware;
+}
+
 bool configureStartupWindow(
-    Window& window, PlayerProfile& profile, bool smokeRun)
+    Window& window, PlayerProfile& profile, const ApplicationOptions& options, bool& graphicsChosen)
 {
     checkStartupClose(window);
     // Apply the persisted mode before Vulkan creates its surface and
@@ -247,9 +263,12 @@ bool configureStartupWindow(
     // Automated renders need only the window's initial surface and extent.
     // Xvfb has no window manager to acknowledge fullscreen/maximize requests,
     // so keep the constructor's windowed mode for smoke and evidence runs.
-    if (smokeRun) {
+    if (options.smokeFrames != 0 || options.checkSolutions) {
         return true;
     }
+    // Here, so that the renderer starts with the settings it will keep.
+    graphicsChosen = options.ordinaryPlay() &&
+        chooseFirstGraphics(profile.settings.video, graphicsHardware(window.nativeHandle(), false));
     const UserSettings::Video& video = profile.settings.video;
     if (video.fullscreen) {
         window.setFullscreen(true);
@@ -284,6 +303,12 @@ int startupRenderScale(const ApplicationOptions& options, const UserSettings::Vi
 {
     return options.evidenceOutputDirectory.empty()
         ? video.effectiveRenderScalePercent() : options.evidenceRenderScalePercent;
+}
+
+GraphicsQuality startupShadowQuality(
+    const ApplicationOptions& options, const UserSettings::Video& video)
+{
+    return options.evidenceOutputDirectory.empty() ? video.shadowQuality : options.evidenceShadowQuality;
 }
 
 bool SDLCALL simulationTimingEventWatch(void* userdata, SDL_Event* event)
@@ -352,7 +377,7 @@ Application::Application(ApplicationOptions options)
           // beside those.
           [this] { vulkanInstanceStartup_ = startVulkanInstance(); })
     , startupWindowConfigured_(
-          configureStartupWindow(window_, playerProfile_, options_.smokeFrames != 0 || options_.checkSolutions))
+          configureStartupWindow(window_, playerProfile_, options_, firstGraphicsChosen_))
     , assetRoot_(
           joinAssetStartup(window_, "content-wait", contentRootStartup_))
     , assetManifest_(
@@ -381,7 +406,8 @@ Application::Application(ApplicationOptions options)
           options_.showFailureDialogs,
           options_.waterCellCacheEnabled,
           std::move(textureCatalogStartup_),
-          std::move(vulkanInstanceStartup_))
+          std::move(vulkanInstanceStartup_),
+          startupShadowQuality(options_, playerProfile_.settings.video))
     , ui_(uiFont_)
     , audioSystem_(audioStartup_.get())
     , mirrorSwapParticleEffect_(
@@ -416,6 +442,7 @@ Application::Application(ApplicationOptions options)
         << saveSlots_.progressStatus();
     loadFirstCampaign();
     startDemo();
+    chooseGraphics();
     SettingsEffects initialSettings = settingsCoordinator_.initialize();
     // The window was configured before renderer construction so Vulkan saw
     // the final startup extent. Reapplying it here would synchronize the OS
@@ -547,6 +574,11 @@ void Application::applyDiagnosticOptions()
             startupPresentation(options_, playerProfile_.settings.video));
         presentationSettings_.lighting.ambientOcclusionEnabled =
             options_.evidenceAmbientOcclusionEnabled;
+        presentationSettings_.quality = {
+            .shadows = options_.evidenceShadowQuality,
+            .weather = options_.evidenceWeatherQuality,
+            .fog = options_.evidenceFogQuality,
+        };
         if (options_.evidenceWaterEnabled) {
             presentationSettings_.water =
                 RenderFrameData::defaultWaterRendering();
@@ -561,6 +593,66 @@ void Application::applyDiagnosticOptions()
     geometry.groundChunks = options_.groundChunksEnabled;
     geometry.groundChunkMeshoptimizer = options_.groundChunkMeshoptimizerEnabled;
     presentationSettings_.normalize();
+}
+
+// The first launch again, now that the GPU is known. Until the settings settle
+// the game goes on watching how the GPU copes with them.
+void Application::chooseGraphics()
+{
+    auto& video = playerProfile_.settings.video;
+    if (!options_.ordinaryPlay() || !video.automaticGraphics) return;
+    if (firstGraphicsChosen_) {
+        const GraphicsHardware hardware = graphicsHardware(window_.nativeHandle(), !renderer_.hasDiscreteGpu());
+        if (hardware.integratedGpu) {
+            applyGraphicsPreset(video, suggestedGraphicsPreset(hardware));
+            video.powerSaving = true;
+            renderer_.setAntiAliasingMode(antiAliasingModeForSamples(video.antiAliasingSamples));
+            renderer_.setRenderScalePercent(video.effectiveRenderScalePercent());
+            renderer_.setShadowQuality(video.shadowQuality);
+        }
+        log::info(log::Category::Application)
+            << "First launch graphics: preset " << static_cast<int>(suggestedGraphicsPreset(hardware))
+            << ", integrated-gpu=" << hardware.integratedGpu << " laptop=" << hardware.laptop
+            << " screen-pixels=" << hardware.screenPixels << " power-saving=" << video.powerSaving;
+        persistSettings(false);
+    }
+    graphicsTuner_.start();
+}
+
+void Application::tuneGraphics()
+{
+    if (!graphicsTuner_.watching()) return;
+    const auto& video = settingsCoordinator_.userSettings().video;
+    if (!video.automaticGraphics || video.frameRateLimit <= 0) {
+        graphicsTuner_.stop();
+        return;
+    }
+    const auto loading = renderer_.assetLoadingStats();
+    // A GPU that is given less to do lowers its clock, and then a frame takes
+    // it longer than it has to.
+    if (framePacer_.activity() != FramePacingActivity::Focused || resting() ||
+        loading.pendingModels + loading.pendingTextures + loading.pendingAnimations != 0) {
+        graphicsTuner_.disturb();
+        return;
+    }
+    const auto gpu = renderer_.latestGpuFrameMilliseconds();
+    if (!gpu) return;
+    const GraphicsTuner::Advice advice = graphicsTuner_.observe(*gpu, 1000.0 / video.frameRateLimit);
+    if (advice == GraphicsTuner::Advice::None) return;
+    UserSettings::Video next = video;
+    const auto preset = graphicsPresetOf(next);
+    bool finished = advice == GraphicsTuner::Advice::Finished;
+    if (!finished && preset && *preset > GraphicsTuner::lowest) {
+        const auto lower = static_cast<GraphicsPreset>(static_cast<int>(*preset) - 1);
+        applyGraphicsPreset(next, lower);
+        log::info(log::Category::Application)
+            << "The GPU needed " << *gpu << " ms for a frame; graphics lowered to preset "
+            << static_cast<int>(lower);
+    } else {
+        finished = true;
+    }
+    if (finished) graphicsTuner_.stop();
+    applySettingsEffects(settingsCoordinator_.applyAutomaticGraphics(next, finished));
 }
 
 void Application::startHeroSkeletons()

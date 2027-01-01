@@ -157,3 +157,17 @@ SOKOBAN_TEXT(DemoOpinionPlaceholder, "Anything you liked, disliked, or got stuck
 SOKOBAN_TEXT(DemoNextLevel, "Next Level")
 SOKOBAN_TEXT(DemoAllLevels, "All Levels")
 SOKOBAN_TEXT(DemoDone, "Done")
+
+// Graphics quality.
+SOKOBAN_TEXT(OptionsQuality, "Graphics quality")
+SOKOBAN_TEXT(OptionsQualityLowest, "Lowest")
+SOKOBAN_TEXT(OptionsQualityLow, "Low")
+SOKOBAN_TEXT(OptionsQualityMedium, "Medium")
+SOKOBAN_TEXT(OptionsQualityHigh, "High")
+SOKOBAN_TEXT(OptionsShadows, "Shadows")
+SOKOBAN_TEXT(OptionsWeather, "Weather")
+SOKOBAN_TEXT(OptionsFog, "Fog and mist")
+SOKOBAN_TEXT(OptionsWaterReflections, "Water reflections")
+SOKOBAN_TEXT(OptionsBloom, "Glow (bloom)")
+SOKOBAN_TEXT(OptionsBackgroundIslands, "Background islands")
+SOKOBAN_TEXT(OptionsPowerSaving, "Save power while idle")

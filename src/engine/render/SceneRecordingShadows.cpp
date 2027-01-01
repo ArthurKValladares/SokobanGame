@@ -71,7 +71,11 @@ void SceneRecordingSession::recordShadowMaps(const SceneInput& scene)
 void SceneRecordingSession::recordSunShadowMap(const SceneInput& scene)
 {
     shadowPass_.begin(commandBuffer_, stats_);
-    drawShadowCasters(scene, scene.prepared.shadowLayout, config::shadowMapSize);
+    // Weather and mist read the map whatever the setting. Cleared, it has
+    // everything in the sun.
+    if (scene.frameData.lighting.shadows.enabled) {
+        drawShadowCasters(scene, scene.prepared.shadowLayout, shadowPass_.sizes().sun);
+    }
     shadowPass_.end(commandBuffer_, stats_);
 }
 
@@ -205,7 +209,7 @@ void SceneRecordingSession::drawPointShadowFace(
     };
     shadowPass_.beginPointFace(
         commandBuffer_, static_cast<uint32_t>(lightIndex), cubeFace, stats_);
-    beginShadowMap(config::pointShadowMapSize);
+    beginShadowMap(shadowPass_.sizes().point);
     // passData[0].x tells shadow.vert.glsl where the corners come from.
     if (firstCasterInstance) {
         pushConstants(GpuDrawInstance {

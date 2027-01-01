@@ -219,14 +219,23 @@ or Alt while pressing the key during capture. When several bindings on one key
 match the held modifiers, only the one needing the most modifiers fires, so in
 the editors `Ctrl+S` does not also move down.
 
+Options > Graphics has a **Graphics quality** preset (Lowest, Low, Medium or High) and, under it,
+a setting for each thing that costs the graphics card much: the frame rate limit,
+anti-aliasing, render scale, shadows, weather and fog (each Off, Low, Medium or High),
+water reflections, bloom, background islands and ambient occlusion. A mix of your own
+shows as Custom. **Save power while idle** draws 30 frames a second while you press nothing
+for a few seconds, which keeps a laptop cooler and quieter; laptops start with it on. On the first launch the game picks a preset that suits the computer
+and limits itself to 60 frames a second, and for the first minutes it goes one preset
+lower if the graphics card has too little rest. It stops as soon as you change a graphics setting.
+
 The ImGui workspace's top row provides a persistent 0x-10x Simulation Speed
 slider. Ctrl-clicking the slider accepts an arbitrary non-negative
 value, including values above 10x. Rendering and editor input stay at normal
 speed while gameplay, animation, transitions, timers, and particle effects
 advance from the same scaled simulation clock.
 
-Profile format 45 stores settings, including the chosen language and Maker UI scale,
-per-puzzle progress and checkpoints. Formats 41–44 migrate on load. Older versions are renamed to `<name>.obsolete-format-<N>-<stamp>`
+Profile format 46 stores settings, including the chosen language and Maker UI scale,
+per-puzzle progress and checkpoints. Formats 41–45 migrate on load. Older versions are renamed to `<name>.obsolete-format-<N>-<stamp>`
 in the save directory and the game starts fresh.
 
 Keyboard and Controller tabs show and remap their

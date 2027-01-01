@@ -359,6 +359,8 @@ struct RenderFrameData {
             bool enabled = false;
             float opacity = 0.0f;
             float bias = 0.0f;
+            // Whether the point lights that ask for shadows get them.
+            bool pointLights = true;
         };
 
         struct AmbientOcclusion {
@@ -473,6 +475,11 @@ struct RenderFrameData {
             float strength = 1.0f;
             // Whether the view travels over a larger world as it plays.
             bool roaming = false;
+            // The player's quality: steps along a ray of the air, the share
+            // of the particles drawn, and whether those have shadows.
+            uint32_t airSteps = 30;
+            float particleShare = 1.0f;
+            bool particleShadows = true;
         };
 
         struct Stylization {
@@ -495,6 +502,9 @@ struct RenderFrameData {
         Atmosphere atmosphere {};
         // Strength of the low volumetric layer over the board, from clear to dense.
         float groundFog = 0.0f;
+        // The share of the samples the air, mist and ground fog are marched
+        // in. Fewer are coarser, not thinner.
+        float fogDetail = 1.0f;
         Vec3 groundFogColor = atmosphere.color;
         IslandMist islandMist {};
         CloudLight cloudLight {};

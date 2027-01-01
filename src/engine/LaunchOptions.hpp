@@ -45,6 +45,10 @@ struct LaunchOptions {
     // product default unless the run explicitly selects another supported
     // sample count.
     int evidenceAntiAliasingSamples = config::antiAliasingSamples;
+    // The player's quality settings, for the same reason.
+    GraphicsQuality evidenceShadowQuality = config::shadowQuality;
+    GraphicsQuality evidenceWeatherQuality = config::weatherQuality;
+    GraphicsQuality evidenceFogQuality = config::fogQuality;
     // Uses the product's non-vsync policy for an evidence A/B run. The actual
     // selected mode is still hardware-dependent and is written to the report.
     bool evidenceVsyncEnabled = true;

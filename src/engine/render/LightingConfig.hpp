@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/GraphicsQuality.hpp"
 #include "engine/Math.hpp"
 
 #include <cstdint>
@@ -74,6 +75,25 @@ inline constexpr float maximumShadowBias = 0.05f;
 inline constexpr float shadowMapPadding = 1.0f;
 inline constexpr uint32_t shadowMapSize = 2048;
 inline constexpr uint32_t pointShadowMapSize = 512;
+
+// The two sizes at the player's shadow quality. Without shadows the maps are
+// still bound and cleared, so the smallest do.
+struct ShadowMapSizes {
+    uint32_t sun = shadowMapSize;
+    uint32_t point = pointShadowMapSize;
+
+    bool operator==(const ShadowMapSizes&) const = default;
+};
+[[nodiscard]] constexpr ShadowMapSizes shadowMapSizesFor(GraphicsQuality quality)
+{
+    switch (quality) {
+    case GraphicsQuality::High: break;
+    case GraphicsQuality::Medium: return { .sun = 1536, .point = 256 };
+    case GraphicsQuality::Low:
+    case GraphicsQuality::Off: return { .sun = 1024, .point = 64 };
+    }
+    return {};
+}
 inline constexpr float pointShadowNearPlane = 0.05f;
 
 } // namespace sokoban::config

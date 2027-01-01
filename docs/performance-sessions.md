@@ -56,6 +56,9 @@ from per-frame workload counters.
 In context events, `pacing_activity` is 0 for focused, 1 for unfocused, 2 for
 minimized and 3 for backgrounded. `lighting_feature_mask` bits 0 through 4 mean
 ambient occlusion, island mist, cloud light, wind and ambient motes respectively.
+Bits 5 and 6 hold the shadow quality, 7 and 8 the weather quality and 9 and 10 the fog
+quality (0 off, 1 low, 2 medium, 3 high). Bits 11 through 13 mean water reflections, bloom
+and background islands.
 
 ## Timing interpretation
 

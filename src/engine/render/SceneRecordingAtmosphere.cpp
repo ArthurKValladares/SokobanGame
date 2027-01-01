@@ -34,6 +34,13 @@ constexpr float unusedMaxDistance = 1.0f;
         frame.boardWidth > 0 && frame.boardHeight > 0;
 }
 
+// What is left of a medium's samples at the player's fog quality.
+[[nodiscard]] uint32_t fogSamples(const RenderFrameData& frame, uint32_t full)
+{
+    const float share = std::clamp(frame.lighting.fogDetail, 0.0f, 1.0f);
+    return std::max(1U, static_cast<uint32_t>(static_cast<float>(full) * share + 0.5f));
+}
+
 [[nodiscard]] constexpr Vec3 positive(Vec3 value) { return maxComponents(value, {}); }
 
 // The part of the reduced target that an area of the view is marched in.
@@ -213,7 +220,7 @@ void SceneRecordingSession::recordAtmosphere(const SceneInput& scene, bool keepM
         const GpuPhase phase(*this, VulkanGpuPhase::AtmosphereGlobal);
         recordAtmosphereMedium(view, {
             .air = lighting.atmosphere,
-            .sampleCount = config::atmosphereSampleCount,
+            .sampleCount = fogSamples(frame, config::atmosphereSampleCount),
         });
     }
     const bool mist = islandMistReadsDepth(frame);
@@ -275,7 +282,7 @@ SceneRecordingSession::AtmosphereMedium SceneRecordingSession::islandMist(
             .scatteringStrength = mist.scatteringStrength,
             .anisotropy = mist.anisotropy,
         },
-        .sampleCount = mist.sampleCount,
+        .sampleCount = fogSamples(frame, mist.sampleCount),
         // A negative reveal radius is the default: nothing is cleared.
         .volume = FogVolume { .minimum = bounds.minimum, .maximum = bounds.maximum },
         .edgeFadeDistance = mist.reach,
@@ -311,7 +318,7 @@ SceneRecordingSession::AtmosphereMedium SceneRecordingSession::groundFogBank(
             .scatteringStrength = 0.72f,
             .anisotropy = 0.12f,
         },
-        .sampleCount = 20,
+        .sampleCount = fogSamples(frame, 20),
         .volume = FogVolume {
             .minimum = { board.minimum.x - reach, board.minimum.y - reach, base - 4.0f },
             .maximum = { board.maximum.x + reach, board.maximum.y + reach, base + 3.5f },

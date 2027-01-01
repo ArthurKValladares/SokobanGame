@@ -2,6 +2,7 @@
 #include "ScopedTestDirectory.hpp"
 #include "TestHarness.hpp"
 
+#include "engine/GraphicsPresets.hpp"
 #include "engine/ActionFeedbackEffects.hpp"
 #include "engine/AnimationCatalog.hpp"
 #include "engine/BeamEffects.hpp"
@@ -1026,6 +1027,21 @@ void testInputFrameAllocations()
     }
 }
 
+void testGraphicsTunerAllocations()
+{
+    using namespace sokoban;
+    GraphicsTuner tuner;
+    tuner.start();
+    UserSettings::Video video;
+    applyGraphicsPreset(video, GraphicsPreset::Medium);
+    checkNoFrameAllocations("graphics_tuner", [&] {
+        for (std::size_t i = 0; i < GraphicsTuner::windowFrames; ++i) {
+            CHECK(tuner.observe(5.0, 1000.0 / 60.0) == GraphicsTuner::Advice::None);
+        }
+        CHECK(graphicsPresetOf(video) == GraphicsPreset::Medium);
+    });
+}
+
 void testMenuFrameAllocations()
 {
     using namespace sokoban;
@@ -1470,6 +1486,7 @@ int main()
     testOverworldFrameAllocations();
     testWeatherFrameAllocations();
     testInputFrameAllocations();
+    testGraphicsTunerAllocations();
     testMenuFrameAllocations();
     testProfilerFrameAllocations();
     if (failures == 0) {

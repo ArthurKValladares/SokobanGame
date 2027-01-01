@@ -39,6 +39,8 @@
 #include "engine/PlayerProfile.hpp"
 #include "engine/RenderFrameBuilder.hpp"
 #include "engine/SettingsCoordinator.hpp"
+#include "engine/GraphicsPresets.hpp"
+#include "engine/Stopwatch.hpp"
 #include "engine/Time.hpp"
 #include "engine/Window.hpp"
 #include "engine/render/VulkanRenderer.hpp"
@@ -99,6 +101,15 @@ struct ApplicationOptions : LaunchOptions {
     std::vector<std::string> launchArguments;
     std::shared_ptr<const GameplayRoute> routeReplay;
     std::optional<UserSettings> solutionRouteSettings;
+
+    // Somebody plays. A run that measures, compares or checks has to draw what
+    // it was told to, as often as it was told to.
+    [[nodiscard]] bool ordinaryPlay() const
+    {
+        return smokeFrames == 0 && evidenceOutputDirectory.empty() && performanceSessionDirectory.empty() &&
+            recordRoute.empty() && replayRoute.empty() && solutionRoute.empty() && boardFile.empty() &&
+            !checkSolutions;
+    }
 };
 
 struct ApplicationTimingEventWatchState {
@@ -185,6 +196,10 @@ private:
     // --- ApplicationStartup.cpp
     void loadFirstCampaign();
     void applyDiagnosticOptions();
+    void chooseGraphics();
+    void tuneGraphics();
+    [[nodiscard]] bool resting() const;
+    void restBetweenFrames();
     void startHeroSkeletons();
     void pollHeroSkeletons();
     void launch();
@@ -503,6 +518,8 @@ private:
     // abandoned launch joins it after the window has shut SDL down.
     std::future<std::unique_ptr<VulkanInstance>> vulkanInstanceStartup_;
     Window window_;
+    // Whether this launch picked the graphics. Set by the line after it.
+    bool firstGraphicsChosen_ = false;
     // Initialization barrier: applies the profile's window mode before the
     // renderer member constructs its first swapchain.
     bool startupWindowConfigured_ = false;
@@ -561,6 +578,9 @@ private:
     SimulationTiming simulationTiming_;
     FrameTimer frameTimer_;
     FramePacer framePacer_;
+    GraphicsTuner graphicsTuner_;
+    RestTimer restTimer_;
+    SteadyTime restDeadline_ {};
     ApplicationTimingEventWatchState timingEventWatchState_ {
         &simulationTiming_, &framePacer_ };
     PresentationSettings presentationSettings_;

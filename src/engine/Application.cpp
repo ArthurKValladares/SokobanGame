@@ -19,7 +19,9 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <string>
+#include <thread>
 #include <utility>
 
 namespace sokoban {
@@ -70,7 +72,6 @@ bool Application::run()
         }
         CpuProfiler::instance().beginFrame(frame.number);
         allocationTracker::beginFrame(frame.number);
-        framePacer_.beginFrame();
         const bool rendered = renderLoopFrame(frame);
         // Publish CPU work before deliberate pacing and evidence readback.
         // The application telemetry also includes the profiler's processing.
@@ -112,7 +113,9 @@ bool Application::run()
                 running_ = false;
             }
             const auto pacingStart = std::chrono::steady_clock::now();
+            tuneGraphics();
             framePacer_.pace();
+            restBetweenFrames();
             pacing = elapsedMilliseconds(pacingStart);
             applicationPacingTelemetry_.record(pacing);
             if (session) {
@@ -268,11 +271,72 @@ bool Application::routeLoopInput(LoopFrame& frame)
     return routeFailure_.empty();
 }
 
+namespace {
+
+// A stick at rest still trembles, and that is nobody's doing.
+bool isPlayerInput(const SDL_Event& event)
+{
+    constexpr int leaning = 8000;
+    switch (event.type) {
+    case SDL_EVENT_KEY_DOWN:
+    case SDL_EVENT_KEY_UP:
+    case SDL_EVENT_TEXT_INPUT:
+    case SDL_EVENT_TEXT_EDITING:
+    case SDL_EVENT_MOUSE_MOTION:
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+    case SDL_EVENT_MOUSE_WHEEL:
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+    case SDL_EVENT_GAMEPAD_BUTTON_UP:
+    case SDL_EVENT_FINGER_DOWN:
+    case SDL_EVENT_FINGER_UP:
+    case SDL_EVENT_FINGER_MOTION: return true;
+    case SDL_EVENT_GAMEPAD_AXIS_MOTION: return event.gaxis.value > leaning || event.gaxis.value < -leaning;
+    default: return false;
+    }
+}
+
+} // namespace
+
+// Whether the player has stopped for a while, with power saving on. The world
+// goes on, at a lower frame rate.
+bool Application::resting() const
+{
+    return settingsCoordinator_.userSettings().video.powerSaving && options_.ordinaryPlay() &&
+        !performanceSession_.active() && framePacer_.activity() == FramePacingActivity::Focused &&
+        restTimer_.resting(std::chrono::steady_clock::now());
+}
+
+// Waits on after the frame rate limit did, until the next frame is due or
+// something is pressed, so that the first press is as quick as any other.
+void Application::restBetweenFrames()
+{
+    const auto* playtest = maker_.playtest();
+    const bool moving = !shellMenuOpen() && (played_.session.moving() || worldTransition_.active() ||
+        (playtest && (playtest->board.session.moving() ||
+            (playtest->puzzle && playtest->puzzle->board.session.moving()))));
+    if (moving) restTimer_.moved(std::chrono::steady_clock::now());
+    if (!resting()) return;
+    constexpr auto slice = std::chrono::milliseconds(4);
+    restDeadline_ = FramePacer::nextDeadline(restDeadline_, std::chrono::steady_clock::now(),
+        std::chrono::nanoseconds(1'000'000'000LL / config::restingFrameRateLimit));
+    const SteadyTime due = restDeadline_;
+    for (SteadyTime now = std::chrono::steady_clock::now(); now < due; now = std::chrono::steady_clock::now()) {
+        std::this_thread::sleep_until(std::min(due, now + slice));
+        SDL_PumpEvents();
+        if (SDL_HasEvents(SDL_EVENT_KEY_DOWN, SDL_EVENT_MOUSE_WHEEL) ||
+            // Not for a stick, which trembles all the time.
+            SDL_HasEvents(SDL_EVENT_GAMEPAD_BUTTON_DOWN, SDL_EVENT_GAMEPAD_BUTTON_UP) ||
+            SDL_HasEvents(SDL_EVENT_FINGER_DOWN, SDL_EVENT_FINGER_MOTION)) return;
+    }
+}
+
 void Application::pumpEvents()
 {
     SOKOBAN_PROFILE_SCOPE("Application.Events");
     SDL_Event event {};
     while (SDL_PollEvent(&event)) {
+        if (isPlayerInput(event)) restTimer_.pressed(std::chrono::steady_clock::now());
         if (gameplayRouteMode()) {
             if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED ||
                 (event.type == SDL_EVENT_KEY_DOWN && event.key.scancode == SDL_SCANCODE_F10)) {

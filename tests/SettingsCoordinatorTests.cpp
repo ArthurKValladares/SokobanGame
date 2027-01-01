@@ -84,6 +84,7 @@ void testMenuProjectionAndChangePlan()
         settings.video.ambientOcclusion);
     CHECK(presentation.lighting.ambientOcclusionStrength == 0.8f);
     CHECK(presentation.outputTransform.exposureEv == -1.5f);
+    settings.video.automaticGraphics = false; // The player chose.
     CHECK(coordinator.userSettings() == settings);
 }
 
@@ -115,6 +116,43 @@ void testUnchangedDomainsDoNotProduceRuntimeEffects()
         settings.video.ambientOcclusion);
     CHECK(presentation.lighting.ambientOcclusionStrength == 0.25f);
     CHECK(presentation.outputTransform.exposureEv == 0.75f);
+}
+
+void testQualityAndWhoChoseIt()
+{
+    using namespace sokoban;
+    PlayerProfile profile;
+    PresentationSettings presentation;
+    SettingsCoordinator coordinator(profile, presentation);
+    (void)coordinator.initialize();
+    CHECK(presentation.quality.weather == GraphicsQuality::High);
+
+    // What the game chooses leaves it free to choose again.
+    auto video = coordinator.userSettings().video;
+    video.antiAliasingSamples = 2;
+    video.shadowQuality = GraphicsQuality::Medium;
+    auto effects = coordinator.applyAutomaticGraphics(video, false);
+    CHECK(effects.antiAliasingSamples == 2 && effects.shadowQuality == GraphicsQuality::Medium);
+    CHECK(effects.saveSettings && !effects.saveProgress);
+    CHECK(coordinator.userSettings().video.automaticGraphics);
+
+    // So does a setting that the GPU does not feel.
+    auto settings = coordinator.userSettings();
+    settings.video.uiScalePercent = 150;
+    settings.audio.musicVolume = 0.1f;
+    (void)coordinator.applyUserSettings(settings);
+    CHECK(coordinator.userSettings().video.automaticGraphics);
+
+    settings = coordinator.userSettings();
+    settings.video.weatherQuality = GraphicsQuality::Off;
+    settings.video.bloom = false;
+    effects = coordinator.applyUserSettings(settings);
+    CHECK(!effects.shadowQuality && !effects.antiAliasingSamples);
+    CHECK(presentation.quality.weather == GraphicsQuality::Off && !presentation.quality.bloom);
+    CHECK(presentation.quality.shadows == GraphicsQuality::Medium);
+    CHECK(!coordinator.userSettings().video.automaticGraphics);
+    CHECK(!coordinator.applyAutomaticGraphics(coordinator.userSettings().video, true).shadowQuality);
+    CHECK(!coordinator.userSettings().video.automaticGraphics);
 }
 
 void testPresentationAndPacingProduceTargetedEffects()
@@ -204,6 +242,7 @@ int main()
     testInitializationProducesAllStartupEffects();
     testMenuProjectionAndChangePlan();
     testUnchangedDomainsDoNotProduceRuntimeEffects();
+    testQualityAndWhoChoseIt();
     testPresentationAndPacingProduceTargetedEffects();
     testUiScaleChangesPersistIndependentlyOfRendering();
     testAudioPersistencePolicy();

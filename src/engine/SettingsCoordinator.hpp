@@ -23,6 +23,7 @@ struct SettingsEffects {
     std::optional<WindowState> window;
     std::optional<int> antiAliasingSamples;
     std::optional<int> renderScalePercent;
+    std::optional<GraphicsQuality> shadowQuality;
     std::optional<PresentationPolicy> presentation;
     std::optional<int> frameRateLimit;
     std::optional<PlayerProfile::AudioSettings> audio;
@@ -47,6 +48,11 @@ public:
     [[nodiscard]] const UserSettings& userSettings() const;
     [[nodiscard]] SettingsEffects applyUserSettings(
         const UserSettings& settings);
+    // What the game itself chose for the computer. Unlike a player's choice it
+    // leaves the game free to choose again, until `finished`.
+    [[nodiscard]] SettingsEffects applyAutomaticGraphics(
+        const UserSettings::Video& video,
+        bool finished);
     [[nodiscard]] SettingsEffects applyAudioSettings(
         const PlayerProfile::AudioSettings& settings,
         bool persist);

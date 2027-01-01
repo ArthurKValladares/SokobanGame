@@ -180,6 +180,11 @@ void SceneRecordingSession::recordBloom()
     SOKOBAN_PROFILE_SCOPE("Renderer.Record bloom");
     const Label label(*this, "Bloom", { 1.0f, 0.65f, 0.15f, 1.0f });
     const RenderFrameData::OutputTransform& output = inputs_.game.frameData.outputTransform;
+    if (!output.bloomEnabled) {
+        // The tonemap has the target bound, and multiplies it by nothing.
+        postTargets_.bloom.publish(commandBuffer_, stats_);
+        return;
+    }
     const auto draw = [&](RenderPipeline pipeline, VulkanColorTarget& target, Vec4 options,
                           VkAttachmentLoadOp loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE) {
         const Vec2 size = toVec2(target.extent());
@@ -205,7 +210,7 @@ void SceneRecordingSession::recordBloom()
     // wider: across into the extract target, which is free again, then down
     // and over the core it came from.
     const BloomMix mix = bloomMixFor(output);
-    if (output.bloomEnabled && mix.drawsWide()) {
+    if (mix.drawsWide()) {
         draw(RenderPipeline::BloomWideHorizontal, postTargets_.bloomExtract,
             { config::bloomWideSpread, 0.0f, 0.0f, 0.0f });
         draw(RenderPipeline::BloomWideVertical, postTargets_.bloom,

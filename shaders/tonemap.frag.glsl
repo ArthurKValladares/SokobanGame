@@ -55,7 +55,11 @@ void main()
     // keeps the docked game UI sharp when the scene is rendered below native.
     vec2 uv = gl_FragCoord.xy / pc.targetExtent.xy;
     vec3 color = texture(sceneHdrColor, uv).rgb;
-    color += texture(bloomColor, uv).rgb * max(pc.params.z, 0.0);
+    // Without bloom nothing was ever drawn in its target, which may hold
+    // anything, also what is not a number.
+    if (pc.params.z > 0.0) {
+        color += textureLod(bloomColor, uv, 0.0).rgb * pc.params.z;
+    }
 
     color = max(color, vec3(0.0)) * exp2(pc.params.x);
     color = pc.params.y < 0.5

@@ -223,18 +223,26 @@ void testRoundTripAndBests()
         .vsync = true,
         .allowTearing = false,
         .frameRateLimit = 120,
+        .powerSaving = true,
         .antiAliasingSamples = 4,
         .renderScalePercent = 50,
         .customRenderScale = true,
         .customRenderScalePercent = 63,
         .uiScalePercent = 150,
         .makerUiScalePercent = 90,
+        .shadowQuality = sokoban::GraphicsQuality::Low,
+        .weatherQuality = sokoban::GraphicsQuality::Off,
+        .fogQuality = sokoban::GraphicsQuality::Medium,
+        .waterReflections = false,
+        .bloom = false,
+        .backgroundIslands = false,
         .ambientOcclusion = false,
         .ambientOcclusionStrength = 0.35f,
         .exposureEv = 1.25f,
         .windowWidth = 1600,
         .windowHeight = 900,
         .windowMaximized = false,
+        .automaticGraphics = false,
     };
     profile.settings.input.forAction(sokoban::InputAction::MoveUp) = {
         sokoban::KeyboardBinding { "Up" },
@@ -302,6 +310,35 @@ void testLanguagePersistence()
     checkThrows([&] { (void)decodePlayerProfile(wrongType.dump()); }, "language must be a string");
     wrongType.at("settings").at("locale") = { { "tongue", "pt-BR" } };
     checkThrows([&] { (void)decodePlayerProfile(wrongType.dump()); }, "unknown locale property rejected");
+}
+
+// Format 46 added the quality settings, and who chose the graphics.
+void testGraphicsQualityPersistence()
+{
+    using namespace sokoban;
+    PlayerProfile profile;
+    CHECK(profile.settings.video.automaticGraphics);
+    auto previous = nlohmann::json::parse(profile.serialize(ProfileSections::SettingsOnly));
+    auto& video = previous.at("settings").at("video");
+    CHECK(video.at("weatherQuality") == "high");
+    auto invalid = previous;
+    invalid["settings"]["video"]["weatherQuality"] = "ultra";
+    checkThrows([&] { (void)decodePlayerProfile(invalid.dump()); }, "unknown quality rejected");
+
+    previous["format"] = 45;
+    for (const char* name : { "shadowQuality", "weatherQuality", "fogQuality", "waterReflections", "bloom",
+             "backgroundIslands", "powerSaving", "automaticGraphics" }) {
+        CHECK(video.erase(name) == 1);
+    }
+    // Defaults that nobody chose may still be lowered to suit the computer.
+    CHECK(decodePlayerProfile(previous.dump()).settings == profile.settings);
+    video["windowWidth"] = 1600;
+    CHECK(decodePlayerProfile(previous.dump()).settings.video.automaticGraphics);
+    // One choice of the player's, and all of it stays as it is.
+    video["antiAliasingSamples"] = 2;
+    const auto chosen = decodePlayerProfile(previous.dump()).settings.video;
+    CHECK(!chosen.automaticGraphics && chosen.antiAliasingSamples == 2);
+    CHECK(chosen.weatherQuality == GraphicsQuality::High && chosen.bloom);
 }
 
 void testUiScalePersistence()
@@ -2059,6 +2096,7 @@ int main(int argc, char** argv)
         testRobotCheckpointPersistsHeadingAndUndoHistory();
         testEngineerInventoryProfileValidation();
         testRoundTripAndBests();
+        testGraphicsQualityPersistence();
         testUiScalePersistence();
         testMakerUiScalePersistence();
         testLanguagePersistence();

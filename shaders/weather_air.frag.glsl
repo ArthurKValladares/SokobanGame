@@ -9,8 +9,6 @@
 
 layout(location = 0) out vec4 outColor;
 
-const int steps = 30;
-
 float sunAt(vec3 p)
 {
     float sun = sunReaches(p);
@@ -116,6 +114,8 @@ void main()
     sun = mix(vec3(dot(sun, vec3(0.33))), sun, 0.75);
     float phase = 0.75 + 0.55 * pow(max(dot(ray, towardSun), 0.0), 2.0);
     float dither = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+    // The player's weather quality decides how finely the ray is cut.
+    int steps = int(frame.weather.timeAndAmount.w);
     float stepLength = (end - start) / float(steps);
     bool dustOrSheets = media.y > 0.0 || media.z > 0.0;
     for (int i = 0; i < steps && end > start; ++i) {

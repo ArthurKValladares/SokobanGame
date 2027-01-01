@@ -607,6 +607,9 @@ void Application::applySettingsEffects(const SettingsEffects& effects)
     if (effects.renderScalePercent) {
         renderer_.setRenderScalePercent(*effects.renderScalePercent);
     }
+    if (effects.shadowQuality) {
+        renderer_.setShadowQuality(*effects.shadowQuality);
+    }
     if (effects.presentation) {
         renderer_.setPresentationPolicy(*effects.presentation);
     }

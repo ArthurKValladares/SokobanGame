@@ -1959,8 +1959,12 @@ RenderFrameData initializeFrame(const Input& input, FrameArena* arena)
         input.overworldLighting ? input.overworldLighting : puzzle.lighting(), input.moodLibrary);
     // The composed world has no weather of its own, and its screens may not.
     frame.lighting.weather = input.worldGridBackgroundIslands
-        ? RenderFrameData::Lighting::Weather { input.overworldWeather, input.overworldWeatherStrength, true }
-        : RenderFrameData::Lighting::Weather { puzzle.weather() };
+        ? input.settings.renderWeather(input.overworldWeather)
+        : input.settings.renderWeather(puzzle.weather());
+    if (input.worldGridBackgroundIslands) {
+        frame.lighting.weather.strength = input.overworldWeatherStrength;
+        frame.lighting.weather.roaming = true;
+    }
     applyLevelBackground(frame,
         input.overworldLevelType.value_or(puzzle.levelType()),
         input.overworldIslandBiome.value_or(puzzle.islandBiome()),

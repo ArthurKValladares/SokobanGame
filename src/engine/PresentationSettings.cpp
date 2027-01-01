@@ -320,9 +320,10 @@ RenderFrameData::Lighting PresentationSettings::renderLighting(
             .intensity = lighting.ambientIntensity,
         },
         .shadows = {
-            .enabled = lighting.shadowsEnabled,
+            .enabled = lighting.shadowsEnabled && quality.shadows != GraphicsQuality::Off,
             .opacity = lighting.shadowOpacity,
             .bias = lighting.shadowBias,
+            .pointLights = quality.shadows >= GraphicsQuality::Medium,
         },
         .ambientOcclusion = {
             .enabled = lighting.ambientOcclusionEnabled,
@@ -385,7 +386,7 @@ RenderFrameData::Lighting PresentationSettings::renderLighting(
                 config::cloudLightMediumOpenSky, 0.0f, 1.0f),
         },
         .backgroundIslands = {
-            .enabled = lighting.backgroundIslandsEnabled,
+            .enabled = lighting.backgroundIslandsEnabled && quality.backgroundIslands,
             .placement = {
                 .density = std::clamp(config::backgroundIslandsDensity, 0.0f, 1.0f),
                 .farDensity = std::clamp(config::backgroundIslandsFarDensity, 0.0f, 1.0f),
@@ -435,7 +436,32 @@ RenderFrameData::Lighting PresentationSettings::renderLighting(
         frame.skySunDirection = frame.sun.direction;
         frame.skyTint = palette.skyTint;
     }
+    // The fog of war is not part of this: it hides what is not known yet.
+    switch (quality.fog) {
+    case GraphicsQuality::Off:
+        frame.atmosphere.enabled = false;
+        frame.islandMist.enabled = false;
+        frame.groundFog = 0.0f;
+        break;
+    case GraphicsQuality::Low: frame.fogDetail = 0.4f; break;
+    case GraphicsQuality::Medium: frame.fogDetail = 0.7f; break;
+    case GraphicsQuality::High: break;
+    }
     return frame;
+}
+
+RenderFrameData::Lighting::Weather PresentationSettings::renderWeather(
+    const std::optional<BoardWeather>& board) const
+{
+    using Weather = RenderFrameData::Lighting::Weather;
+    switch (quality.weather) {
+    case GraphicsQuality::Off: return {};
+    case GraphicsQuality::Low:
+        return Weather { .board = board, .airSteps = 12, .particleShare = 0.5f, .particleShadows = false };
+    case GraphicsQuality::Medium: return Weather { .board = board, .airSteps = 20, .particleShare = 0.75f };
+    case GraphicsQuality::High: break;
+    }
+    return Weather { .board = board };
 }
 
 RenderFrameData::WaterRendering PresentationSettings::renderWater(
@@ -446,6 +472,7 @@ RenderFrameData::WaterRendering PresentationSettings::renderWater(
         rendering.surfaceColor = board->surfaceColor();
         rendering.depthFade = board->depth;
     }
+    if (!quality.waterReflections) rendering.reflectionStrength = 0.0f;
     return rendering;
 }
 
@@ -471,6 +498,7 @@ PresentationSettings::renderOutputTransform() const
     return {
         .exposureEv = normalizedExposureEv(outputTransform.exposureEv),
         .curve = outputTransform.curve,
+        .bloomEnabled = quality.bloom,
         .bloomWideEnabled = true,
     };
 }
